@@ -39,6 +39,7 @@ export const SOURCE_LANGUAGE_CHOICES: {
   label: string;
 }[] = [
   { code: 'auto', label: 'Deteksi Otomatis (Bisa Campuran)' },
+  { code: 'id', label: 'Indonesia' },
   { code: 'en-us', label: 'Inggris' },
   { code: 'en-gb', label: 'Inggris (UK)' },
   { code: 'es', label: 'Spanyol' },
@@ -53,6 +54,17 @@ export const SOURCE_LANGUAGE_CHOICES: {
 ];
 
 export const SOURCE_LANGUAGES: LanguageOption[] = [
+  {
+    code: 'id',
+    shortCode: 'ID',
+    label: 'Indonesia',
+    nativeName: 'Bahasa Indonesia',
+    espeakVoice: 'id',
+    speechLocale: 'id-ID',
+    g2pEngineLabel: 'Bahasa Indonesia (Asli)',
+    sampleText:
+      'Hati-hati di jalan, semoga kita bertemu lagi di lain waktu dalam keadaan bahagia.',
+  },
   {
     code: 'en-us',
     shortCode: 'EN',
@@ -242,5 +254,11 @@ export const QUICK_EXAMPLES: QuickExampleItem[] = [
     label: 'Campuran Filipina + Inggris',
     lang: 'auto',
     text: "It's been raining in Manila, hindi ka ba nilalamig?\nSo, I'll be waiting in Manila kahit 'di ka na babalik",
+  },
+  {
+    id: 'ex-id',
+    label: 'Lirik Indonesia',
+    lang: 'id',
+    text: 'Hati-hati di jalan, sebab kau terlalu indah\nSemoga kita bertemu lagi di lain waktu',
   },
 ];

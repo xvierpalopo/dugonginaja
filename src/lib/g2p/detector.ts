@@ -7,19 +7,35 @@ const LATIN_LANGS: LatinLangCode[] = ['id', 'en-us', 'es', 'fr-fr', 'de', 'it', 
 // Strong Indonesian lexical anchors (strictly unambiguous vs English/Spanish/French/German/Italian)
 const ID_STRONG_WORDS = new Set([
   'gue', 'gua', 'aku', 'saya', 'kamu', 'kalian', 'kita', 'mereka', 'lo', 'lu',
+  'kau', 'engkau', 'ku', 'mu', 'nya', 'tak', 'takkan', 'tiada', 'tanpa',
+  'di', 'ke', 'dalam', 'atas', 'bawah', 'luar', 'antara', 'tentang', 'oleh', 'demi',
   'mau', 'ingin', 'pengen', 'bilang', 'ngomong', 'banget', 'sangat', 'sekali',
-  'gak', 'nggak', 'ga', 'tidak', 'ngga', 'bukan', 'belum', 'sudah', 'udah',
+  'gak', 'nggak', 'ga', 'tidak', 'ngga', 'bukan', 'belum', 'sudah', 'udah', 'telah',
   'lagi', 'sedang', 'akan', 'pernah', 'sama', 'dengan', 'yang', 'dan', 'atau',
-  'tapi', 'tetapi', 'kalau', 'kalo', 'jika', 'untuk', 'buat', 'dari', 'kepada',
-  'ini', 'itu', 'bisa', 'dapat', 'harus', 'wajib', 'perlu', 'aja', 'saja',
+  'tapi', 'tetapi', 'namun', 'kalau', 'kalo', 'jika', 'bila', 'saat', 'ketika',
+  'untuk', 'buat', 'dari', 'kepada', 'hingga', 'sampai', 'agar', 'supaya',
+  'ini', 'itu', 'bisa', 'dapat', 'harus', 'wajib', 'perlu', 'aja', 'saja', 'hanya',
   'dong', 'sih', 'kok', 'deh', 'nih', 'tuh', 'kan', 'ya', 'yah', 'yuk',
-  'cinta', 'sayang', 'rindu', 'kangen', 'terima', 'kasih', 'makasih', 'maaf',
-  'tolong', 'halo', 'selamat', 'semua', 'orang', 'malam', 'pagi', 'siang',
-  'sore', 'hari', 'hati', 'dengar', 'dengerin', 'lihat', 'liat', 'tahu', 'tau',
-  'gitu', 'gini', 'kayak', 'seperti', 'emang', 'memang', 'bener', 'benar',
-  'suka', 'benci', 'jalan', 'pulang', 'pergi', 'datang', 'tunggu', 'selalu',
+  'cinta', 'cintaku', 'sayang', 'sayangku', 'rindu', 'rinduku', 'kangen', 'kasih',
+  'terima', 'makasih', 'maaf', 'maafkan', 'tolong', 'halo', 'selamat', 'semua',
+  'semuanya', 'segalanya', 'orang', 'para', 'sebuah', 'sebab', 'terlalu', 'indah',
+  'malam', 'pagi', 'siang', 'sore', 'hari', 'waktu', 'senja', 'fajar', 'esok',
+  'kemarin', 'nanti', 'kini', 'sekarang', 'dulu', 'selamanya', 'akhir', 'awal',
+  'hati', 'hatiku', 'hatimu', 'jiwa', 'jiwaku', 'raga', 'diri', 'diriku', 'dirimu',
+  'hidup', 'mati', 'dunia', 'langit', 'bumi', 'bintang', 'bulan', 'matahari',
+  'hujan', 'angin', 'awan', 'laut', 'ombak', 'pelangi', 'cahaya', 'gelap', 'terang',
+  'dengar', 'dengerin', 'lihat', 'liat', 'tahu', 'tau', 'rasa', 'rasakan',
+  'gitu', 'gini', 'kayak', 'seperti', 'bagai', 'bagaikan', 'emang', 'memang',
+  'bener', 'benar', 'salah', 'suka', 'benci', 'jalan', 'berjalan', 'pulang',
+  'pergi', 'datang', 'kembali', 'hilang', 'tinggal', 'bertahan', 'tunggu',
+  'menunggu', 'selalu', 'tetap', 'bersama', 'sendiri', 'sepi', 'sunyi', 'tenang',
   'jangan', 'kenapa', 'mengapa', 'siapa', 'dimana', 'kapan', 'bagaimana', 'gimana',
   'pun', 'juga', 'masih', 'punya', 'ada', 'jadi', 'karena', 'karna', 'biar',
+  'walau', 'walaupun', 'meski', 'meskipun', 'semoga', 'andaikan', 'padahal',
+  'kenangan', 'mimpi', 'nyata', 'luka', 'duka', 'bahagia', 'sedih', 'senyum',
+  'tawa', 'tangis', 'air', 'mata', 'peluk', 'genggam', 'doa', 'harap', 'harapan',
+  'percaya', 'setia', 'janji', 'suara', 'lagu', 'kata', 'bertemu', 'berpisah',
+  'hangat', 'dingin', 'satu', 'dua', 'tiga', 'empat', 'lima', 'seribu', 'sejuta',
 ]);
 
 const LEXICON: Record<LatinLangCode, Set<string>> = {
@@ -96,7 +112,7 @@ const LEXICON: Record<LatinLangCode, Set<string>> = {
   tl: new Set([
     'ako', 'ikaw', 'ka', 'mo', 'ko', 'siya', 'sya', 'niya', 'nya', 'kami',
     'tayo', 'sila', 'natin', 'namin', 'ninyo', 'nyo', 'kayo', 'kanya', 'kaniya',
-    'ang', 'ng', 'mga', 'sa', 'nang', 'hindi', 'di', 'oo', 'ba', 'nga', 'na',
+    'ang', 'ng', 'mga', 'sa', 'nang', 'hindi', 'oo', 'ba', 'nga', 'na',
     'pa', 'naman', 'din', 'rin', 'kasi', 'kung', 'kahit', 'dahil', 'sana',
     'habang', 'kapag', 'basta', 'mahal', 'puso', 'giliw', 'salamat', 'kumusta',
     'mabuhay', 'araw', 'gabi', 'buhay', 'taon', 'mundo', 'bayan', 'tahanan',
@@ -128,7 +144,7 @@ const ORTHO_MARKERS: { lang: LatinLangCode; regex: RegExp; weight: number }[] = 
   { lang: 'de', regex: /[äöüß]|(?:sch|tsch)/i, weight: 3.0 },
   { lang: 'it', regex: /(?:gli|gn|zz|cchi|ggio|è\b|perché|più)/i, weight: 2.5 },
   { lang: 'en-us', regex: /(?:th|wh|sh|oo|ee|ight|tion|ing\b|(?:n't|'s|'ll|'re|'ve|'m|'d)\b)/i, weight: 2.4 },
-  { lang: 'id', regex: /(?:nya\b|ngg|^[mp]eng)/i, weight: 1.4 },
+  { lang: 'id', regex: /(?:\b(?:meng|meny)[a-z]{3,}\b|(?:nya|lah|kah)\b|ngg)/i, weight: 2.2 },
 ];
 
 export const DETECTED_LANG_LABELS: Record<DetectedLanguageId, string> = {
@@ -428,7 +444,7 @@ export function segmentLineForAutoDetect(
     }
 
     // Latin/punctuation chunk
-    if (overrideLang && overrideLang !== 'auto' && overrideLang !== 'tl') {
+    if (overrideLang && overrideLang !== 'auto' && overrideLang !== 'tl' && overrideLang !== 'id') {
       const latinLang: DetectedLanguageId =
         (overrideLang === 'ko' ||
           overrideLang === 'ja' ||
@@ -445,7 +461,8 @@ export function segmentLineForAutoDetect(
       continue;
     }
 
-    const effectivePrior = overrideLang === 'tl' ? 'tl' : docLatinPrior;
+    const effectivePrior: LatinLangCode | undefined =
+      overrideLang === 'tl' ? 'tl' : overrideLang === 'id' ? 'id' : docLatinPrior;
 
     // Split on major clause punctuation while preserving punctuation inside segments
     const subClauses = chunk.text.split(/([,.;!?¿¡\n]+)/);

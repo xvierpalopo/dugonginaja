@@ -83,4 +83,16 @@ export const DEMO_LRC_TRACKS: DemoLrcTrack[] = [
 [00:10.50]Hindi man araw-araw na nakangiti
 [00:15.50]Mga alaala'y ibabaon, kalakip ang tamis ng kahapon`,
   },
+  {
+    id: 'demo-id',
+    lang: 'id',
+    shortLabel: 'Indonesia',
+    title: 'Hati-Hati di Jalan (Demo Indonesia)',
+    artist: 'Contoh Lirik Indonesia',
+    durationSec: 20,
+    lrc: `[00:00.50]Perjalanan membawamu bertemu denganku
+[00:05.50]Ku bertemu kamu, sepertimu yang kucari
+[00:10.50]Hati-hati di jalan, semoga kita bertemu lagi
+[00:15.50]Kisah kita berakhir di Januari`,
+  },
 ];

@@ -43,6 +43,14 @@ export async function processLyricsInBatches(
         )
     );
 
+  const idLineHits = lines.filter((l) =>
+    /\b(aku|kamu|kita|yang|tidak|bukan|sudah|belum|akan|dengan|untuk|dari|dalam|cinta|hati|jalan|rindu|selalu|karena|jangan|semoga|sampai|saat|tetap)\b/i.test(
+      l.originalLine
+    )
+  ).length;
+  const effectiveLang: SourceLanguageSelection =
+    lang === 'auto' && !hasAsianInSong && idLineHits >= 2 ? 'id' : lang;
+
   onProgress(0, total);
 
   for (let start = 0; start < total; start += batchSize) {
@@ -50,7 +58,7 @@ export async function processLyricsInBatches(
 
     const slice = lines.slice(start, start + batchSize);
     const joinedText = slice.map((l) => l.originalLine).join('\n');
-    const result = await runPhoneticPipelineViaWorker(joinedText, lang, {
+    const result = await runPhoneticPipelineViaWorker(joinedText, effectiveLang, {
       protectEntities,
       readingStyle,
       convertEnglishInMixed: hasAsianInSong ? convertEnglishInMixed : true,

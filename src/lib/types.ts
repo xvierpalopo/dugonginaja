@@ -1,4 +1,5 @@
 export type SourceLanguageCode =
+  | 'id'
   | 'es'
   | 'en-us'
   | 'en-gb'
@@ -13,7 +14,7 @@ export type SourceLanguageCode =
 
 export type SourceLanguageSelection = 'auto' | SourceLanguageCode;
 
-export type DetectedLanguageId = SourceLanguageCode | 'id';
+export type DetectedLanguageId = SourceLanguageCode;
 
 export type StressStyle = 'kapital' | 'bold' | 'clean';
 
