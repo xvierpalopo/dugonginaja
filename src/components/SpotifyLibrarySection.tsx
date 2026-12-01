@@ -23,6 +23,7 @@ import {
   fetchSpotifyPlaylists,
   fetchSpotifyRecentlyPlayed,
   fetchSpotifySavedTracks,
+  disconnectAndReauthorizeSpotify,
   SpotifyApiError,
   startSpotifyLogin,
 } from '@/lib/spotify-auth';
@@ -210,7 +211,8 @@ export default function SpotifyLibrarySection({
     }
   };
 
-  const needsReauth = errorStatus === 401 || /token|auth/i.test(errorMsg ?? '');
+  const needsReauth =
+    errorStatus !== 403 && (errorStatus === 401 || /token|auth/i.test(errorMsg ?? ''));
 
   const shownTracks =
     activeTab === 'recent'
@@ -312,13 +314,30 @@ export default function SpotifyLibrarySection({
           {activeTab === 'playlists' && selectedPlaylist ? (
             <div className="space-y-3">
               <p className="text-sm font-semibold text-[var(--ink)]">
-                Gagal memuat lagu di playlist ini
+                {errorStatus === 403
+                  ? 'Izin Playlist Belum Diperbarui'
+                  : 'Gagal memuat lagu di playlist ini'}
               </p>
+              {errorStatus === 403 ? (
+                <p className="text-[12.5px] text-[var(--ink-muted)]">
+                  Token kamu belum memiliki izin baca playlist atau playlist ini dibatasi oleh
+                  Spotify. Silakan masuk ulang untuk menyetujui izin baru.
+                </p>
+              ) : null}
               <p className="mt-1 max-w-md rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-1.5 font-mono text-xs break-all text-red-400">
                 {errorMsg || 'Network / Unknown Error'}{' '}
                 {errorStatus ? `[HTTP ${errorStatus}]` : ''}
               </p>
               <div className="flex flex-wrap gap-2">
+                {errorStatus === 403 ? (
+                  <button
+                    type="button"
+                    onClick={() => void disconnectAndReauthorizeSpotify()}
+                    className="ocean-pill-btn min-h-11 cursor-pointer bg-[#1DB954] px-5 text-xs font-bold text-black hover:bg-[#1ED760]"
+                  >
+                    Perbarui Izin Spotify (Masuk Ulang)
+                  </button>
+                ) : null}
                 {needsReauth ? (
                   <button
                     type="button"

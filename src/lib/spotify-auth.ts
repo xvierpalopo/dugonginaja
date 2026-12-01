@@ -181,6 +181,12 @@ export async function startSpotifyLogin(): Promise<void> {
   window.location.assign(`https://accounts.spotify.com/authorize?${params.toString()}`);
 }
 
+/** Drops the stale session (old scopes) and restarts login; show_dialog forces Spotify's consent screen. */
+export async function disconnectAndReauthorizeSpotify(): Promise<void> {
+  disconnectSpotify();
+  await startSpotifyLogin();
+}
+
 export async function fetchSpotifyProfile(accessToken: string): Promise<SpotifyUserProfile> {
   const res = await fetch('https://api.spotify.com/v1/me', {
     headers: { Authorization: `Bearer ${accessToken}` },
