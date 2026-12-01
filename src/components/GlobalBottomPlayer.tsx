@@ -150,7 +150,7 @@ export default function GlobalBottomPlayer({
       </div>
 
       {/* Compact Mobile Dock (< 768px) */}
-      <div className="flex h-16 items-center justify-between gap-2.5 px-3 md:hidden">
+      <div className="flex h-14 items-center justify-between gap-2.5 px-3 md:hidden">
         <button
           type="button"
           onClick={isStage ? onCloseStage : onOpenStage}

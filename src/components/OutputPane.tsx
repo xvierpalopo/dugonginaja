@@ -245,9 +245,9 @@ export default function OutputPane({
       </AnimatePresence>
 
       {/* Bottom Action Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] bg-[var(--surface-low)] px-4 py-3">
-        {/* Audio Playback Controls */}
-        <div className="flex items-center gap-1.5">
+      <div className="flex flex-nowrap items-center justify-between gap-2 overflow-x-auto border-t border-[var(--border)] bg-[var(--surface-low)] px-4 py-3 md:flex-wrap md:overflow-visible">
+        {/* Audio Playback Controls (one horizontal chip bar with the utilities on phones) */}
+        <div className="flex shrink-0 items-center gap-1.5">
           <motion.button
             type="button"
             disabled={!hasContent || !speechSupported}
@@ -284,7 +284,7 @@ export default function OutputPane({
         </div>
 
         {/* Utilities: Salin, Layar Penuh */}
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5">
           <motion.button
             type="button"
             onClick={handleCopy}

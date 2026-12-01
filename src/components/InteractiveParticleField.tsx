@@ -82,6 +82,8 @@ interface AntigravityConfig {
   timeScale: number;
 }
 
+const MOBILE_PARTICLE_COUNT = 40;
+
 const BASE_CONFIG: Omit<
   AntigravityConfig,
   'theme' | 'density' | 'particlesScale' | 'ringWidth' | 'ringWidth2' | 'ringDisplacement' | 'color1' | 'color2' | 'color3'
@@ -1527,13 +1529,20 @@ function InteractiveParticleFieldImpl({
     );
     const tries = prefersReduced ? Math.min(cfgInit.poissonTries, 12) : cfgInit.poissonTries;
 
-    const anchors = generatePoissonAnchors(
+    const allAnchors = generatePoissonAnchors(
       cfgInit.poissonDomainSize,
       minDistance,
       maxDistance,
       tries,
       cfgInit.simTextureSize * cfgInit.simTextureSize
     );
+    // Phones: anchors are pre-shuffled, so a prefix is an even thinning. Fewer dots = less battery/GPU heat.
+    // shortcut: decided once at mount; rotating across 768px keeps the old count until the field remounts.
+    const anchors =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(max-width: 767px)').matches
+      ? allAnchors.slice(0, MOBILE_PARTICLE_COUNT * 2)
+      : allAnchors;
 
     const engine =
       createWebGLEngine(anchors, cfgInit.simTextureSize) ?? createCanvas2DEngine(anchors);
@@ -1643,6 +1652,18 @@ function InteractiveParticleFieldImpl({
       pointerMoved = true;
     };
 
+    // Touch drag drives the same wake as the mouse; passive so page scroll is never blocked.
+    const onTouchMove = (e: TouchEvent) => {
+      const t = e.touches[0];
+      if (!t) return;
+      pointerClientX = t.clientX;
+      pointerClientY = t.clientY;
+      pointerMoved = true;
+    };
+    const onTouchEnd = () => {
+      pointerMoved = false;
+    };
+
     const onPointerDown = (e: PointerEvent) => {
       if (!shouldRun()) return;
       if (!isFinePointer && e.pointerType !== 'mouse') {
@@ -1687,6 +1708,9 @@ function InteractiveParticleFieldImpl({
     if (isFinePointer) {
       window.addEventListener('mousemove', onMouseMove, { passive: true });
     }
+    window.addEventListener('touchmove', onTouchMove, { passive: true });
+    window.addEventListener('touchend', onTouchEnd, { passive: true });
+    window.addEventListener('touchcancel', onTouchEnd, { passive: true });
     window.addEventListener('pointerdown', onPointerDown, {
       passive: true,
       capture: true,
@@ -1868,6 +1892,9 @@ function InteractiveParticleFieldImpl({
       document.removeEventListener('visibilitychange', onVisibilityChange);
       motionQuery?.removeEventListener('change', onMotionChange);
       window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('touchcancel', onTouchEnd);
       window.removeEventListener('pointerdown', onPointerDown, true);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onResize);

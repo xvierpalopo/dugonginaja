@@ -19,6 +19,20 @@ let workerFailed = false;
 let nextRequestId = 1;
 const pendingCalls = new Map<number, PendingCall>();
 
+function failWorker() {
+  workerFailed = true;
+  workerInstance?.terminate();
+  workerInstance = null;
+  for (const [, entry] of pendingCalls) {
+    entry.reject(new Error('Worker fallback'));
+  }
+  pendingCalls.clear();
+}
+
+// A worker that is OOM-killed or stuck loading WASM on a low-end phone never replies; give up and use the main thread.
+// shortcut: fixed 20s ceiling (covers cold model load), tune if first-batch loads on slow phones need longer.
+const WORKER_HANG_MS = 20000;
+
 function getWorker(): Worker | null {
   if (workerFailed || typeof window === 'undefined' || typeof Worker === 'undefined') {
     return null;
@@ -47,15 +61,7 @@ function getWorker(): Worker | null {
           entry.reject(new Error(msg.message));
         }
       };
-      workerInstance.onerror = () => {
-        workerFailed = true;
-        workerInstance?.terminate();
-        workerInstance = null;
-        for (const [, entry] of pendingCalls) {
-          entry.reject(new Error('Worker fallback'));
-        }
-        pendingCalls.clear();
-      };
+      workerInstance.onerror = failWorker;
     } catch {
       workerFailed = true;
       return null;
@@ -108,9 +114,16 @@ export async function runPhoneticPipelineViaWorker(
   const id = nextRequestId++;
   try {
     return await new Promise<PipelineResult>((resolve, reject) => {
+      const hangTimer = setTimeout(failWorker, WORKER_HANG_MS);
       pendingCalls.set(id, {
-        resolve: (val) => resolve(val as PipelineResult),
-        reject,
+        resolve: (val) => {
+          clearTimeout(hangTimer);
+          resolve(val as PipelineResult);
+        },
+        reject: (err) => {
+          clearTimeout(hangTimer);
+          reject(err);
+        },
       });
       worker.postMessage({
         id,

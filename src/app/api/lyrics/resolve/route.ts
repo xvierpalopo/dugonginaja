@@ -139,14 +139,17 @@ export async function GET(request: Request) {
     );
   }
 
-  // Strict 2.5s total timeout cascade budget so lyrics never hang indefinitely
-  const deadlineMs = Date.now() + 2450;
+  // Phones get a longer budget (client waits longer too, see lyricWaitMs); desktop stays at 2.45s total
+  const isMobile =
+    searchParams.get('mobile') === '1' ||
+    /Android|iPhone|iPad|iPod|Mobile/i.test(request.headers.get('user-agent') ?? '');
+  const deadlineMs = Date.now() + (isMobile ? 6200 : 2450);
   const remainingMs = () => Math.max(0, deadlineMs - Date.now());
   const plainBackups: LrclibTrack[] = [];
 
-  // TIER 1: Strict LRCLIB Lookup (sanitized artist + sanitized title, max 1200ms)
+  // TIER 1: Strict LRCLIB Lookup (sanitized artist + sanitized title, max 1200ms; 3500ms on mobile)
   if (cleanedArtist && cleanedTitle && remainingMs() >= 250) {
-    const t1Budget = Math.min(1200, remainingMs());
+    const t1Budget = Math.min(isMobile ? 3500 : 1200, remainingMs());
     const strictGetUrl = `https://lrclib.net/api/get?artist_name=${encodeURIComponent(
       cleanedArtist
     )}&track_name=${encodeURIComponent(cleanedTitle)}`;

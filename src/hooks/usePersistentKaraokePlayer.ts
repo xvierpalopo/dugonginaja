@@ -30,6 +30,7 @@ import {
   type DemoLrcTrack,
 } from '@/lib/lyrics/samples';
 import { cleanYouTubeTitle } from '@/lib/lyrics/youtube-title';
+import { isMobileClient, lyricWaitMs } from '@/lib/mobile';
 import type {
   KaraokeSyncSource,
   LrclibTrack,
@@ -168,12 +169,13 @@ export async function fetchLyricsResilient(
   if (!trimmed && !validVideoId) return { tracks: [], error: null };
 
   let serverErrorMsg: string | null = null;
+  const mobile = isMobileClient();
   const timeoutCtrl = new AbortController();
   let timedOut = false;
   const timeoutId = setTimeout(() => {
     timedOut = true;
     timeoutCtrl.abort();
-  }, 2500);
+  }, lyricWaitMs());
 
   const forwardCallerAbort = () => timeoutCtrl.abort();
   opts?.signal?.addEventListener('abort', forwardCallerAbort, { once: true });
@@ -187,6 +189,7 @@ export async function fetchLyricsResilient(
       params.set('duration', String(Math.round(opts.durationSec)));
     }
     if (validVideoId) params.set('videoId', validVideoId);
+    if (mobile) params.set('mobile', '1');
 
     const res = await fetch(`/api/lyrics/resolve?${params.toString()}`, {
       signal: timeoutCtrl.signal,
@@ -215,19 +218,24 @@ export async function fetchLyricsResilient(
     serverErrorMsg = data.error ?? `Status ${res.status}`;
   } catch (err) {
     if (opts?.signal?.aborted) throw err;
-    if (timedOut) {
+    // Desktop gives up quietly; mobile still tries LRCLIB directly below before giving up.
+    if (timedOut && !mobile) {
       return { tracks: [], error: null };
     }
-    serverErrorMsg = err instanceof Error ? err.message : 'Koneksi ke proksi server gagal';
+    serverErrorMsg = timedOut
+      ? 'Koneksi lambat'
+      : err instanceof Error
+        ? err.message
+        : 'Koneksi ke proksi server gagal';
   } finally {
     clearTimeout(timeoutId);
     opts?.signal?.removeEventListener('abort', forwardCallerAbort);
   }
 
-  // Browser direct LRCLIB fallback only if proxy failed fast and not timed out
-  if (serverErrorMsg && trimmed && !timedOut) {
+  // Browser direct LRCLIB fallback if proxy failed fast (or, on mobile, also when it timed out)
+  if (serverErrorMsg && trimmed && (!timedOut || mobile)) {
     const directCtrl = new AbortController();
-    const directTimer = setTimeout(() => directCtrl.abort(), 1200);
+    const directTimer = setTimeout(() => directCtrl.abort(), mobile ? 4000 : 1200);
     opts?.signal?.addEventListener('abort', () => directCtrl.abort(), { once: true });
     try {
       const directRes = await fetch(
@@ -802,7 +810,7 @@ export function usePersistentKaraokePlayer({
       const fallbackTimer = setTimeout(() => {
         if (resolveSeqRef.current !== resolveSeq) return;
         setLyricsLoading(false);
-      }, 2500);
+      }, lyricWaitMs() + 500);
 
       try {
         let outcome = await fetchLyricsResilient(primaryQuery, {
@@ -993,7 +1001,7 @@ export function usePersistentKaraokePlayer({
         if (!streamLocked) {
           setSyncSource('timer');
         }
-      }, 2500);
+      }, lyricWaitMs() + 500);
 
       try {
         const lyricsTask = fetchAndApplyLyricsForMeta(

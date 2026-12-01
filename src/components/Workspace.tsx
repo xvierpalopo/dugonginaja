@@ -487,8 +487,8 @@ export default function Workspace() {
                   >
                     {/* Compact Ocean Glass Control Strip */}
                     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                      <div className="ocean-glass flex items-center gap-1.5 rounded-full px-2.5 py-1.5">
-                        <label className="relative inline-flex items-center">
+                      <div className="ocean-glass flex max-w-full items-center gap-1.5 overflow-x-auto rounded-full px-2.5 py-1.5">
+                        <label className="relative inline-flex shrink-0 items-center">
                           <span className="sr-only">Bahasa sumber</span>
                           <select
                             aria-label="Bahasa sumber"
@@ -519,7 +519,7 @@ export default function Workspace() {
                           aria-hidden="true"
                         />
 
-                        <label className="relative inline-flex items-center">
+                        <label className="relative inline-flex shrink-0 items-center">
                           <span className="sr-only">Target bahasa pembaca</span>
                           <select
                             aria-label="Target bahasa pembaca"

@@ -12,10 +12,12 @@ import {
   Play,
   Plus,
   RotateCcw,
+  SlidersHorizontal,
   Sparkles,
 } from 'lucide-react';
 import { PRESS_SCALE } from '@/lib/motion';
 import type { OutputToken, ParagraphResult } from '@/lib/types';
+import MobileSheet from './MobileSheet';
 import { BlurSwapIcon, ElasticScrubber } from './MotionPrimitives';
 
 interface TeleprompterViewProps {
@@ -155,6 +157,7 @@ export default function TeleprompterView({
   const [showOriginalRef, setShowOriginalRef] = useState(true);
   const [scrollPct, setScrollPct] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const scrollPosRef = useRef(0);
@@ -448,7 +451,7 @@ export default function TeleprompterView({
             style={{
               transform: mirrorMode ? 'scaleX(-1)' : undefined,
             }}
-            className="mx-auto max-w-[780px] py-[41vh] transition-transform duration-300"
+            className="mx-auto max-w-[780px] py-[41dvh] transition-transform duration-300"
           >
             {!hasContent ? (
               <div className="py-12 text-center">
@@ -539,7 +542,7 @@ export default function TeleprompterView({
       {/* Floating Bottom Presenter Control Dock */}
       <aside
         aria-label="Kontrol Teleprompter"
-        className={`fixed left-1/2 z-30 flex w-max max-w-[96vw] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 rounded-3xl px-3 py-2 transition-all duration-200 md:flex-nowrap md:gap-2 md:rounded-full md:px-4 ${
+        className={`fixed left-1/2 z-30 hidden w-max max-w-[96vw] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 rounded-3xl px-3 py-2 transition-all duration-200 md:flex md:flex-nowrap md:gap-2 md:rounded-full md:px-4 ${
           bottomDockVisible
             ? 'bottom-[138px] md:bottom-[90px]'
             : 'bottom-20 md:bottom-5'
@@ -790,6 +793,118 @@ export default function TeleprompterView({
           </motion.button>
         </div>
       </aside>
+      {/* Phones (< 768px): floating Putar/Jeda + bottom drawer for speed and font size */}
+      <motion.button
+        type="button"
+        disabled={!hasContent}
+        whileTap={{ scale: PRESS_SCALE }}
+        onClick={() => setIsPlaying((p) => !p)}
+        aria-label={isPlaying ? 'Jeda teleprompter' : 'Mulai teleprompter'}
+        className={`ocean-active-pill fixed right-4 z-30 flex h-14 cursor-pointer items-center gap-2 rounded-full px-6 text-sm font-bold shadow-xl disabled:opacity-40 md:hidden ${
+          bottomDockVisible ? 'bottom-[138px]' : 'bottom-20'
+        }`}
+      >
+        {isPlaying ? (
+          <Pause size={18} strokeWidth={2} className="fill-current" />
+        ) : (
+          <Play size={18} strokeWidth={2} className="fill-current" />
+        )}
+        <span>{isPlaying ? 'Jeda' : 'Putar'}</span>
+      </motion.button>
+
+      <motion.button
+        type="button"
+        whileTap={{ scale: PRESS_SCALE }}
+        onClick={() => setDrawerOpen(true)}
+        aria-label="Buka kontrol kecepatan dan ukuran huruf"
+        className={`fixed left-4 z-30 flex h-14 w-14 cursor-pointer items-center justify-center rounded-full md:hidden ${
+          isLight ? 'ocean-glass text-[#071B2B]' : 'ocean-glass-dark text-[#F8FAFC]'
+        } ${bottomDockVisible ? 'bottom-[138px]' : 'bottom-20'}`}
+      >
+        <SlidersHorizontal size={20} strokeWidth={1.75} />
+      </motion.button>
+
+      <MobileSheet
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        label="Kontrol Teleprompter"
+        isLight={isLight}
+      >
+        <div className="space-y-5">
+          <div>
+            <div className="mb-2 flex items-center justify-between text-xs font-semibold">
+              <span>Kecepatan</span>
+              <span className="tabular-nums">{SPEED_KPM[speedLevel] ?? 140} KPM</span>
+            </div>
+            <ElasticScrubber
+              value={speedLevel}
+              min={1}
+              max={10}
+              step={1}
+              onChange={(val) => setSpeedLevel(Math.round(val))}
+              ariaLabel="Kecepatan gulir teleprompter"
+              isLight={isLight}
+              className="w-full py-2"
+            />
+          </div>
+          <div>
+            <div className="mb-2 flex items-center justify-between text-xs font-semibold">
+              <span>Ukuran Huruf</span>
+              <span className="tabular-nums">{fontSize}px</span>
+            </div>
+            <ElasticScrubber
+              value={fontSize}
+              min={24}
+              max={56}
+              step={2}
+              onChange={(val) => setFontSize(Math.round(val))}
+              ariaLabel="Ukuran huruf teleprompter"
+              isLight={isLight}
+              className="w-full py-2"
+            />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                ['Jeda Napas', breathCues, () => setBreathCues((b) => !b)],
+                ['Cermin', mirrorMode, () => setMirrorMode((m) => !m)],
+                ...(onToggleParticles
+                  ? ([['Partikel', particlesEnabled, onToggleParticles]] as const)
+                  : []),
+              ] as const
+            ).map(([label, on, toggle]) => (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={on}
+                onClick={toggle}
+                className={`min-h-11 cursor-pointer rounded-full px-4 text-xs font-semibold ${
+                  on
+                    ? 'ocean-active-pill'
+                    : isLight
+                      ? 'bg-[#EEF7F8] text-[#071B2B]'
+                      : 'bg-white/[0.06] text-[#F8FAFC]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => {
+                handleReset();
+                setDrawerOpen(false);
+              }}
+              className={`inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-semibold ${
+                isLight ? 'bg-[#EEF7F8] text-[#071B2B]' : 'bg-white/[0.06] text-[#F8FAFC]'
+              }`}
+            >
+              <RotateCcw size={13} strokeWidth={1.75} />
+              Ulang
+            </button>
+          </div>
+        </div>
+      </MobileSheet>
     </section>
   );
 }
