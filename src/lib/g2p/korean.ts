@@ -4,24 +4,28 @@
  * aspiration, palatalization, nasalization, liquidization, tensification, and voicing).
  */
 
-const HANGUL_BASE = 0xac00;
+export const HANGUL_BASE = 0xac00;
 const HANGUL_END = 0xd7a3;
 
-const INITIALS = [
+export const HANGUL_INITIALS = [
   'ㄱ', 'ㄲ', 'ㄴ', 'ㄷ', 'ㄸ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅃ', 'ㅅ',
   'ㅆ', 'ㅇ', 'ㅈ', 'ㅉ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ',
 ];
 
-const MEDIALS = [
+export const HANGUL_MEDIALS = [
   'ㅏ', 'ㅐ', 'ㅑ', 'ㅒ', 'ㅓ', 'ㅔ', 'ㅕ', 'ㅖ', 'ㅗ', 'ㅘ',
   'ㅙ', 'ㅚ', 'ㅛ', 'ㅜ', 'ㅝ', 'ㅞ', 'ㅟ', 'ㅠ', 'ㅡ', 'ㅢ', 'ㅣ',
 ];
 
-const FINALS = [
+export const HANGUL_FINALS = [
   '', 'ㄱ', 'ㄲ', 'ㄳ', 'ㄴ', 'ㄵ', 'ㄶ', 'ㄷ', 'ㄹ', 'ㄺ',
   'ㄻ', 'ㄼ', 'ㄽ', 'ㄾ', 'ㄿ', 'ㅀ', 'ㅁ', 'ㅂ', 'ㅄ', 'ㅅ',
   'ㅆ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ',
 ];
+
+const INITIALS = HANGUL_INITIALS;
+const MEDIALS = HANGUL_MEDIALS;
+const FINALS = HANGUL_FINALS;
 
 const MEDIAL_IPA: Record<string, string[]> = {
   'ㅏ': ['a'],
@@ -100,7 +104,7 @@ const ASPIRATE: Record<string, string> = {
   'ㅈ': 'ㅊ',
 };
 
-interface JamoSyllable {
+export interface JamoSyllable {
   ini: string;
   med: string;
   fin: string;
@@ -122,7 +126,7 @@ function isYGlideVowel(med: string): boolean {
   return med === 'ㅑ' || med === 'ㅕ' || med === 'ㅛ' || med === 'ㅠ' || med === 'ㅖ' || med === 'ㅒ';
 }
 
-function decomposeWord(word: string): JamoSyllable[] {
+export function decomposeWord(word: string): JamoSyllable[] {
   const sylls: JamoSyllable[] = [];
   for (let i = 0; i < word.length; i++) {
     const code = word.charCodeAt(i);
@@ -141,7 +145,7 @@ function decomposeWord(word: string): JamoSyllable[] {
   return sylls;
 }
 
-function applyPhonologicalRules(sylls: JamoSyllable[], applyTensification = true): void {
+export function applyPhonologicalRules(sylls: JamoSyllable[], applyTensification = true): void {
   for (let i = 0; i < sylls.length - 1; i++) {
     const cur = sylls[i];
     const nxt = sylls[i + 1];

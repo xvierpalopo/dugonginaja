@@ -12,7 +12,7 @@ import type {
   SourceLanguageSelection,
   SourceToken,
 } from '../types';
-import { hasHanzi, hasKana, hasUnknownHanzi } from './chinese';
+import { chineseWordToIpa, hasHanzi, hasKana, hasUnknownHanzi } from './chinese';
 import {
   detectLatinClauseLang,
   formatDetectedSummary,
@@ -431,7 +431,7 @@ export async function runStage1G2P(
           const ipa = isMandarinWord
             ? hasUnknownHanzi(tok.text)
               ? await phonemizeSingleEspeakWord(tok.text, 'cmn')
-              : ''
+              : chineseWordToIpa(tok.text)
             : await phonemizeSingleEspeakWord(g2pText, 'en-us');
           lineWords.push({
             wordIndex: wIdx,

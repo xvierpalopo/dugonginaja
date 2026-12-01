@@ -4,6 +4,7 @@ import type {
   PipelineResult,
   SourceLanguageSelection,
   TargetReaderProfile,
+  TargetScript,
 } from '../lib/types';
 
 export type PhoneticWorkerRequest =
@@ -18,6 +19,8 @@ export type PhoneticWorkerRequest =
       type: 'infer';
       text: string;
       lang: SourceLanguageSelection;
+      targetScript?: TargetScript;
+      mode?: 'santai' | 'rapi' | 'presisi';
       options?: PipelineOptions;
     };
 
@@ -69,7 +72,14 @@ self.onmessage = (event: MessageEvent<PhoneticWorkerRequest>) => {
       }
 
       if (msg.type === 'infer') {
-        const result = await runPhoneticPipeline(msg.text, msg.lang, msg.options);
+        const mergedOptions: PipelineOptions = {
+          ...msg.options,
+          ...(msg.targetScript ? { targetScript: msg.targetScript } : {}),
+          ...(msg.mode
+            ? { readingStyle: msg.mode === 'presisi' ? 'rapi' : msg.mode }
+            : {}),
+        };
+        const result = await runPhoneticPipeline(msg.text, msg.lang, mergedOptions);
         self.postMessage({
           id: msg.id,
           type: 'infer_done',

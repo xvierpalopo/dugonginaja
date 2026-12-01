@@ -587,19 +587,14 @@ export function mandarinIpaToEasyLyrics(
 }
 
 /**
- * Converts Mandarin Hanzi (or tone-marked Pinyin) into clean space-separated Indonesian reading.
+ * Extracts normalized unaccented Pinyin syllables from Mandarin Hanzi or whitespace-separated Pinyin.
  */
-export function chineseWordToEasyLyrics(
-  text: string,
-  readingStyle: ReadingStyle = 'santai',
-  fallbackIpa?: string
-): string {
+export function extractMandarinPinyinSyllables(text: string): string[] | null {
   if (!hasHanzi(text)) {
-    const tokens = text
+    return text
       .split(/\s+/)
-      .map(pinyinSyllableToIndonesian)
+      .map((item) => normalizePinyinAscii(item).replace(/[1-5]/g, ''))
       .filter(Boolean);
-    return readingStyle === 'santai' ? tokens.join(' ') : tokens.join('');
   }
 
   const syllables: string[] = [];
@@ -612,7 +607,8 @@ export function chineseWordToEasyLyrics(
       const phrasePy = ZH_PHRASE_PINYIN[sub];
       if (phrasePy) {
         for (const s of phrasePy) {
-          syllables.push(pinyinSyllableToIndonesian(s));
+          const clean = normalizePinyinAscii(s).replace(/[1-5]/g, '');
+          if (clean) syllables.push(clean);
         }
         idx += len;
         matched = true;
@@ -624,18 +620,200 @@ export function chineseWordToEasyLyrics(
     const ch = text[idx];
     const charPy = CHAR_TO_PINYIN[ch];
     if (charPy) {
-      syllables.push(pinyinSyllableToIndonesian(charPy));
-    } else if (fallbackIpa && idx === 0 && syllables.length === 0) {
-      return mandarinIpaToEasyLyrics(fallbackIpa, readingStyle) || text;
+      syllables.push(normalizePinyinAscii(charPy).replace(/[1-5]/g, ''));
     } else if (HANZI_RE.test(ch)) {
-      if (fallbackIpa) {
-        return mandarinIpaToEasyLyrics(fallbackIpa, readingStyle) || text;
-      }
-      syllables.push(ch);
+      return null;
     }
     idx += 1;
   }
 
-  if (syllables.length === 0) return text;
-  return readingStyle === 'santai' ? syllables.join(' ') : syllables.join('');
+  return syllables.length > 0 ? syllables : null;
+}
+
+function pinyinSyllableToIpaTokens(syllable: string): string[] {
+  const s = normalizePinyinAscii(syllable).replace(/[1-5]/g, '');
+  if (!s) return [];
+
+  if (s === 'ye') return ['j', 'ɛ'];
+  if (s === 'ya') return ['j', 'a'];
+  if (s === 'yo') return ['j', 'o'];
+  if (s === 'yi') return ['i'];
+  if (s === 'yu') return ['y'];
+  if (s === 'yin') return ['i', 'n'];
+  if (s === 'ying') return ['i', 'ŋ'];
+  if (s === 'you') return ['j', 'oʊ'];
+  if (s === 'yong') return ['j', 'ʊ', 'ŋ'];
+  if (s === 'yan') return ['j', 'ɛ', 'n'];
+  if (s === 'yang') return ['j', 'a', 'ŋ'];
+  if (s === 'yao') return ['j', 'aʊ'];
+  if (s === 'yue') return ['ɥ', 'e'];
+  if (s === 'yuan') return ['ɥ', 'ɛ', 'n'];
+  if (s === 'yun') return ['y', 'n'];
+
+  let ini = '';
+  let fin = s;
+  let apic = false;
+  if (s.startsWith('zh')) {
+    ini = 'tʂ';
+    fin = s.slice(2);
+    apic = true;
+  } else if (s.startsWith('ch')) {
+    ini = 'tʂʰ';
+    fin = s.slice(2);
+    apic = true;
+  } else if (s.startsWith('sh')) {
+    ini = 'ʂ';
+    fin = s.slice(2);
+    apic = true;
+  } else if (s.startsWith('r') && s.length > 1) {
+    ini = 'ɻ';
+    fin = s.slice(1);
+    apic = true;
+  } else if (s.startsWith('z')) {
+    ini = 'ts';
+    fin = s.slice(1);
+    apic = true;
+  } else if (s.startsWith('c')) {
+    ini = 'tsʰ';
+    fin = s.slice(1);
+    apic = true;
+  } else if (s.startsWith('s')) {
+    ini = 's';
+    fin = s.slice(1);
+    apic = true;
+  } else if (s.startsWith('j')) {
+    ini = 'tɕ';
+    fin = s.slice(1);
+  } else if (s.startsWith('q')) {
+    ini = 'tɕʰ';
+    fin = s.slice(1);
+  } else if (s.startsWith('x')) {
+    ini = 'ɕ';
+    fin = s.slice(1);
+  } else if (s.startsWith('w')) {
+    ini = 'w';
+    fin = s.slice(1);
+  } else if (/^[bpmfdtnlgkh]/.test(s)) {
+    const ch = s[0];
+    ini =
+      ch === 'p'
+        ? 'pʰ'
+        : ch === 'b'
+          ? 'p'
+          : ch === 't'
+            ? 'tʰ'
+            : ch === 'd'
+              ? 't'
+              : ch === 'k'
+                ? 'kʰ'
+                : ch === 'g'
+                  ? 'k'
+                  : ch === 'h'
+                    ? 'x'
+                    : ch;
+    fin = s.slice(1);
+  }
+
+  const out: string[] = [];
+  if (ini) out.push(ini);
+
+  if (apic && fin === 'i') {
+    out.push('ɯ');
+    return out;
+  }
+  if (fin === 'e' && !s.startsWith('j') && !s.startsWith('y')) {
+    out.push('ɤ');
+    return out;
+  }
+  if (fin === 'ao') {
+    out.push('aʊ');
+    return out;
+  }
+  if (fin === 'ai') {
+    out.push('aɪ');
+    return out;
+  }
+  if (fin === 'ei') {
+    out.push('eɪ');
+    return out;
+  }
+  if (fin === 'ou') {
+    out.push('oʊ');
+    return out;
+  }
+  if (fin === 'ui') {
+    out.push('w', 'eɪ');
+    return out;
+  }
+  if (fin === 'iu') {
+    out.push('j', 'oʊ');
+    return out;
+  }
+  if (fin === 'uo') {
+    out.push('w', 'o');
+    return out;
+  }
+  if (fin === 'iao') {
+    out.push('j', 'aʊ');
+    return out;
+  }
+  if (fin === 'ian') {
+    out.push('j', 'ɛ', 'n');
+    return out;
+  }
+  if (fin === 'iang') {
+    out.push('j', 'a', 'ŋ');
+    return out;
+  }
+  if (fin === 'ie') {
+    out.push('j', 'e');
+    return out;
+  }
+  if (fin === 'iong') {
+    out.push('j', 'ʊ', 'ŋ');
+    return out;
+  }
+  if (fin === 'ang' || fin === 'ong' || fin === 'eng' || fin === 'ing') {
+    const v = fin === 'eng' ? 'ə' : fin === 'ong' ? 'ʊ' : fin[0];
+    out.push(v, 'ŋ');
+    return out;
+  }
+  if (fin === 'en') {
+    out.push('ə', 'n');
+    return out;
+  }
+  if (fin === 'v' || fin === 'u') {
+    out.push((ini === 'tɕ' || ini === 'tɕʰ' || ini === 'ɕ') ? 'y' : 'u');
+    return out;
+  }
+  for (const ch of fin) {
+    out.push(ch === 'g' ? 'ŋ' : ch === 'v' ? 'y' : ch);
+  }
+  return out;
+}
+
+export function chineseWordToIpa(text: string): string {
+  const sylls = extractMandarinPinyinSyllables(text);
+  if (!sylls) return '';
+  return sylls.flatMap(pinyinSyllableToIpaTokens).join('_');
+}
+
+/**
+ * Converts Mandarin Hanzi (or tone-marked Pinyin) into clean space-separated Indonesian reading.
+ */
+export function chineseWordToEasyLyrics(
+  text: string,
+  readingStyle: ReadingStyle = 'santai',
+  fallbackIpa?: string
+): string {
+  const pinyinSylls = extractMandarinPinyinSyllables(text);
+  if (pinyinSylls) {
+    const mapped = pinyinSylls.map(pinyinSyllableToIndonesian).filter(Boolean);
+    return readingStyle === 'santai' ? mapped.join(' ') : mapped.join('');
+  }
+
+  if (fallbackIpa) {
+    return mandarinIpaToEasyLyrics(fallbackIpa, readingStyle) || text;
+  }
+  return text;
 }

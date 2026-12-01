@@ -5,6 +5,7 @@ import type {
   ProcessedLyricLine,
   ReadingStyle,
   SourceLanguageSelection,
+  TargetScript,
 } from '../types';
 
 export interface BatchCancelToken {
@@ -22,7 +23,8 @@ export async function processLyricsInBatches(
   cancelToken: BatchCancelToken,
   protectEntities = true,
   readingStyle: ReadingStyle = 'santai',
-  convertEnglishInMixed = true
+  convertEnglishInMixed = true,
+  targetScript: TargetScript = 'id'
 ): Promise<ProcessedLyricLine[]> {
   const total = lines.length;
   const output: ProcessedLyricLine[] = [];
@@ -62,6 +64,7 @@ export async function processLyricsInBatches(
       protectEntities,
       readingStyle,
       convertEnglishInMixed: hasAsianInSong ? convertEnglishInMixed : true,
+      targetScript,
     });
 
     if (cancelToken.cancelled) break;

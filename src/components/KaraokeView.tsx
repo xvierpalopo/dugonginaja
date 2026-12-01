@@ -43,6 +43,7 @@ import {
   type SubtitleLanguageMode,
 } from '@/lib/export/subtitles';
 import { buildFavoriteTrackKey } from '@/lib/favorites';
+import { TARGET_SCRIPT_CHOICES } from '@/lib/languages';
 import { formatClock, formatOffset } from '@/lib/lyrics/lrc-parser';
 import { detectMusicPlatformUrl } from '@/lib/lyrics/music-url';
 import { DEMO_LRC_TRACKS } from '@/lib/lyrics/samples';
@@ -67,6 +68,7 @@ import type {
   SourceLanguageSelection,
   SpotifyCurrentlyPlaying,
   SpotifyTrackItem,
+  TargetScript,
   YouTubeSearchResult,
 } from '@/lib/types';
 import { SpotifyLogoIcon } from './BrandIcons';
@@ -236,6 +238,8 @@ interface KaraokeViewProps {
   onToggleTheme: () => void;
   readingStyle: ReadingStyle;
   onToggleReadingStyle: () => void;
+  targetScript: TargetScript;
+  onChangeTargetScript: (script: TargetScript) => void;
   protectEntities: boolean;
   onToggleProtectEntities: () => void;
   convertEnglishInMixed: boolean;
@@ -257,6 +261,8 @@ export default function KaraokeView({
   onToggleTheme,
   readingStyle,
   onToggleReadingStyle,
+  targetScript,
+  onChangeTargetScript,
   protectEntities,
   onToggleProtectEntities,
   convertEnglishInMixed,
@@ -1079,6 +1085,44 @@ export default function KaraokeView({
             }`}
           />
         </button>
+
+        <fieldset
+          className={`space-y-1.5 rounded-2xl px-3 py-2.5 ${
+            isLightStage ? 'bg-[#EEF7F8]' : 'bg-white/[0.04]'
+          }`}
+        >
+          <legend
+            className={`text-[11px] font-bold tracking-wide uppercase ${
+              isLightStage ? 'text-[#0E6370]' : 'text-[#94A3B8]'
+            }`}
+          >
+            Target Cara Baca
+          </legend>
+          <div className="space-y-1">
+            {TARGET_SCRIPT_CHOICES.map((opt) => {
+              const active = targetScript === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onChangeTargetScript(opt.id)}
+                  className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-2.5 py-1.5 text-left text-xs font-semibold transition-colors ${
+                    active
+                      ? isLightStage
+                        ? 'bg-[#0E6370] text-white'
+                        : 'bg-[#38BDF8] text-[#04101B]'
+                      : isLightStage
+                        ? 'bg-white/80 text-[#071B2B] hover:bg-white'
+                        : 'bg-white/[0.05] text-[#F8FAFC] hover:bg-white/[0.1]'
+                  }`}
+                >
+                  <span>{opt.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
 
         <div
           className={`flex items-center justify-between gap-2 rounded-2xl px-3 py-2 ${

@@ -41,6 +41,7 @@ import type {
   SourceLanguageSelection,
   SpotifyCurrentlyPlaying,
   SpotifyTrackItem,
+  TargetScript,
   YouTubeSearchResult,
 } from '@/lib/types';
 
@@ -248,6 +249,7 @@ interface UsePersistentKaraokePlayerOptions {
   selectedLang: SourceLanguageSelection;
   onSelectLang: (lang: SourceLanguageSelection) => void;
   readingStyle: ReadingStyle;
+  targetScript?: TargetScript;
   protectEntities: boolean;
   convertEnglishInMixed: boolean;
   customDict: CustomDictMap;
@@ -270,6 +272,7 @@ export function usePersistentKaraokePlayer({
   selectedLang,
   onSelectLang,
   readingStyle,
+  targetScript = 'id',
   protectEntities,
   convertEnglishInMixed,
   customDict,
@@ -468,7 +471,8 @@ export function usePersistentKaraokePlayer({
       cancelToken,
       protectEntities,
       readingStyle,
-      convertEnglishInMixed
+      convertEnglishInMixed,
+      targetScript
     )
       .then((res) => {
         if (cancelToken.cancelled) return;
@@ -484,7 +488,7 @@ export function usePersistentKaraokePlayer({
     return () => {
       cancelToken.cancelled = true;
     };
-  }, [parsedLines, selectedLang, protectEntities, readingStyle, convertEnglishInMixed]);
+  }, [parsedLines, selectedLang, protectEntities, readingStyle, convertEnglishInMixed, targetScript]);
 
   // Timer RAF loop
   useEffect(() => {

@@ -20,6 +20,8 @@ export type StressStyle = 'kapital' | 'bold' | 'clean';
 
 export type ReadingStyle = 'santai' | 'rapi';
 
+export type TargetScript = 'id' | 'ko' | 'ja' | 'en' | 'romaji';
+
 export type AppMode = 'dokumen' | 'teleprompter' | 'karaoke';
 
 export type KaraokeSyncSource = 'timer' | 'audio' | 'youtube' | 'spotify' | 'spotify_companion';

@@ -79,7 +79,7 @@ const HIRAGANA_START = 0x3041;
 const HIRAGANA_END = 0x3096;
 const KATAKANA_OFFSET = 0x60;
 
-function toKatakana(text: string): string {
+export function toKatakana(text: string): string {
   let out = '';
   for (let i = 0; i < text.length; i++) {
     const code = text.charCodeAt(i);

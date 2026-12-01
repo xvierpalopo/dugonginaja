@@ -3,7 +3,72 @@ import type {
   SourceLanguageCode,
   SourceLanguageSelection,
   TargetReaderProfile,
+  TargetScript,
 } from './types';
+
+export interface TargetScriptOption {
+  id: TargetScript;
+  flag: string;
+  label: string;
+  shortBadge: string;
+  description: string;
+}
+
+export const TARGET_SCRIPT_STORAGE_KEY = 'dugongin-target-script';
+
+export const DEFAULT_TARGET_SCRIPT: TargetScript = 'id';
+
+export const TARGET_SCRIPT_CHOICES: TargetScriptOption[] = [
+  {
+    id: 'id',
+    flag: '🇮🇩',
+    label: '🇮🇩 Bahasa Indonesia (Lafal Santai)',
+    shortBadge: 'Baca: Bahasa Indonesia',
+    description: 'Ejaan santai bahasa Indonesia',
+  },
+  {
+    id: 'ko',
+    flag: '🇰🇷',
+    label: '🇰🇷 Hangul (한글)',
+    shortBadge: 'Baca: 한글 Hangul',
+    description: 'Transliterasi ke blok huruf Korea',
+  },
+  {
+    id: 'ja',
+    flag: '🇯🇵',
+    label: '🇯🇵 Katakana (カタカナ)',
+    shortBadge: 'Baca: カタカナ Katakana',
+    description: 'Transliterasi ke Katakana Jepang',
+  },
+  {
+    id: 'en',
+    flag: '🇬🇧',
+    label: '🇬🇧 English Phonics',
+    shortBadge: 'Read: English Phonics',
+    description: 'Ejaan fonetik pembaca bahasa Inggris',
+  },
+  {
+    id: 'romaji',
+    flag: '🌐',
+    label: '🌐 Romaji / Alfabet Standar',
+    shortBadge: 'Baca: Romaji Standar',
+    description: 'Romanisasi standar tanpa diakritik',
+  },
+];
+
+export function isValidTargetScript(value: unknown): value is TargetScript {
+  return (
+    value === 'id' ||
+    value === 'ko' ||
+    value === 'ja' ||
+    value === 'en' ||
+    value === 'romaji'
+  );
+}
+
+export function getTargetScriptOption(script: TargetScript): TargetScriptOption {
+  return TARGET_SCRIPT_CHOICES.find((item) => item.id === script) ?? TARGET_SCRIPT_CHOICES[0];
+}
 
 export const TARGET_READER_PROFILES: TargetReaderProfile[] = [
   {

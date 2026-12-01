@@ -24,8 +24,11 @@ import {
 } from '@/lib/history';
 import {
   ACTIVE_TARGET_PROFILE,
+  DEFAULT_TARGET_SCRIPT,
   SOURCE_LANGUAGE_CHOICES,
-  TARGET_READER_PROFILES,
+  TARGET_SCRIPT_CHOICES,
+  TARGET_SCRIPT_STORAGE_KEY,
+  isValidTargetScript,
 } from '@/lib/languages';
 import { PRESS_SCALE, VIEW_ENTER, VIEW_EXIT } from '@/lib/motion';
 import {
@@ -40,6 +43,7 @@ import type {
   PipelineResult,
   ReadingStyle,
   SourceLanguageSelection,
+  TargetScript,
 } from '@/lib/types';
 import {
   runPhoneticPipelineViaWorker,
@@ -66,6 +70,7 @@ export default function Workspace() {
 
   const [selectedLang, setSelectedLang] = useState<SourceLanguageSelection>('auto');
   const [readingStyle, setReadingStyle] = useState<ReadingStyle>('santai');
+  const [targetScript, setTargetScript] = useState<TargetScript>(DEFAULT_TARGET_SCRIPT);
   const [protectEntities, setProtectEntities] = useState<boolean>(true);
   const [convertEnglishInMixed, setConvertEnglishInMixed] = useState<boolean>(true);
   const [text, setText] = useState<string>('');
@@ -106,6 +111,15 @@ export default function Workspace() {
     }
     setCustomDict(loadCustomDict());
     setHistoryItems(loadHistory());
+
+    try {
+      const savedScript = localStorage.getItem(TARGET_SCRIPT_STORAGE_KEY);
+      if (isValidTargetScript(savedScript)) {
+        setTargetScript(savedScript);
+      }
+    } catch {
+      // Ignore storage errors
+    }
 
     try {
       const params = new URLSearchParams(window.location.search);
@@ -160,6 +174,15 @@ export default function Workspace() {
     });
   }, []);
 
+  const handleChangeTargetScript = useCallback((nextScript: TargetScript) => {
+    setTargetScript(nextScript);
+    try {
+      localStorage.setItem(TARGET_SCRIPT_STORAGE_KEY, nextScript);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
   useEffect(() => {
     if (!focusMode) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -211,6 +234,7 @@ export default function Workspace() {
         protectEntities,
         readingStyle,
         convertEnglishInMixed,
+        targetScript,
       })
         .then((res) => {
           if (seq !== requestSeqRef.current) return;
@@ -224,7 +248,7 @@ export default function Workspace() {
     }, 100);
 
     return () => clearTimeout(timer);
-  }, [text, selectedLang, protectEntities, readingStyle, convertEnglishInMixed]);
+  }, [text, selectedLang, protectEntities, readingStyle, convertEnglishInMixed, targetScript]);
 
   const displayParagraphs = useMemo(
     () => applyCustomDictToParagraphs(result.paragraphs, customDict),
@@ -275,6 +299,7 @@ export default function Workspace() {
     selectedLang,
     onSelectLang: setSelectedLang,
     readingStyle,
+    targetScript,
     protectEntities,
     convertEnglishInMixed,
     customDict,
@@ -477,19 +502,18 @@ export default function Workspace() {
                           <span className="sr-only">Target bahasa pembaca</span>
                           <select
                             aria-label="Target bahasa pembaca"
-                            value={ACTIVE_TARGET_PROFILE.id}
-                            onChange={() => {}}
-                            className="cursor-pointer appearance-none rounded-full bg-[var(--surface-low)] py-1.5 pr-7 pl-3.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--surface-high)] focus:outline-none"
+                            value={targetScript}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (isValidTargetScript(val)) {
+                                handleChangeTargetScript(val);
+                              }
+                            }}
+                            className="cursor-pointer appearance-none rounded-full bg-[var(--surface-low)] py-1.5 pr-7 pl-3.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--surface-high)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0E6370] dark:focus-visible:outline-[#38BDF8]"
                           >
-                            {TARGET_READER_PROFILES.map((profile) => (
-                              <option
-                                key={profile.id}
-                                value={profile.id}
-                                disabled={profile.status === 'planned'}
-                              >
-                                {profile.status === 'active'
-                                  ? profile.shortBadge
-                                  : profile.label}
+                            {TARGET_SCRIPT_CHOICES.map((opt) => (
+                              <option key={opt.id} value={opt.id}>
+                                {opt.shortBadge}
                               </option>
                             ))}
                           </select>
@@ -530,9 +554,35 @@ export default function Workspace() {
                           triggerRef={teksSettingsTriggerRef}
                           fallbackOrigin="top right"
                           ariaLabel="Pengaturan Mode Teks"
-                          className="ocean-glass absolute top-full right-0 z-30 mt-2 w-72 space-y-3 rounded-3xl p-4 shadow-2xl dark:border-white/15 dark:bg-[#0B0D13]/95"
+                          className="absolute top-full right-0 z-30 mt-2 w-[304px] space-y-3 rounded-3xl border border-[var(--border)] bg-[#FFFDF9]/98 p-4 shadow-2xl backdrop-blur-2xl dark:border-white/15 dark:bg-[#0B0D13]/96"
                         >
-                          <div>
+                          <fieldset className="space-y-1.5">
+                            <legend className="mb-1.5 text-[11px] font-bold tracking-wide text-[#0E6370] uppercase dark:text-[#F8FAFC]">
+                              Target Cara Baca
+                            </legend>
+                            <div className="space-y-1">
+                              {TARGET_SCRIPT_CHOICES.map((opt) => {
+                                const active = targetScript === opt.id;
+                                return (
+                                  <button
+                                    key={opt.id}
+                                    type="button"
+                                    aria-pressed={active}
+                                    onClick={() => handleChangeTargetScript(opt.id)}
+                                    className={`flex w-full cursor-pointer items-center justify-between rounded-2xl px-3 py-1.5 text-left text-xs font-semibold transition-colors ${
+                                      active
+                                        ? 'bg-[#0E6370] text-white dark:bg-[#38BDF8] dark:text-[#04101B]'
+                                        : 'bg-[var(--surface-low)] text-[var(--ink)] hover:bg-[var(--surface-subtle)]'
+                                    }`}
+                                  >
+                                    <span>{opt.label}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </fieldset>
+
+                          <div className="border-t border-[var(--border)] pt-2.5">
                             <p className="mb-1.5 text-[11px] font-bold tracking-wide text-[#0E6370] uppercase dark:text-[#F8FAFC]">
                               Gaya Baca
                             </p>
@@ -716,6 +766,8 @@ export default function Workspace() {
                           prev === 'santai' ? 'rapi' : 'santai'
                         )
                       }
+                      targetScript={targetScript}
+                      onChangeTargetScript={handleChangeTargetScript}
                       protectEntities={protectEntities}
                       onToggleProtectEntities={() => setProtectEntities((v) => !v)}
                       convertEnglishInMixed={convertEnglishInMixed}

@@ -117,6 +117,7 @@ export async function runPhoneticPipelineViaWorker(
         type: 'infer',
         text,
         lang,
+        ...(options.targetScript ? { targetScript: options.targetScript } : {}),
         options,
       } satisfies PhoneticWorkerRequest);
     });

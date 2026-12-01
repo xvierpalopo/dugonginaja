@@ -8,7 +8,7 @@ import { hasThai, thaiWordToEasyLyrics } from './g2p/thai';
 import { warmAcronymClassifier } from './ml/acronym-classifier';
 import { applyConnectedSpeech } from './ml/connected-speech';
 import { inferPhonemesBatch, loadOnnxModel } from './ml/onnx-engine';
-import { buildCasualReadingWord, buildWordSyllables } from './ml/syllabifier';
+import { renderWordForTargetScript } from './phonetics/targets';
 import type {
   AlignedWord,
   EngineStatus,
@@ -18,6 +18,7 @@ import type {
   ReadingStyle,
   SourceLanguageSelection,
   TargetReaderProfile,
+  TargetScript,
 } from './types';
 
 export async function warmPipeline(
@@ -48,6 +49,7 @@ export interface PipelineOptions {
   protectEntities?: boolean;
   readingStyle?: ReadingStyle;
   convertEnglishInMixed?: boolean;
+  targetScript?: TargetScript;
 }
 
 const FULLWIDTH_PUNCT_MAP: Record<string, string> = {
@@ -65,8 +67,12 @@ const FULLWIDTH_PUNCT_MAP: Record<string, string> = {
 
 const ATTACHING_CLOSING_PUNCT_RE = /^[,.\!?:;\)\]\}”’'"]+$/;
 const SPACE_AFTER_PUNCT_RE = /[,.\!?:;]$/;
+const KATAKANA_CHAR_RE = /[\u30A0-\u30FF]/;
 
-function normalizeOutputPunctuationAndSpacing(tokens: OutputToken[]): OutputToken[] {
+function normalizeOutputPunctuationAndSpacing(
+  tokens: OutputToken[],
+  targetScript: TargetScript = 'id'
+): OutputToken[] {
   const normalized: OutputToken[] = [];
 
   for (let idx = 0; idx < tokens.length; idx++) {
@@ -97,6 +103,20 @@ function normalizeOutputPunctuationAndSpacing(tokens: OutputToken[]): OutputToke
       if (!prev || prev.kind === 'space') {
         continue;
       }
+
+      if (targetScript === 'ja' && prev.kind === 'word') {
+        const nextWordTok = tokens[idx + 1];
+        if (
+          nextWordTok?.kind === 'word' &&
+          KATAKANA_CHAR_RE.test(prev.word.readingText) &&
+          KATAKANA_CHAR_RE.test(nextWordTok.word.readingText) &&
+          (prev.word.detectedLang !== 'ja' || nextWordTok.word.detectedLang !== 'ja')
+        ) {
+          normalized.push({ kind: 'punct', text: '・' });
+          continue;
+        }
+      }
+
       normalized.push({ kind: 'space', text: ' ' });
       continue;
     }
@@ -146,6 +166,10 @@ export async function runPhoneticPipeline(
     'modelUrl' in profileOrOptions
       ? true
       : (profileOrOptions.convertEnglishInMixed ?? true);
+  const targetScript: TargetScript =
+    'modelUrl' in profileOrOptions
+      ? 'id'
+      : (profileOrOptions.targetScript ?? 'id');
 
   if (!text.trim()) {
     return {
@@ -170,10 +194,14 @@ export async function runPhoneticPipeline(
     (w.lang === 'tl' && /[a-zA-ZñÑ]/.test(w.surface));
 
   const ipaInputs = allWords.map((w) =>
-    isDirectEasyWord(w) ? { ipa: '', lang: 'id' as const } : { ipa: w.ipa, lang: w.lang }
+    targetScript !== 'id' || isDirectEasyWord(w)
+      ? { ipa: '', lang: 'id' as const }
+      : { ipa: w.ipa, lang: w.lang }
   );
 
-  const hasModelInputs = ipaInputs.some((item) => item.lang !== 'id' && Boolean(item.ipa));
+  const hasModelInputs =
+    targetScript === 'id' &&
+    ipaInputs.some((item) => item.lang !== 'id' && Boolean(item.ipa));
   const predictions = hasModelInputs
     ? await inferPhonemesBatch(ipaInputs, profile)
     : ipaInputs.map(() => []);
@@ -189,37 +217,55 @@ export async function runPhoneticPipeline(
       : w.surface;
 
     const nativeEasyReading =
-      w.lang === 'ko' && hasHangul(w.surface)
-        ? koreanWordToEasyLyrics(w.surface, readingStyle)
-        : w.lang === 'ja' && w.nativeReading
-          ? katakanaToEasyLyrics(w.nativeReading, readingStyle)
-          : w.lang === 'zh' && hasHanzi(w.surface)
-            ? chineseWordToEasyLyrics(w.surface, readingStyle, w.ipa)
-            : w.lang === 'th' && hasThai(w.surface)
-              ? thaiWordToEasyLyrics(w.surface, readingStyle)
-              : w.lang === 'tl' && /[a-zA-ZñÑ]/.test(w.surface)
-                ? filipinoWordToEasyLyrics(w.surface, readingStyle)
-                : null;
+      targetScript === 'id'
+        ? w.lang === 'ko' && hasHangul(w.surface)
+          ? koreanWordToEasyLyrics(w.surface, readingStyle)
+          : w.lang === 'ja' && w.nativeReading
+            ? katakanaToEasyLyrics(w.nativeReading, readingStyle)
+            : w.lang === 'zh' && hasHanzi(w.surface)
+              ? chineseWordToEasyLyrics(w.surface, readingStyle, w.ipa)
+              : w.lang === 'th' && hasThai(w.surface)
+                ? thaiWordToEasyLyrics(w.surface, readingStyle)
+                : w.lang === 'tl' && /[a-zA-ZñÑ]/.test(w.surface)
+                  ? filipinoWordToEasyLyrics(w.surface, readingStyle)
+                  : null
+        : null;
 
-    const readingText = isProtected
-      ? w.surface
-      : directOverride !== undefined
-        ? directOverride
-        : nativeEasyReading !== null
-          ? nativeEasyReading
-          : buildCasualReadingWord(preds, w.lang, casingSurface, readingStyle);
+    let readingText: string;
+    let syllables: AlignedWord['syllables'];
 
-    const resolvedDirect = directOverride ?? nativeEasyReading ?? undefined;
-    const syllables =
-      resolvedDirect !== undefined
-        ? [
-            {
-              text: resolvedDirect,
-              stressed: false,
-              spans: [{ text: resolvedDirect, ipa: '', foreignScore: 0, hint: null }],
-            },
-          ]
-        : buildWordSyllables(preds, w.lang, casingSurface, readingStyle);
+    if (isProtected) {
+      readingText = w.surface;
+      syllables = [
+        {
+          text: w.surface,
+          stressed: false,
+          spans: [{ text: w.surface, ipa: '', foreignScore: 0, hint: null }],
+        },
+      ];
+    } else if (targetScript === 'id' && directOverride !== undefined) {
+      readingText = directOverride;
+      syllables = [
+        {
+          text: directOverride,
+          stressed: false,
+          spans: [{ text: directOverride, ipa: '', foreignScore: 0, hint: null }],
+        },
+      ];
+    } else {
+      const rendered = renderWordForTargetScript({
+        targetScript,
+        ipa: w.ipa,
+        predictions: preds,
+        lang: w.lang,
+        surface: casingSurface,
+        readingStyle,
+        nativeEasyReading,
+        nativeJapaneseReading: w.nativeReading,
+      });
+      readingText = rendered.readingText;
+      syllables = rendered.syllables;
+    }
 
     wordMap.set(w.wordIndex, {
       wordIndex: w.wordIndex,
@@ -251,11 +297,14 @@ export async function runPhoneticPipeline(
       return { kind: tok.kind === 'space' ? 'space' : 'punct', text: tok.text };
     });
 
+    const connected =
+      targetScript === 'id'
+        ? applyConnectedSpeech(outTokens, readingStyle)
+        : outTokens;
+
     return {
       paragraphIndex: pIdx,
-      tokens: normalizeOutputPunctuationAndSpacing(
-        applyConnectedSpeech(outTokens, readingStyle)
-      ),
+      tokens: normalizeOutputPunctuationAndSpacing(connected, targetScript),
     };
   });
 
