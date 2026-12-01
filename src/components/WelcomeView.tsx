@@ -9,7 +9,8 @@ import {
   PRESS_SCALE,
 } from '@/lib/motion';
 import type { AppMode, SpotifyUserProfile } from '@/lib/types';
-import { GoogleLogoIcon, SpotifyLogoIcon, SpotifyMarkIcon } from './BrandIcons';
+import { GoogleLogoIcon, SpotifyMarkIcon } from './BrandIcons';
+import { SpotifyIcon } from './icons/SpotifyIcon';
 import { ArcModalDialog } from './MotionPrimitives';
 
 interface WelcomeViewProps {
@@ -121,7 +122,7 @@ export function WelcomeView({
               onClick={() => onEnterWorkspace('karaoke')}
               className="ocean-glass ocean-pill-btn flex w-full cursor-pointer items-center justify-center gap-2.5 px-7 py-3.5 text-sm font-semibold text-[var(--ink)] hover:border-[#0E6370]/45 dark:hover:border-[#38BDF8]/50 sm:w-auto"
             >
-              <SpotifyLogoIcon className="h-5 w-5" />
+              <SpotifyIcon className="h-5 w-5" />
               <span>Masuk sebagai {spotifyProfile.displayName}</span>
             </motion.button>
           ) : (

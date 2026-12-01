@@ -1,10 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 
 export interface InteractiveParticleFieldProps {
   className?: string;
   paused?: boolean;
+  /** false fades the canvas out over 300ms, then pauses its rAF loop until true again */
+  visible?: boolean;
   theme?: 'light' | 'dark';
 }
 
@@ -141,7 +143,7 @@ const BASE_CONFIG: Omit<
   cameraFovDeg: 40,
   cameraZ: 3.1,
   meshScale: 5.0,
-  maxDeltaTime: 0.1,
+  maxDeltaTime: 0.033,
   timeScale: 1.0,
 };
 
@@ -1449,13 +1451,15 @@ function createCanvas2DEngine(anchors: Float32Array): SimulationEngine | null {
   };
 }
 
-export function InteractiveParticleField({
+function InteractiveParticleFieldImpl({
   className = '',
   paused = false,
+  visible = true,
   theme,
 }: InteractiveParticleFieldProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [domTheme, setDomTheme] = useState<'light' | 'dark'>('dark');
+  const [restoreTick, setRestoreTick] = useState(0);
 
   useEffect(() => {
     if (theme || typeof document === 'undefined') return;
@@ -1478,8 +1482,20 @@ export function InteractiveParticleField({
   const configRef = useRef<AntigravityConfig>(activeConfig);
   configRef.current = activeConfig;
 
-  const pausedRef = useRef<boolean>(paused);
-  pausedRef.current = paused;
+  // Keep animating through the 300ms fade-out, then stop the loop entirely
+  const [fadedOut, setFadedOut] = useState(false);
+  useEffect(() => {
+    if (visible) {
+      setFadedOut(false);
+      return;
+    }
+    const t = setTimeout(() => setFadedOut(true), 300);
+    return () => clearTimeout(t);
+  }, [visible]);
+
+  const effectivePaused = paused || fadedOut;
+  const pausedRef = useRef<boolean>(effectivePaused);
+  pausedRef.current = effectivePaused;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -1535,6 +1551,7 @@ export function InteractiveParticleField({
     let rafId: number | null = null;
     let isOffscreen = false;
     let isDocHidden = document.hidden;
+    let contextLost = false;
 
     let pointerClientX = 0;
     let pointerClientY = 0;
@@ -1561,7 +1578,7 @@ export function InteractiveParticleField({
     let lowFpsStreak = 0;
 
     const shouldRun = () =>
-      !isDocHidden && !isOffscreen && !pausedRef.current && !prefersReduced;
+      !isDocHidden && !isOffscreen && !contextLost && !pausedRef.current && !prefersReduced;
 
     const resolveEffectiveDpr = () =>
       isFpsThrottled ? 1 : Math.min(window.devicePixelRatio || 1, configRef.current.maxDpr);
@@ -1645,6 +1662,16 @@ export function InteractiveParticleField({
         }
       }
     };
+
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      contextLost = true;
+      stopLoop();
+    };
+    // Rebuild the whole engine (effect re-run) once the GPU hands the context back
+    const onContextRestored = () => setRestoreTick((n) => n + 1);
+    canvas.addEventListener('webglcontextlost', onContextLost);
+    canvas.addEventListener('webglcontextrestored', onContextRestored);
 
     const onScroll = () => {
       rectDirty = true;
@@ -1846,14 +1873,16 @@ export function InteractiveParticleField({
       window.removeEventListener('resize', onResize);
       resizeObserver?.disconnect();
       intersectionObserver?.disconnect();
+      canvas.removeEventListener('webglcontextlost', onContextLost);
+      canvas.removeEventListener('webglcontextrestored', onContextRestored);
       engine.dispose();
       canvas.remove();
     };
-  }, [resolvedTheme]);
+  }, [resolvedTheme, restoreTick]);
 
   useEffect(() => {
     containerRef.current?.dispatchEvent(new Event('antigravity:sync'));
-  }, [paused, resolvedTheme]);
+  }, [effectivePaused, resolvedTheme]);
 
   const hasExplicitZ = /\bz-/.test(className);
 
@@ -1861,11 +1890,15 @@ export function InteractiveParticleField({
     <div
       ref={containerRef}
       aria-hidden="true"
+      style={{ opacity: visible ? 1 : 0, transition: 'opacity 300ms ease' }}
       className={`pointer-events-none fixed inset-0 overflow-hidden bg-transparent ${
         hasExplicitZ ? '' : 'z-0 '
       }${className}`}
     />
   );
 }
+
+// Props are primitives only, so the default shallow compare means playback ticks in the parent never re-render the field.
+export const InteractiveParticleField = memo(InteractiveParticleFieldImpl);
 
 export default InteractiveParticleField;

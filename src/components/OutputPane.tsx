@@ -97,7 +97,7 @@ export default function OutputPane({
       aria-label="Panel Cara Baca Bahasa Indonesia"
       className={`flex flex-col overflow-hidden bg-transparent ${
         focusMode
-          ? 'ocean-glass min-h-[calc(100dvh-160px)] rounded-3xl'
+          ? 'editor-card min-h-[calc(100dvh-160px)] rounded-3xl'
           : 'min-h-[240px] lg:min-h-[540px]'
       }`}
     >

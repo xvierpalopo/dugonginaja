@@ -16,6 +16,7 @@ export const SPOTIFY_SCOPES = [
   'user-modify-playback-state',
   'user-library-read',
   'playlist-read-private',
+  'playlist-read-collaborative',
   'user-read-recently-played',
   'user-top-read',
 ].join(' ');
@@ -456,6 +457,7 @@ export async function fetchSpotifyPlaylists(
       name?: string;
       owner?: { display_name?: string };
       tracks?: { total?: number };
+      items?: { total?: number };
       images?: { url?: string }[];
     }[];
     next?: string | null;
@@ -469,7 +471,7 @@ export async function fetchSpotifyPlaylists(
       id: pl.id,
       name: pl.name,
       ownerName: pl.owner?.display_name || 'Spotify',
-      trackCount: Number(pl.tracks?.total ?? 0),
+      trackCount: Number(pl.tracks?.total ?? pl.items?.total ?? 0),
       artworkUrl: pl.images?.[0]?.url ?? null,
     }));
 
@@ -489,13 +491,14 @@ export async function fetchSpotifyPlaylistTracks(
   if (!res || !res.ok) {
     throw new Error('Gagal memuat isi playlist.');
   }
+  // Playlist rows wrap the track as `track` (legacy) or `item`; episodes, local files and removed tracks have no id/uri and are dropped
   const data = (await res.json()) as {
-    items?: { track?: RawSpotifyTrack }[];
+    items?: { track?: RawSpotifyTrack | null; item?: RawSpotifyTrack | null }[];
     next?: string | null;
     total?: number;
   };
   const items = (data.items ?? [])
-    .map((row) => mapSpotifyTrack(row.track))
+    .map((row) => mapSpotifyTrack(row?.track ?? row?.item))
     .filter((x): x is SpotifyTrackItem => x !== null);
   return {
     items,

@@ -58,6 +58,8 @@ import OutputPane from './OutputPane';
 import SourcePane from './SourcePane';
 import TeleprompterView from './TeleprompterView';
 import TopBar, { MobileBottomNav } from './TopBar';
+
+const PARTICLES_STORAGE_KEY = 'dugongin-particles-enabled';
 import { WelcomeView } from './WelcomeView';
 import YouTubeMiniPlayer from './YouTubeMiniPlayer';
 
@@ -71,6 +73,7 @@ export default function Workspace() {
   const [selectedLang, setSelectedLang] = useState<SourceLanguageSelection>('auto');
   const [readingStyle, setReadingStyle] = useState<ReadingStyle>('santai');
   const [targetScript, setTargetScript] = useState<TargetScript>(DEFAULT_TARGET_SCRIPT);
+  const [particlesEnabled, setParticlesEnabled] = useState(true);
   const [protectEntities, setProtectEntities] = useState<boolean>(true);
   const [convertEnglishInMixed, setConvertEnglishInMixed] = useState<boolean>(true);
   const [text, setText] = useState<string>('');
@@ -111,6 +114,12 @@ export default function Workspace() {
     }
     setCustomDict(loadCustomDict());
     setHistoryItems(loadHistory());
+
+    try {
+      if (localStorage.getItem(PARTICLES_STORAGE_KEY) === '0') setParticlesEnabled(false);
+    } catch {
+      // Ignore storage errors
+    }
 
     try {
       const savedScript = localStorage.getItem(TARGET_SCRIPT_STORAGE_KEY);
@@ -167,6 +176,18 @@ export default function Workspace() {
       document.documentElement.style.colorScheme = next;
       try {
         localStorage.setItem('dugongin-theme', next);
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  const handleToggleParticles = useCallback(() => {
+    setParticlesEnabled((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(PARTICLES_STORAGE_KEY, next ? '1' : '0');
       } catch {
         // Ignore storage errors
       }
@@ -401,7 +422,7 @@ export default function Workspace() {
         {!hideGlobalNav ? (
           <InteractiveParticleField
             theme={theme}
-            paused={!showWelcome && mode === 'teleprompter'}
+            visible={showWelcome || mode !== 'teleprompter' || particlesEnabled}
             className="z-0"
           />
         ) : null}
@@ -675,7 +696,7 @@ export default function Workspace() {
                         onExportCustomDict={handleExportCustomDict}
                       />
                     ) : (
-                      <div className="ocean-glass grid grid-cols-1 divide-y divide-[var(--border)] overflow-hidden rounded-3xl md:min-h-[540px] md:grid-cols-2 md:divide-x md:divide-y-0">
+                      <div className="editor-card grid grid-cols-1 divide-y divide-[var(--border)] overflow-hidden rounded-3xl md:min-h-[540px] md:grid-cols-2 md:divide-x md:divide-y-0">
                         <SourcePane
                           text={text}
                           onChangeText={setText}
@@ -745,6 +766,8 @@ export default function Workspace() {
                       paragraphs={displayParagraphs}
                       theme={theme}
                       bottomDockVisible={showBottomDock}
+                      particlesEnabled={particlesEnabled}
+                      onToggleParticles={handleToggleParticles}
                       onSwitchToDokumen={() => handleChangeMode('dokumen')}
                     />
                   </motion.main>

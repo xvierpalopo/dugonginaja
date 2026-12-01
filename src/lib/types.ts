@@ -109,11 +109,18 @@ export interface LrclibTrack {
   titleSimilarity?: number;
 }
 
+export interface WordTiming {
+  startSec: number;
+  endSec: number;
+}
+
 export interface ParsedLyricLine {
   id: number;
   timeSec: number;
   originalLine: string;
   isEmpty: boolean;
+  /** One entry per whitespace-separated word of `originalLine`, from enhanced-LRC `<mm:ss.xx>` tags */
+  wordTimings?: WordTiming[];
 }
 
 export interface ProcessedLyricLine extends ParsedLyricLine {

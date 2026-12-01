@@ -294,7 +294,7 @@ export default function SpotifyLibrarySection({
         </div>
       ) : loading ? (
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          {[0, 1, 2, 3].map((i) => (
+          {[0, 1, 2].map((i) => (
             <div
               key={i}
               className="flex animate-pulse items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2.5"

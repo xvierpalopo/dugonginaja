@@ -1,4 +1,4 @@
-import { sanitizeMusicTitle } from './sanitize-title';
+import { extractCleanArtistAndTitle, sanitizeArtistPrimary, sanitizeMusicTitle } from './sanitize-title';
 
 export interface CleanedYouTubeMeta {
   title: string;
@@ -87,12 +87,18 @@ export function cleanYouTubeTitle(
     }
   }
 
+  const bilingualSplit = extractCleanArtistAndTitle(working, cleanedAuthor);
+  if (!artistGuess && bilingualSplit.cleanArtist) {
+    artistGuess = bilingualSplit.cleanArtist;
+    titleGuess = bilingualSplit.cleanTitle || titleGuess;
+  }
+
   return {
     title: rawTitle,
     authorName: rawAuthor,
     cleanedTitle: sanitizeMusicTitle(working) || working,
     cleanedAuthor,
-    artistGuess: sanitizeMusicTitle(artistGuess) || artistGuess,
+    artistGuess: sanitizeArtistPrimary(artistGuess) || artistGuess,
     titleGuess: sanitizeMusicTitle(titleGuess) || titleGuess,
     cleanedQuery: cleanedQuery || rawTitle,
   };

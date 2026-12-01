@@ -20,7 +20,8 @@ import type {
   SpotifyCurrentlyPlaying,
   SpotifyUserProfile,
 } from '@/lib/types';
-import { SpotifyLogoIcon, SpotifyMarkIcon } from './BrandIcons';
+import { SpotifyMarkIcon } from './BrandIcons';
+import { SpotifyIcon } from './icons/SpotifyIcon';
 import {
   ArcModalDialog,
   BlurSwapIcon,
@@ -245,7 +246,7 @@ export default function TopBar({
                     {spotifyProfile.displayName}
                   </p>
                   <span className="mt-1 inline-flex items-center gap-1.5 rounded-full border border-[#1DB954]/30 bg-[#1DB954]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#071B2B] dark:text-white">
-                    <SpotifyLogoIcon className="h-3.5 w-3.5" />
+                    <SpotifyIcon className="h-3.5 w-3.5" />
                     <span>
                       {spotifyProfile.product === 'premium'
                         ? 'Spotify Premium'

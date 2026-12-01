@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { formatClock } from '@/lib/lyrics/lrc-parser';
 import { EASE_OUT, PRESS_SCALE, SUCCESS_PULSE_ANIMATE } from '@/lib/motion';
-import { SpotifyLogoIcon } from './BrandIcons';
+import { SpotifyIcon } from './icons/SpotifyIcon';
 import {
   BlurSwapIcon,
   ElasticScrubber,
@@ -405,7 +405,7 @@ export default function GlobalBottomPlayer({
               }`}
             >
               {sourceBadge === 'Spotify SDK' ? (
-                <SpotifyLogoIcon className="h-3.5 w-3.5" />
+                <SpotifyIcon className="h-3.5 w-3.5" />
               ) : null}
               <span>{sourceBadge}</span>
             </span>

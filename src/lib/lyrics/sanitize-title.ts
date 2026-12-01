@@ -5,11 +5,14 @@ const PAREN_VIDEO_TAG_RE =
 const BRACKET_VIDEO_TAG_RE =
   /\[\s*(?:official\s*(?:music\s*)?(?:video|audio|lyric\s*video|visualizer)?|audio|lyric\s*video|lyrics\s*video|lyrics|visualizer|music\s*video|m\/v|mv|live|remaster(?:ed)?(?:\s*\d{4})?|hd|4k|uhd|hq)\b[^\]]*\]/gi;
 const TRAILING_FEAT_RE = /\s+\b(?:feat\.?|ft\.?|featuring)\b\s+.+$/i;
+const TRAILING_VIDEO_NOISE_RE =
+  /\s+\b(?:official\s*(?:music\s*)?(?:video|audio|lyric\s*video|visualizer)|lyric\s*video|lyrics\s*video|color\s*coded\s*lyrics|music\s*video|m\/v|mv)\b\s*$/gi;
+const NON_LATIN_ALIAS_SEGMENT_RE = /([\p{Script=Latin}0-9'&!?.]+)\s+[\u3130-\u318F\uAC00-\uD7AF\u3040-\u30FF\u4E00-\u9FFF\u0E00-\u0E7F]+(?:\s+[\u3130-\u318F\uAC00-\uD7AF\u3040-\u30FF\u4E00-\u9FFF\u0E00-\u0E7F]+)*/gu;
 const SYNC_TIMESTAMP_RE = /\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]/;
 
 /**
- * Strips parenthetical artist features, official video/audio tags, and noisy
- * punctuation from a song title before querying or fuzzy-matching lyrics.
+ * Strips parenthetical artist features, official video/audio tags, secondary CJK/Hangul aliases,
+ * and noisy punctuation from a song title before querying or fuzzy-matching lyrics.
  */
 export function sanitizeMusicTitle(rawTitle: string): string {
   return rawTitle
@@ -18,14 +21,112 @@ export function sanitizeMusicTitle(rawTitle: string): string {
     .replace(PAREN_VIDEO_TAG_RE, ' ')
     .replace(BRACKET_VIDEO_TAG_RE, ' ')
     .replace(TRAILING_FEAT_RE, '')
+    .replace(TRAILING_VIDEO_NOISE_RE, '')
     .replace(/[【】「」『』]/g, ' ')
     .replace(/[“”]/g, '"')
     .replace(/[‘’]/g, "'")
     .replace(/\s*[\|•]+\s*.*$/, '')
+    .replace(NON_LATIN_ALIAS_SEGMENT_RE, '$1')
+    .replace(/["']/g, (ch, offset, str) => {
+      // Preserve apostrophes inside words (`Don't`, `I'll`), drop wrapping quote marks (`'RUDE!'`)
+      const prev = str[offset - 1] ?? '';
+      const next = str[offset + 1] ?? '';
+      return ch === "'" && /\p{L}/u.test(prev) && /\p{L}/u.test(next) ? "'" : ' ';
+    })
     .replace(/[\-_~/\\]+/g, ' ')
-    .replace(/[^\p{L}\p{N}\s'&]+/gu, ' ')
+    .replace(/[^\p{L}\p{N}\s'&!]+/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/**
+ * Extracts primary artist name by stripping secondary aliases, labels, and co-artist suffixes.
+ */
+export function sanitizeArtistPrimary(rawArtist: string): string {
+  const withoutParens = rawArtist
+    .replace(PAREN_FEAT_RE, ' ')
+    .replace(BRACKET_FEAT_RE, ' ')
+    .replace(NON_LATIN_ALIAS_SEGMENT_RE, '$1')
+    .replace(/\s*-\s*Topic$/i, '')
+    .replace(/\b(?:Official|VEVO|Entertainment|Records|Channel)\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const firstCollaborator = withoutParens.split(/\s*(?:&|,|\/|\bx\b|\bfeat\.?\b|\bft\.?\b|\bwith\b)\s+/i)[0] ?? '';
+  return firstCollaborator.trim() || withoutParens;
+}
+
+/**
+ * Splits or cleans combined `<Artist> <Alias> <Title>` or `<Title> - <Artist>` strings.
+ */
+export function extractCleanArtistAndTitle(
+  rawQueryOrTitle: string,
+  explicitArtist = ''
+): { cleanArtist: string; cleanTitle: string } {
+  const preCleaned = rawQueryOrTitle
+    .replace(PAREN_FEAT_RE, ' ')
+    .replace(BRACKET_FEAT_RE, ' ')
+    .replace(PAREN_VIDEO_TAG_RE, ' ')
+    .replace(BRACKET_VIDEO_TAG_RE, ' ')
+    .replace(TRAILING_VIDEO_NOISE_RE, '')
+    .trim();
+
+  const dashParts = preCleaned.split(/\s+[-–—:]\s+/);
+  if (dashParts.length >= 2) {
+    const left = dashParts[0].trim();
+    const right = dashParts.slice(1).join(' ').trim();
+    // Handle `Apt. - ROSÉ & Bruno Mars` vs `Hearts2Hearts - RUDE!`
+    if (explicitArtist) {
+      const normRight = normalizeComparableText(right);
+      const normLeft = normalizeComparableText(left);
+      const normExp = normalizeComparableText(sanitizeArtistPrimary(explicitArtist));
+      if (normExp && normRight.includes(normExp) && !normLeft.includes(normExp)) {
+        return {
+          cleanArtist: sanitizeArtistPrimary(right),
+          cleanTitle: sanitizeMusicTitle(left),
+        };
+      }
+    }
+    // Heuristic: collaboration symbol `&` / `,` marks the artist side
+    if (/[&,]/.test(right) && !/[&,]/.test(left)) {
+      return {
+        cleanArtist: sanitizeArtistPrimary(right),
+        cleanTitle: sanitizeMusicTitle(left),
+      };
+    }
+    return {
+      cleanArtist: explicitArtist ? sanitizeArtistPrimary(explicitArtist) : sanitizeArtistPrimary(left),
+      cleanTitle: sanitizeMusicTitle(right),
+    };
+  }
+
+  // Handle single-line bilingual YouTube titles like `Hearts2Hearts 하츠투하츠 RUDE!` or `Hearts2Hearts 하츠투하츠 'RUDE!'`
+  const quotedTitleMatch = preCleaned.match(/^(.+?)\s+['"“]([^'"”]+)['"”]\s*(.*)$/);
+  if (quotedTitleMatch) {
+    return {
+      cleanArtist: explicitArtist
+        ? sanitizeArtistPrimary(explicitArtist)
+        : sanitizeArtistPrimary(quotedTitleMatch[1]),
+      cleanTitle: sanitizeMusicTitle(quotedTitleMatch[2]),
+    };
+  }
+
+  const bilingualAliasMatch = preCleaned.match(
+    /^([\p{Script=Latin}0-9'&.-]{2,})\s+[\u3130-\u318F\uAC00-\uD7AF\u3040-\u30FF\u4E00-\u9FFF\u0E00-\u0E7F]+\s+(.+)$/u
+  );
+  if (bilingualAliasMatch) {
+    return {
+      cleanArtist: explicitArtist
+        ? sanitizeArtistPrimary(explicitArtist)
+        : sanitizeArtistPrimary(bilingualAliasMatch[1]),
+      cleanTitle: sanitizeMusicTitle(bilingualAliasMatch[2]),
+    };
+  }
+
+  return {
+    cleanArtist: explicitArtist ? sanitizeArtistPrimary(explicitArtist) : '',
+    cleanTitle: sanitizeMusicTitle(preCleaned) || preCleaned,
+  };
 }
 
 /**

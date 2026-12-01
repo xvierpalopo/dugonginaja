@@ -46,6 +46,7 @@ import { buildFavoriteTrackKey } from '@/lib/favorites';
 import { TARGET_SCRIPT_CHOICES } from '@/lib/languages';
 import { formatClock, formatOffset } from '@/lib/lyrics/lrc-parser';
 import { detectMusicPlatformUrl } from '@/lib/lyrics/music-url';
+import { resolveWordSpans, wordPlayState, type WordPlayState } from '@/lib/lyrics/word-timing';
 import { DEMO_LRC_TRACKS } from '@/lib/lyrics/samples';
 import {
   DETAILS_SETTLE_DELAY_SEC,
@@ -71,8 +72,10 @@ import type {
   TargetScript,
   YouTubeSearchResult,
 } from '@/lib/types';
-import { SpotifyLogoIcon } from './BrandIcons';
+import { SpotifyIcon } from './icons/SpotifyIcon';
 import { InteractiveParticleField } from './InteractiveParticleField';
+import { KaraokeWordSpan } from './KaraokeWordSpan';
+import { LyricsFallbackCard } from './LyricsFallbackCard';
 import {
   ArcModalDialog,
   BlurSwapIcon,
@@ -307,6 +310,7 @@ export default function KaraokeView({
     ytError,
     ytStatus,
     resolvingLink,
+    lyricsLoading,
     lyricsSelectError,
     setLyricsSelectError,
     dockSourceBadge,
@@ -804,17 +808,20 @@ export default function KaraokeView({
     return null;
   }, [displayLines, activeLineIdx, playbackTime, offsetSec]);
 
-  // Rule 17: Continuous progress % inside currently active lyric line for linear mask color sweep
-  const activeLineProgressPct = useMemo(() => {
-    if (activeLineIdx < 0 || activeLineIdx >= displayLines.length) return 0;
-    const currentLine = displayLines[activeLineIdx];
-    const nextLine = displayLines[activeLineIdx + 1];
-    const startSec = currentLine.timeSec;
-    const endSec = nextLine ? nextLine.timeSec : Math.max(startSec + 4, durationSec);
-    const span = Math.max(0.6, endSec - startSec);
+  // Word-by-word highlight: real <mm:ss.xx> word timings when present, else proportional by word length
+  const activeWordStates = useMemo<WordPlayState[]>(() => {
+    if (activeLineIdx < 0 || activeLineIdx >= displayLines.length) return [];
+    const line = displayLines[activeLineIdx];
+    const words = line.tokens.flatMap((t) => (t.kind === 'word' ? [t.word.readingText] : []));
+    const spans = resolveWordSpans(line, words, displayLines[activeLineIdx + 1]?.timeSec ?? null);
     const lyricClock = playbackTime + offsetSec;
-    return Math.max(0, Math.min(100, ((lyricClock - startSec) / span) * 100));
-  }, [activeLineIdx, displayLines, durationSec, offsetSec, playbackTime]);
+    return spans.map((span) => wordPlayState(span, lyricClock));
+  }, [activeLineIdx, displayLines, offsetSec, playbackTime]);
+
+  const handleEditWord = useCallback((word: AlignedWord, el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    setEditingWord({ word, rect: { top: r.bottom, left: r.left, width: r.width } });
+  }, []);
 
   const hasLoadedSong = displayLines.length > 0 || versionMatches.length > 0;
   const isLightStage = theme === 'light';
@@ -1491,7 +1498,7 @@ export default function KaraokeView({
                   )}
                   <div className="min-w-0">
                     <p className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-[#1DB954] uppercase">
-                      <SpotifyLogoIcon className="h-3.5 w-3.5" />
+                      <SpotifyIcon className="h-3.5 w-3.5" />
                       <span>Sedang diputar di Spotify</span>
                     </p>
                     <p className="truncate text-sm font-bold text-[var(--ink)]">
@@ -1669,7 +1676,7 @@ export default function KaraokeView({
                               </span>
                             ) : (
                               <span className="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full border border-[#1DB954]/30 bg-[#090A0F]/80 px-2.5 py-0.5 text-[11px] font-semibold text-[#1DB954] backdrop-blur-md">
-                                <SpotifyLogoIcon className="h-3 w-3" />
+                                <SpotifyIcon className="h-3 w-3" />
                                 <span>Top Spotify Kamu</span>
                               </span>
                             )}
@@ -2156,11 +2163,10 @@ export default function KaraokeView({
               </div>
             ) : null}
 
-            {/* Animated Soundwave Layer + Paused Antigravity Capsule Halo Behind Lyrics */}
+            {/* Animated Soundwave Layer + live Antigravity field behind lyrics (memoized: playback ticks never re-render it) */}
             <SoundwaveRibbon isPlaying={isPlaying} theme={theme} />
             <InteractiveParticleField
               theme={theme}
-              paused
               className="!absolute inset-0 z-[2]"
             />
 
@@ -2669,18 +2675,34 @@ export default function KaraokeView({
               >
                 <div className="flex w-full flex-col items-center gap-y-6 text-center">
                   {displayLines.length === 0 ? (
-                    <p
-                      className={`py-16 text-sm ${
-                        isLightStage ? 'text-[#071B2B]/65' : 'text-[#94A3B8]'
-                      }`}
-                    >
-                      {batchProgress
-                        ? `Menyiapkan ${batchProgress.done}/${batchProgress.total} baris...`
-                        : 'Sedang memuat lirik atau buka Pengaturan untuk menempel lirik manual.'}
-                    </p>
+                    lyricsLoading || batchProgress ? (
+                      <p
+                        className={`py-16 text-sm ${
+                          isLightStage ? 'text-[#071B2B]/65' : 'text-[#94A3B8]'
+                        }`}
+                      >
+                        {batchProgress
+                          ? `Menyiapkan ${batchProgress.done}/${batchProgress.total} baris...`
+                          : 'Sedang mencari lirik...'}
+                      </p>
+                    ) : (
+                      <div className="py-10">
+                        <LyricsFallbackCard
+                          title={trackMeta.title}
+                          artist={trackMeta.artist}
+                          isLight={isLightStage}
+                          readingStyle={readingStyle}
+                          protectEntities={protectEntities}
+                          convertEnglishInMixed={convertEnglishInMixed}
+                          targetScript={targetScript}
+                          onPaste={() => setPasteOpen(true)}
+                        />
+                      </div>
+                    )
                   ) : (
                     displayLines.map((line, idx) => {
                       const isActive = idx === activeLineIdx;
+                      let wordOrdinal = -1;
                       const showCountdownHere =
                         interludeCountdown !== null && interludeCountdown.beforeIndex === idx;
 
@@ -2759,7 +2781,7 @@ export default function KaraokeView({
                               </p>
                             ) : null}
 
-                            {/* Interactive word reading line + Rule 17 linear CSS mask color wipe on active line */}
+                            {/* Interactive word reading line; the active line highlights word-by-word (KaraokeWordSpan) */}
                             <div className="relative mx-auto max-w-3xl">
                               <p
                                 style={
@@ -2775,9 +2797,7 @@ export default function KaraokeView({
                                 }
                                 className={`break-words tracking-tight transition-all ${
                                   isActive
-                                    ? isLightStage
-                                      ? 'font-display font-bold text-[#071B2B]/45'
-                                      : 'font-display font-bold text-[#F8FAFC]/45'
+                                    ? 'font-display font-bold'
                                     : isLightStage
                                       ? 'font-medium text-[#071B2B]/88'
                                       : 'font-medium text-[#FFFDF9]/90'
@@ -2787,69 +2807,22 @@ export default function KaraokeView({
                                   if (tok.kind !== 'word') {
                                     return <span key={`k-nw-${idx}-${tIdx}`}>{tok.text}</span>;
                                   }
+                                  wordOrdinal += 1;
                                   const nextTok = line.tokens[tIdx + 1];
                                   const needsVisualGap = nextTok?.kind === 'word';
                                   return (
                                     <span key={`k-w-${idx}-${tok.word.wordIndex}-${tIdx}`}>
-                                      <span
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          const r = e.currentTarget.getBoundingClientRect();
-                                          setEditingWord({
-                                            word: tok.word,
-                                            rect: { top: r.bottom, left: r.left, width: r.width },
-                                          });
-                                        }}
-                                        title={`Klik kata untuk ubah ejaan "${tok.word.sourceText}"`}
-                                        className={`inline rounded-md px-0.5 -mx-0.5 ${
-                                          isLightStage ? 'hover:bg-[#0E6370]/15' : 'hover:bg-white/[0.08]'
-                                        } ${
-                                          tok.word.isCustomOverride
-                                            ? isLightStage
-                                              ? 'underline decoration-[#0E6370] decoration-dotted underline-offset-4'
-                                              : 'underline decoration-[#38BDF8] decoration-dotted underline-offset-4'
-                                            : ''
-                                        }`}
-                                      >
-                                        {tok.word.readingText}
-                                      </span>
+                                      <KaraokeWordSpan
+                                        word={tok.word}
+                                        state={isActive ? (activeWordStates[wordOrdinal] ?? 'future') : 'idle'}
+                                        isLight={isLightStage}
+                                        onEdit={handleEditWord}
+                                      />
                                       {needsVisualGap ? ' ' : null}
                                     </span>
                                   );
                                 })}
                               </p>
-
-                              {/* Masked color sweep overlay on active line (pointer-events-none so word clicks stay intact) */}
-                              {isActive ? (
-                                <p
-                                  aria-hidden="true"
-                                  style={{
-                                    fontSize: `calc(clamp(1.38rem, 3.8vw, 2.28rem) * ${lyricFontScale})`,
-                                    lineHeight: 1.28,
-                                    maskImage: `linear-gradient(90deg, black 0%, black ${activeLineProgressPct}%, transparent ${Math.min(100, activeLineProgressPct + 12)}%)`,
-                                    WebkitMaskImage: `linear-gradient(90deg, black 0%, black ${activeLineProgressPct}%, transparent ${Math.min(100, activeLineProgressPct + 12)}%)`,
-                                  }}
-                                  className={`pointer-events-none absolute inset-0 break-words tracking-tight font-display font-bold ${
-                                    isLightStage
-                                      ? 'text-[#071B2B]'
-                                      : 'text-[#F8FAFC] drop-shadow-[0_0_24px_rgba(56,189,248,0.42)]'
-                                  }`}
-                                >
-                                  {line.tokens.map((tok, tIdx) => {
-                                    if (tok.kind !== 'word') {
-                                      return <span key={`km-nw-${idx}-${tIdx}`}>{tok.text}</span>;
-                                    }
-                                    const nextTok = line.tokens[tIdx + 1];
-                                    const needsVisualGap = nextTok?.kind === 'word';
-                                    return (
-                                      <span key={`km-w-${idx}-${tok.word.wordIndex}-${tIdx}`}>
-                                        <span className="inline px-0.5 -mx-0.5">{tok.word.readingText}</span>
-                                        {needsVisualGap ? ' ' : null}
-                                      </span>
-                                    );
-                                  })}
-                                </p>
-                              ) : null}
                           </div>
 
                           <div className="mt-2 flex items-center justify-center gap-2 opacity-60 transition-opacity group-hover:opacity-100">

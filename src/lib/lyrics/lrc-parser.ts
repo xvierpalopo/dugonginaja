@@ -1,8 +1,54 @@
-import type { ParsedLyricLine, ProcessedLyricLine } from '../types';
+import type { ParsedLyricLine, ProcessedLyricLine, WordTiming } from '../types';
+import { splitSpan, wordWeight } from './word-timing';
 
 const TIMESTAMP_RE = /\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
+// Enhanced LRC word tag: <mm:ss.xx> marks the start of the next word (and the end of the previous one)
+const WORD_TAG_RE = /<(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?>/g;
 const OFFSET_TAG_RE = /^\[offset:\s*([+-]?\d+)\s*\]$/i;
 const META_TAG_RE = /^\[(ti|ar|al|au|by|length|re|ve):.*\]$/i;
+
+
+function toSeconds(mins: string, secs: string, fracRaw = '0'): number {
+  const frac =
+    fracRaw.length === 1
+      ? Number(fracRaw) / 10
+      : fracRaw.length === 2
+        ? Number(fracRaw) / 100
+        : Number(fracRaw) / 1000;
+  return Number(mins) * 60 + Number(secs) + frac;
+}
+
+/**
+ * Strips enhanced-LRC `<mm:ss.xx>` tags and returns per-word timings, or none when the tags
+ * do not cover every word (callers then fall back to proportional timing).
+ */
+function parseWordTags(
+  text: string,
+  offsetSec: number
+): { text: string; wordTimings?: WordTiming[] } {
+  const tags = [...text.matchAll(WORD_TAG_RE)];
+  if (tags.length === 0) return { text };
+
+  const cleanText = text.replace(WORD_TAG_RE, '').replace(/\s+/g, ' ').trim();
+  const timings: WordTiming[] = [];
+
+  tags.forEach((tag, i) => {
+    const start = Math.max(0, toSeconds(tag[1], tag[2], tag[3]) - offsetSec);
+    const next = tags[i + 1];
+    const segEnd = next ? next.index : text.length;
+    const words = text.slice(tag.index + tag[0].length, segEnd).trim().split(/\s+/).filter(Boolean);
+    if (words.length === 0) return;
+    const weights = words.map(wordWeight);
+    // shortcut: a final word with no closing tag gets ~0.08s per character; fine for ordinary songs
+    const end = next
+      ? Math.max(start, toSeconds(next[1], next[2], next[3]) - offsetSec)
+      : start + 0.4 + 0.08 * weights.reduce((a, b) => a + b, 0);
+    timings.push(...splitSpan(weights, start, end));
+  });
+
+  const wordCount = cleanText ? cleanText.split(' ').length : 0;
+  return { text: cleanText, wordTimings: timings.length === wordCount ? timings : undefined };
+}
 
 export interface ParsedLrcResult {
   lines: ParsedLyricLine[];
@@ -22,7 +68,7 @@ export function parseLrcLyrics(
   const rawLines = normalized.split('\n');
 
   let lrcOffsetSec = 0;
-  const timedRows: { timeSec: number; text: string }[] = [];
+  const timedRows: { timeSec: number; text: string; wordTimings?: WordTiming[] }[] = [];
 
   for (const line of rawLines) {
     const trimmed = line.trim();
@@ -55,11 +101,16 @@ export function parseLrcLyrics(
     }
 
     if (timestamps.length > 0) {
-      const lyricText = trimmed.replace(TIMESTAMP_RE, '').trim();
+      const { text: lyricText, wordTimings } = parseWordTags(
+        trimmed.replace(TIMESTAMP_RE, '').trim(),
+        lrcOffsetSec
+      );
       for (const ts of timestamps) {
         timedRows.push({
           timeSec: Math.max(0, ts - lrcOffsetSec),
           text: lyricText,
+          // Word times are absolute, so they only apply to a single-timestamp line
+          ...(timestamps.length === 1 && wordTimings ? { wordTimings } : {}),
         });
       }
     }
@@ -74,6 +125,7 @@ export function parseLrcLyrics(
       timeSec: row.timeSec,
       originalLine: row.text,
       isEmpty: row.text.length === 0,
+      ...(row.wordTimings ? { wordTimings: row.wordTimings } : {}),
     }));
 
     const lastTime = lines.length > 0 ? lines[lines.length - 1].timeSec : 0;

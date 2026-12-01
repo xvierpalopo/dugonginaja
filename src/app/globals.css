@@ -149,6 +149,23 @@ button:not(:disabled):active,
     inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
+/* Opaque editor surface: sits above the z-0 particle field so dots never show through text */
+.editor-card {
+  position: relative;
+  z-index: 10;
+  background: rgba(255, 253, 249, 0.94);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid var(--border);
+  box-shadow: 0 24px 56px -18px rgba(7, 27, 43, 0.22);
+}
+
+[data-theme="dark"] .editor-card {
+  background: rgba(9, 10, 15, 0.90);
+  border-color: rgba(255, 255, 255, 0.10);
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
+}
+
 .ocean-glass-dark {
   background: rgba(11, 13, 19, 0.80);
   backdrop-filter: blur(26px) saturate(165%);

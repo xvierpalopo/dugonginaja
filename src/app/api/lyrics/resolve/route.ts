@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
 import {
   computeTitleSimilarity,
+  extractCleanArtistAndTitle,
   hasSyncedLrcTimestamps,
   normalizeComparableText,
+  sanitizeArtistPrimary,
   sanitizeMusicTitle,
 } from '@/lib/lyrics/sanitize-title';
 import { cleanAuthorName } from '@/lib/lyrics/youtube-title';
@@ -49,10 +51,14 @@ function hashVideoIdToNegativeId(videoId: string): number {
   return -Math.max(1000, Math.abs(h | 0));
 }
 
-async function fetchLrclibJson(url: string): Promise<RawLrclibRecord[] | RawLrclibRecord | null> {
+async function fetchLrclibJson(
+  url: string,
+  timeoutMs = 1100
+): Promise<RawLrclibRecord[] | RawLrclibRecord | null> {
+  if (timeoutMs < 150) return null;
   try {
     const { status, body } = await getTextIpv4(url, {
-      timeoutMs: 9000,
+      timeoutMs,
       headers: LRCLIB_HEADERS,
     });
     if (status < 200 || status >= 300) return null;
@@ -60,17 +66,6 @@ async function fetchLrclibJson(url: string): Promise<RawLrclibRecord[] | RawLrcl
   } catch {
     return null;
   }
-}
-
-function splitArtistTitleFromQuery(rawQ: string): { artist: string; title: string } {
-  const dashParts = rawQ.split(/\s+[-–—:]\s+/);
-  if (dashParts.length >= 2) {
-    return {
-      artist: dashParts[0].trim(),
-      title: dashParts.slice(1).join(' ').trim(),
-    };
-  }
-  return { artist: '', title: rawQ.trim() };
 }
 
 function dedupeTracks(tracks: LrclibTrack[]): LrclibTrack[] {
@@ -121,12 +116,19 @@ export async function GET(request: Request) {
     ? targetDurationRaw
     : 0;
 
-  const fallbackSplit = rawQuery ? splitArtistTitleFromQuery(rawQuery) : { artist: '', title: '' };
-  const effectiveRawTitle = rawTitleParam || fallbackSplit.title || rawQuery;
-  const effectiveRawArtist = rawArtistParam || fallbackSplit.artist;
-
-  const cleanedTitle = sanitizeMusicTitle(effectiveRawTitle) || effectiveRawTitle;
-  const cleanedArtist = cleanAuthorName(effectiveRawArtist);
+  const fallbackSplit = rawQuery ? extractCleanArtistAndTitle(rawQuery, rawArtistParam) : { cleanArtist: '', cleanTitle: '' };
+  const titleSplit = rawTitleParam ? extractCleanArtistAndTitle(rawTitleParam, rawArtistParam) : null;
+  const cleanedTitle =
+    titleSplit?.cleanTitle ||
+    sanitizeMusicTitle(rawTitleParam) ||
+    fallbackSplit.cleanTitle ||
+    sanitizeMusicTitle(rawQuery) ||
+    rawQuery;
+  const cleanedArtist =
+    sanitizeArtistPrimary(rawArtistParam) ||
+    titleSplit?.cleanArtist ||
+    fallbackSplit.cleanArtist ||
+    cleanAuthorName(rawArtistParam);
   const hasExplicitArtist = Boolean(cleanedArtist);
   const validVideoId = /^[A-Za-z0-9_-]{11}$/.test(rawVideoId) ? rawVideoId : '';
 
@@ -137,10 +139,14 @@ export async function GET(request: Request) {
     );
   }
 
+  // Strict 2.5s total timeout cascade budget so lyrics never hang indefinitely
+  const deadlineMs = Date.now() + 2450;
+  const remainingMs = () => Math.max(0, deadlineMs - Date.now());
   const plainBackups: LrclibTrack[] = [];
 
-  // TIER 1: Strict LRCLIB Lookup (artist + sanitized title)
-  if (cleanedArtist && cleanedTitle) {
+  // TIER 1: Strict LRCLIB Lookup (sanitized artist + sanitized title, max 1200ms)
+  if (cleanedArtist && cleanedTitle && remainingMs() >= 250) {
+    const t1Budget = Math.min(1200, remainingMs());
     const strictGetUrl = `https://lrclib.net/api/get?artist_name=${encodeURIComponent(
       cleanedArtist
     )}&track_name=${encodeURIComponent(cleanedTitle)}`;
@@ -149,8 +155,8 @@ export async function GET(request: Request) {
     )}&artist_name=${encodeURIComponent(cleanedArtist)}`;
 
     const [getRes, searchRes] = await Promise.all([
-      fetchLrclibJson(strictGetUrl),
-      fetchLrclibJson(strictSearchUrl),
+      fetchLrclibJson(strictGetUrl, t1Budget),
+      fetchLrclibJson(strictSearchUrl, t1Budget),
     ]);
 
     const tier1Raw: RawLrclibRecord[] = [];
@@ -183,6 +189,7 @@ export async function GET(request: Request) {
         tier: 1,
         sourceLabel: 'LRCLIB',
         cleanedTitle,
+        cleanedArtist,
         tracks: tier1Synced,
       });
     }
@@ -190,8 +197,9 @@ export async function GET(request: Request) {
     plainBackups.push(...tier1Tracks);
   }
 
-  // TIER 2: Title-Dominant Fuzzy Search (Ignore Artist Lock)
-  if (cleanedTitle) {
+  // TIER 2: Title-Dominant Fuzzy Search (Ignore Artist Lock, max 1000ms)
+  if (cleanedTitle && remainingMs() >= 200) {
+    const t2Budget = Math.min(1000, remainingMs());
     const fuzzyUrls = [`https://lrclib.net/api/search?q=${encodeURIComponent(cleanedTitle)}`];
     if (rawQuery && sanitizeMusicTitle(rawQuery).toLowerCase() !== cleanedTitle.toLowerCase()) {
       fuzzyUrls.push(
@@ -199,7 +207,7 @@ export async function GET(request: Request) {
       );
     }
 
-    const batchResults = await Promise.all(fuzzyUrls.map(fetchLrclibJson));
+    const batchResults = await Promise.all(fuzzyUrls.map((u) => fetchLrclibJson(u, t2Budget)));
     const combinedRaw: RawLrclibRecord[] = [];
     for (const res of batchResults) {
       if (Array.isArray(res)) combinedRaw.push(...res);
@@ -260,8 +268,8 @@ export async function GET(request: Request) {
   }
 
   // TIER 3: YouTube Auto-Subtitle / TimedText Extractor (Universal Fallback)
-  if (validVideoId) {
-    const caption = await fetchYouTubeCaptionsAsLrc(validVideoId);
+  if (validVideoId && remainingMs() >= 250) {
+    const caption = await fetchYouTubeCaptionsAsLrc(validVideoId, remainingMs());
     if (caption && caption.lrc) {
       const captionTitle =
         cleanedTitle || sanitizeMusicTitle(caption.title ?? '') || caption.title || 'Lirik Video';
@@ -302,12 +310,14 @@ export async function GET(request: Request) {
     });
   }
 
-  if (cleanedArtist && cleanedTitle) {
+  if (cleanedArtist && cleanedTitle && remainingMs() >= 250) {
     const ovhUrl = `https://api.lyrics.ovh/v1/${encodeURIComponent(
       cleanedArtist
     )}/${encodeURIComponent(cleanedTitle)}`;
     try {
-      const { status, body } = await getTextIpv4(ovhUrl, { timeoutMs: 7000 });
+      const { status, body } = await getTextIpv4(ovhUrl, {
+        timeoutMs: Math.min(600, remainingMs()),
+      });
       if (status >= 200 && status < 300) {
         const parsed = JSON.parse(body) as { lyrics?: string };
         const plain = (parsed.lyrics ?? '').trim();

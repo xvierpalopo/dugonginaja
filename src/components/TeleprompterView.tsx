@@ -12,6 +12,7 @@ import {
   Play,
   Plus,
   RotateCcw,
+  Sparkles,
 } from 'lucide-react';
 import { PRESS_SCALE } from '@/lib/motion';
 import type { OutputToken, ParagraphResult } from '@/lib/types';
@@ -21,6 +22,8 @@ interface TeleprompterViewProps {
   paragraphs: ParagraphResult[];
   theme?: 'light' | 'dark';
   bottomDockVisible?: boolean;
+  particlesEnabled?: boolean;
+  onToggleParticles?: () => void;
   onSwitchToDokumen: () => void;
 }
 
@@ -139,6 +142,8 @@ export default function TeleprompterView({
   paragraphs,
   theme = 'light',
   bottomDockVisible = false,
+  particlesEnabled = true,
+  onToggleParticles,
   onSwitchToDokumen,
 }: TeleprompterViewProps) {
   const isLight = theme === 'light';
@@ -294,7 +299,10 @@ export default function TeleprompterView({
     <section
       aria-label="Mode Teleprompter"
       className={`relative flex h-[calc(100dvh-76px)] min-h-[540px] w-full flex-col overflow-hidden transition-colors duration-300 select-none ${
-        isLight ? 'bg-[#FFFDF9] text-[#071B2B]' : 'bg-[#090A0F] text-[#F8FAFC]'
+        isLight ? 'text-[#071B2B]' : 'text-[#F8FAFC]'
+      } ${
+        // Transparent while particles run so the fixed z-0 canvas shows through; solid once toggled off
+        particlesEnabled ? 'bg-transparent' : isLight ? 'bg-[#FFFDF9]' : 'bg-[#090A0F]'
       }`}
     >
       {/* Subtle Ocean Ambient Glow */}
@@ -739,6 +747,26 @@ export default function TeleprompterView({
             <FlipHorizontal2 size={14} strokeWidth={1.75} />
             <span className="hidden md:inline">Cermin</span>
           </button>
+
+          {onToggleParticles ? (
+            <button
+              type="button"
+              aria-pressed={particlesEnabled}
+              onClick={onToggleParticles}
+              title={`Latar Partikel: ${particlesEnabled ? 'Aktif' : 'Nonaktif'}`}
+              aria-label={`Latar Partikel: ${particlesEnabled ? 'Aktif' : 'Nonaktif'}`}
+              className={`flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                particlesEnabled
+                  ? 'ocean-active-pill'
+                  : isLight
+                    ? 'text-[#355365] hover:bg-[#167D8D]/12 hover:text-[#071B2B]'
+                    : 'text-[#94A3B8] hover:bg-white/[0.08] hover:text-[#F8FAFC]'
+              }`}
+            >
+              <Sparkles className="h-4 w-4" strokeWidth={1.75} />
+              <span className="hidden md:inline">Partikel</span>
+            </button>
+          ) : null}
 
           <motion.button
             type="button"

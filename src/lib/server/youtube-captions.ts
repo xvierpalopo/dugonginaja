@@ -203,7 +203,10 @@ function extractBalancedJsonArray(source: string, marker: string): string | null
   return null;
 }
 
-async function fetchPlayerCaptionTracks(videoId: string): Promise<{
+async function fetchPlayerCaptionTracks(
+  videoId: string,
+  deadlineMs: number
+): Promise<{
   tracks: CaptionTrackEntry[];
   title: string | null;
   author: string | null;
@@ -212,12 +215,17 @@ async function fetchPlayerCaptionTracks(videoId: string): Promise<{
   let visitorData = '';
   let watchTracks: CaptionTrackEntry[] = [];
 
+  const watchBudget = Math.max(250, Math.min(900, deadlineMs - Date.now()));
+  if (watchBudget <= 250) {
+    return { tracks: [], title: null, author: null };
+  }
+
   // Step A: Fetch watch page HTML once to obtain live INNERTUBE_API_KEY and VISITOR_DATA
   try {
     const { status, body } = await getTextIpv4(
       `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}&hl=en`,
       {
-        timeoutMs: 9000,
+        timeoutMs: watchBudget,
         headers: { 'Accept-Language': 'en-US,en;q=0.9' },
       }
     );
@@ -235,7 +243,7 @@ async function fetchPlayerCaptionTracks(videoId: string): Promise<{
   }
 
   // Step B: ANDROID / ANDROID_VR InnerTube player with apiKey + visitorData returns non-PoT timedtext URLs
-  if (apiKey) {
+  if (apiKey && Date.now() < deadlineMs - 200) {
     const mobileClients = [
       {
         clientName: 'ANDROID',
@@ -251,6 +259,8 @@ async function fetchPlayerCaptionTracks(videoId: string): Promise<{
     ];
 
     for (const cfg of mobileClients) {
+      const rem = deadlineMs - Date.now();
+      if (rem < 200) break;
       try {
         const { status, body } = await postJsonIpv4(
           `https://www.youtube.com/youtubei/v1/player?key=${encodeURIComponent(
@@ -270,7 +280,7 @@ async function fetchPlayerCaptionTracks(videoId: string): Promise<{
             },
           },
           {
-            timeoutMs: 8000,
+            timeoutMs: Math.min(800, rem),
             headers: {
               'User-Agent': cfg.ua,
               ...(visitorData ? { 'X-Goog-Visitor-Id': visitorData } : {}),
@@ -308,14 +318,16 @@ async function fetchPlayerCaptionTracks(videoId: string): Promise<{
 
 /**
  * Fetches public YouTube captions (manual subtitles or auto-generated ASR) and
- * formats them directly into timestamped `[mm:ss.xx]` LRC lines.
+ * formats them directly into timestamped `[mm:ss.xx]` LRC lines within a bounded timeout budget.
  */
 export async function fetchYouTubeCaptionsAsLrc(
-  videoId: string
+  videoId: string,
+  budgetMs = 1500
 ): Promise<YouTubeCaptionResult | null> {
   if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return null;
 
-  const { tracks, title, author } = await fetchPlayerCaptionTracks(videoId);
+  const deadlineMs = Date.now() + Math.max(400, budgetMs);
+  const { tracks, title, author } = await fetchPlayerCaptionTracks(videoId, deadlineMs);
   const bestTrack = pickBestCaptionTrack(tracks);
   if (!bestTrack?.baseUrl) return null;
 
@@ -338,8 +350,12 @@ export async function fetchYouTubeCaptionsAsLrc(
   }
 
   for (const target of candidateUrls) {
+    const rem = deadlineMs - Date.now();
+    if (rem < 150) break;
     try {
-      const { status, body } = await getTextIpv4(target.url, { timeoutMs: 8000 });
+      const { status, body } = await getTextIpv4(target.url, {
+        timeoutMs: Math.min(750, rem),
+      });
       if (status < 200 || status >= 300 || !body.trim()) continue;
 
       let rows: Array<{ timeSec: number; text: string }> = [];
