@@ -1,4 +1,5 @@
 import type { InferenceSession } from 'onnxruntime-web';
+import { cachedFetchArrayBuffer } from '../asset-cache';
 import { resolveRuntimeUrl } from '../asset-url';
 import { isAcronymCandidate } from '../ml/acronym-classifier';
 import entitiesJson from '../protected-entities.json';
@@ -48,11 +49,14 @@ let nerSessionPromise: Promise<InferenceSession> | null = null;
 async function getNerSession(): Promise<InferenceSession> {
   if (!nerSessionPromise) {
     nerSessionPromise = (async () => {
-      const ort = await import('onnxruntime-web');
+      const [modelBuffer, ort] = await Promise.all([
+        cachedFetchArrayBuffer('/models/entity_ner.onnx'),
+        import('onnxruntime-web'),
+      ]);
       ort.env.wasm.wasmPaths = resolveRuntimeUrl('/ort/');
       ort.env.wasm.numThreads = 1;
       ort.env.wasm.proxy = false;
-      return ort.InferenceSession.create(resolveRuntimeUrl('/models/entity_ner.onnx'), {
+      return ort.InferenceSession.create(new Uint8Array(modelBuffer), {
         executionProviders: ['wasm'],
       });
     })();

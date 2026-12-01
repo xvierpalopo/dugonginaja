@@ -1,8 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { ChevronDown, Delete, SpellCheck } from 'lucide-react';
-import { QUICK_EXAMPLES } from '@/lib/languages';
+import { Delete } from 'lucide-react';
 import { tokenizeParagraphs } from '@/lib/g2p/tokenizer';
 import type { SourceLanguageSelection, SourceToken } from '@/lib/types';
 
@@ -10,26 +9,22 @@ interface SourcePaneProps {
   text: string;
   onChangeText: (value: string) => void;
   selectedLang: SourceLanguageSelection;
-  onSelectExample: (lang: SourceLanguageSelection, text: string) => void;
   detectedLabel: string;
   sourceParagraphs: SourceToken[][];
   hoveredWordIdx: number | null;
   onHoverWord: (wordIdx: number | null) => void;
   wordCount: number;
-  isProcessing: boolean;
 }
 
 export default function SourcePane({
   text,
   onChangeText,
   selectedLang,
-  onSelectExample,
   detectedLabel,
   sourceParagraphs,
   hoveredWordIdx,
   onHoverWord,
   wordCount,
-  isProcessing,
 }: SourcePaneProps) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const mirrorRef = useRef<HTMLDivElement | null>(null);
@@ -98,39 +93,13 @@ export default function SourcePane({
             Teks Asli
           </span>
           {selectedLang === 'auto' && detectedLabel && text.trim() ? (
-            <span className="bg-[var(--border)] text-[var(--ink-muted)] font-mono text-[11px] px-2 py-0.5 rounded truncate">
+            <span className="rounded bg-[var(--border)] px-2 py-0.5 text-[11px] text-[var(--ink-muted)] truncate">
               Terdeteksi: {detectedLabel}
             </span>
           ) : null}
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <label className="relative inline-flex items-center">
-            <select
-              aria-label="Coba contoh teks"
-              value=""
-              onChange={(e) => {
-                const picked = QUICK_EXAMPLES.find((ex) => ex.id === e.target.value);
-                if (picked) onSelectExample(picked.lang, picked.text);
-              }}
-              className="appearance-none h-7 pl-2.5 pr-6 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-[11.5px] text-[var(--ink-muted)] hover:text-[var(--ink)] focus:outline-none cursor-pointer transition-colors"
-            >
-              <option value="" disabled>
-                Coba contoh teks
-              </option>
-              {QUICK_EXAMPLES.map((ex) => (
-                <option key={ex.id} value={ex.id}>
-                  {ex.label}
-                </option>
-              ))}
-            </select>
-            <ChevronDown
-              size={12}
-              strokeWidth={1.75}
-              className="pointer-events-none absolute right-1.5 text-[var(--ink-muted)]"
-            />
-          </label>
-
           {text ? (
             <button
               type="button"
@@ -194,15 +163,11 @@ export default function SourcePane({
         </div>
 
         {/* Left pane counter metadata */}
-        <div className="pt-5 flex items-center justify-between text-[var(--ink-muted)] font-mono text-[12px] select-none border-t border-[var(--border)]/50 mt-4">
-          <div className="flex items-center gap-2">
+        <div className="mt-4 flex select-none items-center justify-between border-t border-[var(--border)]/50 pt-5 text-[12px] text-[var(--ink-muted)]">
+          <div className="flex items-center gap-2 tabular-nums">
             <span>{displayWords} kata</span>
             <span>·</span>
             <span>{charCount} karakter</span>
-          </div>
-          <div className="flex items-center gap-1.5 font-sans text-[11px] font-medium">
-            <SpellCheck size={14} strokeWidth={1.75} />
-            <span>{isProcessing ? 'Memproses...' : 'Sinkronisasi instan'}</span>
           </div>
         </div>
       </div>

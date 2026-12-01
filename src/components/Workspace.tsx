@@ -24,7 +24,6 @@ import {
 } from '@/lib/history';
 import {
   ACTIVE_TARGET_PROFILE,
-  QUICK_EXAMPLES,
   SOURCE_LANGUAGE_CHOICES,
   TARGET_READER_PROFILES,
 } from '@/lib/languages';
@@ -69,7 +68,7 @@ export default function Workspace() {
   const [readingStyle, setReadingStyle] = useState<ReadingStyle>('santai');
   const [protectEntities, setProtectEntities] = useState<boolean>(true);
   const [convertEnglishInMixed, setConvertEnglishInMixed] = useState<boolean>(true);
-  const [text, setText] = useState<string>(QUICK_EXAMPLES[0].text);
+  const [text, setText] = useState<string>('');
 
   const [focusMode, setFocusMode] = useState<boolean>(false);
   const [followSpotifyNonce, setFollowSpotifyNonce] = useState<number>(0);
@@ -92,7 +91,7 @@ export default function Workspace() {
     detectedLabel: '',
     primarySpeechLocale: 'en-US',
   });
-  const [isProcessing, setIsProcessing] = useState<boolean>(true);
+  const [isProcessing, setIsProcessing] = useState<boolean>(false);
 
   const [speechState, setSpeechState] = useState<SpeechState>('idle');
   const [speed, setSpeed] = useState<PlaybackSpeed>(1.0);
@@ -183,11 +182,27 @@ export default function Workspace() {
   }, [selectedLang, mode]);
 
   useEffect(() => {
+    if (showWelcome) return;
     warmPipelineViaWorker(selectedLang, () => {}, ACTIVE_TARGET_PROFILE).catch(() => {});
-  }, [selectedLang]);
+  }, [selectedLang, showWelcome]);
 
   useEffect(() => {
     const seq = ++requestSeqRef.current;
+    if (!text.trim()) {
+      setResult({
+        paragraphs: [],
+        sourceParagraphs: [],
+        wordCount: 0,
+        durationMs: 0,
+        g2pEngineUsed: '',
+        detectedLanguages: [],
+        detectedLabel: '',
+        primarySpeechLocale: 'en-US',
+      });
+      setIsProcessing(false);
+      return;
+    }
+
     setIsProcessing(true);
 
     const timer = setTimeout(() => {
@@ -219,7 +234,7 @@ export default function Workspace() {
   useEffect(() => {
     if (mode === 'karaoke') return;
     const trimmed = text.trim();
-    if (!trimmed || trimmed === QUICK_EXAMPLES[0].text.trim()) return;
+    if (!trimmed) return;
 
     const timer = setTimeout(() => {
       const updated = saveHistoryEntry({
@@ -325,15 +340,6 @@ export default function Workspace() {
       setMode(nextMode);
     },
     [mode, player]
-  );
-
-  const handleSelectExample = useCallback(
-    (exLang: SourceLanguageSelection, exText: string) => {
-      setSelectedLang(exLang);
-      setText(exText);
-      setHoveredWordIdx(null);
-    },
-    []
   );
 
   const handleTogglePlaySpeech = useCallback(() => {
@@ -505,13 +511,13 @@ export default function Workspace() {
                           aria-haspopup="dialog"
                           className={`ocean-glass ocean-pill-btn inline-flex h-10 cursor-pointer items-center gap-2 px-4 text-xs font-semibold transition-all ${
                             teksSettingsOpen
-                              ? 'border-[#14B8A6] text-[#0E6370] dark:text-[#14B8A6]'
-                              : 'text-[var(--ink)] hover:border-[#14B8A6]/45'
+                              ? 'border-[#0E6370] text-[#0E6370] dark:border-[#38BDF8] dark:text-[#38BDF8]'
+                              : 'text-[var(--ink)] hover:border-[#0E6370]/45 dark:hover:border-[#38BDF8]/50'
                           }`}
                         >
                           <SlidersHorizontal
                             size={14}
-                            className="text-[#0E6370] dark:text-[#14B8A6]"
+                            className="text-[#0E6370] dark:text-[#38BDF8]"
                           />
                           <span>Pengaturan</span>
                           <span className="rounded-full bg-[#F59E0B]/15 px-2 py-0.5 text-[10.5px] font-semibold text-[#D97706] dark:bg-[#F59E0B]/15 dark:text-[#F59E0B]">
@@ -570,7 +576,7 @@ export default function Workspace() {
                               <span
                                 className={`h-2.5 w-2.5 rounded-full ${
                                   protectEntities
-                                    ? 'bg-[#14B8A6]'
+                                    ? 'bg-[#0D9488] dark:bg-[#38BDF8]'
                                     : 'bg-[var(--border-strong)]'
                                 }`}
                               />
@@ -587,7 +593,7 @@ export default function Workspace() {
                               <span
                                 className={`h-2.5 w-2.5 shrink-0 rounded-full ${
                                   convertEnglishInMixed
-                                    ? 'bg-[#14B8A6]'
+                                    ? 'bg-[#0D9488] dark:bg-[#38BDF8]'
                                     : 'bg-[var(--border-strong)]'
                                 }`}
                               />
@@ -624,13 +630,11 @@ export default function Workspace() {
                           text={text}
                           onChangeText={setText}
                           selectedLang={selectedLang}
-                          onSelectExample={handleSelectExample}
                           detectedLabel={result.detectedLabel}
                           sourceParagraphs={result.sourceParagraphs}
                           hoveredWordIdx={hoveredWordIdx}
                           onHoverWord={setHoveredWordIdx}
                           wordCount={result.wordCount}
-                          isProcessing={isProcessing}
                         />
 
                         <OutputPane
@@ -658,21 +662,21 @@ export default function Workspace() {
 
                     <div className="mt-4 flex flex-wrap items-center justify-center gap-4 text-[11px] font-medium text-[var(--ink-muted)] select-none">
                       <div className="flex items-center gap-1.5">
-                        <kbd className="rounded-md bg-[var(--surface-high)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--ink)]">
+                        <kbd className="rounded-md bg-[var(--surface-high)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--ink)]">
                           Spasi
                         </kbd>
                         <span>Putar audio</span>
                       </div>
                       <span>·</span>
                       <div className="flex items-center gap-1.5">
-                        <kbd className="rounded-md bg-[var(--surface-high)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--ink)]">
+                        <kbd className="rounded-md bg-[var(--surface-high)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--ink)]">
                           Klik Kata
                         </kbd>
                         <span>Ubah ejaan</span>
                       </div>
                       <span>·</span>
                       <div className="flex items-center gap-1.5">
-                        <kbd className="rounded-md bg-[var(--surface-high)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--ink)]">
+                        <kbd className="rounded-md bg-[var(--surface-high)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--ink)]">
                           Esc
                         </kbd>
                         <span>Tutup layar penuh</span>

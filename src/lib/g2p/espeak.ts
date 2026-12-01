@@ -1,4 +1,5 @@
 import type { ESpeakWorkerInstance } from '@echogarden/espeak-ng-emscripten';
+import { cachedFetchArrayBuffer } from '../asset-cache';
 import { resolveRuntimeUrl } from '../asset-url';
 import type { DetectedLanguageId, G2PWord, SourceToken } from '../types';
 
@@ -22,11 +23,7 @@ async function getEspeakDataBuffer(): Promise<ArrayBuffer | null> {
   if (cachedDataBuffer) return cachedDataBuffer;
   if (typeof fetch === 'undefined') return null;
 
-  const response = await fetch(resolveRuntimeUrl('/espeak/espeak-ng.data'));
-  if (!response.ok) {
-    throw new Error(`Gagal memuat espeak-ng.data (${response.status})`);
-  }
-  cachedDataBuffer = await response.arrayBuffer();
+  cachedDataBuffer = await cachedFetchArrayBuffer('/espeak/espeak-ng.data');
   return cachedDataBuffer;
 }
 

@@ -144,7 +144,7 @@ export default function GlobalBottomPlayer({
       {/* Mobile subtle top timeline hairline */}
       <div className="h-[2px] w-full overflow-hidden bg-black/10 md:hidden dark:bg-white/10">
         <div
-          className="h-full bg-[#14B8A6] transition-[width] duration-150 ease-linear"
+          className="h-full bg-[#0D9488] transition-[width] duration-150 ease-linear dark:bg-[#38BDF8]"
           style={{ width: `${(progressRatio * 100).toFixed(2)}%` }}
         />
       </div>
@@ -161,7 +161,7 @@ export default function GlobalBottomPlayer({
             {artworkUrl ? (
               <img src={artworkUrl} alt={title} className="h-full w-full object-cover" />
             ) : (
-              <div className="flex h-full w-full items-center justify-center text-[#14B8A6]">
+              <div className="flex h-full w-full items-center justify-center text-[#0E6370] dark:text-[#38BDF8]">
                 <Disc3 size={18} strokeWidth={1.75} />
               </div>
             )}
@@ -193,7 +193,7 @@ export default function GlobalBottomPlayer({
               title={ytVisible ? 'Sembunyikan Video' : 'Lihat Video'}
               className={`inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border transition-colors ${
                 ytVisible
-                  ? 'border-[#14B8A6]/45 bg-[#14B8A6]/18 text-[#0E6370] dark:text-[#14B8A6]'
+                  ? 'border-[#0E6370]/45 bg-[#0E6370]/15 text-[#0E6370] dark:border-[#38BDF8]/45 dark:bg-[#38BDF8]/18 dark:text-[#38BDF8]'
                   : 'border-[var(--border)] bg-[var(--surface-low)] text-[var(--ink-muted)]'
               }`}
             >
@@ -257,7 +257,7 @@ export default function GlobalBottomPlayer({
             {artworkUrl ? (
               <img src={artworkUrl} alt={title} className="h-full w-full object-cover" />
             ) : (
-              <div className="flex h-full w-full items-center justify-center text-[#14B8A6]">
+              <div className="flex h-full w-full items-center justify-center text-[#0E6370] dark:text-[#38BDF8]">
                 <Disc3 size={20} strokeWidth={1.75} />
               </div>
             )}
@@ -373,7 +373,7 @@ export default function GlobalBottomPlayer({
           </div>
 
           <div className="flex w-full items-center gap-2">
-            <span className="w-9 shrink-0 text-right font-mono text-[11px] text-[var(--ink-muted)] tabular-nums">
+            <span className="w-9 shrink-0 text-right text-[11px] text-[var(--ink-muted)] tabular-nums">
               {formatClock(playbackTime)}
             </span>
             <ElasticScrubber
@@ -387,7 +387,7 @@ export default function GlobalBottomPlayer({
               isLight={isLight}
               className="min-w-0 flex-1"
             />
-            <span className="w-9 shrink-0 font-mono text-[11px] text-[var(--ink-muted)] tabular-nums">
+            <span className="w-9 shrink-0 text-[11px] text-[var(--ink-muted)] tabular-nums">
               {formatClock(durationSec)}
             </span>
           </div>
@@ -450,7 +450,7 @@ export default function GlobalBottomPlayer({
               title={ytVisible ? 'Sembunyikan Video' : 'Lihat Video'}
               className={`ocean-pill-btn inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap border px-3 text-xs font-semibold transition-colors ${
                 ytVisible
-                  ? 'border-[#14B8A6]/45 bg-[#14B8A6]/18 text-[#0E6370] dark:text-[#14B8A6]'
+                  ? 'border-[#0E6370]/45 bg-[#0E6370]/15 text-[#0E6370] dark:border-[#38BDF8]/45 dark:bg-[#38BDF8]/18 dark:text-[#38BDF8]'
                   : 'border-[var(--border)] bg-[var(--surface-low)] text-[var(--ink-muted)] hover:text-[var(--ink)]'
               }`}
             >
@@ -474,7 +474,7 @@ export default function GlobalBottomPlayer({
             whileTap={{ scale: PRESS_SCALE }}
             className={`ocean-pill-btn inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap px-3.5 text-xs font-bold shadow-md transition-colors ${
               isStage
-                ? 'border border-[var(--border-strong)] bg-[var(--surface-high)] text-[var(--ink)] hover:border-[#14B8A6]/45'
+                ? 'border border-[var(--border-strong)] bg-[var(--surface-high)] text-[var(--ink)] hover:border-[#0E6370]/45 dark:hover:border-[#38BDF8]/50'
                 : 'ocean-active-pill'
             }`}
           >

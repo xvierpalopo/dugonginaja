@@ -23,6 +23,21 @@ export function SpotifyLogoIcon({ className = 'h-5 w-5' }: BrandIconProps) {
 }
 
 /**
+ * Monochrome fill-current Spotify vector mark for solid brand CTA buttons and dark frosted badges.
+ */
+export function SpotifyMarkIcon({ className = 'w-5 h-5 fill-current shrink-0' }: BrandIconProps) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className={className}>
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M12 1C5.925 1 1 5.925 1 12s4.925 11 11 11 11-4.925 11-11S18.075 1 12 1Zm4.92 15.06a.82.82 0 0 1-1.13.27c-3.1-1.89-7-2.32-11.6-1.27a.82.82 0 1 1-.37-1.6c5.03-1.15 9.34-.65 12.83 1.48.39.24.51.74.27 1.12Zm1.31-2.92a1.03 1.03 0 0 1-1.42.34c-3.55-2.18-8.96-2.81-13.16-1.54a1.03 1.03 0 1 1-.6-1.97c4.8-1.46 10.76-.75 14.84 1.76.48.29.63.93.34 1.41Zm.11-3.04C14.08 7.57 7.06 7.34 3 8.57a1.24 1.24 0 0 1-.72-2.37c4.66-1.42 12.41-1.14 17.32 1.77a1.24 1.24 0 0 1-1.26 2.13Z"
+      />
+    </svg>
+  );
+}
+
+/**
  * Official 4-color Google "G" SVG vector mark (#4285F4, #EA4335, #FBBC05, #34A853).
  */
 export function GoogleLogoIcon({ className = 'h-5 w-5' }: BrandIconProps) {

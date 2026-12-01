@@ -87,7 +87,7 @@ export default function AudioControls({
             key={s.value}
             type="button"
             onClick={() => onChangeSpeed(s.value)}
-            className={`h-6 px-1.5 rounded-[3px] text-[11px] font-mono font-medium cursor-pointer transition-colors ${
+            className={`h-6 px-1.5 rounded-[3px] text-[11px] font-medium tabular-nums cursor-pointer transition-colors ${
               speed === s.value
                 ? 'bg-[var(--surface)] text-[var(--accent)] border border-[var(--border)]'
                 : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'

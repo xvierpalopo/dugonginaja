@@ -34,7 +34,7 @@ export default function StatusBar({
       : 'Siap di peramban (Tanpa LLM)';
 
   return (
-    <footer className="min-h-[32px] border-t border-[var(--border)] bg-[var(--surface)] px-4 sm:px-6 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[var(--ink-muted)]">
+    <footer className="min-h-[32px] border-t border-[var(--border)] bg-[var(--surface)] px-4 sm:px-6 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--ink-muted)]">
       <div className="flex items-center gap-2">
         <span
           className={`inline-block w-1.5 h-1.5 rounded-full ${

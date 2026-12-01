@@ -20,7 +20,7 @@ import type {
   SpotifyCurrentlyPlaying,
   SpotifyUserProfile,
 } from '@/lib/types';
-import { SpotifyLogoIcon } from './BrandIcons';
+import { SpotifyLogoIcon, SpotifyMarkIcon } from './BrandIcons';
 import {
   ArcModalDialog,
   BlurSwapIcon,
@@ -123,7 +123,7 @@ export default function TopBar({
                       onClick={() => onChangeMode(item.value)}
                       className={`ocean-pill-btn relative cursor-pointer px-4 py-1.5 text-xs font-semibold tracking-tight transition-colors ${
                         active
-                          ? 'text-[#F8FAFC]'
+                          ? 'text-[#F8FAFC] dark:text-[#090A0F]'
                           : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
                       }`}
                     >
@@ -208,7 +208,7 @@ export default function TopBar({
                     setAccountOpen(true);
                   }}
                   aria-label="Akun Spotify"
-                  className="ocean-pill-btn flex h-9 cursor-pointer items-center gap-1.5 border border-[var(--border)] bg-[var(--surface-low)] px-3 text-xs font-semibold text-[var(--ink)] hover:border-[#14B8A6]/45"
+                  className="ocean-pill-btn flex h-9 cursor-pointer items-center gap-1.5 border border-[var(--border)] bg-[var(--surface-low)] px-3 text-xs font-semibold text-[var(--ink)] hover:border-[#0E6370]/45 dark:hover:border-[#38BDF8]/50"
                 >
                   <User className="h-3.5 w-3.5 text-[#0E6370] dark:text-[#94A3B8]" />
                   <span className="hidden sm:inline">Akun</span>
@@ -325,16 +325,16 @@ export default function TopBar({
 
             <motion.button
               type="button"
-              whileTap={{ scale: PRESS_SCALE }}
+              whileTap={{ scale: 0.97 }}
               onClick={handleSpotifyConnectClick}
-              className="ocean-pill-btn flex w-full cursor-pointer items-center justify-center gap-2 border border-[#1DB954]/40 bg-[#1DB954]/15 px-4 py-2.5 text-xs font-semibold text-[#071B2B] transition hover:bg-[#1DB954]/25 dark:text-white"
+              className="ocean-pill-btn flex w-full cursor-pointer items-center justify-center gap-2.5 border border-[#1DB954] bg-[#1DB954] px-4 py-3 text-sm font-bold tracking-wide text-[#000000] transition hover:bg-[#1ED760] dark:border-[#1DB954]/40 dark:bg-white/[0.05] dark:text-white dark:shadow-[0_0_20px_rgba(29,185,84,0.15)] dark:hover:border-[#1DB954]/70 dark:hover:bg-white/[0.09]"
             >
-              <SpotifyLogoIcon className="h-5 w-5" />
+              <SpotifyMarkIcon className="h-5 w-5 shrink-0 fill-current text-[#000000] dark:text-[#1DB954]" />
               <span>Hubungkan Akun Spotify</span>
             </motion.button>
 
             {infoNote ? (
-              <p className="rounded-2xl border border-[#14B8A6]/25 bg-[#14B8A6]/10 px-3 py-2 text-[11px] leading-relaxed text-[var(--ink)]">
+              <p className="rounded-2xl border border-[#0E6370]/25 bg-[#0E6370]/10 px-3 py-2 text-[11px] leading-relaxed text-[var(--ink)] dark:border-[#38BDF8]/25 dark:bg-[#38BDF8]/10">
                 {infoNote}
               </p>
             ) : null}

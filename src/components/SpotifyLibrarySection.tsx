@@ -266,7 +266,7 @@ export default function SpotifyLibrarySection({
               setPlaylistNextUrl(null);
               setErrorMsg(null);
             }}
-            className="ocean-pill-btn inline-flex h-8 cursor-pointer items-center gap-1.5 border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 text-[12px] font-semibold text-[var(--ink)] hover:border-[#14B8A6]/45"
+            className="ocean-pill-btn inline-flex h-8 cursor-pointer items-center gap-1.5 border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 text-[12px] font-semibold text-[var(--ink)] hover:border-[#0E6370]/45 dark:hover:border-[#38BDF8]/50"
           >
             <ArrowLeft size={13} strokeWidth={1.75} />
             <span>Kembali ke Daftar Playlist</span>
@@ -278,7 +278,7 @@ export default function SpotifyLibrarySection({
         <div className="flex items-center gap-2 px-1 text-[12.5px] font-medium text-[var(--ink-muted)]">
           <span>Playlist:</span>
           <span className="font-semibold text-[var(--ink)]">{selectedPlaylist.name}</span>
-          <span className="font-mono text-[11px] text-[var(--ink-muted)]">
+          <span className="text-[11px] tabular-nums text-[var(--ink-muted)]">
             ({playlistTracks.length}
             {selectedPlaylist.trackCount > 0
               ? `/${selectedPlaylist.trackCount}`
@@ -347,7 +347,7 @@ export default function SpotifyLibrarySection({
                       }}
                       whileTap={{ scale: PRESS_SCALE }}
                       onClick={() => handleOpenPlaylist(pl)}
-                      className="ocean-glass flex cursor-pointer items-center gap-3 rounded-2xl p-2.5 text-left transition-colors hover:border-[#14B8A6]/45"
+                      className="ocean-glass flex cursor-pointer items-center gap-3 rounded-2xl p-2.5 text-left transition-colors hover:border-[#0E6370]/45 dark:hover:border-[#38BDF8]/50"
                     >
                       {pl.artworkUrl ? (
                         <img
@@ -398,7 +398,7 @@ export default function SpotifyLibrarySection({
                     whileTap={{ scale: PRESS_SCALE }}
                     disabled={loadingMore}
                     onClick={handleLoadMore}
-                    className="ocean-pill-btn inline-flex h-9 cursor-pointer items-center gap-2 border border-[var(--border-strong)] bg-[var(--surface-low)] px-5 text-xs font-semibold text-[var(--ink)] hover:border-[#14B8A6]/50 disabled:opacity-50"
+                    className="ocean-pill-btn inline-flex h-9 cursor-pointer items-center gap-2 border border-[var(--border-strong)] bg-[var(--surface-low)] px-5 text-xs font-semibold text-[var(--ink)] hover:border-[#0E6370]/50 dark:hover:border-[#38BDF8]/50 disabled:opacity-50"
                   >
                     {loadingMore ? (
                       <Loader2 size={14} className="animate-spin" />
@@ -448,7 +448,7 @@ export default function SpotifyLibrarySection({
                       }}
                       whileTap={{ scale: PRESS_SCALE }}
                       onClick={() => onSelectTrack(track, shownTracks)}
-                      className="ocean-glass flex cursor-pointer items-center gap-3 rounded-2xl p-2.5 text-left transition-colors hover:border-[#14B8A6]/45"
+                      className="ocean-glass flex cursor-pointer items-center gap-3 rounded-2xl p-2.5 text-left transition-colors hover:border-[#0E6370]/45 dark:hover:border-[#38BDF8]/50"
                     >
                       {track.artworkUrl ? (
                         <img
@@ -498,7 +498,7 @@ export default function SpotifyLibrarySection({
                     whileTap={{ scale: PRESS_SCALE }}
                     disabled={loadingMore}
                     onClick={handleLoadMore}
-                    className="ocean-pill-btn inline-flex h-9 cursor-pointer items-center gap-2 border border-[var(--border-strong)] bg-[var(--surface-low)] px-5 text-xs font-semibold text-[var(--ink)] hover:border-[#14B8A6]/50 disabled:opacity-50"
+                    className="ocean-pill-btn inline-flex h-9 cursor-pointer items-center gap-2 border border-[var(--border-strong)] bg-[var(--surface-low)] px-5 text-xs font-semibold text-[var(--ink)] hover:border-[#0E6370]/50 dark:hover:border-[#38BDF8]/50 disabled:opacity-50"
                   >
                     {loadingMore ? (
                       <Loader2 size={14} className="animate-spin" />

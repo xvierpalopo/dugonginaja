@@ -1,4 +1,5 @@
 import type { InferenceSession } from 'onnxruntime-web';
+import { cachedFetchArrayBuffer, cachedFetchJson } from '../asset-cache';
 import { resolveRuntimeUrl } from '../asset-url';
 import { ACTIVE_TARGET_PROFILE } from '../languages';
 import type {
@@ -40,22 +41,18 @@ export async function loadOnnxModel(
   if (cached) return cached;
 
   const promise = (async () => {
-    const [metaRes, ort] = await Promise.all([
-      fetch(resolveRuntimeUrl(profile.metaUrl)),
+    const [meta, modelBuffer, ort] = await Promise.all([
+      cachedFetchJson<PhonemeMeta>(profile.metaUrl),
+      cachedFetchArrayBuffer(profile.modelUrl),
       import('onnxruntime-web'),
     ]);
-
-    if (!metaRes.ok) {
-      throw new Error(`Gagal memuat metadata fonem (${metaRes.status})`);
-    }
-    const meta: PhonemeMeta = await metaRes.json();
 
     // Configure single-threaded WASM so Vercel deploys require zero COOP/COEP headers
     ort.env.wasm.wasmPaths = resolveRuntimeUrl('/ort/');
     ort.env.wasm.numThreads = 1;
     ort.env.wasm.proxy = false;
 
-    const session = await ort.InferenceSession.create(resolveRuntimeUrl(profile.modelUrl), {
+    const session = await ort.InferenceSession.create(new Uint8Array(modelBuffer), {
       executionProviders: ['wasm'],
     });
 

@@ -9,7 +9,7 @@ import {
   PRESS_SCALE,
 } from '@/lib/motion';
 import type { AppMode, SpotifyUserProfile } from '@/lib/types';
-import { GoogleLogoIcon, SpotifyLogoIcon } from './BrandIcons';
+import { GoogleLogoIcon, SpotifyLogoIcon, SpotifyMarkIcon } from './BrandIcons';
 import { ArcModalDialog } from './MotionPrimitives';
 
 interface WelcomeViewProps {
@@ -60,8 +60,8 @@ export function WelcomeView({
             <span className="font-display block text-xl font-extrabold tracking-tight text-[var(--ink)]">
               DugonginAja
             </span>
-            <span className="text-xs font-semibold text-[#0E6370] dark:text-[#94A3B8]">
-              Panduan Baca Lirik &amp; Teks Asing
+            <span className="text-xs font-semibold text-[#0E6370] dark:text-[#38BDF8]">
+              Nyanyi Lepas, Bebas Belibet
             </span>
           </div>
         </div>
@@ -69,7 +69,7 @@ export function WelcomeView({
         {/* Full-Width Airy Editorial Headline */}
         <h1 className="font-display max-w-3xl text-4xl font-extrabold tracking-tight text-[var(--ink)] sm:text-6xl sm:leading-[1.08]">
           Nyanyi &amp; baca bahasa asing,{' '}
-          <span className="text-[#0E6370] dark:text-[#14B8A6]">
+          <span className="text-[#0E6370] dark:text-[#38BDF8]">
             semudah baca bahasa Indonesia.
           </span>
         </h1>
@@ -85,10 +85,9 @@ export function WelcomeView({
               ease: EASE_OUT,
             },
           }}
-          className="mt-5 max-w-2xl text-base leading-relaxed text-[var(--ink-muted)] sm:text-lg"
+          className="mt-4 text-xs font-medium tracking-wide text-slate-500 dark:text-slate-400"
         >
-          Ketik lirik atau tempel tautan lagu favoritmu. Korea, Jepang, Thailand, Filipina, Mandarin,
-          Inggris, hingga Spanyol langsung terbaca santai sesuai irama.
+          Tersedia: Korea · Jepang · Mandarin · Thailand · Filipina · Inggris · Spanyol
         </motion.p>
 
         {/* Primary & Secondary Pill CTAs */}
@@ -120,7 +119,7 @@ export function WelcomeView({
               type="button"
               whileTap={{ scale: PRESS_SCALE }}
               onClick={() => onEnterWorkspace('karaoke')}
-              className="ocean-glass ocean-pill-btn flex w-full cursor-pointer items-center justify-center gap-2.5 px-7 py-3.5 text-sm font-semibold text-[var(--ink)] hover:border-[#14B8A6]/45 sm:w-auto"
+              className="ocean-glass ocean-pill-btn flex w-full cursor-pointer items-center justify-center gap-2.5 px-7 py-3.5 text-sm font-semibold text-[var(--ink)] hover:border-[#0E6370]/45 dark:hover:border-[#38BDF8]/50 sm:w-auto"
             >
               <SpotifyLogoIcon className="h-5 w-5" />
               <span>Masuk sebagai {spotifyProfile.displayName}</span>
@@ -133,52 +132,12 @@ export function WelcomeView({
                 setAuthNotice(null);
                 setAuthModalOpen(true);
               }}
-              className="ocean-glass ocean-pill-btn flex w-full cursor-pointer items-center justify-center gap-2 px-7 py-3.5 text-sm font-semibold text-[var(--ink)] hover:border-[#14B8A6]/45 sm:w-auto"
+              className="ocean-glass ocean-pill-btn flex w-full cursor-pointer items-center justify-center gap-2 px-7 py-3.5 text-sm font-semibold text-[var(--ink)] hover:border-[#0E6370]/45 dark:hover:border-[#38BDF8]/50 sm:w-auto"
             >
-              <UserRound className="h-4 w-4 text-[#0E6370] dark:text-[#94A3B8]" />
+              <UserRound className="h-4 w-4 text-[#0E6370] dark:text-[#38BDF8]" />
               <span>Masuk / Daftar</span>
             </motion.button>
           )}
-        </motion.div>
-
-        {/* Clean Minimal Mode Quick Links */}
-        <motion.div
-          initial={{ opacity: 0, y: 6 }}
-          animate={{
-            opacity: 1,
-            y: 0,
-            transition: {
-              duration: 0.22,
-              delay: DETAILS_SETTLE_DELAY_SEC * 3,
-              ease: EASE_OUT,
-            },
-          }}
-          className="mt-10 flex flex-wrap items-center justify-center gap-2.5 text-xs font-semibold text-[var(--ink-muted)]"
-        >
-          <motion.button
-            type="button"
-            whileTap={{ scale: PRESS_SCALE }}
-            onClick={() => onEnterWorkspace('karaoke')}
-            className="ocean-pill-btn cursor-pointer border border-[var(--border)] bg-[var(--surface-low)] px-4 py-1.5 text-[var(--ink)] hover:border-[#14B8A6]/50"
-          >
-            Karaoke Sinkron
-          </motion.button>
-          <motion.button
-            type="button"
-            whileTap={{ scale: PRESS_SCALE }}
-            onClick={() => onEnterWorkspace('dokumen')}
-            className="ocean-pill-btn cursor-pointer border border-[var(--border)] bg-[var(--surface-low)] px-4 py-1.5 text-[var(--ink)] hover:border-[#14B8A6]/50"
-          >
-            Mode Teks
-          </motion.button>
-          <motion.button
-            type="button"
-            whileTap={{ scale: PRESS_SCALE }}
-            onClick={() => onEnterWorkspace('teleprompter')}
-            className="ocean-pill-btn cursor-pointer border border-[var(--border)] bg-[var(--surface-low)] px-4 py-1.5 text-[var(--ink)] hover:border-[#14B8A6]/50"
-          >
-            Teleprompter
-          </motion.button>
         </motion.div>
       </motion.div>
 
@@ -211,11 +170,11 @@ export function WelcomeView({
         <div className="mt-5 space-y-2.5">
           <motion.button
             type="button"
-            whileTap={{ scale: PRESS_SCALE }}
+            whileTap={{ scale: 0.97 }}
             onClick={handleSpotifyClick}
-            className="ocean-pill-btn flex w-full cursor-pointer items-center justify-center gap-2 bg-[#1DB954]/15 hover:bg-[#1DB954]/25 border border-[#1DB954]/40 px-5 py-3 text-sm font-semibold text-[#071B2B] dark:text-white transition"
+            className="ocean-pill-btn flex w-full cursor-pointer items-center justify-center gap-2.5 border border-[#1DB954] bg-[#1DB954] px-5 py-3 text-sm font-bold tracking-wide text-[#000000] transition hover:bg-[#1ED760] dark:border-[#1DB954]/40 dark:bg-white/[0.05] dark:text-white dark:shadow-[0_0_20px_rgba(29,185,84,0.15)] dark:hover:border-[#1DB954]/70 dark:hover:bg-white/[0.09]"
           >
-            <SpotifyLogoIcon className="h-5 w-5" />
+            <SpotifyMarkIcon className="h-5 w-5 shrink-0 fill-current text-[#000000] dark:text-[#1DB954]" />
             <span>Masuk dengan Spotify</span>
           </motion.button>
 
@@ -227,14 +186,14 @@ export function WelcomeView({
                 'Login Google segera hadir. Kamu bisa lanjut sebagai Tamu tanpa batas sekarang juga.'
               )
             }
-            className="ocean-pill-btn flex w-full cursor-pointer items-center justify-center gap-2.5 border border-[var(--border-strong)] bg-[var(--surface-low)] px-5 py-3 text-sm font-semibold text-[var(--ink)] hover:border-[#14B8A6]/45"
+            className="ocean-pill-btn flex w-full cursor-pointer items-center justify-center gap-2.5 border border-[var(--border-strong)] bg-[var(--surface-low)] px-5 py-3 text-sm font-semibold text-[var(--ink)] hover:border-[#0E6370]/45 dark:hover:border-[#38BDF8]/50"
           >
             <GoogleLogoIcon className="h-5 w-5" />
             <span>Lanjut dengan Google</span>
           </motion.button>
 
           {authNotice && (
-            <div className="rounded-2xl border border-[#14B8A6]/30 bg-[#14B8A6]/10 px-3.5 py-2.5 text-xs leading-relaxed text-[var(--ink)]">
+            <div className="rounded-2xl border border-[#0E6370]/25 bg-[#0E6370]/10 px-3.5 py-2.5 text-xs leading-relaxed text-[var(--ink)] dark:border-[#38BDF8]/30 dark:bg-[#38BDF8]/10">
               {authNotice}
             </div>
           )}

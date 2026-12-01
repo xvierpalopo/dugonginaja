@@ -1,5 +1,6 @@
 import type { InferenceSession } from 'onnxruntime-web';
 import acronymDict from '../acronym-dict.json';
+import { cachedFetchArrayBuffer } from '../asset-cache';
 import { resolveRuntimeUrl } from '../asset-url';
 import type { DetectedLanguageId } from '../types';
 
@@ -244,11 +245,14 @@ let acronymSessionPromise: Promise<InferenceSession> | null = null;
 async function getAcronymSession(): Promise<InferenceSession> {
   if (!acronymSessionPromise) {
     acronymSessionPromise = (async () => {
-      const ort = await import('onnxruntime-web');
+      const [modelBuffer, ort] = await Promise.all([
+        cachedFetchArrayBuffer('/models/acronym_clf.onnx'),
+        import('onnxruntime-web'),
+      ]);
       ort.env.wasm.wasmPaths = resolveRuntimeUrl('/ort/');
       ort.env.wasm.numThreads = 1;
       ort.env.wasm.proxy = false;
-      return ort.InferenceSession.create(resolveRuntimeUrl('/models/acronym_clf.onnx'), {
+      return ort.InferenceSession.create(new Uint8Array(modelBuffer), {
         executionProviders: ['wasm'],
       });
     })();

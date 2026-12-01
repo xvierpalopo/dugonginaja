@@ -83,6 +83,7 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
     const containerRef = useRef<HTMLDivElement | null>(null);
     const playerRef = useRef<YT.Player | null>(null);
     const isPlayingRef = useRef(false);
+    const pendingPlayRef = useRef(false);
     const [ready, setReady] = useState(false);
 
     const volumeRef = useRef(volume);
@@ -107,9 +108,15 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
       ref,
       () => ({
         play: () => {
-          playerRef.current?.playVideo();
+          if (playerRef.current && typeof playerRef.current.playVideo === 'function') {
+            pendingPlayRef.current = false;
+            playerRef.current.playVideo();
+          } else {
+            pendingPlayRef.current = true;
+          }
         },
         pause: () => {
+          pendingPlayRef.current = false;
           playerRef.current?.pauseVideo();
         },
         seekTo: (seconds: number) => {
@@ -135,6 +142,7 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
 
       if (!videoId) {
         isPlayingRef.current = false;
+        pendingPlayRef.current = false;
         setReady(false);
         if (playerRef.current) {
           try {
@@ -203,6 +211,10 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
                 }
                 const dur = ev.target.getDuration();
                 if (dur > 0) callbacksRef.current.onDurationChange(dur);
+                if (pendingPlayRef.current) {
+                  pendingPlayRef.current = false;
+                  ev.target.playVideo();
+                }
               },
               onStateChange: (ev) => {
                 if (!active) return;

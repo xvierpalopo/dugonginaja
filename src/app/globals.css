@@ -9,17 +9,10 @@
 }
 
 @layer base {
-  html,
-  body,
-  button,
-  input,
-  textarea,
-  select,
-  code,
-  kbd,
-  pre,
-  samp {
-    font-family: 'Helvetica', 'Helvetica Neue', Arial, sans-serif;
+  *,
+  *::before,
+  *::after {
+    font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif !important;
   }
 
   h1,
@@ -57,7 +50,7 @@
 [data-theme="dark"] {
   color-scheme: dark;
   --ocean-navy: #090A0F;
-  --ocean-teal: #14B8A6;
+  --ocean-teal: #38BDF8;
   --ocean-aqua: #F8FAFC;
   --ocean-ivory: #F8FAFC;
 
@@ -70,11 +63,11 @@
   --border-strong: rgba(255, 255, 255, 0.15);
   --ink: #F8FAFC;
   --ink-muted: #94A3B8;
-  --accent: #14B8A6;
-  --accent-hover: #2DD4BF;
-  --accent-tint: rgba(20, 184, 166, 0.16);
+  --accent: #38BDF8;
+  --accent-hover: #0EA5E9;
+  --accent-tint: rgba(56, 189, 248, 0.16);
   --accent-ink: #F8FAFC;
-  --accent-border: rgba(20, 184, 166, 0.35);
+  --accent-border: rgba(56, 189, 248, 0.35);
 }
 
 html,
@@ -90,7 +83,11 @@ body {
 .brand-logo {
   object-fit: cover;
   border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 0 18px -4px rgba(20, 184, 166, 0.45);
+  box-shadow: 0 0 18px -4px rgba(14, 99, 112, 0.40);
+}
+
+[data-theme="dark"] .brand-logo {
+  box-shadow: 0 0 20px -4px rgba(56, 189, 248, 0.45);
 }
 
 /* Rules 1, 4 & 13: Critically damped button press to scale(0.97), zero bounce */
@@ -178,7 +175,13 @@ button:not(:disabled):active,
 .ocean-active-pill {
   background: #0D9488;
   color: #F8FAFC;
-  box-shadow: 0 6px 20px -6px rgba(20, 184, 166, 0.50);
+  box-shadow: 0 6px 20px -6px rgba(13, 148, 136, 0.45);
+}
+
+[data-theme="dark"] .ocean-active-pill {
+  background: linear-gradient(135deg, #38BDF8 0%, #0EA5E9 100%);
+  color: #090A0F;
+  box-shadow: 0 6px 24px -6px rgba(56, 189, 248, 0.50);
 }
 
 /* Interactive Soundwave Visualizer */

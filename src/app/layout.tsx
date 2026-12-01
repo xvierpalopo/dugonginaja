@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'DugonginAja — Panduan Baca Lirik & Teks Bahasa Asing',
+  title: 'DugonginAja — Nyanyi Lepas, Bebas Belibet',
   description:
     'Ubah lirik lagu dan teks bahasa asing menjadi panduan baca santai bahasa Indonesia langsung di peramban.',
   manifest: '/manifest.json',

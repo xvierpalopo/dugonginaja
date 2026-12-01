@@ -85,7 +85,7 @@ export default function ForeignHintPopover({
     >
       <div className="mb-2 flex items-center justify-between gap-2 border-b border-[var(--border)] pb-2">
         <div className="flex items-center gap-2">
-          <span className="rounded bg-[var(--accent-tint)] border border-[var(--accent-border)] px-1.5 py-0.5 font-mono text-[13px] font-medium text-[var(--accent)]">
+          <span className="rounded bg-[var(--accent-tint)] border border-[var(--accent-border)] px-1.5 py-0.5 text-[13px] font-medium text-[var(--accent)]">
             /{active.hint.ipa}/
           </span>
           <span className="text-[12px] text-[var(--ink-muted)]">
@@ -105,7 +105,7 @@ export default function ForeignHintPopover({
 
       {/* Articulatory Distance Bar with masked reveal (Rule 17) */}
       <div className="mb-2.5">
-        <div className="mb-1 flex items-center justify-between font-mono text-[11px] text-[var(--ink-muted)]">
+        <div className="mb-1 flex items-center justify-between text-[11px] text-[var(--ink-muted)] tabular-nums">
           <span>Jarak Artikulasi</span>
           <span className="font-medium text-[var(--ink)]">
             {active.hint.distance.toFixed(2)}

@@ -108,7 +108,7 @@ export default function OutputPane({
             Cara Baca
           </span>
           <span
-            className="h-2 w-2 rounded-full bg-[#14B8A6]"
+            className="h-2 w-2 rounded-full bg-[#0D9488] dark:bg-[#38BDF8]"
             aria-hidden="true"
           />
         </div>
@@ -185,7 +185,7 @@ export default function OutputPane({
                           }
                         }}
                         title={`Asal: ${word.sourceText}`}
-                        className={`inline rounded px-1 py-0.5 cursor-pointer transition-all ${
+                        className={`inline rounded px-0.5 -mx-0.5 py-0.5 cursor-pointer transition-all ${
                           word.isCustomOverride
                             ? 'underline decoration-dotted decoration-[var(--accent)] underline-offset-4'
                             : ''
@@ -214,7 +214,7 @@ export default function OutputPane({
               <span className="text-[var(--ink)] truncate">
                 Kata terpilih: <strong className="font-semibold">{inspectedWord.readingText}</strong>
               </span>
-              <span className="font-mono text-[11.5px] text-[var(--ink-muted)] truncate">
+              <span className="text-[11.5px] text-[var(--ink-muted)] truncate">
                 Asal: {inspectedWord.sourceText}
               </span>
             </div>
@@ -256,18 +256,18 @@ export default function OutputPane({
             className={`ocean-pill-btn flex cursor-pointer items-center gap-2 px-4 py-1.5 text-xs font-semibold transition-all disabled:pointer-events-none disabled:opacity-40 ${
               speechState === 'playing'
                 ? 'ocean-active-pill'
-                : 'border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--ink)] hover:border-[#14B8A6]/45'
+                : 'border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--ink)] hover:border-[#0E6370]/45 dark:hover:border-[#38BDF8]/50'
             }`}
           >
             <BlurSwapIcon iconKey={speechState === 'playing' ? 'stop' : 'play'}>
               {speechState === 'playing' ? (
                 <Square size={13} strokeWidth={1.75} className="fill-current" />
               ) : (
-                <Play size={14} strokeWidth={1.75} className="fill-current text-[#0E6370] dark:text-[#14B8A6]" />
+                <Play size={14} strokeWidth={1.75} className="fill-current text-[#0E6370] dark:text-[#38BDF8]" />
               )}
             </BlurSwapIcon>
             <span>{speechState === 'playing' ? 'Berhenti' : 'Dengarkan'}</span>
-            <span className="rounded-full bg-[var(--surface-subtle)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ink-muted)]">
+            <span className="rounded-full bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[10px] tabular-nums text-[var(--ink-muted)]">
               {speed.toFixed(1)}x
             </span>
           </motion.button>
@@ -277,7 +277,7 @@ export default function OutputPane({
             whileTap={{ scale: PRESS_SCALE }}
             onClick={() => onChangeSpeed(speed === 1.0 ? 0.7 : 1.0)}
             title="Ubah kecepatan bicara (1.0x / 0.7x)"
-            className="ocean-pill-btn flex h-8 cursor-pointer items-center justify-center border border-[var(--border)] bg-[var(--surface)] px-3 font-mono text-[11px] font-semibold text-[var(--ink-muted)] transition-colors hover:border-[#14B8A6]/45 hover:text-[var(--ink)]"
+            className="ocean-pill-btn flex h-8 cursor-pointer items-center justify-center border border-[var(--border)] bg-[var(--surface)] px-3 text-[11px] font-semibold tabular-nums text-[var(--ink-muted)] transition-colors hover:border-[#0E6370]/45 dark:hover:border-[#38BDF8]/50 hover:text-[var(--ink)]"
           >
             {speed === 1.0 ? '0.7x' : '1.0x'}
           </motion.button>
@@ -291,16 +291,16 @@ export default function OutputPane({
             disabled={!hasContent}
             whileTap={{ scale: PRESS_SCALE }}
             animate={copied ? SUCCESS_PULSE_ANIMATE : { scale: 1, opacity: 1 }}
-            className="ocean-pill-btn flex cursor-pointer items-center gap-1.5 border border-[var(--border)] bg-[var(--surface)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:border-[#14B8A6]/45 disabled:pointer-events-none disabled:opacity-40"
+            className="ocean-pill-btn flex cursor-pointer items-center gap-1.5 border border-[var(--border)] bg-[var(--surface)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:border-[#0E6370]/45 dark:hover:border-[#38BDF8]/50 disabled:pointer-events-none disabled:opacity-40"
           >
             <BlurSwapIcon iconKey={copied ? 'check' : 'copy'}>
               {copied ? (
-                <Check size={14} strokeWidth={1.75} className="text-[#0E6370] dark:text-[#14B8A6]" />
+                <Check size={14} strokeWidth={1.75} className="text-[#0E6370] dark:text-[#38BDF8]" />
               ) : (
                 <Copy size={14} strokeWidth={1.75} className="text-[var(--ink-muted)]" />
               )}
             </BlurSwapIcon>
-            <span className={copied ? 'text-[#0E6370] dark:text-[#14B8A6]' : ''}>
+            <span className={copied ? 'text-[#0E6370] dark:text-[#38BDF8]' : ''}>
               {copied ? 'Tersalin' : 'Salin'}
             </span>
           </motion.button>
@@ -313,8 +313,8 @@ export default function OutputPane({
             title={focusMode ? 'Keluar Layar Penuh (Esc)' : 'Layar Penuh'}
             className={`flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border transition-colors ${
               focusMode
-                ? 'border-[#14B8A6]/50 bg-[#0D9488] text-[#F8FAFC]'
-                : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] hover:border-[#14B8A6]/45 hover:text-[var(--ink)]'
+                ? 'ocean-active-pill border-transparent'
+                : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] hover:border-[#0E6370]/45 dark:hover:border-[#38BDF8]/50 hover:text-[var(--ink)]'
             }`}
           >
             <BlurSwapIcon iconKey={focusMode ? 'min' : 'max'}>

@@ -1,5 +1,5 @@
 import type { IpadicFeatures, Tokenizer } from '@sglkc/kuromoji';
-import { resolveRuntimeUrl } from '../asset-url';
+import { cachedFetchJson, prewarmAssetsInCache } from '../asset-cache';
 import type { G2PWord, ReadingStyle, SourceToken } from '../types';
 import { phonemizeSingleEspeakWord } from './espeak';
 
@@ -8,13 +8,27 @@ let tokenizerStatus: 'idle' | 'loading' | 'ready' | 'fallback' = 'idle';
 let kanjiLexiconPromise: Promise<Record<string, string>> | null = null;
 let kanjiLexiconMap: Record<string, string> | null = null;
 
+const KUROMOJI_DICT_URLS = [
+  '/dict/base.dat.gz',
+  '/dict/cc.dat.gz',
+  '/dict/check.dat.gz',
+  '/dict/tid.dat.gz',
+  '/dict/tid_map.dat.gz',
+  '/dict/tid_pos.dat.gz',
+  '/dict/unk.dat.gz',
+  '/dict/unk_char.dat.gz',
+  '/dict/unk_compat.dat.gz',
+  '/dict/unk_invoke.dat.gz',
+  '/dict/unk_map.dat.gz',
+  '/dict/unk_pos.dat.gz',
+];
+
 export async function loadJaKanjiLexicon(): Promise<Record<string, string>> {
   if (kanjiLexiconMap) return kanjiLexiconMap;
   if (typeof fetch === 'undefined') return {};
   if (!kanjiLexiconPromise) {
-    kanjiLexiconPromise = fetch(resolveRuntimeUrl('/models/ja_kanji_lexicon.json'))
-      .then((res) => (res.ok ? res.json() : {}))
-      .then((data: Record<string, string>) => {
+    kanjiLexiconPromise = cachedFetchJson<Record<string, string>>('/models/ja_kanji_lexicon.json')
+      .then((data) => {
         kanjiLexiconMap = data && typeof data === 'object' ? data : {};
         return kanjiLexiconMap;
       })
@@ -35,6 +49,7 @@ export async function getJapaneseTokenizer(): Promise<Tokenizer<IpadicFeatures> 
   if (!tokenizerPromise) {
     tokenizerStatus = 'loading';
     tokenizerPromise = (async () => {
+      void prewarmAssetsInCache(KUROMOJI_DICT_URLS);
       const kuromojiMod = await import('@sglkc/kuromoji');
       const kuromoji = kuromojiMod.default ?? kuromojiMod;
       return new Promise<Tokenizer<IpadicFeatures>>((resolve, reject) => {

@@ -177,7 +177,7 @@ export function ElasticScrubber({
     }
   };
 
-  const activeColor = accentHex ?? (isLight ? '#0E6370' : '#14B8A6');
+  const activeColor = accentHex ?? (isLight ? '#0E6370' : '#38BDF8');
   const railColor = isLight ? 'rgba(7, 27, 43, 0.14)' : 'rgba(255, 255, 255, 0.14)';
 
   return (
@@ -211,7 +211,7 @@ export function ElasticScrubber({
           className="absolute inset-0 rounded-full"
           style={{
             background: `linear-gradient(90deg, ${activeColor} 0%, ${
-              isLight ? '#167D8D' : '#2DD4BF'
+              isLight ? '#167D8D' : '#0EA5E9'
             } 100%)`,
             clipPath: `inset(0 ${Math.max(0, 100 - pct)}% 0 0 round 9999px)`,
             WebkitClipPath: `inset(0 ${Math.max(0, 100 - pct)}% 0 0 round 9999px)`,

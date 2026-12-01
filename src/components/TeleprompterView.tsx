@@ -110,7 +110,7 @@ function renderCuePunctuation(text: string, breathCues: boolean, isLight: boolea
         {text}
         <span
           aria-hidden="true"
-          className={`font-mono text-[0.7em] font-bold ${cueColor} mx-1.5 select-none`}
+          className={`text-[0.7em] font-bold ${cueColor} mx-1.5 select-none`}
         >
           //
         </span>
@@ -124,7 +124,7 @@ function renderCuePunctuation(text: string, breathCues: boolean, isLight: boolea
         {text}
         <span
           aria-hidden="true"
-          className={`font-mono text-[0.7em] font-bold ${cueColor} mx-1.5 select-none`}
+          className={`text-[0.7em] font-bold ${cueColor} mx-1.5 select-none`}
         >
           /
         </span>
@@ -317,7 +317,7 @@ export default function TeleprompterView({
                 : 'ocean-glass-dark text-[#94A3B8]'
             }`}
           >
-            <span className="font-semibold text-[#0E6370] dark:text-[#14B8A6]">Naskah</span>
+            <span className="font-semibold text-[#0E6370] dark:text-[#38BDF8]">Naskah</span>
             <span aria-hidden="true" className="opacity-45">·</span>
             <span className="tabular-nums">{wordCount} kata</span>
             <span aria-hidden="true" className="hidden opacity-45 sm:inline">·</span>
@@ -335,7 +335,7 @@ export default function TeleprompterView({
               onClick={() => setShowOriginalRef((v) => !v)}
               className={`cursor-pointer rounded-full px-3.5 py-1 text-xs font-semibold transition-all ${
                 showOriginalRef
-                  ? 'bg-[#0D9488] text-[#F8FAFC] shadow-sm'
+                  ? 'ocean-active-pill shadow-sm'
                   : isLight
                     ? 'text-[#355365] hover:bg-[#167D8D]/10 hover:text-[#071B2B]'
                     : 'text-[#94A3B8] hover:bg-white/[0.08] hover:text-[#F8FAFC]'
@@ -369,7 +369,7 @@ export default function TeleprompterView({
         {/* Precision Left Timeline Track Indicator */}
         <div className="pointer-events-none absolute top-10 bottom-28 left-[max(24px,calc(50%-470px))] z-20 hidden w-6 flex-col items-center lg:flex">
           <span
-            className={`mb-6 -rotate-90 origin-center font-mono text-[10px] tracking-widest uppercase ${
+            className={`mb-6 -rotate-90 origin-center text-[10px] tracking-widest uppercase ${
               isLight ? 'text-[#0E6370]/65' : 'text-[#94A3B8]/80'
             }`}
           >
@@ -382,7 +382,7 @@ export default function TeleprompterView({
           >
             <div
               className={`h-full w-full rounded-full ${
-                isLight ? 'bg-[#167D8D]' : 'bg-[#14B8A6]'
+                isLight ? 'bg-[#167D8D]' : 'bg-[#38BDF8]'
               }`}
               style={{
                 clipPath: `inset(0 0 ${Math.max(0, 100 - scrollPct)}% 0 round 9999px)`,
@@ -391,7 +391,7 @@ export default function TeleprompterView({
             />
           </div>
           <span
-            className={`mt-3 font-mono text-[11px] font-semibold tabular-nums ${
+            className={`mt-3 text-[11px] font-semibold tabular-nums ${
               isLight ? 'text-[#0E6370]' : 'text-[#94A3B8]'
             }`}
           >
@@ -410,12 +410,12 @@ export default function TeleprompterView({
         >
           <span
             className={`h-10 w-1 rounded-full ${
-              isLight ? 'bg-[#167D8D]/70' : 'bg-[#14B8A6]/80'
+              isLight ? 'bg-[#167D8D]/70' : 'bg-[#38BDF8]/80'
             }`}
           />
           <span
             className={`h-10 w-1 rounded-full ${
-              isLight ? 'bg-[#167D8D]/70' : 'bg-[#14B8A6]/80'
+              isLight ? 'bg-[#167D8D]/70' : 'bg-[#38BDF8]/80'
             }`}
           />
         </div>
@@ -558,7 +558,7 @@ export default function TeleprompterView({
             )}
           </BlurSwapIcon>
           <span>{isPlaying ? 'Jeda' : 'Putar'}</span>
-          <kbd className="hidden rounded bg-white/20 px-1.5 py-0.5 font-mono text-[10px] tracking-wider text-[#FFFDF9] uppercase lg:inline-block">
+          <kbd className="hidden rounded bg-white/20 px-1.5 py-0.5 text-[10px] tracking-wider text-current uppercase dark:bg-black/15 lg:inline-block">
             Spasi
           </kbd>
         </motion.button>
@@ -608,7 +608,7 @@ export default function TeleprompterView({
             >
               <span className="hidden lg:inline">Kecepatan</span>
               <span
-                className={`font-mono font-semibold tabular-nums ${
+                className={`font-semibold tabular-nums ${
                   isLight ? 'text-[#071B2B]' : 'text-[#F8FAFC]'
                 }`}
               >
@@ -659,7 +659,7 @@ export default function TeleprompterView({
             type="button"
             onClick={() => setFontSize((sz) => Math.max(24, sz - 2))}
             aria-label="Perkecil ukuran huruf"
-            className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full font-mono text-[11px] font-semibold transition-colors ${
+            className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-[11px] font-semibold transition-colors ${
               isLight
                 ? 'text-[#355365] hover:bg-[#167D8D]/12 hover:text-[#071B2B]'
                 : 'text-[#94A3B8] hover:bg-white/[0.08] hover:text-[#F8FAFC]'
@@ -668,7 +668,7 @@ export default function TeleprompterView({
             A−
           </button>
           <span
-            className={`px-1.5 font-mono text-[11px] font-medium tabular-nums ${
+            className={`px-1.5 text-[11px] font-medium tabular-nums ${
               isLight ? 'text-[#071B2B]' : 'text-[#F8FAFC]'
             }`}
           >
@@ -678,7 +678,7 @@ export default function TeleprompterView({
             type="button"
             onClick={() => setFontSize((sz) => Math.min(56, sz + 2))}
             aria-label="Perbesar ukuran huruf"
-            className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full font-mono text-[11px] font-semibold transition-colors ${
+            className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-[11px] font-semibold transition-colors ${
               isLight
                 ? 'text-[#355365] hover:bg-[#167D8D]/12 hover:text-[#071B2B]'
                 : 'text-[#94A3B8] hover:bg-white/[0.08] hover:text-[#F8FAFC]'
@@ -703,16 +703,16 @@ export default function TeleprompterView({
             title="Aktifkan atau nonaktifkan penanda jeda napas"
             className={`flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-medium transition-colors ${
               breathCues
-                ? 'bg-[#0D9488] text-[#F8FAFC]'
+                ? 'ocean-active-pill'
                 : isLight
                   ? 'text-[#355365] hover:bg-[#167D8D]/12 hover:text-[#071B2B]'
                   : 'text-[#94A3B8] hover:bg-white/[0.08] hover:text-[#F8FAFC]'
             }`}
           >
             <span
-              className={`font-mono text-xs font-bold ${
+              className={`text-xs font-bold ${
                 breathCues
-                  ? 'text-[#FFFDF9]'
+                  ? 'text-current'
                   : isLight
                     ? 'text-[#0E6370]'
                     : 'text-[#94A3B8]'
@@ -730,7 +730,7 @@ export default function TeleprompterView({
             title="Mode Cermin untuk kaca teleprompter (M)"
             className={`flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-medium transition-colors ${
               mirrorMode
-                ? 'bg-[#0D9488] text-[#F8FAFC]'
+                ? 'ocean-active-pill'
                 : isLight
                   ? 'text-[#355365] hover:bg-[#167D8D]/12 hover:text-[#071B2B]'
                   : 'text-[#94A3B8] hover:bg-white/[0.08] hover:text-[#F8FAFC]'

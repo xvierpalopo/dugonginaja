@@ -119,7 +119,7 @@ export default function PhoneticWordSpan({
       </span>
 
       {showIpa && word.ipa ? (
-        <span className="font-mono text-[11px] leading-[1.2] text-[var(--ink-muted)] mt-0.5 mb-1 select-all">
+        <span className="mt-0.5 mb-1 select-all text-[11px] leading-[1.2] text-[var(--ink-muted)]">
           /{word.ipa}/
         </span>
       ) : null}

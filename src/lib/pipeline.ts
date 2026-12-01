@@ -50,6 +50,75 @@ export interface PipelineOptions {
   convertEnglishInMixed?: boolean;
 }
 
+const FULLWIDTH_PUNCT_MAP: Record<string, string> = {
+  '､': ',',
+  '、': ',',
+  '，': ',',
+  '。': '.',
+  '．': '.',
+  '｡': '.',
+  '！': '!',
+  '？': '?',
+  '：': ':',
+  '；': ';',
+};
+
+const ATTACHING_CLOSING_PUNCT_RE = /^[,.\!?:;\)\]\}”’'"]+$/;
+const SPACE_AFTER_PUNCT_RE = /[,.\!?:;]$/;
+
+function normalizeOutputPunctuationAndSpacing(tokens: OutputToken[]): OutputToken[] {
+  const normalized: OutputToken[] = [];
+
+  for (let idx = 0; idx < tokens.length; idx++) {
+    const raw = tokens[idx];
+    if (raw.kind === 'punct') {
+      const cleanPunct = raw.text.replace(/[､、，。．｡！？：；]/g, (ch) => FULLWIDTH_PUNCT_MAP[ch] ?? ch);
+      if (!cleanPunct) continue;
+
+      // Drop accidental inline space immediately before closing punctuation (e.g., "sayn ," -> "sayn,")
+      const prev = normalized[normalized.length - 1];
+      if (
+        ATTACHING_CLOSING_PUNCT_RE.test(cleanPunct) &&
+        prev?.kind === 'space' &&
+        !/\n/.test(prev.text)
+      ) {
+        normalized.pop();
+      }
+      normalized.push({ kind: 'punct', text: cleanPunct });
+      continue;
+    }
+
+    if (raw.kind === 'space') {
+      if (/\n/.test(raw.text)) {
+        normalized.push(raw);
+        continue;
+      }
+      const prev = normalized[normalized.length - 1];
+      if (!prev || prev.kind === 'space') {
+        continue;
+      }
+      normalized.push({ kind: 'space', text: ' ' });
+      continue;
+    }
+
+    // Ensure a single clean space after comma/period/etc. when a word follows directly
+    const prev = normalized[normalized.length - 1];
+    if (prev?.kind === 'punct' && SPACE_AFTER_PUNCT_RE.test(prev.text)) {
+      normalized.push({ kind: 'space', text: ' ' });
+    }
+    normalized.push(raw);
+  }
+
+  // Trim trailing inline spaces cleanly
+  while (normalized.length > 0) {
+    const tail = normalized[normalized.length - 1];
+    if (tail.kind !== 'space' || /\n/.test(tail.text)) break;
+    normalized.pop();
+  }
+
+  return normalized;
+}
+
 /**
  * Full 2-stage local pipeline:
  *   Stage 1: Source Text -> IPA (auto-detect/mixed-language + Entity Protection + WASM G2P)
@@ -184,7 +253,9 @@ export async function runPhoneticPipeline(
 
     return {
       paragraphIndex: pIdx,
-      tokens: applyConnectedSpeech(outTokens, readingStyle),
+      tokens: normalizeOutputPunctuationAndSpacing(
+        applyConnectedSpeech(outTokens, readingStyle)
+      ),
     };
   });
 

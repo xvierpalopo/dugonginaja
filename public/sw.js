@@ -1,6 +1,12 @@
-const CACHE_NAME = 'dugonginaja-v3';
+const CACHE_NAME = 'dugonginaja-v4';
 
-const CORE_SHELL_ASSETS = ['/', '/manifest.json', '/logo.jpeg'];
+const CORE_SHELL_ASSETS = [
+  '/',
+  '/manifest.json',
+  '/logo.jpeg',
+  '/models/phoneme_meta.json',
+  '/models/ja_kanji_lexicon.json',
+];
 
 const IMMUTABLE_PREFIXES = ['/models/', '/ort/', '/espeak/', '/dict/', '/_next/static/'];
 

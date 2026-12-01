@@ -52,8 +52,8 @@ export function SoundwaveRibbon({ isPlaying, theme = 'dark' }: SoundwaveRibbonPr
                 : bar.id % 3 === 0
                   ? 'bg-[#67E8F9]/26'
                   : bar.id % 2 === 0
-                    ? 'bg-[#38BDF8]/24'
-                    : 'bg-[#167D8D]/34'
+                    ? 'bg-[#38BDF8]/26'
+                    : 'bg-[#0EA5E9]/24'
             }`}
           />
         ))}
