@@ -79,7 +79,7 @@ export async function GET(request: Request) {
 
     const rawList = JSON.parse(body) as RawLrclibItem[];
     const tracks: LrclibTrack[] = (Array.isArray(rawList) ? rawList : [])
-      .slice(0, 25)
+      .slice(0, 35)
       .map((item) => ({
         id: Number(item.id),
         trackName: item.trackName || item.name || 'Tanpa Judul',
