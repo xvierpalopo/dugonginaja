@@ -12,6 +12,7 @@ import type {
   SourceLanguageSelection,
   SourceToken,
 } from '../types';
+import { hasHanzi, hasKana, hasUnknownHanzi } from './chinese';
 import {
   detectLatinClauseLang,
   formatDetectedSummary,
@@ -68,6 +69,7 @@ export async function runStage1G2P(
 ): Promise<Stage1Output> {
   const normalized = text.replace(/\r\n/g, '\n');
   const lines = normalized.split('\n');
+  const docHasKana = hasKana(normalized);
   const docLatinPrior: LatinLangCode | undefined =
     selection === 'auto' && lines.length > 1 && /[A-Za-z]/.test(normalized)
       ? detectLatinClauseLang(normalized)
@@ -91,7 +93,7 @@ export async function runStage1G2P(
       continue;
     }
 
-    const segments = segmentLineForAutoDetect(line, selection, docLatinPrior);
+    const segments = segmentLineForAutoDetect(line, selection, docLatinPrior, docHasKana);
     const lineTokens: SourceToken[] = [];
     const segGroups: { lang: DetectedLanguageId; tokens: SourceToken[]; jaWords?: G2PWord[] }[] = [];
     let segOffset = 0;
@@ -142,19 +144,20 @@ export async function runStage1G2P(
     lineGlobalOffset += line.length + 1;
   }
 
-  // Detect Korean/Japanese context so "Ubah Teks Inggris di Lagu Campuran" can pass English verbatim
+  // Detect Korean/Japanese/Mandarin context so "Ubah Teks Inggris di Lagu Campuran" can pass English verbatim
   const hasAsianContext =
     selection === 'ko' ||
     selection === 'ja' ||
+    selection === 'zh' ||
     lineSegmentsMeta.some((lm) =>
-      lm.segGroups.some((g) => g.lang === 'ko' || g.lang === 'ja')
+      lm.segGroups.some((g) => g.lang === 'ko' || g.lang === 'ja' || g.lang === 'zh')
     );
   const preserveMixedEnglish = !convertEnglishInMixed && hasAsianContext;
   const isUntouchedMixedEnglish = (lang: DetectedLanguageId, surface: string): boolean => {
     if (!preserveMixedEnglish) return false;
     if (lang === 'en-us' || lang === 'en-gb') return true;
     if (
-      (lang === 'ko' || lang === 'ja') &&
+      (lang === 'ko' || lang === 'ja' || lang === 'zh') &&
       /[A-Za-z]/.test(surface) &&
       !/[\uAC00-\uD7AF\u3040-\u30FF\u4E00-\u9FFF]/.test(surface)
     ) {
@@ -275,6 +278,7 @@ export async function runStage1G2P(
               surface: tok.text,
               ipa: gw?.ipa ?? '',
               lang: langCode,
+              nativeReading: gw?.nativeReading,
             });
           }
         }
@@ -310,18 +314,57 @@ export async function runStage1G2P(
             });
             continue;
           }
-          detectedLangs.push('ko');
+          const isKoreanWord = hasHangul(tok.text);
+          const resolvedLang: DetectedLanguageId = isKoreanWord ? 'ko' : 'en-us';
+          detectedLangs.push(resolvedLang);
           const g2pText = lowercaseForG2PIndices.has(wIdx)
             ? tok.text.toLowerCase()
             : tok.text;
-          const ipa = hasHangul(tok.text)
+          const ipa = isKoreanWord
             ? phonemizeKoreanWord(tok.text)
             : await phonemizeSingleEspeakWord(g2pText, 'en-us');
           lineWords.push({
             wordIndex: wIdx,
             surface: tok.text,
             ipa,
-            lang: 'ko',
+            lang: resolvedLang,
+          });
+        }
+        continue;
+      }
+
+      if (group.lang === 'zh') {
+        for (const tok of wordTokens) {
+          const wIdx = tok.wordIndex!;
+          if (
+            protectedWordIndices.has(wIdx) ||
+            directReadingOverrides.has(wIdx) ||
+            (preserveMixedEnglish && !hasHanzi(tok.text))
+          ) {
+            lineWords.push({
+              wordIndex: wIdx,
+              surface: tok.text,
+              ipa: '',
+              lang: 'id',
+            });
+            continue;
+          }
+          const isMandarinWord = hasHanzi(tok.text);
+          const resolvedLang: DetectedLanguageId = isMandarinWord ? 'zh' : 'en-us';
+          detectedLangs.push(resolvedLang);
+          const g2pText = lowercaseForG2PIndices.has(wIdx)
+            ? tok.text.toLowerCase()
+            : tok.text;
+          const ipa = isMandarinWord
+            ? hasUnknownHanzi(tok.text)
+              ? await phonemizeSingleEspeakWord(tok.text, 'cmn')
+              : ''
+            : await phonemizeSingleEspeakWord(g2pText, 'en-us');
+          lineWords.push({
+            wordIndex: wIdx,
+            surface: tok.text,
+            ipa,
+            lang: resolvedLang,
           });
         }
         continue;

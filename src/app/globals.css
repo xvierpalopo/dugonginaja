@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @theme {
   --font-sans: 'Helvetica', 'Helvetica Neue', Arial, sans-serif;
@@ -40,9 +41,9 @@
   --border: rgba(22, 125, 141, 0.16);
   --border-strong: rgba(22, 125, 141, 0.30);
   --ink: #071B2B;
-  --ink-muted: rgba(7, 27, 43, 0.62);
-  --accent: #167D8D;
-  --accent-hover: #0F6472;
+  --ink-muted: rgba(7, 27, 43, 0.72);
+  --accent: #0E6370;
+  --accent-hover: #0A4E59;
   --accent-tint: rgba(185, 228, 232, 0.48);
   --accent-ink: #071B2B;
   --accent-border: rgba(22, 125, 141, 0.35);

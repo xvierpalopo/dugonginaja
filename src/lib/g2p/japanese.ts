@@ -1,6 +1,6 @@
 import type { IpadicFeatures, Tokenizer } from '@sglkc/kuromoji';
 import { resolveRuntimeUrl } from '../asset-url';
-import type { G2PWord, SourceToken } from '../types';
+import type { G2PWord, ReadingStyle, SourceToken } from '../types';
 import { phonemizeSingleEspeakWord } from './espeak';
 
 let tokenizerPromise: Promise<Tokenizer<IpadicFeatures>> | null = null;
@@ -427,9 +427,134 @@ export async function phonemizeJapaneseParagraph(
         surface: item.surface,
         ipa,
         lang: isPureLatinOrDigit(item.surface) ? 'en-us' : 'ja',
+        nativeReading: isPureLatinOrDigit(item.surface) ? undefined : item.reading,
       });
     }
   }
 
   return { sourceTokens, g2pWords, nextWordIndex: wordIdx };
+}
+
+const EASY_KANA_DIGRAPHS: Record<string, string> = {
+  キャ: 'kya', キュ: 'kyu', キョ: 'kyo',
+  ギャ: 'gya', ギュ: 'gyu', ギョ: 'gyo',
+  シャ: 'sya', シュ: 'syu', シェ: 'sye', ショ: 'syo',
+  ジャ: 'ja', ジュ: 'ju', ジェ: 'je', ジョ: 'jo',
+  チャ: 'cha', チュ: 'chu', チェ: 'che', チョ: 'cho',
+  ヂャ: 'ja', ヂュ: 'ju', ヂョ: 'jo',
+  ニャ: 'nya', ニュ: 'nyu', ニョ: 'nyo',
+  ヒャ: 'hya', ヒュ: 'hyu', ヒョ: 'hyo',
+  ビャ: 'bya', ビュ: 'byu', ビョ: 'byo',
+  ピャ: 'pya', ピュ: 'pyu', ピョ: 'pyo',
+  ミャ: 'mya', ミュ: 'myu', ミョ: 'myo',
+  リャ: 'rya', リュ: 'ryu', リョ: 'ryo',
+  ティ: 'ti', ディ: 'di', トゥ: 'tu', ドゥ: 'du',
+  ファ: 'fa', フィ: 'fi', フェ: 'fe', フォ: 'fo',
+  ウィ: 'wi', ウェ: 'we', ウォ: 'wo',
+  ヴァ: 'va', ヴィ: 'vi', ヴ: 'vu', ヴェ: 've', ヴォ: 'vo',
+  ツァ: 'tsa', ツィ: 'tsi', ツェ: 'tse', ツォ: 'tso',
+};
+
+const EASY_KANA_MONOGRAPHS: Record<string, string> = {
+  ア: 'a', イ: 'i', ウ: 'u', エ: 'e', オ: 'o',
+  ァ: 'a', ィ: 'i', ゥ: 'u', ェ: 'e', ォ: 'o',
+  カ: 'ka', キ: 'ki', ク: 'ku', ケ: 'ke', コ: 'ko',
+  ガ: 'ga', ギ: 'gi', グ: 'gu', ゲ: 'ge', ゴ: 'go',
+  サ: 'sa', シ: 'shi', ス: 'su', セ: 'se', ソ: 'so',
+  ザ: 'za', ジ: 'ji', ズ: 'zu', ゼ: 'ze', ゾ: 'zo',
+  タ: 'ta', チ: 'chi', ツ: 'tsu', テ: 'te', ト: 'to',
+  ダ: 'da', ヂ: 'ji', ヅ: 'zu', デ: 'de', ド: 'do',
+  ナ: 'na', ニ: 'ni', ヌ: 'nu', ネ: 'ne', ノ: 'no',
+  ハ: 'ha', ヒ: 'hi', フ: 'fu', ヘ: 'he', ホ: 'ho',
+  バ: 'ba', ビ: 'bi', ブ: 'bu', ベ: 'be', ボ: 'bo',
+  パ: 'pa', ピ: 'pi', プ: 'pu', ペ: 'pe', ポ: 'po',
+  マ: 'ma', ミ: 'mi', ム: 'mu', メ: 'me', モ: 'mo',
+  ヤ: 'ya', ユ: 'yu', ヨ: 'yo',
+  ャ: 'ya', ュ: 'yu', ョ: 'yo',
+  ラ: 'ra', リ: 'ri', ル: 'ru', レ: 're', ロ: 'ro',
+  ワ: 'wa', ヲ: 'o',
+};
+
+/**
+ * Converts a Katakana reading string into easy-to-sing spaced moras
+ * (e.g., `シズム` -> `shi zu mu`) with zero 16-letter glued blocks.
+ */
+export function katakanaToEasyLyrics(
+  katakanaInput: string,
+  readingStyle: ReadingStyle = 'santai'
+): string {
+  const kata = toKatakana(katakanaInput);
+  const moras: string[] = [];
+  let pendingGeminate = false;
+  let i = 0;
+
+  while (i < kata.length) {
+    const ch = kata[i];
+
+    if (ch === 'ッ') {
+      pendingGeminate = true;
+      i += 1;
+      continue;
+    }
+
+    if (ch === 'ー') {
+      i += 1;
+      continue;
+    }
+
+    if (ch === 'ン') {
+      const nextTwo = kata.slice(i + 1, i + 3);
+      const nextOne = kata[i + 1] ?? '';
+      const nextMora = EASY_KANA_DIGRAPHS[nextTwo] ?? EASY_KANA_MONOGRAPHS[nextOne] ?? '';
+      const nasal = /^[bpm]/.test(nextMora) ? 'm' : 'n';
+      if (moras.length > 0) {
+        moras[moras.length - 1] += nasal;
+      } else {
+        moras.push(nasal);
+      }
+      i += 1;
+      continue;
+    }
+
+    const two = kata.slice(i, i + 2);
+    let mora = EASY_KANA_DIGRAPHS[two];
+    let step = 2;
+
+    if (!mora) {
+      mora = EASY_KANA_MONOGRAPHS[ch];
+      step = 1;
+    }
+
+    if (!mora) {
+      i += 1;
+      continue;
+    }
+
+    // Smooth Japanese `o + う` long vowel (e.g., よう -> yo, とう -> to, ありがとう -> a ri ga to)
+    if (
+      step === 1 &&
+      ch === 'ウ' &&
+      !pendingGeminate &&
+      moras.length > 0 &&
+      /o$/.test(moras[moras.length - 1])
+    ) {
+      i += 1;
+      continue;
+    }
+
+    if (pendingGeminate) {
+      if (moras.length > 0) {
+        const coda = mora.startsWith('ch') ? 't' : mora[0];
+        if (/^[a-z]$/.test(coda)) {
+          moras[moras.length - 1] += coda;
+        }
+      }
+      pendingGeminate = false;
+    }
+
+    moras.push(mora);
+    i += step;
+  }
+
+  return readingStyle === 'santai' ? moras.join(' ') : moras.join('');
 }

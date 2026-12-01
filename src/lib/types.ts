@@ -6,7 +6,8 @@ export type SourceLanguageCode =
   | 'de'
   | 'it'
   | 'ko'
-  | 'ja';
+  | 'ja'
+  | 'zh';
 
 export type SourceLanguageSelection = 'auto' | SourceLanguageCode;
 
@@ -124,6 +125,7 @@ export interface G2PWord {
   surface: string;
   ipa: string;
   lang: DetectedLanguageId;
+  nativeReading?: string;
 }
 
 export interface ForeignHint {

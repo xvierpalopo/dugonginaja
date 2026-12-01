@@ -141,7 +141,7 @@ function decomposeWord(word: string): JamoSyllable[] {
   return sylls;
 }
 
-function applyPhonologicalRules(sylls: JamoSyllable[]): void {
+function applyPhonologicalRules(sylls: JamoSyllable[], applyTensification = true): void {
   for (let i = 0; i < sylls.length - 1; i++) {
     const cur = sylls[i];
     const nxt = sylls[i + 1];
@@ -194,8 +194,8 @@ function applyPhonologicalRules(sylls: JamoSyllable[]): void {
       continue;
     }
 
-    // 3. Liaison / resyllabification before vowel (ㅇ)
-    if (nxt.ini === 'ㅇ') {
+    // 3. Liaison / resyllabification before vowel (ㅇ) — coda ㅇ NEVER moves to next syllable
+    if (nxt.ini === 'ㅇ' && cur.fin !== 'ㅇ') {
       if (DOUBLE_FINAL_SPLIT[cur.fin]) {
         const [keep, move] = DOUBLE_FINAL_SPLIT[cur.fin];
         cur.fin = keep;
@@ -243,7 +243,7 @@ function applyPhonologicalRules(sylls: JamoSyllable[]): void {
     }
 
     // 7. Post-obstruent tensification (ㄱ/ㄷ/ㅂ + obstruent)
-    if ((cur.fin === 'ㄱ' || cur.fin === 'ㄷ' || cur.fin === 'ㅂ') && TENSIFY[nxt.ini]) {
+    if (applyTensification && (cur.fin === 'ㄱ' || cur.fin === 'ㄷ' || cur.fin === 'ㅂ') && TENSIFY[nxt.ini]) {
       nxt.ini = TENSIFY[nxt.ini];
     }
   }
@@ -360,4 +360,131 @@ export function phonemizeKoreanWord(word: string): string {
   }
 
   return phones.join('_');
+}
+
+const EASY_MEDIAL_MAP: Record<string, string> = {
+  'ㅏ': 'a',
+  'ㅐ': 'e',
+  'ㅔ': 'e',
+  'ㅑ': 'ya',
+  'ㅒ': 'ye',
+  'ㅖ': 'ye',
+  'ㅓ': 'o',
+  'ㅕ': 'yo',
+  'ㅗ': 'o',
+  'ㅘ': 'wa',
+  'ㅙ': 'we',
+  'ㅚ': 'we',
+  'ㅞ': 'we',
+  'ㅛ': 'yo',
+  'ㅜ': 'u',
+  'ㅝ': 'wo',
+  'ㅟ': 'wi',
+  'ㅠ': 'yu',
+  'ㅡ': 'u',
+  'ㅣ': 'i',
+};
+
+const EASY_CODA_MAP: Record<string, string> = {
+  'ㄱ': 'k',
+  'ㄴ': 'n',
+  'ㄷ': 't',
+  'ㄹ': 'l',
+  'ㅁ': 'm',
+  'ㅂ': 'p',
+  'ㅇ': 'ng',
+};
+
+function mapEasyInitial(ini: string, prevFin: string): string {
+  switch (ini) {
+    case 'ㅇ':
+      return '';
+    case 'ㄱ':
+      return 'g';
+    case 'ㄲ':
+    case 'ㅋ':
+      return 'k';
+    case 'ㄴ':
+      return 'n';
+    case 'ㄷ':
+      return 'd';
+    case 'ㄸ':
+    case 'ㅌ':
+      return 't';
+    case 'ㄹ':
+      return prevFin === 'ㄹ' ? 'l' : 'r';
+    case 'ㅁ':
+      return 'm';
+    case 'ㅂ':
+      return 'b';
+    case 'ㅃ':
+    case 'ㅍ':
+      return 'p';
+    case 'ㅅ':
+    case 'ㅆ':
+      return 's';
+    case 'ㅈ':
+    case 'ㅉ':
+      return 'j';
+    case 'ㅊ':
+      return 'ch';
+    case 'ㅎ':
+      return 'h';
+    default:
+      return '';
+  }
+}
+
+/**
+ * Converts a Korean Hangul word directly into singable YouTube/Jaeguchi "Easy Lyrics" style
+ * Indonesian reading: ZERO `eo`/`eu`/`c`/`kk`/`tt`/`pp`, natural batchim liaison, and
+ * syllable-spaced output in Santai mode.
+ */
+export function koreanWordToEasyLyrics(
+  word: string,
+  readingStyle: 'santai' | 'rapi' = 'santai'
+): string {
+  const sylls = decomposeWord(word);
+  if (sylls.length === 0) return word;
+
+  // Apply liaison/assimilation without automatic obstruent tensification so plain stops read smoothly
+  applyPhonologicalRules(sylls, false);
+
+  const easyChunks: string[] = [];
+
+  for (let i = 0; i < sylls.length; i++) {
+    const cur = sylls[i];
+    const prevFin = i > 0 ? sylls[i - 1].fin : '';
+    const ini = mapEasyInitial(cur.ini, prevFin);
+
+    let med = '';
+    if (cur.med === 'ㅢ') {
+      if (cur.ini === 'ㄸ' && cur.fin === 'ㄹ') {
+        easyChunks.push('tu il');
+        continue;
+      }
+      if (cur.ini === 'ㅇ') {
+        med = i > 0 ? 'ye' : 'ui';
+      } else if (cur.ini === 'ㅎ') {
+        med = 'i';
+      } else {
+        med = 'ui';
+      }
+    } else {
+      med = EASY_MEDIAL_MAP[cur.med] ?? 'a';
+      if (cur.ini === 'ㅈ' || cur.ini === 'ㅉ' || cur.ini === 'ㅊ') {
+        if (med.startsWith('y')) {
+          med = med.slice(1);
+        }
+      }
+    }
+
+    const fin = EASY_CODA_MAP[cur.fin] ?? '';
+    const chunk = `${ini}${med}${fin}`;
+    if (chunk) {
+      easyChunks.push(chunk);
+    }
+  }
+
+  return readingStyle === 'santai' ? easyChunks.join(' ') : easyChunks.join('');
 }

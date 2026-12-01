@@ -47,6 +47,7 @@ export const SOURCE_LANGUAGE_CHOICES: {
   { code: 'it', label: 'Italia' },
   { code: 'ko', label: 'Korea' },
   { code: 'ja', label: 'Jepang' },
+  { code: 'zh', label: 'Mandarin' },
 ];
 
 export const SOURCE_LANGUAGES: LanguageOption[] = [
@@ -137,6 +138,16 @@ export const SOURCE_LANGUAGES: LanguageOption[] = [
     g2pEngineLabel: 'Kuromoji + Kana IPA',
     sampleText:
       'おはようございます。今日は東京の新幹線に乗って、富士山を見に行きます。',
+  },
+  {
+    code: 'zh',
+    shortCode: 'ZH',
+    label: 'Mandarin',
+    nativeName: '中文',
+    espeakVoice: 'cmn',
+    speechLocale: 'zh-CN',
+    g2pEngineLabel: 'Mandarin Easy Lyrics',
+    sampleText: '你好，谢谢你一直陪伴我。月亮代表我的心。',
   },
 ];
 

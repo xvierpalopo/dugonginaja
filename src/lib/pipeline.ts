@@ -1,5 +1,8 @@
 import { ACTIVE_TARGET_PROFILE } from './languages';
 import { getKuromojiStatus, runStage1G2P, warmG2PEngine } from './g2p';
+import { chineseWordToEasyLyrics, hasHanzi } from './g2p/chinese';
+import { katakanaToEasyLyrics } from './g2p/japanese';
+import { hasHangul, koreanWordToEasyLyrics } from './g2p/korean';
 import { warmAcronymClassifier } from './ml/acronym-classifier';
 import { applyConnectedSpeech } from './ml/connected-speech';
 import { inferPhonemesBatch, loadOnnxModel } from './ml/onnx-engine';
@@ -88,9 +91,19 @@ export async function runPhoneticPipeline(
 
   const stage1 = await runStage1G2P(text, lang, protectEntities, convertEnglishInMixed);
   const allWords = stage1.wordsByParagraph.flat();
-  const ipaInputs = allWords.map((w) => ({ ipa: w.ipa, lang: w.lang }));
+  const isDirectEasyWord = (w: (typeof allWords)[number]): boolean =>
+    (w.lang === 'ko' && hasHangul(w.surface)) ||
+    (w.lang === 'ja' && Boolean(w.nativeReading)) ||
+    (w.lang === 'zh' && hasHanzi(w.surface));
 
-  const predictions = await inferPhonemesBatch(ipaInputs, profile);
+  const ipaInputs = allWords.map((w) =>
+    isDirectEasyWord(w) ? { ipa: '', lang: 'id' as const } : { ipa: w.ipa, lang: w.lang }
+  );
+
+  const hasModelInputs = ipaInputs.some((item) => item.lang !== 'id' && Boolean(item.ipa));
+  const predictions = hasModelInputs
+    ? await inferPhonemesBatch(ipaInputs, profile)
+    : ipaInputs.map(() => []);
 
   const wordMap = new Map<number, AlignedWord>();
   for (let i = 0; i < allWords.length; i++) {
@@ -102,22 +115,34 @@ export async function runPhoneticPipeline(
       ? w.surface.toLowerCase()
       : w.surface;
 
+    const nativeEasyReading =
+      w.lang === 'ko' && hasHangul(w.surface)
+        ? koreanWordToEasyLyrics(w.surface, readingStyle)
+        : w.lang === 'ja' && w.nativeReading
+          ? katakanaToEasyLyrics(w.nativeReading, readingStyle)
+          : w.lang === 'zh' && hasHanzi(w.surface)
+            ? chineseWordToEasyLyrics(w.surface, readingStyle, w.ipa)
+            : null;
+
     const readingText = isProtected
       ? w.surface
       : directOverride !== undefined
         ? directOverride
-        : buildCasualReadingWord(preds, w.lang, casingSurface);
+        : nativeEasyReading !== null
+          ? nativeEasyReading
+          : buildCasualReadingWord(preds, w.lang, casingSurface, readingStyle);
 
+    const resolvedDirect = directOverride ?? nativeEasyReading ?? undefined;
     const syllables =
-      directOverride !== undefined
+      resolvedDirect !== undefined
         ? [
             {
-              text: directOverride,
+              text: resolvedDirect,
               stressed: false,
-              spans: [{ text: directOverride, ipa: '', foreignScore: 0, hint: null }],
+              spans: [{ text: resolvedDirect, ipa: '', foreignScore: 0, hint: null }],
             },
           ]
-        : buildWordSyllables(preds, w.lang, casingSurface);
+        : buildWordSyllables(preds, w.lang, casingSurface, readingStyle);
 
     wordMap.set(w.wordIndex, {
       wordIndex: w.wordIndex,

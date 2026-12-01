@@ -112,7 +112,7 @@ const POPULAR_SONG_CARDS: PopularSongCard[] = [
     category: 'J-Pop',
     durationText: '04:21',
     durationSec: 261,
-    previewLine: 'Sizumu yo ni tokete yuku yo ni',
+    previewLine: 'shi zu mu yo ni to ke te yu ku yo ni',
     lang: 'ja',
   },
   {
@@ -374,7 +374,7 @@ export default function KaraokeView({
   const [homeTab, setHomeTab] = useState<'popular' | 'spotify'>('popular');
   const [popularCategory, setPopularCategory] = useState<'Semua' | 'K-Pop' | 'J-Pop' | 'Barat' | 'Latin'>('Semua');
   const [stageBackground, setStageBackground] = useState<'video_blur' | 'ambient' | 'plain'>('video_blur');
-  const [ytFilter, setYtFilter] = useState<'all' | 'official' | 'karaoke'>('all');
+  const [ytFilter, setYtFilter] = useState<'all' | 'official'>('all');
   const [ytResults, setYtResults] = useState<YouTubeSearchResult[]>([]);
   const [previewResult, setPreviewResult] = useState<YouTubeSearchResult | null>(null);
   const [ytSearching, setYtSearching] = useState(false);
@@ -593,7 +593,7 @@ export default function KaraokeView({
   }, [parsedLines, selectedLang, protectEntities, readingStyle, convertEnglishInMixed]);
 
   const runYouTubeSearch = useCallback(
-    async (q: string, filter: 'all' | 'official' | 'karaoke' = ytFilter) => {
+    async (q: string, filter: 'all' | 'official' = ytFilter) => {
       const trimmed = q.trim();
       const vid = detectSmartYouTubeId(trimmed);
       const musicLink = detectMusicPlatformUrl(trimmed);
@@ -626,9 +626,7 @@ export default function KaraokeView({
       const effectiveQuery =
         filter === 'official'
           ? `${trimmed} official audio`
-          : filter === 'karaoke'
-            ? `${trimmed} karaoke instrumental`
-            : trimmed;
+          : trimmed;
 
       try {
         const res = await fetch(
@@ -1835,7 +1833,27 @@ export default function KaraokeView({
             </form>
 
             <div className="flex shrink-0 items-center gap-2">
-              {hasLoadedSong ? (
+              {searchQuery.trim().length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (searchTimerRef.current) {
+                      clearTimeout(searchTimerRef.current);
+                      searchTimerRef.current = null;
+                    }
+                    const trimmed = searchQuery.trim();
+                    if (detectSmartYouTubeId(trimmed) || detectMusicPlatformUrl(trimmed)) {
+                      handleSmartSearchChange(trimmed);
+                    } else {
+                      runYouTubeSearch(trimmed, ytFilter);
+                    }
+                  }}
+                  className="ocean-pill-btn ocean-active-pill inline-flex h-9 cursor-pointer items-center gap-1.5 px-4 text-xs font-semibold"
+                >
+                  <span>Cari</span>
+                  <ArrowRight size={13} strokeWidth={1.75} />
+                </button>
+              ) : hasLoadedSong ? (
                 <button
                   type="button"
                   onClick={() => setViewState('stage')}
@@ -2113,8 +2131,7 @@ export default function KaraokeView({
             {(
               [
                 { id: 'all', label: 'Semua' },
-                { id: 'official', label: 'Official / Audio' },
-                { id: 'karaoke', label: 'Karaoke / Instrumental' },
+                { id: 'official', label: 'Official / Studio Audio' },
               ] as const
             ).map((opt) => {
               const active = ytFilter === opt.id;
@@ -2355,22 +2372,26 @@ export default function KaraokeView({
       ) : (
         /* Stage 3: Full-Viewport 100dvh Dark Ocean Liquid Glass Panggung Karaoke */
         <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-[#071B2B] text-[#FFFDF9]">
-          {/* Dynamic Stage Backdrop (Video Blur / Ambient / Polos) */}
-          {stageBackground !== 'plain' && trackMeta.artworkUrl ? (
+          {/* Dynamic Stage Backdrop (Vivid Video Blur / Ambient / Polos) */}
+          {stageBackground !== 'plain' &&
+          (trackMeta.artworkUrl || ytVideoId) ? (
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 overflow-hidden"
             >
               <img
-                src={trackMeta.artworkUrl}
+                src={
+                  trackMeta.artworkUrl ||
+                  `https://i.ytimg.com/vi/${ytVideoId}/hqdefault.jpg`
+                }
                 alt=""
                 className={`h-full w-full object-cover transition-all duration-700 ${
                   stageBackground === 'video_blur'
-                    ? 'scale-125 opacity-35 blur-3xl saturate-150'
-                    : 'scale-110 opacity-20 blur-2xl'
+                    ? 'scale-125 blur-[64px] saturate-[1.8] brightness-[0.45]'
+                    : 'scale-110 opacity-35 blur-2xl'
                 }`}
               />
-              <div className="absolute inset-0 bg-gradient-to-b from-[#071B2B]/80 via-[#071B2B]/70 to-[#071B2B]/94" />
+              <div className="absolute inset-0 bg-gradient-to-b from-[#071B2B]/35 via-transparent to-[#071B2B]/75" />
             </div>
           ) : (
             <div

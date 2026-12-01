@@ -183,6 +183,7 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
               enablejsapi: 1,
               rel: 0,
               modestbranding: 1,
+              origin: typeof window !== 'undefined' ? window.location.origin : undefined,
             },
             events: {
               onReady: (ev) => {
@@ -265,20 +266,38 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
       };
     }, []);
 
-    // Poll getCurrentTime() every 100ms while playing
+    // Poll getPlayerState() and getCurrentTime() every 100ms for seamless bidirectional iframe sync
     useEffect(() => {
       const interval = setInterval(() => {
-        if (
-          isPlayingRef.current &&
-          playerRef.current &&
-          typeof playerRef.current.getCurrentTime === 'function'
-        ) {
-          try {
-            const t = playerRef.current.getCurrentTime();
-            callbacksRef.current.onTimeUpdate(t);
-          } catch {
-            // Ignore transient player state error
+        const player = playerRef.current;
+        if (!player) return;
+
+        try {
+          if (typeof player.getPlayerState === 'function') {
+            const pState = player.getPlayerState();
+            const playingState = window.YT?.PlayerState?.PLAYING ?? 1;
+            const pausedState = window.YT?.PlayerState?.PAUSED ?? 2;
+            const endedState = window.YT?.PlayerState?.ENDED ?? 0;
+            const cuedState = window.YT?.PlayerState?.CUED ?? 5;
+
+            if (pState === playingState && !isPlayingRef.current) {
+              isPlayingRef.current = true;
+              callbacksRef.current.onPlayingChange(true);
+            } else if (
+              (pState === pausedState || pState === endedState || pState === cuedState) &&
+              isPlayingRef.current
+            ) {
+              isPlayingRef.current = false;
+              callbacksRef.current.onPlayingChange(false);
+            }
           }
+
+          if (isPlayingRef.current && typeof player.getCurrentTime === 'function') {
+            const t = player.getCurrentTime();
+            callbacksRef.current.onTimeUpdate(t);
+          }
+        } catch {
+          // Ignore transient player state error
         }
       }, 100);
       return () => clearInterval(interval);
@@ -286,15 +305,15 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
 
     if (!videoId) return null;
 
-    // Never use display:none or negative left offscreen offsets; shrink & clip to 1px when hidden so audio plays with zero visual box
+    // Keep iframe mounted at full playable size when collapsed (`Tutup`) so audio continues cleanly without interrupting playback
     return (
       <div
         data-testid="youtube-mini-player"
-        style={visible ? undefined : { clipPath: 'inset(50%)' }}
+        aria-hidden={!visible}
         className={
           visible
-            ? 'fixed bottom-24 right-4 sm:right-6 z-30 w-[290px] sm:w-[320px] max-w-[calc(100vw-24px)] rounded-3xl ocean-glass-dark text-[#FFFDF9] overflow-hidden'
-            : 'fixed bottom-0 right-0 -z-10 w-px h-px overflow-hidden opacity-0 invisible pointer-events-none'
+            ? 'fixed bottom-24 right-4 sm:right-6 z-30 w-[290px] sm:w-[320px] max-w-[calc(100vw-24px)] rounded-3xl ocean-glass-dark text-[#FFFDF9] overflow-hidden transition-all duration-200 opacity-100 scale-100'
+            : 'fixed bottom-24 right-4 sm:right-6 -z-10 w-[290px] sm:w-[320px] max-w-[calc(100vw-24px)] rounded-3xl overflow-hidden opacity-0 pointer-events-none scale-95 transition-all duration-200'
         }
       >
         {visible ? (
@@ -317,11 +336,7 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
 
         <div
           ref={containerRef}
-          className={
-            visible
-              ? 'relative w-full aspect-video bg-black [&>iframe]:w-full [&>iframe]:h-full [&>iframe]:block'
-              : 'w-px h-px overflow-hidden [&>iframe]:w-px [&>iframe]:h-px'
-          }
+          className="relative w-full aspect-video bg-black [&>iframe]:w-full [&>iframe]:h-full [&>iframe]:block"
         />
       </div>
     );

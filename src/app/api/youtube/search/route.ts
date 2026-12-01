@@ -12,7 +12,15 @@ interface RawCandidate extends YouTubeSearchResult {
 
 const NOISE_TITLE_RE =
   /\b(reaction|reacts\s+to|podcast|tutorial|guitar\s+lesson|piano\s+lesson|interview|explained|review|breakdown|unboxing|vlog|1\s*hour|full\s*album)\b/i;
-const LIVE_OR_KARAOKE_TITLE_RE = /\b(karaoke|instrumental|minus\s*one|live|fancam|cover)\b/i;
+const LIVE_OR_KARAOKE_TITLE_RE =
+  /\b(karaoke|instrumental|minus\s*one|live|concert|vevo\s*certified|fancam|session|cover|acoustic|sped\s*up|slowed|nightcore|remix)\b/i;
+const STUDIO_AUDIO_RE =
+  /\b(official\s*audio|provided\s+to\s+youtube|auto-generated\s+by\s+youtube)\b/i;
+const TOPIC_AUTHOR_RE = /\s-\sTopic$/i;
+const LYRIC_VIDEO_RE =
+  /\b((official\s*)?lyrics?(\s*video)?|color\s*coded|easy\s*lyrics|lirik)\b/i;
+const OFFICIAL_MV_RE =
+  /\b(official\s*(music\s*)?video|m\/v|mv)\b/i;
 const OFFICIAL_TITLE_RE =
   /\b(official\s*music\s*video|official\s*audio|official\s*video|m\/v|mv)\b/i;
 const OFFICIAL_AUTHOR_RE = /(\s-\sTopic$|VEVO$|\bofficial\b)/i;
@@ -312,10 +320,22 @@ function rankAndFilter(candidates: RawCandidate[], query: string): YouTubeSearch
         : 0;
 
     let score = 15 * Math.log10(Math.max(0, item.views) + 1) + posBonus + titleSongBonus;
-    if (item.isOfficialChannel) score += 40;
-    if (item.isOfficialTitle) score += 25;
-    if (!wantsKaraoke && !wantsLive && !item.isOfficial && LIVE_OR_KARAOKE_TITLE_RE.test(item.title)) {
-      score -= 10;
+    if (TOPIC_AUTHOR_RE.test(item.author) || STUDIO_AUDIO_RE.test(item.title)) {
+      score += 60;
+    } else if (LYRIC_VIDEO_RE.test(item.title)) {
+      score += 45;
+    } else if (OFFICIAL_MV_RE.test(item.title)) {
+      score += 20;
+    }
+    if (item.isOfficialChannel && !TOPIC_AUTHOR_RE.test(item.author)) {
+      score += 18;
+    }
+    if (
+      !wantsKaraoke &&
+      !wantsLive &&
+      (LIVE_OR_KARAOKE_TITLE_RE.test(item.title) || LIVE_OR_KARAOKE_TITLE_RE.test(item.author))
+    ) {
+      score -= 55;
     }
     return { item, score };
   });

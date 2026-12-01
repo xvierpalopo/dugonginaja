@@ -112,6 +112,7 @@ export const DETECTED_LANG_LABELS: Record<DetectedLanguageId, string> = {
   it: 'Italia',
   ko: 'Korea',
   ja: 'Jepang',
+  zh: 'Mandarin',
 };
 
 export interface ScriptSegment {
@@ -121,7 +122,8 @@ export interface ScriptSegment {
 }
 
 const HANGUL_CHAR_RE = /[\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F]/;
-const JAPANESE_CHAR_RE = /[\u3040-\u30FF\u31F0-\u31FF\u4E00-\u9FFF\u3400-\u4DBF]/;
+const KANA_CHAR_RE = /[\u3040-\u30FF\u31F0-\u31FF]/;
+const JAPANESE_CHAR_RE = /[\u3040-\u30FF\u31F0-\u31FF\u4E00-\u9FFF\u3400-\u4DBF々]/;
 
 function normalizeWord(w: string): string {
   return w.toLowerCase().replace(/[’‘`]/g, "'").replace(/^'+|'+$/g, '');
@@ -264,19 +266,22 @@ function splitMixedIndonesianLatin(
 export function segmentLineForAutoDetect(
   line: string,
   overrideLang?: DetectedLanguageId | 'auto',
-  docLatinPrior?: LatinLangCode
+  docLatinPrior?: LatinLangCode,
+  docHasKana?: boolean
 ): ScriptSegment[] {
   if (!line) return [];
 
-  // Split by script runs first: Hangul vs Japanese Kana/Kanji vs Other/Latin
-  const scriptChunks: { text: string; script: 'ko' | 'ja' | 'latin' }[] = [];
+  const lineHasKana = Boolean(docHasKana) || KANA_CHAR_RE.test(line);
+
+  // Split by script runs first: Hangul vs CJK (Japanese/Mandarin) vs Other/Latin
+  const scriptChunks: { text: string; script: 'ko' | 'cjk' | 'latin' }[] = [];
   let i = 0;
 
   while (i < line.length) {
     const ch = line[i];
-    let script: 'ko' | 'ja' | 'latin' = 'latin';
+    let script: 'ko' | 'cjk' | 'latin' = 'latin';
     if (HANGUL_CHAR_RE.test(ch)) script = 'ko';
-    else if (JAPANESE_CHAR_RE.test(ch)) script = 'ja';
+    else if (JAPANESE_CHAR_RE.test(ch)) script = 'cjk';
 
     if (
       scriptChunks.length > 0 &&
@@ -295,8 +300,16 @@ export function segmentLineForAutoDetect(
       result.push({ text: chunk.text, lang: 'ko', isWordLike: true });
       continue;
     }
-    if (chunk.script === 'ja') {
-      result.push({ text: chunk.text, lang: 'ja', isWordLike: true });
+    if (chunk.script === 'cjk') {
+      const cjkLang: DetectedLanguageId =
+        overrideLang === 'zh'
+          ? 'zh'
+          : overrideLang === 'ja'
+            ? 'ja'
+            : lineHasKana || KANA_CHAR_RE.test(chunk.text)
+              ? 'ja'
+              : 'zh';
+      result.push({ text: chunk.text, lang: cjkLang, isWordLike: true });
       continue;
     }
 
@@ -353,6 +366,7 @@ export function formatDetectedSummary(langs: DetectedLanguageId[]): {
     it: 'it-IT',
     ko: 'ko-KR',
     ja: 'ja-JP',
+    zh: 'zh-CN',
   };
 
   return {
