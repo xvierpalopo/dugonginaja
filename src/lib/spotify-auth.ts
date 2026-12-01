@@ -1,4 +1,6 @@
 import type {
+  PaginatedSpotifyPlaylists,
+  PaginatedSpotifyTracks,
   SpotifyCurrentlyPlaying,
   SpotifyPlaylistItem,
   SpotifyTrackItem,
@@ -15,6 +17,7 @@ export const SPOTIFY_SCOPES = [
   'user-library-read',
   'playlist-read-private',
   'user-read-recently-played',
+  'user-top-read',
 ].join(' ');
 
 export const SPOTIFY_AUTH_EVENT = 'dugongin-spotify-auth-change';
@@ -342,16 +345,21 @@ function mapSpotifyTrack(raw: RawSpotifyTrack | null | undefined): SpotifyTrackI
   };
 }
 
-async function fetchSpotifyWeb(path: string): Promise<Response | null> {
+async function fetchSpotifyWeb(pathOrUrl: string): Promise<Response | null> {
   const token = await getValidSpotifyToken();
   if (!token) return null;
-  const res = await fetch(`https://api.spotify.com/v1${path}`, {
+
+  const url = pathOrUrl.startsWith('https://api.spotify.com/')
+    ? pathOrUrl
+    : `https://api.spotify.com/v1${pathOrUrl.startsWith('/') ? pathOrUrl : `/${pathOrUrl}`}`;
+
+  const res = await fetch(url, {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (res.status === 401) {
     const refreshed = await getValidSpotifyToken();
     if (!refreshed) return null;
-    return fetch(`https://api.spotify.com/v1${path}`, {
+    return fetch(url, {
       headers: { Authorization: `Bearer ${refreshed}` },
     });
   }
@@ -382,38 +390,63 @@ export async function fetchSpotifyCurrentlyPlaying(): Promise<SpotifyCurrentlyPl
   };
 }
 
-export async function fetchSpotifyRecentlyPlayed(): Promise<SpotifyTrackItem[]> {
-  const res = await fetchSpotifyWeb('/me/player/recently-played?limit=24');
+export async function fetchSpotifyRecentlyPlayed(
+  nextUrl?: string | null
+): Promise<PaginatedSpotifyTracks> {
+  const endpoint = nextUrl || '/me/player/recently-played?limit=50';
+  const res = await fetchSpotifyWeb(endpoint);
   if (!res || !res.ok) {
     throw new Error('Gagal memuat lagu yang baru diputar.');
   }
-  const data = (await res.json()) as { items?: { track?: RawSpotifyTrack }[] };
+  const data = (await res.json()) as {
+    items?: { track?: RawSpotifyTrack }[];
+    next?: string | null;
+    total?: number;
+  };
   const seen = new Set<string>();
-  const out: SpotifyTrackItem[] = [];
+  const items: SpotifyTrackItem[] = [];
   for (const row of data.items ?? []) {
     const mapped = mapSpotifyTrack(row.track);
     if (mapped && !seen.has(mapped.id)) {
       seen.add(mapped.id);
-      out.push(mapped);
+      items.push(mapped);
     }
-    if (out.length >= 18) break;
   }
-  return out;
+  return {
+    items,
+    nextUrl: data.next ?? null,
+    total: Number(data.total ?? items.length),
+  };
 }
 
-export async function fetchSpotifySavedTracks(): Promise<SpotifyTrackItem[]> {
-  const res = await fetchSpotifyWeb('/me/tracks?limit=18');
+export async function fetchSpotifySavedTracks(
+  nextUrl?: string | null
+): Promise<PaginatedSpotifyTracks> {
+  const endpoint = nextUrl || '/me/tracks?limit=50';
+  const res = await fetchSpotifyWeb(endpoint);
   if (!res || !res.ok) {
     throw new Error('Gagal memuat daftar lagu disukai.');
   }
-  const data = (await res.json()) as { items?: { track?: RawSpotifyTrack }[] };
-  return (data.items ?? [])
+  const data = (await res.json()) as {
+    items?: { track?: RawSpotifyTrack }[];
+    next?: string | null;
+    total?: number;
+  };
+  const items = (data.items ?? [])
     .map((row) => mapSpotifyTrack(row.track))
     .filter((x): x is SpotifyTrackItem => x !== null);
+  return {
+    items,
+    nextUrl: data.next ?? null,
+    total: Number(data.total ?? items.length),
+  };
 }
 
-export async function fetchSpotifyPlaylists(): Promise<SpotifyPlaylistItem[]> {
-  const res = await fetchSpotifyWeb('/me/playlists?limit=18');
+export async function fetchSpotifyPlaylists(
+  nextUrl?: string | null
+): Promise<PaginatedSpotifyPlaylists> {
+  const endpoint = nextUrl || '/me/playlists?limit=50';
+  const res = await fetchSpotifyWeb(endpoint);
   if (!res || !res.ok) {
     throw new Error('Gagal memuat playlist Spotify.');
   }
@@ -425,8 +458,10 @@ export async function fetchSpotifyPlaylists(): Promise<SpotifyPlaylistItem[]> {
       tracks?: { total?: number };
       images?: { url?: string }[];
     }[];
+    next?: string | null;
+    total?: number;
   };
-  return (data.items ?? [])
+  const items: SpotifyPlaylistItem[] = (data.items ?? [])
     .filter((pl): pl is NonNullable<typeof pl> & { id: string; name: string } =>
       Boolean(pl?.id && pl?.name)
     )
@@ -437,15 +472,63 @@ export async function fetchSpotifyPlaylists(): Promise<SpotifyPlaylistItem[]> {
       trackCount: Number(pl.tracks?.total ?? 0),
       artworkUrl: pl.images?.[0]?.url ?? null,
     }));
+
+  return {
+    items,
+    nextUrl: data.next ?? null,
+    total: Number(data.total ?? items.length),
+  };
 }
 
-export async function fetchSpotifyPlaylistTracks(playlistId: string): Promise<SpotifyTrackItem[]> {
-  const res = await fetchSpotifyWeb(`/playlists/${encodeURIComponent(playlistId)}/tracks?limit=30`);
+export async function fetchSpotifyPlaylistTracks(
+  playlistId: string,
+  nextUrl?: string | null
+): Promise<PaginatedSpotifyTracks> {
+  const endpoint = nextUrl || `/playlists/${encodeURIComponent(playlistId)}/tracks?limit=50`;
+  const res = await fetchSpotifyWeb(endpoint);
   if (!res || !res.ok) {
     throw new Error('Gagal memuat isi playlist.');
   }
-  const data = (await res.json()) as { items?: { track?: RawSpotifyTrack }[] };
-  return (data.items ?? [])
+  const data = (await res.json()) as {
+    items?: { track?: RawSpotifyTrack }[];
+    next?: string | null;
+    total?: number;
+  };
+  const items = (data.items ?? [])
     .map((row) => mapSpotifyTrack(row.track))
     .filter((x): x is SpotifyTrackItem => x !== null);
+  return {
+    items,
+    nextUrl: data.next ?? null,
+    total: Number(data.total ?? items.length),
+  };
+}
+
+export async function fetchSpotifyTopTracks(limit = 12): Promise<SpotifyTrackItem[]> {
+  try {
+    const res = await fetchSpotifyWeb(`/me/top/tracks?limit=${limit}&time_range=short_term`);
+    if (res && res.ok) {
+      const data = (await res.json()) as { items?: RawSpotifyTrack[] };
+      const topItems = (data.items ?? [])
+        .map((row) => mapSpotifyTrack(row))
+        .filter((x): x is SpotifyTrackItem => x !== null);
+      if (topItems.length > 0) return topItems;
+    }
+  } catch {
+    // Gracefully fallback if user-top-read isn't granted on existing token
+  }
+
+  try {
+    const recent = await fetchSpotifyRecentlyPlayed();
+    if (recent.items.length > 0) return recent.items.slice(0, limit);
+  } catch {
+    // Continue fallback
+  }
+
+  try {
+    const saved = await fetchSpotifySavedTracks();
+    return saved.items.slice(0, limit);
+  } catch {
+    return [];
+  }
 }

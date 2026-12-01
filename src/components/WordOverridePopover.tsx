@@ -1,7 +1,14 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
 import { Download, RotateCcw, Volume2, X } from 'lucide-react';
+import {
+  POPOVER_ENTER,
+  POPOVER_EXIT,
+  PRESS_SCALE,
+  resolveTransformOrigin,
+} from '@/lib/motion';
 
 interface WordOverridePopoverProps {
   sourceText: string;
@@ -66,42 +73,53 @@ export function WordOverridePopover({
     typeof window !== 'undefined' ? Math.max(12, window.innerWidth - popoverWidth - 16) : 600;
   const left = Math.min(Math.max(12, anchorRect.left), maxLeft);
   const top = anchorRect.top + 8;
+  const origin = resolveTransformOrigin(null, anchorRect, 'top left');
 
   return (
-    <div
+    <motion.div
       ref={containerRef}
       role="dialog"
       aria-label={`Ubah ejaan untuk ${sourceText}`}
-      style={{ top: `${top}px`, left: `${left}px`, width: `${popoverWidth}px` }}
+      initial={{ opacity: 0, scale: 0.95 }}
+      animate={{ opacity: 1, scale: 1, transition: POPOVER_ENTER }}
+      exit={{ opacity: 0, scale: 0.95, transition: POPOVER_EXIT }}
+      style={{
+        top: `${top}px`,
+        left: `${left}px`,
+        width: `${popoverWidth}px`,
+        transformOrigin: origin,
+      }}
       className="ocean-glass fixed z-50 rounded-2xl p-3.5 shadow-xl"
     >
-      <div className="flex items-center justify-between gap-2 mb-2">
+      <div className="mb-2 flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <span className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+          <span className="text-[10px] font-semibold tracking-[0.06em] text-[var(--ink-muted)] uppercase">
             Ubah Ejaan Kata
           </span>
-          <p className="text-[12px] font-medium text-[var(--ink)] truncate">
+          <p className="truncate text-[12px] font-medium text-[var(--ink)]">
             Asli: {sourceText}
           </p>
         </div>
-        <div className="flex items-center gap-1 shrink-0">
-          <button
+        <div className="flex shrink-0 items-center gap-1">
+          <motion.button
             type="button"
+            whileTap={{ scale: PRESS_SCALE }}
             onClick={() => onSpeakWord(sourceText)}
             title={`Dengar: ${sourceText}`}
             aria-label="Dengar pelafalan"
-            className="h-6 w-6 inline-flex items-center justify-center rounded border border-[var(--border)] text-[var(--ink-muted)] hover:text-[var(--accent)] cursor-pointer"
+            className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded border border-[var(--border)] text-[var(--ink-muted)] hover:text-[var(--accent)]"
           >
             <Volume2 size={12} strokeWidth={1.5} />
-          </button>
-          <button
+          </motion.button>
+          <motion.button
             type="button"
+            whileTap={{ scale: PRESS_SCALE }}
             onClick={onClose}
             aria-label="Tutup"
-            className="h-6 w-6 inline-flex items-center justify-center rounded text-[var(--ink-muted)] hover:text-[var(--ink)] cursor-pointer"
+            className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded text-[var(--ink-muted)] hover:text-[var(--ink)]"
           >
             <X size={13} strokeWidth={1.5} />
-          </button>
+          </motion.button>
         </div>
       </div>
 
@@ -121,60 +139,64 @@ export function WordOverridePopover({
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder="Ketik ejaan Indonesia..."
-          className="h-8 w-full rounded-[6px] border border-[var(--border)] bg-[var(--bg)] px-2.5 text-[13px] text-[var(--ink)] focus:outline-none focus:border-[var(--accent)]"
+          className="h-8 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 text-[13px] text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
         />
 
         <div className="flex items-center justify-between gap-1.5">
-          <button
+          <motion.button
             type="submit"
             disabled={!draft.trim()}
-            className="flex-1 h-7 rounded-[6px] bg-[var(--accent)] text-[12px] font-medium text-white hover:opacity-90 disabled:opacity-40 cursor-pointer"
+            whileTap={{ scale: PRESS_SCALE }}
+            className="ocean-active-pill h-7 flex-1 cursor-pointer rounded-lg text-[12px] font-semibold text-white hover:brightness-110 disabled:opacity-40"
           >
             Simpan
-          </button>
+          </motion.button>
           {isCustomOverride ? (
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: PRESS_SCALE }}
               onClick={() => {
                 onResetWord(sourceText);
                 onClose();
               }}
-              className="h-7 px-2.5 inline-flex items-center gap-1 rounded-[6px] border border-[var(--border)] bg-[var(--bg)] text-[11px] font-medium text-[var(--ink-muted)] hover:text-[var(--ink)] cursor-pointer"
+              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 text-[11px] font-medium text-[var(--ink-muted)] hover:text-[var(--ink)]"
               title="Kembalikan ke prediksi model"
             >
               <RotateCcw size={11} strokeWidth={1.5} />
               <span>Reset</span>
-            </button>
+            </motion.button>
           ) : null}
         </div>
       </form>
 
       {customDictCount > 0 ? (
-        <div className="mt-2.5 pt-2 border-t border-[var(--border)] flex items-center justify-between text-[11px] text-[var(--ink-muted)]">
+        <div className="mt-2.5 flex items-center justify-between border-t border-[var(--border)] pt-2 text-[11px] text-[var(--ink-muted)]">
           <span>{customDictCount} kata di kamus</span>
           <div className="flex items-center gap-2">
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: PRESS_SCALE }}
               onClick={onExportDict}
-              className="inline-flex items-center gap-1 hover:text-[var(--ink)] cursor-pointer"
+              className="inline-flex cursor-pointer items-center gap-1 hover:text-[var(--ink)]"
               title="Ekspor kamus pribadi (.json)"
             >
               <Download size={11} strokeWidth={1.5} />
               <span>JSON</span>
-            </button>
-            <button
+            </motion.button>
+            <motion.button
               type="button"
+              whileTap={{ scale: PRESS_SCALE }}
               onClick={() => {
                 onClearAllDict();
                 onClose();
               }}
-              className="hover:text-[var(--accent)] cursor-pointer"
+              className="cursor-pointer hover:text-[var(--accent)]"
             >
               Reset Semua
-            </button>
+            </motion.button>
           </div>
         </div>
       ) : null}
-    </div>
+    </motion.div>
   );
 }

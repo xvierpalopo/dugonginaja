@@ -1,7 +1,23 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ArrowLeft, ChevronRight, Disc3, Heart, History, ListMusic } from 'lucide-react';
+import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
+import {
+  ArrowLeft,
+  ChevronRight,
+  Disc3,
+  Heart,
+  History,
+  ListMusic,
+  Loader2,
+} from 'lucide-react';
+import {
+  DETAILS_SETTLE_DELAY_SEC,
+  EASE_IN,
+  EASE_OUT,
+  LIST_STAGGER_SEC,
+  PRESS_SCALE,
+} from '@/lib/motion';
 import {
   fetchSpotifyPlaylistTracks,
   fetchSpotifyPlaylists,
@@ -9,11 +25,12 @@ import {
   fetchSpotifySavedTracks,
 } from '@/lib/spotify-auth';
 import type { SpotifyPlaylistItem, SpotifyTrackItem } from '@/lib/types';
+import { LAYOUT_MORPH_TRANSITION } from './MotionPrimitives';
 
 type SpotifyLibTab = 'recent' | 'liked' | 'playlists';
 
 interface SpotifyLibrarySectionProps {
-  onSelectTrack: (track: SpotifyTrackItem) => void;
+  onSelectTrack: (track: SpotifyTrackItem, queue?: SpotifyTrackItem[]) => void;
 }
 
 function formatSecClock(sec: number): string {
@@ -27,14 +44,24 @@ export default function SpotifyLibrarySection({
   onSelectTrack,
 }: SpotifyLibrarySectionProps) {
   const [activeTab, setActiveTab] = useState<SpotifyLibTab>('recent');
+
   const [recentTracks, setRecentTracks] = useState<SpotifyTrackItem[]>([]);
+  const [recentNextUrl, setRecentNextUrl] = useState<string | null>(null);
+
   const [likedTracks, setLikedTracks] = useState<SpotifyTrackItem[]>([]);
+  const [likedNextUrl, setLikedNextUrl] = useState<string | null>(null);
+
   const [playlists, setPlaylists] = useState<SpotifyPlaylistItem[]>([]);
+  const [playlistsNextUrl, setPlaylistsNextUrl] = useState<string | null>(null);
+
   const [selectedPlaylist, setSelectedPlaylist] = useState<SpotifyPlaylistItem | null>(
     null
   );
   const [playlistTracks, setPlaylistTracks] = useState<SpotifyTrackItem[]>([]);
+  const [playlistNextUrl, setPlaylistNextUrl] = useState<string | null>(null);
+
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -45,8 +72,11 @@ export default function SpotifyLibrarySection({
       if (activeTab === 'recent' && recentTracks.length === 0) {
         setLoading(true);
         try {
-          const rows = await fetchSpotifyRecentlyPlayed();
-          if (active) setRecentTracks(rows);
+          const page = await fetchSpotifyRecentlyPlayed();
+          if (active) {
+            setRecentTracks(page.items);
+            setRecentNextUrl(page.nextUrl);
+          }
         } catch (err) {
           if (active) {
             setErrorMsg(
@@ -59,8 +89,11 @@ export default function SpotifyLibrarySection({
       } else if (activeTab === 'liked' && likedTracks.length === 0) {
         setLoading(true);
         try {
-          const rows = await fetchSpotifySavedTracks();
-          if (active) setLikedTracks(rows);
+          const page = await fetchSpotifySavedTracks();
+          if (active) {
+            setLikedTracks(page.items);
+            setLikedNextUrl(page.nextUrl);
+          }
         } catch (err) {
           if (active) {
             setErrorMsg(
@@ -73,8 +106,11 @@ export default function SpotifyLibrarySection({
       } else if (activeTab === 'playlists' && playlists.length === 0) {
         setLoading(true);
         try {
-          const rows = await fetchSpotifyPlaylists();
-          if (active) setPlaylists(rows);
+          const page = await fetchSpotifyPlaylists();
+          if (active) {
+            setPlaylists(page.items);
+            setPlaylistsNextUrl(page.nextUrl);
+          }
         } catch (err) {
           if (active) {
             setErrorMsg(
@@ -96,15 +132,62 @@ export default function SpotifyLibrarySection({
   const handleOpenPlaylist = async (pl: SpotifyPlaylistItem) => {
     setSelectedPlaylist(pl);
     setPlaylistTracks([]);
+    setPlaylistNextUrl(null);
     setLoading(true);
     setErrorMsg(null);
     try {
-      const tracks = await fetchSpotifyPlaylistTracks(pl.id);
-      setPlaylistTracks(tracks);
+      const page = await fetchSpotifyPlaylistTracks(pl.id);
+      setPlaylistTracks(page.items);
+      setPlaylistNextUrl(page.nextUrl);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Gagal memuat isi playlist.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleLoadMore = async () => {
+    if (loadingMore) return;
+    setLoadingMore(true);
+    setErrorMsg(null);
+    try {
+      if (activeTab === 'recent' && recentNextUrl) {
+        const page = await fetchSpotifyRecentlyPlayed(recentNextUrl);
+        setRecentTracks((prev) => {
+          const seen = new Set(prev.map((x) => x.id));
+          return [...prev, ...page.items.filter((x) => !seen.has(x.id))];
+        });
+        setRecentNextUrl(page.nextUrl);
+      } else if (activeTab === 'liked' && likedNextUrl) {
+        const page = await fetchSpotifySavedTracks(likedNextUrl);
+        setLikedTracks((prev) => {
+          const seen = new Set(prev.map((x) => x.id));
+          return [...prev, ...page.items.filter((x) => !seen.has(x.id))];
+        });
+        setLikedNextUrl(page.nextUrl);
+      } else if (activeTab === 'playlists') {
+        if (selectedPlaylist && playlistNextUrl) {
+          const page = await fetchSpotifyPlaylistTracks(
+            selectedPlaylist.id,
+            playlistNextUrl
+          );
+          setPlaylistTracks((prev) => [...prev, ...page.items]);
+          setPlaylistNextUrl(page.nextUrl);
+        } else if (!selectedPlaylist && playlistsNextUrl) {
+          const page = await fetchSpotifyPlaylists(playlistsNextUrl);
+          setPlaylists((prev) => {
+            const seen = new Set(prev.map((x) => x.id));
+            return [...prev, ...page.items.filter((x) => !seen.has(x.id))];
+          });
+          setPlaylistsNextUrl(page.nextUrl);
+        }
+      }
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Gagal memuat halaman berikutnya.'
+      );
+    } finally {
+      setLoadingMore(false);
     }
   };
 
@@ -117,60 +200,91 @@ export default function SpotifyLibrarySection({
           ? playlistTracks
           : [];
 
+  const activeNextUrl =
+    activeTab === 'recent'
+      ? recentNextUrl
+      : activeTab === 'liked'
+        ? likedNextUrl
+        : selectedPlaylist
+          ? playlistNextUrl
+          : playlistsNextUrl;
+
   return (
     <div data-testid="spotify-library-section" className="w-full space-y-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex rounded-full bg-[var(--surface-low)] border border-[var(--border)] p-1 gap-1">
-          {(
-            [
-              { id: 'recent', label: 'Baru Diputar', Icon: History },
-              { id: 'liked', label: 'Lagu Disukai', Icon: Heart },
-              { id: 'playlists', label: 'Playlist Kamu', Icon: ListMusic },
-            ] as const
-          ).map(({ id, label, Icon }) => {
-            const active = activeTab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => {
-                  setActiveTab(id);
-                  if (id !== 'playlists') setSelectedPlaylist(null);
-                }}
-                className={`ocean-pill-btn h-8 px-3.5 inline-flex items-center gap-1.5 text-[12px] font-semibold cursor-pointer transition-all ${
-                  active
-                    ? 'ocean-active-pill'
-                    : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
-                }`}
-              >
-                <Icon size={13} strokeWidth={1.75} />
-                <span>{label}</span>
-              </button>
-            );
-          })}
-        </div>
+        <LayoutGroup id="spotify-lib-tabs">
+          <div className="inline-flex gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-low)] p-1">
+            {(
+              [
+                { id: 'recent', label: 'Baru Diputar', Icon: History },
+                { id: 'liked', label: 'Lagu Disukai', Icon: Heart },
+                { id: 'playlists', label: 'Playlist Kamu', Icon: ListMusic },
+              ] as const
+            ).map(({ id, label, Icon }) => {
+              const active = activeTab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    setActiveTab(id);
+                    if (id !== 'playlists') {
+                      setSelectedPlaylist(null);
+                      setPlaylistTracks([]);
+                      setPlaylistNextUrl(null);
+                    }
+                  }}
+                  className={`ocean-pill-btn relative inline-flex h-8 cursor-pointer items-center gap-1.5 px-3.5 text-[12px] font-semibold transition-colors ${
+                    active
+                      ? 'text-[#F8FAFC]'
+                      : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  {active ? (
+                    <motion.span
+                      layoutId="spotifyLibSubTab"
+                      transition={LAYOUT_MORPH_TRANSITION}
+                      className="ocean-active-pill absolute inset-0 rounded-full"
+                    />
+                  ) : null}
+                  <Icon size={13} strokeWidth={1.75} className="relative z-10" />
+                  <span className="relative z-10">{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </LayoutGroup>
 
         {activeTab === 'playlists' && selectedPlaylist ? (
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: PRESS_SCALE }}
             onClick={() => {
               setSelectedPlaylist(null);
               setPlaylistTracks([]);
+              setPlaylistNextUrl(null);
               setErrorMsg(null);
             }}
-            className="h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-low)] text-[12px] font-medium text-[var(--ink)] inline-flex items-center gap-1.5 cursor-pointer"
+            className="ocean-pill-btn inline-flex h-8 cursor-pointer items-center gap-1.5 border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 text-[12px] font-semibold text-[var(--ink)] hover:border-[#14B8A6]/45"
           >
             <ArrowLeft size={13} strokeWidth={1.75} />
-            <span>Semua Playlist</span>
-          </button>
+            <span>Kembali ke Daftar Playlist</span>
+          </motion.button>
         ) : null}
       </div>
 
       {activeTab === 'playlists' && selectedPlaylist ? (
-        <div className="flex items-center gap-2 text-[12.5px] font-medium text-[var(--ink-muted)] px-1">
+        <div className="flex items-center gap-2 px-1 text-[12.5px] font-medium text-[var(--ink-muted)]">
           <span>Playlist:</span>
-          <span className="text-[var(--ink)] font-semibold">{selectedPlaylist.name}</span>
+          <span className="font-semibold text-[var(--ink)]">{selectedPlaylist.name}</span>
+          <span className="font-mono text-[11px] text-[var(--ink-muted)]">
+            ({playlistTracks.length}
+            {selectedPlaylist.trackCount > 0
+              ? `/${selectedPlaylist.trackCount}`
+              : ''}{' '}
+            lagu)
+          </span>
         </div>
       ) : null}
 
@@ -179,13 +293,13 @@ export default function SpotifyLibrarySection({
           {errorMsg}
         </div>
       ) : loading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           {[0, 1, 2, 3].map((i) => (
             <div
               key={i}
-              className="flex items-center gap-3 p-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] animate-pulse"
+              className="flex animate-pulse items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2.5"
             >
-              <div className="w-11 h-11 rounded-lg bg-[var(--surface-subtle)] shrink-0" />
+              <div className="h-11 w-11 shrink-0 rounded-lg bg-[var(--surface-subtle)]" />
               <div className="flex-1 space-y-1.5">
                 <div className="h-3.5 w-3/4 rounded bg-[var(--surface-subtle)]" />
                 <div className="h-3 w-1/2 rounded bg-[var(--surface-low)]" />
@@ -193,84 +307,211 @@ export default function SpotifyLibrarySection({
             </div>
           ))}
         </div>
-      ) : activeTab === 'playlists' && !selectedPlaylist ? (
-        playlists.length === 0 ? (
-          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center text-[13px] text-[var(--ink-muted)]">
-            Belum ada playlist yang dapat ditampilkan.
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
-            {playlists.map((pl) => (
-              <button
-                key={pl.id}
-                type="button"
-                onClick={() => handleOpenPlaylist(pl)}
-                className="text-left flex items-center gap-3 p-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-low)] cursor-pointer transition-colors"
-              >
-                {pl.artworkUrl ? (
-                  <img
-                    src={pl.artworkUrl}
-                    alt={pl.name}
-                    loading="lazy"
-                    className="w-12 h-12 rounded-lg object-cover bg-[var(--surface-low)] shrink-0"
-                  />
-                ) : (
-                  <div className="w-12 h-12 rounded-lg bg-[var(--surface-low)] flex items-center justify-center text-[var(--ink-muted)] shrink-0">
-                    <Disc3 size={18} strokeWidth={1.75} />
-                  </div>
-                )}
-                <div className="min-w-0 flex-1">
-                  <p className="text-[13px] font-semibold text-[var(--ink)] truncate">
-                    {pl.name}
-                  </p>
-                  <p className="text-[11.5px] text-[var(--ink-muted)] truncate">
-                    {pl.trackCount} lagu · {pl.ownerName}
-                  </p>
-                </div>
-                <ChevronRight size={15} className="text-[var(--ink-muted)] shrink-0" />
-              </button>
-            ))}
-          </div>
-        )
-      ) : shownTracks.length === 0 ? (
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center text-[13px] text-[var(--ink-muted)]">
-          Belum ada lagu di daftar ini.
-        </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-          {shownTracks.map((track, idx) => (
-            <button
-              key={`${track.id}-${idx}`}
-              type="button"
-              onClick={() => onSelectTrack(track)}
-              className="ocean-glass text-left flex items-center gap-3 p-2.5 rounded-2xl hover:border-[#14B8A6]/45 hover:-translate-y-0.5 cursor-pointer transition-all"
+        <AnimatePresence mode="wait">
+          {activeTab === 'playlists' && !selectedPlaylist ? (
+            <motion.div
+              key="spotify-playlist-grid"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{
+                opacity: 1,
+                y: 0,
+                transition: { duration: 0.2, ease: EASE_OUT },
+              }}
+              exit={{
+                opacity: 0,
+                y: -4,
+                transition: { duration: 0.16, ease: EASE_IN },
+              }}
+              className="space-y-3.5"
             >
-              {track.artworkUrl ? (
-                <img
-                  src={track.artworkUrl}
-                  alt={track.title}
-                  loading="lazy"
-                  className="w-11 h-11 rounded-lg object-cover bg-[var(--surface-low)] shrink-0"
-                />
+              {playlists.length === 0 ? (
+                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center text-[13px] text-[var(--ink-muted)]">
+                  Belum ada playlist yang dapat ditampilkan.
+                </div>
               ) : (
-                <div className="w-11 h-11 rounded-lg bg-[var(--surface-low)] flex items-center justify-center text-[var(--ink-muted)] shrink-0">
-                  <Disc3 size={17} strokeWidth={1.75} />
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-3">
+                  {playlists.map((pl, idx) => (
+                    <motion.button
+                      key={pl.id}
+                      type="button"
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{
+                        opacity: 1,
+                        y: 0,
+                        transition: {
+                          duration: 0.2,
+                          delay: Math.min(idx, 18) * LIST_STAGGER_SEC,
+                          ease: EASE_OUT,
+                        },
+                      }}
+                      whileTap={{ scale: PRESS_SCALE }}
+                      onClick={() => handleOpenPlaylist(pl)}
+                      className="ocean-glass flex cursor-pointer items-center gap-3 rounded-2xl p-2.5 text-left transition-colors hover:border-[#14B8A6]/45"
+                    >
+                      {pl.artworkUrl ? (
+                        <img
+                          src={pl.artworkUrl}
+                          alt={pl.name}
+                          loading="lazy"
+                          className="h-12 w-12 shrink-0 rounded-lg bg-[var(--surface-low)] object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-low)] text-[var(--ink-muted)]">
+                          <Disc3 size={18} strokeWidth={1.75} />
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[13px] font-semibold text-[var(--ink)]">
+                          {pl.name}
+                        </p>
+                        <motion.p
+                          initial={{ opacity: 0 }}
+                          animate={{
+                            opacity: 1,
+                            transition: {
+                              duration: 0.18,
+                              delay:
+                                Math.min(idx, 18) * LIST_STAGGER_SEC +
+                                DETAILS_SETTLE_DELAY_SEC,
+                              ease: EASE_OUT,
+                            },
+                          }}
+                          className="truncate text-[11.5px] text-[var(--ink-muted)]"
+                        >
+                          {pl.trackCount} lagu · {pl.ownerName}
+                        </motion.p>
+                      </div>
+                      <ChevronRight
+                        size={15}
+                        className="shrink-0 text-[var(--ink-muted)]"
+                      />
+                    </motion.button>
+                  ))}
                 </div>
               )}
-              <div className="min-w-0 flex-1">
-                <p className="text-[13px] font-semibold text-[var(--ink)] truncate">
-                  {track.title}
-                </p>
-                <p className="text-[11.5px] text-[var(--ink-muted)] truncate">
-                  {track.artist}
-                  {track.durationSeconds > 0
-                    ? ` · ${formatSecClock(track.durationSeconds)}`
-                    : ''}
-                </p>
-              </div>
-            </button>
-          ))}
-        </div>
+
+              {activeNextUrl ? (
+                <div className="flex justify-center pt-1">
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: PRESS_SCALE }}
+                    disabled={loadingMore}
+                    onClick={handleLoadMore}
+                    className="ocean-pill-btn inline-flex h-9 cursor-pointer items-center gap-2 border border-[var(--border-strong)] bg-[var(--surface-low)] px-5 text-xs font-semibold text-[var(--ink)] hover:border-[#14B8A6]/50 disabled:opacity-50"
+                  >
+                    {loadingMore ? (
+                      <Loader2 size={14} className="animate-spin" />
+                    ) : null}
+                    <span>
+                      {loadingMore ? 'Memuat...' : 'Tampilkan Lebih Banyak'}
+                    </span>
+                  </motion.button>
+                </div>
+              ) : null}
+            </motion.div>
+          ) : (
+            <motion.div
+              key={`spotify-tracks-${activeTab}-${selectedPlaylist?.id ?? 'root'}`}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{
+                opacity: 1,
+                y: 0,
+                transition: { duration: 0.2, ease: EASE_OUT },
+              }}
+              exit={{
+                opacity: 0,
+                y: -4,
+                transition: { duration: 0.16, ease: EASE_IN },
+              }}
+              className="space-y-3.5"
+            >
+              {shownTracks.length === 0 ? (
+                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center text-[13px] text-[var(--ink-muted)]">
+                  Belum ada lagu di daftar ini.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {shownTracks.map((track, idx) => (
+                    <motion.button
+                      key={`${track.id}-${idx}`}
+                      type="button"
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{
+                        opacity: 1,
+                        y: 0,
+                        transition: {
+                          duration: 0.2,
+                          delay: Math.min(idx, 20) * LIST_STAGGER_SEC,
+                          ease: EASE_OUT,
+                        },
+                      }}
+                      whileTap={{ scale: PRESS_SCALE }}
+                      onClick={() => onSelectTrack(track, shownTracks)}
+                      className="ocean-glass flex cursor-pointer items-center gap-3 rounded-2xl p-2.5 text-left transition-colors hover:border-[#14B8A6]/45"
+                    >
+                      {track.artworkUrl ? (
+                        <img
+                          src={track.artworkUrl}
+                          alt={track.title}
+                          loading="lazy"
+                          className="h-11 w-11 shrink-0 rounded-lg bg-[var(--surface-low)] object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-low)] text-[var(--ink-muted)]">
+                          <Disc3 size={17} strokeWidth={1.75} />
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[13px] font-semibold text-[var(--ink)]">
+                          {track.title}
+                        </p>
+                        <motion.p
+                          initial={{ opacity: 0 }}
+                          animate={{
+                            opacity: 1,
+                            transition: {
+                              duration: 0.18,
+                              delay:
+                                Math.min(idx, 20) * LIST_STAGGER_SEC +
+                                DETAILS_SETTLE_DELAY_SEC,
+                              ease: EASE_OUT,
+                            },
+                          }}
+                          className="truncate text-[11.5px] text-[var(--ink-muted)]"
+                        >
+                          {track.artist}
+                          {track.durationSeconds > 0
+                            ? ` · ${formatSecClock(track.durationSeconds)}`
+                            : ''}
+                        </motion.p>
+                      </div>
+                    </motion.button>
+                  ))}
+                </div>
+              )}
+
+              {activeNextUrl ? (
+                <div className="flex justify-center pt-1">
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: PRESS_SCALE }}
+                    disabled={loadingMore}
+                    onClick={handleLoadMore}
+                    className="ocean-pill-btn inline-flex h-9 cursor-pointer items-center gap-2 border border-[var(--border-strong)] bg-[var(--surface-low)] px-5 text-xs font-semibold text-[var(--ink)] hover:border-[#14B8A6]/50 disabled:opacity-50"
+                  >
+                    {loadingMore ? (
+                      <Loader2 size={14} className="animate-spin" />
+                    ) : null}
+                    <span>
+                      {loadingMore ? 'Memuat...' : 'Tampilkan Lebih Banyak'}
+                    </span>
+                  </motion.button>
+                </div>
+              ) : null}
+            </motion.div>
+          )}
+        </AnimatePresence>
       )}
     </div>
   );

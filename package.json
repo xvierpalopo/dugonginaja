@@ -12,6 +12,7 @@
   "dependencies": {
     "@echogarden/espeak-ng-emscripten": "^0.3.5",
     "@sglkc/kuromoji": "^1.0.2",
+    "framer-motion": "^14.14.0",
     "lucide-react": "^0.511.0",
     "next": "^15.5.0",
     "onnxruntime-web": "^1.21.0",

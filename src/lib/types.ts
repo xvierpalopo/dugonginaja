@@ -63,6 +63,29 @@ export interface SpotifyPlaylistItem {
   artworkUrl: string | null;
 }
 
+export interface PaginatedSpotifyTracks {
+  items: SpotifyTrackItem[];
+  nextUrl: string | null;
+  total: number;
+}
+
+export interface PaginatedSpotifyPlaylists {
+  items: SpotifyPlaylistItem[];
+  nextUrl: string | null;
+  total: number;
+}
+
+export interface QueueTrackItem {
+  key: string;
+  title: string;
+  artist: string;
+  durationSeconds: number;
+  artworkUrl: string | null;
+  spotifyUri?: string | null;
+  youtubeVideoId?: string | null;
+  lang?: SourceLanguageSelection;
+}
+
 export interface SpotifyCurrentlyPlaying {
   track: SpotifyTrackItem;
   isPlaying: boolean;

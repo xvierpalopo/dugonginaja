@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
 import {
   Edit3,
   FlipHorizontal2,
@@ -12,11 +13,14 @@ import {
   Plus,
   RotateCcw,
 } from 'lucide-react';
+import { PRESS_SCALE } from '@/lib/motion';
 import type { OutputToken, ParagraphResult } from '@/lib/types';
+import { BlurSwapIcon, ElasticScrubber } from './MotionPrimitives';
 
 interface TeleprompterViewProps {
   paragraphs: ParagraphResult[];
   theme?: 'light' | 'dark';
+  bottomDockVisible?: boolean;
   onSwitchToDokumen: () => void;
 }
 
@@ -134,6 +138,7 @@ function renderCuePunctuation(text: string, breathCues: boolean, isLight: boolea
 export default function TeleprompterView({
   paragraphs,
   theme = 'light',
+  bottomDockVisible = false,
   onSwitchToDokumen,
 }: TeleprompterViewProps) {
   const isLight = theme === 'light';
@@ -303,8 +308,8 @@ export default function TeleprompterView({
       />
 
       {/* Minimal Top Meta & Quick Actions Strip */}
-      <div className="relative z-20 shrink-0 px-4 pt-3 sm:px-6">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3">
+      <div className="relative z-20 shrink-0 pt-3">
+        <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
           <div
             className={`flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
               isLight
@@ -376,10 +381,13 @@ export default function TeleprompterView({
             }`}
           >
             <div
-              className={`w-full rounded-full transition-all duration-150 ${
+              className={`h-full w-full rounded-full ${
                 isLight ? 'bg-[#167D8D]' : 'bg-[#14B8A6]'
               }`}
-              style={{ height: `${scrollPct}%` }}
+              style={{
+                clipPath: `inset(0 0 ${Math.max(0, 100 - scrollPct)}% 0 round 9999px)`,
+                transition: 'clip-path 150ms cubic-bezier(0.4, 0, 0.2, 1)',
+              }}
             />
           </div>
           <span
@@ -523,35 +531,37 @@ export default function TeleprompterView({
       {/* Floating Bottom Presenter Control Dock */}
       <aside
         aria-label="Kontrol Teleprompter"
-        className={`fixed bottom-20 left-1/2 z-30 flex w-max max-w-[96vw] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 rounded-3xl px-3 py-2 transition-all duration-200 md:bottom-5 md:flex-nowrap md:gap-2 md:rounded-full md:px-4 ${
+        className={`fixed left-1/2 z-30 flex w-max max-w-[96vw] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 rounded-3xl px-3 py-2 transition-all duration-200 md:flex-nowrap md:gap-2 md:rounded-full md:px-4 ${
+          bottomDockVisible
+            ? 'bottom-[178px] md:bottom-24'
+            : 'bottom-20 md:bottom-5'
+        } ${
           isLight
             ? 'ocean-glass text-[#071B2B] shadow-[0_14px_38px_rgba(7,27,43,0.12)]'
             : 'ocean-glass-dark text-[#F8FAFC] shadow-[0_14px_38px_rgba(0,0,0,0.5)]'
         } ${isPlaying ? 'opacity-40 hover:opacity-100 focus-within:opacity-100' : 'opacity-100'}`}
       >
-        <button
+        <motion.button
           type="button"
           disabled={!hasContent}
+          whileTap={{ scale: PRESS_SCALE }}
           onClick={() => setIsPlaying((p) => !p)}
           title="Mulai atau jeda teleprompter (Spasi)"
           aria-label={isPlaying ? 'Jeda teleprompter' : 'Mulai teleprompter'}
           className="ocean-pill-btn ocean-active-pill flex shrink-0 cursor-pointer items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold disabled:opacity-40"
         >
-          {isPlaying ? (
-            <>
+          <BlurSwapIcon iconKey={isPlaying ? 'tp-pause' : 'tp-play'}>
+            {isPlaying ? (
               <Pause size={14} strokeWidth={1.75} className="fill-current" />
-              <span>Jeda</span>
-            </>
-          ) : (
-            <>
+            ) : (
               <Play size={14} strokeWidth={1.75} className="fill-current" />
-              <span>Putar</span>
-            </>
-          )}
+            )}
+          </BlurSwapIcon>
+          <span>{isPlaying ? 'Jeda' : 'Putar'}</span>
           <kbd className="hidden rounded bg-white/20 px-1.5 py-0.5 font-mono text-[10px] tracking-wider text-[#FFFDF9] uppercase lg:inline-block">
             Spasi
           </kbd>
-        </button>
+        </motion.button>
 
         <button
           type="button"
@@ -605,17 +615,15 @@ export default function TeleprompterView({
                 {SPEED_KPM[speedLevel] ?? 140} KPM
               </span>
             </div>
-            <input
-              type="range"
+            <ElasticScrubber
+              value={speedLevel}
               min={1}
               max={10}
               step={1}
-              value={speedLevel}
-              onChange={(e) => setSpeedLevel(Number(e.target.value))}
-              aria-label="Kecepatan gulir teleprompter"
-              className={`mt-0.5 h-1.5 w-16 cursor-pointer sm:w-20 ${
-                isLight ? 'accent-[#167D8D]' : 'accent-[#14B8A6]'
-              }`}
+              onChange={(val) => setSpeedLevel(Math.round(val))}
+              ariaLabel="Kecepatan gulir teleprompter"
+              isLight={isLight}
+              className="mt-0.5 w-16 sm:w-20"
             />
           </div>
           <button
@@ -732,8 +740,9 @@ export default function TeleprompterView({
             <span className="hidden md:inline">Cermin</span>
           </button>
 
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: PRESS_SCALE }}
             onClick={toggleFullscreen}
             title="Mode Layar Penuh"
             aria-label="Mode Layar Penuh"
@@ -743,12 +752,14 @@ export default function TeleprompterView({
                 : 'text-[#94A3B8] hover:bg-white/[0.08] hover:text-[#F8FAFC]'
             }`}
           >
-            {isFullscreen ? (
-              <Minimize2 size={14} strokeWidth={1.75} />
-            ) : (
-              <Maximize2 size={14} strokeWidth={1.75} />
-            )}
-          </button>
+            <BlurSwapIcon iconKey={isFullscreen ? 'tp-min' : 'tp-max'}>
+              {isFullscreen ? (
+                <Minimize2 size={14} strokeWidth={1.75} />
+              ) : (
+                <Maximize2 size={14} strokeWidth={1.75} />
+              )}
+            </BlurSwapIcon>
+          </motion.button>
         </div>
       </aside>
     </section>

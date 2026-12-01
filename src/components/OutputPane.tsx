@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   Check,
   Copy,
@@ -11,8 +12,10 @@ import {
   Square,
 } from 'lucide-react';
 import { formatParagraphsForCopy } from '@/lib/ml/syllabifier';
+import { PRESS_SCALE, SUCCESS_PULSE_ANIMATE } from '@/lib/motion';
 import type { AlignedWord, ParagraphResult } from '@/lib/types';
 import type { PlaybackSpeed, SpeechState } from '@/lib/speech';
+import { BlurSwapIcon } from './MotionPrimitives';
 import { WordOverridePopover } from './WordOverridePopover';
 
 interface OutputPaneProps {
@@ -222,29 +225,33 @@ export default function OutputPane({
         ) : null}
       </div>
 
-      {editingWord ? (
-        <WordOverridePopover
-          sourceText={editingWord.word.sourceText}
-          currentReading={editingWord.word.readingText}
-          isCustomOverride={Boolean(editingWord.word.isCustomOverride)}
-          anchorRect={editingWord.rect}
-          customDictCount={customDictCount}
-          onSave={onSaveCustomWord}
-          onResetWord={onResetCustomWord}
-          onClearAllDict={onClearAllCustomDict}
-          onExportDict={onExportCustomDict}
-          onSpeakWord={onSpeakWord}
-          onClose={() => setEditingWord(null)}
-        />
-      ) : null}
+      <AnimatePresence>
+        {editingWord ? (
+          <WordOverridePopover
+            key={`wov-${editingWord.word.wordIndex}-${editingWord.word.sourceText}`}
+            sourceText={editingWord.word.sourceText}
+            currentReading={editingWord.word.readingText}
+            isCustomOverride={Boolean(editingWord.word.isCustomOverride)}
+            anchorRect={editingWord.rect}
+            customDictCount={customDictCount}
+            onSave={onSaveCustomWord}
+            onResetWord={onResetCustomWord}
+            onClearAllDict={onClearAllCustomDict}
+            onExportDict={onExportCustomDict}
+            onSpeakWord={onSpeakWord}
+            onClose={() => setEditingWord(null)}
+          />
+        ) : null}
+      </AnimatePresence>
 
       {/* Bottom Action Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] bg-[var(--surface-low)] px-4 py-3">
         {/* Audio Playback Controls */}
         <div className="flex items-center gap-1.5">
-          <button
+          <motion.button
             type="button"
             disabled={!hasContent || !speechSupported}
+            whileTap={{ scale: PRESS_SCALE }}
             onClick={speechState === 'playing' ? onStopSpeech : onTogglePlay}
             className={`ocean-pill-btn flex cursor-pointer items-center gap-2 px-4 py-1.5 text-xs font-semibold transition-all disabled:pointer-events-none disabled:opacity-40 ${
               speechState === 'playing'
@@ -252,56 +259,56 @@ export default function OutputPane({
                 : 'border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--ink)] hover:border-[#14B8A6]/45'
             }`}
           >
-            {speechState === 'playing' ? (
-              <>
+            <BlurSwapIcon iconKey={speechState === 'playing' ? 'stop' : 'play'}>
+              {speechState === 'playing' ? (
                 <Square size={13} strokeWidth={1.75} className="fill-current" />
-                <span>Berhenti</span>
-              </>
-            ) : (
-              <>
+              ) : (
                 <Play size={14} strokeWidth={1.75} className="fill-current text-[#0E6370] dark:text-[#14B8A6]" />
-                <span>Dengarkan</span>
-              </>
-            )}
+              )}
+            </BlurSwapIcon>
+            <span>{speechState === 'playing' ? 'Berhenti' : 'Dengarkan'}</span>
             <span className="rounded-full bg-[var(--surface-subtle)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ink-muted)]">
               {speed.toFixed(1)}x
             </span>
-          </button>
+          </motion.button>
 
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: PRESS_SCALE }}
             onClick={() => onChangeSpeed(speed === 1.0 ? 0.7 : 1.0)}
             title="Ubah kecepatan bicara (1.0x / 0.7x)"
             className="ocean-pill-btn flex h-8 cursor-pointer items-center justify-center border border-[var(--border)] bg-[var(--surface)] px-3 font-mono text-[11px] font-semibold text-[var(--ink-muted)] transition-colors hover:border-[#14B8A6]/45 hover:text-[var(--ink)]"
           >
             {speed === 1.0 ? '0.7x' : '1.0x'}
-          </button>
+          </motion.button>
         </div>
 
         {/* Utilities: Salin, Layar Penuh */}
         <div className="flex items-center gap-1.5">
-          <button
+          <motion.button
             type="button"
             onClick={handleCopy}
             disabled={!hasContent}
+            whileTap={{ scale: PRESS_SCALE }}
+            animate={copied ? SUCCESS_PULSE_ANIMATE : { scale: 1, opacity: 1 }}
             className="ocean-pill-btn flex cursor-pointer items-center gap-1.5 border border-[var(--border)] bg-[var(--surface)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:border-[#14B8A6]/45 disabled:pointer-events-none disabled:opacity-40"
           >
-            {copied ? (
-              <>
+            <BlurSwapIcon iconKey={copied ? 'check' : 'copy'}>
+              {copied ? (
                 <Check size={14} strokeWidth={1.75} className="text-[#0E6370] dark:text-[#14B8A6]" />
-                <span className="text-[#0E6370] dark:text-[#14B8A6]">Tersalin</span>
-              </>
-            ) : (
-              <>
+              ) : (
                 <Copy size={14} strokeWidth={1.75} className="text-[var(--ink-muted)]" />
-                <span>Salin</span>
-              </>
-            )}
-          </button>
+              )}
+            </BlurSwapIcon>
+            <span className={copied ? 'text-[#0E6370] dark:text-[#14B8A6]' : ''}>
+              {copied ? 'Tersalin' : 'Salin'}
+            </span>
+          </motion.button>
 
-          <button
+          <motion.button
             type="button"
             aria-pressed={focusMode}
+            whileTap={{ scale: PRESS_SCALE }}
             onClick={onToggleFocusMode}
             title={focusMode ? 'Keluar Layar Penuh (Esc)' : 'Layar Penuh'}
             className={`flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border transition-colors ${
@@ -310,12 +317,14 @@ export default function OutputPane({
                 : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] hover:border-[#14B8A6]/45 hover:text-[var(--ink)]'
             }`}
           >
-            {focusMode ? (
-              <Minimize2 size={15} strokeWidth={1.75} />
-            ) : (
-              <Maximize2 size={15} strokeWidth={1.75} />
-            )}
-          </button>
+            <BlurSwapIcon iconKey={focusMode ? 'min' : 'max'}>
+              {focusMode ? (
+                <Minimize2 size={15} strokeWidth={1.75} />
+              ) : (
+                <Maximize2 size={15} strokeWidth={1.75} />
+              )}
+            </BlurSwapIcon>
+          </motion.button>
         </div>
       </div>
     </section>

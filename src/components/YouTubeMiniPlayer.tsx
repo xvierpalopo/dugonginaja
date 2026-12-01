@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import { EyeOff } from 'lucide-react';
+import { EASE_IN, EASE_OUT } from '@/lib/motion';
 
 export interface YouTubePlayerHandle {
   play: () => void;
@@ -314,12 +315,18 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
       <div
         data-testid="youtube-mini-player"
         aria-hidden={!visible}
+        style={{
+          transitionTimingFunction: visible
+            ? `cubic-bezier(${EASE_OUT.join(',')})`
+            : `cubic-bezier(${EASE_IN.join(',')})`,
+          transitionDuration: visible ? '200ms' : '160ms',
+        }}
         className={
           visible
-            ? `fixed bottom-24 right-4 sm:right-6 z-30 w-[290px] sm:w-[320px] max-w-[calc(100vw-24px)] rounded-3xl overflow-hidden transition-all duration-200 opacity-100 scale-100 ${
+            ? `fixed bottom-24 right-4 sm:right-6 z-20 w-[290px] sm:w-[320px] max-w-[calc(100vw-24px)] rounded-3xl overflow-hidden transition-[opacity,transform] opacity-100 scale-100 ${
                 isLight ? 'ocean-glass text-[#071B2B]' : 'ocean-glass-dark text-[#F8FAFC]'
               }`
-            : 'fixed bottom-24 right-4 sm:right-6 -z-10 w-[290px] sm:w-[320px] max-w-[calc(100vw-24px)] rounded-3xl overflow-hidden opacity-0 pointer-events-none scale-95 transition-all duration-200'
+            : 'fixed -top-[9999px] -left-[9999px] -z-10 w-[320px] rounded-3xl overflow-hidden opacity-0 pointer-events-none'
         }
       >
         {visible ? (

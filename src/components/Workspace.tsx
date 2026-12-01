@@ -1,7 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
 import { ArrowRight, ChevronDown, SlidersHorizontal } from 'lucide-react';
+import { usePersistentKaraokePlayer } from '@/hooks/usePersistentKaraokePlayer';
+import { useSpotifySession } from '@/hooks/useSpotifySession';
 import {
   applyCustomDictToParagraphs,
   clearCustomDict,
@@ -25,6 +28,7 @@ import {
   SOURCE_LANGUAGE_CHOICES,
   TARGET_READER_PROFILES,
 } from '@/lib/languages';
+import { PRESS_SCALE, VIEW_ENTER, VIEW_EXIT } from '@/lib/motion';
 import {
   checkVoiceAvailability,
   speakText,
@@ -42,22 +46,25 @@ import {
   runPhoneticPipelineViaWorker,
   warmPipelineViaWorker,
 } from '@/lib/worker-client';
-import { useSpotifySession } from '@/hooks/useSpotifySession';
 import { HistoryDrawer } from './HistoryDrawer';
 import { InteractiveParticleField } from './InteractiveParticleField';
 import KaraokeView from './KaraokeView';
+import { TriggerPopover } from './MotionPrimitives';
 import OutputPane from './OutputPane';
 import SourcePane from './SourcePane';
+import SpotifyBottomDock from './SpotifyBottomDock';
 import TeleprompterView from './TeleprompterView';
 import TopBar, { MobileBottomNav } from './TopBar';
 import { WelcomeView } from './WelcomeView';
+import YouTubeMiniPlayer from './YouTubeMiniPlayer';
 
 export default function Workspace() {
   const [showWelcome, setShowWelcome] = useState<boolean>(true);
   const [mode, setMode] = useState<AppMode>('karaoke');
-  const [karaokeStageFullscreen, setKaraokeStageFullscreen] = useState<boolean>(false);
   const [teksSettingsOpen, setTeksSettingsOpen] = useState<boolean>(false);
   const teksSettingsRef = useRef<HTMLDivElement | null>(null);
+  const teksSettingsTriggerRef = useRef<HTMLButtonElement | null>(null);
+
   const [selectedLang, setSelectedLang] = useState<SourceLanguageSelection>('auto');
   const [readingStyle, setReadingStyle] = useState<ReadingStyle>('santai');
   const [protectEntities, setProtectEntities] = useState<boolean>(true);
@@ -129,8 +136,15 @@ export default function Workspace() {
         setTeksSettingsOpen(false);
       }
     };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setTeksSettingsOpen(false);
+    };
     window.addEventListener('mousedown', onPointerDown);
-    return () => window.removeEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, []);
 
   const handleToggleTheme = useCallback(() => {
@@ -172,7 +186,6 @@ export default function Workspace() {
     warmPipelineViaWorker(selectedLang, () => {}, ACTIVE_TARGET_PROFILE).catch(() => {});
   }, [selectedLang]);
 
-  // Debounced local inference in Web Worker with strict request sequence guard
   useEffect(() => {
     const seq = ++requestSeqRef.current;
     setIsProcessing(true);
@@ -198,13 +211,11 @@ export default function Workspace() {
     return () => clearTimeout(timer);
   }, [text, selectedLang, protectEntities, readingStyle, convertEnglishInMixed]);
 
-  // Apply persistent custom word overrides across Teks & Teleprompter
   const displayParagraphs = useMemo(
     () => applyCustomDictToParagraphs(result.paragraphs, customDict),
     [result.paragraphs, customDict]
   );
 
-  // Auto-save Teks / Teleprompter text to Riwayat (last 8 entries)
   useEffect(() => {
     if (mode === 'karaoke') return;
     const trimmed = text.trim();
@@ -245,6 +256,23 @@ export default function Workspace() {
     [selectedLang, readingStyle, protectEntities]
   );
 
+  const player = usePersistentKaraokePlayer({
+    selectedLang,
+    onSelectLang: setSelectedLang,
+    readingStyle,
+    protectEntities,
+    convertEnglishInMixed,
+    customDict,
+    isSpotifyConnected: spotify.isConnected,
+    isSpotifyPremium: spotify.isPremium,
+    spotifyCurrentlyPlaying: spotify.currentlyPlaying,
+    onRefreshSpotifyPlaying: spotify.refreshCurrentlyPlaying,
+    followSpotifyNonce,
+    restoredHistory,
+    onRecordHistory: handleRecordKaraokeHistory,
+    onRequestKaraokeStage: () => setMode('karaoke'),
+  });
+
   const handleSelectHistory = useCallback((item: HistoryItem) => {
     setSelectedLang(item.sourceLang);
     setReadingStyle(item.readingStyle ?? 'santai');
@@ -283,11 +311,17 @@ export default function Workspace() {
     triggerTextDownload('dugonginaja-kamus.json', json, 'application/json;charset=utf-8');
   }, [customDict]);
 
-  const handleChangeMode = useCallback((nextMode: AppMode) => {
-    stopSpeech();
-    setSpeechState('idle');
-    setMode(nextMode);
-  }, []);
+  const handleChangeMode = useCallback(
+    (nextMode: AppMode) => {
+      stopSpeech();
+      setSpeechState('idle');
+      if (nextMode === 'karaoke' && mode === 'karaoke' && player.viewState === 'stage') {
+        player.setViewState('home');
+      }
+      setMode(nextMode);
+    },
+    [mode, player]
+  );
 
   const handleSelectExample = useCallback(
     (exLang: SourceLanguageSelection, exText: string) => {
@@ -298,7 +332,7 @@ export default function Workspace() {
     []
   );
 
-  const handleTogglePlay = useCallback(() => {
+  const handleTogglePlaySpeech = useCallback(() => {
     speakText(text, result.primarySpeechLocale, speed, {
       onStart: () => setSpeechState('playing'),
       onEnd: () => setSpeechState('idle'),
@@ -322,351 +356,483 @@ export default function Workspace() {
     [result.primarySpeechLocale, speed]
   );
 
-  const hideGlobalNav = mode === 'karaoke' && karaokeStageFullscreen;
+  const hideGlobalNav = mode === 'karaoke' && player.viewState === 'stage';
+  const showBottomDock = !showWelcome && !hideGlobalNav;
 
   return (
-    <div className="relative flex min-h-dvh flex-col bg-[var(--bg)] text-[var(--ink)]">
-      <InteractiveParticleField
-        theme={theme}
-        paused={!showWelcome && (mode === 'teleprompter' || hideGlobalNav)}
-      />
+    <LayoutGroup id="dugongin-app">
+      <div className="relative flex min-h-dvh flex-col bg-[var(--bg)] text-[var(--ink)]">
+        {/* Part 1 #6: Active point cloud on landing/home/results/teks (paused on teleprompter; Stage 3 renders its own ambient static halo) */}
+        {!hideGlobalNav ? (
+          <InteractiveParticleField
+            theme={theme}
+            paused={!showWelcome && mode === 'teleprompter'}
+            className="z-0"
+          />
+        ) : null}
 
-      {showWelcome ? (
-        <WelcomeView
-          onEnterWorkspace={(targetMode) => {
-            if (targetMode) setMode(targetMode);
-            setShowWelcome(false);
-          }}
-          spotifyProfile={spotify.profile}
-          isSpotifyConfigured={spotify.isConfigured}
-          onConnectSpotify={spotify.connectSpotify}
-        />
-      ) : (
-        <>
-          {!hideGlobalNav ? (
-            <TopBar
-              mode={mode}
-              onChangeMode={handleChangeMode}
-              theme={theme}
-              onToggleTheme={handleToggleTheme}
-              historyCount={historyItems.length}
-              onOpenHistory={() => setHistoryOpen(true)}
-              spotifyProfile={spotify.profile}
-              isSpotifyConfigured={spotify.isConfigured}
-              currentlyPlaying={spotify.currentlyPlaying}
-              onConnectSpotify={spotify.connectSpotify}
-              onDisconnectSpotify={spotify.disconnect}
-              onFollowCurrentlyPlaying={() => {
-                setMode('karaoke');
-                setFollowSpotifyNonce((n) => n + 1);
-              }}
-              onReturnWelcome={() => setShowWelcome(true)}
-            />
-          ) : null}
-
-          {mode === 'dokumen' ? (
-            <main className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 pt-6 pb-28 sm:px-6 md:pb-12">
-              {/* Compact Ocean Glass Control Strip directly above dual-pane card */}
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                {/* Left side: Language selection flow */}
-                <div className="ocean-glass flex items-center gap-1.5 rounded-full px-2.5 py-1.5">
-                  <label className="relative inline-flex items-center">
-                    <span className="sr-only">Bahasa sumber</span>
-                    <select
-                      aria-label="Bahasa sumber"
-                      value={selectedLang}
-                      onChange={(e) => {
-                        setSelectedLang(e.target.value as SourceLanguageSelection);
-                        setHoveredWordIdx(null);
-                      }}
-                      className="cursor-pointer appearance-none rounded-full bg-[var(--surface-low)] py-1.5 pr-7 pl-3.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--surface-high)] focus:outline-none"
-                    >
-                      {SOURCE_LANGUAGE_CHOICES.map((opt) => (
-                        <option key={opt.code} value={opt.code}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown
-                      size={14}
-                      strokeWidth={1.75}
-                      className="pointer-events-none absolute right-2 text-[var(--ink-muted)]"
-                    />
-                  </label>
-
-                  <ArrowRight
-                    size={13}
-                    strokeWidth={1.75}
-                    className="mx-0.5 shrink-0 text-[#0E6370] dark:text-[#94A3B8]"
-                    aria-hidden="true"
-                  />
-
-                  <label className="relative inline-flex items-center">
-                    <span className="sr-only">Target bahasa pembaca</span>
-                    <select
-                      aria-label="Target bahasa pembaca"
-                      value={ACTIVE_TARGET_PROFILE.id}
-                      onChange={() => {}}
-                      className="cursor-pointer appearance-none rounded-full bg-[var(--surface-low)] py-1.5 pr-7 pl-3.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--surface-high)] focus:outline-none"
-                    >
-                      {TARGET_READER_PROFILES.map((profile) => (
-                        <option
-                          key={profile.id}
-                          value={profile.id}
-                          disabled={profile.status === 'planned'}
-                        >
-                          {profile.status === 'active'
-                            ? profile.shortBadge
-                            : profile.label}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown
-                      size={14}
-                      strokeWidth={1.75}
-                      className="pointer-events-none absolute right-2 text-[var(--ink-muted)]"
-                    />
-                  </label>
-                </div>
-
-                {/* Right side: Consolidated Pengaturan Popover */}
-                <div ref={teksSettingsRef} className="relative">
-                  <button
-                    type="button"
-                    onClick={() => setTeksSettingsOpen((v) => !v)}
-                    aria-expanded={teksSettingsOpen}
-                    aria-haspopup="dialog"
-                    className={`ocean-glass ocean-pill-btn inline-flex h-10 cursor-pointer items-center gap-2 px-4 text-xs font-semibold transition-all ${
-                      teksSettingsOpen
-                        ? 'border-[#14B8A6] text-[#0E6370] dark:text-[#14B8A6]'
-                        : 'text-[var(--ink)] hover:border-[#14B8A6]/45'
-                    }`}
-                  >
-                    <SlidersHorizontal size={14} className="text-[#0E6370] dark:text-[#14B8A6]" />
-                    <span>Pengaturan</span>
-                    <span className="rounded-full bg-[#F59E0B]/15 px-2 py-0.5 text-[10.5px] font-semibold text-[#D97706] dark:bg-[#F59E0B]/15 dark:text-[#F59E0B]">
-                      {readingStyle === 'santai' ? 'Santai' : 'Rapi'}
-                    </span>
-                  </button>
-
-                  {teksSettingsOpen ? (
-                    <div
-                      role="dialog"
-                      aria-label="Pengaturan Mode Teks"
-                      className="ocean-glass animate-dugong-in absolute top-full right-0 z-30 mt-2 w-72 space-y-3 rounded-3xl p-4"
-                    >
-                      <div>
-                        <p className="mb-1.5 text-[11px] font-bold tracking-wide text-[#0E6370] uppercase dark:text-[#F8FAFC]">
-                          Gaya Baca
-                        </p>
-                        <div className="grid grid-cols-2 gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-low)] p-1">
-                          <button
-                            type="button"
-                            onClick={() => setReadingStyle('santai')}
-                            className={`ocean-pill-btn cursor-pointer py-1.5 text-xs font-semibold ${
-                              readingStyle === 'santai'
-                                ? 'ocean-active-pill'
-                                : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
-                            }`}
-                          >
-                            Santai
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setReadingStyle('rapi')}
-                            className={`ocean-pill-btn cursor-pointer py-1.5 text-xs font-semibold ${
-                              readingStyle === 'rapi'
-                                ? 'ocean-active-pill'
-                                : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
-                            }`}
-                          >
-                            Rapi
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="space-y-2 border-t border-[var(--border)] pt-2.5">
-                        <button
-                          type="button"
-                          aria-pressed={protectEntities}
-                          onClick={() => setProtectEntities((v) => !v)}
-                          className="flex w-full cursor-pointer items-center justify-between rounded-2xl bg-[var(--surface-low)] px-3 py-2 text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-subtle)]"
-                        >
-                          <span>Pertahankan Nama &amp; Merek</span>
-                          <span
-                            className={`h-2.5 w-2.5 rounded-full ${
-                              protectEntities ? 'bg-[#14B8A6]' : 'bg-[var(--border-strong)]'
-                            }`}
-                          />
-                        </button>
-
-                        <button
-                          type="button"
-                          aria-pressed={convertEnglishInMixed}
-                          onClick={() => setConvertEnglishInMixed((v) => !v)}
-                          className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-2xl bg-[var(--surface-low)] px-3 py-2 text-left text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-subtle)]"
-                        >
-                          <span>Ubah Teks Inggris di Campuran</span>
-                          <span
-                            className={`h-2.5 w-2.5 shrink-0 rounded-full ${
-                              convertEnglishInMixed ? 'bg-[#14B8A6]' : 'bg-[var(--border-strong)]'
-                            }`}
-                          />
-                        </button>
-                      </div>
-                    </div>
-                  ) : null}
-                </div>
-              </div>
-
-              {/* Main Dual-Pane Workspace Card */}
-              {focusMode ? (
-                <OutputPane
-                  paragraphs={displayParagraphs}
-                  focusMode={focusMode}
-                  onToggleFocusMode={() => setFocusMode((v) => !v)}
-                  hoveredWordIdx={hoveredWordIdx}
-                  onHoverWord={setHoveredWordIdx}
-                  onSpeakWord={handleSpeakWord}
-                  speechState={speechState}
-                  speed={speed}
-                  onChangeSpeed={setSpeed}
-                  onTogglePlay={handleTogglePlay}
-                  onStopSpeech={handleStopSpeech}
-                  speechSupported={speechSupported}
-                  isProcessing={isProcessing}
-                  customDictCount={Object.keys(customDict).length}
-                  onSaveCustomWord={handleSaveCustomWord}
-                  onResetCustomWord={handleResetCustomWord}
-                  onClearAllCustomDict={handleClearAllCustomDict}
-                  onExportCustomDict={handleExportCustomDict}
-                />
-              ) : (
-                <div className="ocean-glass grid min-h-[540px] grid-cols-1 divide-y divide-[var(--border)] overflow-hidden rounded-3xl md:grid-cols-2 md:divide-x md:divide-y-0">
-                  <SourcePane
-                    text={text}
-                    onChangeText={setText}
-                    selectedLang={selectedLang}
-                    onSelectExample={handleSelectExample}
-                    detectedLabel={result.detectedLabel}
-                    sourceParagraphs={result.sourceParagraphs}
-                    hoveredWordIdx={hoveredWordIdx}
-                    onHoverWord={setHoveredWordIdx}
-                    wordCount={result.wordCount}
-                    isProcessing={isProcessing}
-                  />
-
-                  <OutputPane
-                    paragraphs={displayParagraphs}
-                    focusMode={focusMode}
-                    onToggleFocusMode={() => setFocusMode((v) => !v)}
-                    hoveredWordIdx={hoveredWordIdx}
-                    onHoverWord={setHoveredWordIdx}
-                    onSpeakWord={handleSpeakWord}
-                    speechState={speechState}
-                    speed={speed}
-                    onChangeSpeed={setSpeed}
-                    onTogglePlay={handleTogglePlay}
-                    onStopSpeech={handleStopSpeech}
-                    speechSupported={speechSupported}
-                    isProcessing={isProcessing}
-                    customDictCount={Object.keys(customDict).length}
-                    onSaveCustomWord={handleSaveCustomWord}
-                    onResetCustomWord={handleResetCustomWord}
-                    onClearAllCustomDict={handleClearAllCustomDict}
-                    onExportCustomDict={handleExportCustomDict}
-                  />
-                </div>
-              )}
-
-              {/* Quiet Keyboard Shortcuts Strip */}
-              <div className="mt-4 flex flex-wrap items-center justify-center gap-4 text-[11px] font-medium text-[var(--ink-muted)] select-none">
-                <div className="flex items-center gap-1.5">
-                  <kbd className="rounded-md bg-[var(--surface-high)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--ink)]">
-                    Spasi
-                  </kbd>
-                  <span>Putar audio</span>
-                </div>
-                <span>·</span>
-                <div className="flex items-center gap-1.5">
-                  <kbd className="rounded-md bg-[var(--surface-high)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--ink)]">
-                    Klik Kata
-                  </kbd>
-                  <span>Ubah ejaan</span>
-                </div>
-                <span>·</span>
-                <div className="flex items-center gap-1.5">
-                  <kbd className="rounded-md bg-[var(--surface-high)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--ink)]">
-                    Esc
-                  </kbd>
-                  <span>Tutup layar penuh</span>
-                </div>
-              </div>
-            </main>
-          ) : mode === 'teleprompter' ? (
-            <main className="relative z-10 w-full flex-1">
-              <TeleprompterView
-                paragraphs={displayParagraphs}
-                theme={theme}
-                onSwitchToDokumen={() => handleChangeMode('dokumen')}
-              />
-            </main>
-          ) : (
-            <main className="relative z-10 w-full flex-1">
-              <KaraokeView
-                theme={theme}
-                onToggleTheme={handleToggleTheme}
-                selectedLang={selectedLang}
-                onSelectLang={setSelectedLang}
-                readingStyle={readingStyle}
-                onToggleReadingStyle={() =>
-                  setReadingStyle((prev) => (prev === 'santai' ? 'rapi' : 'santai'))
-                }
-                protectEntities={protectEntities}
-                onToggleProtectEntities={() => setProtectEntities((v) => !v)}
-                convertEnglishInMixed={convertEnglishInMixed}
-                onToggleConvertEnglishInMixed={() => setConvertEnglishInMixed((v) => !v)}
-                customDict={customDict}
-                onSaveCustomWord={handleSaveCustomWord}
-                onResetCustomWord={handleResetCustomWord}
-                onClearAllCustomDict={handleClearAllCustomDict}
-                onExportCustomDict={handleExportCustomDict}
-                onSpeakWord={handleSpeakWord}
-                restoredHistory={restoredHistory}
-                onRecordHistory={handleRecordKaraokeHistory}
+        <AnimatePresence mode="popLayout" initial={false}>
+          {showWelcome ? (
+            <motion.div
+              key="welcome-screen"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1, transition: VIEW_ENTER }}
+              exit={{ opacity: 0, transition: VIEW_EXIT }}
+              className="flex flex-1 flex-col"
+            >
+              <WelcomeView
+                onEnterWorkspace={(targetMode) => {
+                  if (targetMode) setMode(targetMode);
+                  setShowWelcome(false);
+                }}
                 spotifyProfile={spotify.profile}
                 isSpotifyConfigured={spotify.isConfigured}
-                isSpotifyConnected={spotify.isConnected}
-                isSpotifyPremium={spotify.isPremium}
-                spotifyCurrentlyPlaying={spotify.currentlyPlaying}
                 onConnectSpotify={spotify.connectSpotify}
-                onRefreshSpotifyPlaying={spotify.refreshCurrentlyPlaying}
-                followSpotifyNonce={followSpotifyNonce}
-                onStageFullscreenChange={setKaraokeStageFullscreen}
-                onSwitchToTeleprompter={() => handleChangeMode('teleprompter')}
               />
-            </main>
+            </motion.div>
+          ) : (
+            <motion.div
+              key="workspace-shell"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1, transition: VIEW_ENTER }}
+              exit={{ opacity: 0, transition: VIEW_EXIT }}
+              className="flex flex-1 flex-col"
+            >
+              {!hideGlobalNav ? (
+                <TopBar
+                  mode={mode}
+                  onChangeMode={handleChangeMode}
+                  theme={theme}
+                  onToggleTheme={handleToggleTheme}
+                  historyCount={historyItems.length}
+                  onOpenHistory={() => setHistoryOpen(true)}
+                  spotifyProfile={spotify.profile}
+                  isSpotifyConfigured={spotify.isConfigured}
+                  currentlyPlaying={spotify.currentlyPlaying}
+                  onConnectSpotify={spotify.connectSpotify}
+                  onDisconnectSpotify={spotify.disconnect}
+                  onFollowCurrentlyPlaying={() => {
+                    setMode('karaoke');
+                    setFollowSpotifyNonce((n) => n + 1);
+                  }}
+                  onReturnWelcome={() => setShowWelcome(true)}
+                />
+              ) : null}
+
+              {/* Rules 1, 15, 16: Overlapping view crossfades without audio interruption */}
+              <AnimatePresence mode="popLayout" initial={false}>
+                {mode === 'dokumen' ? (
+                  <motion.main
+                    key="view-dokumen"
+                    initial={{ opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0, transition: VIEW_ENTER }}
+                    exit={{ opacity: 0, y: -4, transition: VIEW_EXIT }}
+                    className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col px-4 pt-6 pb-48 sm:px-6 md:pb-28"
+                  >
+                    {/* Compact Ocean Glass Control Strip */}
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                      <div className="ocean-glass flex items-center gap-1.5 rounded-full px-2.5 py-1.5">
+                        <label className="relative inline-flex items-center">
+                          <span className="sr-only">Bahasa sumber</span>
+                          <select
+                            aria-label="Bahasa sumber"
+                            value={selectedLang}
+                            onChange={(e) => {
+                              setSelectedLang(e.target.value as SourceLanguageSelection);
+                              setHoveredWordIdx(null);
+                            }}
+                            className="cursor-pointer appearance-none rounded-full bg-[var(--surface-low)] py-1.5 pr-7 pl-3.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--surface-high)] focus:outline-none"
+                          >
+                            {SOURCE_LANGUAGE_CHOICES.map((opt) => (
+                              <option key={opt.code} value={opt.code}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                          <ChevronDown
+                            size={14}
+                            strokeWidth={1.75}
+                            className="pointer-events-none absolute right-2 text-[var(--ink-muted)]"
+                          />
+                        </label>
+
+                        <ArrowRight
+                          size={13}
+                          strokeWidth={1.75}
+                          className="mx-0.5 shrink-0 text-[#0E6370] dark:text-[#94A3B8]"
+                          aria-hidden="true"
+                        />
+
+                        <label className="relative inline-flex items-center">
+                          <span className="sr-only">Target bahasa pembaca</span>
+                          <select
+                            aria-label="Target bahasa pembaca"
+                            value={ACTIVE_TARGET_PROFILE.id}
+                            onChange={() => {}}
+                            className="cursor-pointer appearance-none rounded-full bg-[var(--surface-low)] py-1.5 pr-7 pl-3.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--surface-high)] focus:outline-none"
+                          >
+                            {TARGET_READER_PROFILES.map((profile) => (
+                              <option
+                                key={profile.id}
+                                value={profile.id}
+                                disabled={profile.status === 'planned'}
+                              >
+                                {profile.status === 'active'
+                                  ? profile.shortBadge
+                                  : profile.label}
+                              </option>
+                            ))}
+                          </select>
+                          <ChevronDown
+                            size={14}
+                            strokeWidth={1.75}
+                            className="pointer-events-none absolute right-2 text-[var(--ink-muted)]"
+                          />
+                        </label>
+                      </div>
+
+                      <div ref={teksSettingsRef} className="relative">
+                        <motion.button
+                          ref={teksSettingsTriggerRef}
+                          type="button"
+                          whileTap={{ scale: PRESS_SCALE }}
+                          onClick={() => setTeksSettingsOpen((v) => !v)}
+                          aria-expanded={teksSettingsOpen}
+                          aria-haspopup="dialog"
+                          className={`ocean-glass ocean-pill-btn inline-flex h-10 cursor-pointer items-center gap-2 px-4 text-xs font-semibold transition-all ${
+                            teksSettingsOpen
+                              ? 'border-[#14B8A6] text-[#0E6370] dark:text-[#14B8A6]'
+                              : 'text-[var(--ink)] hover:border-[#14B8A6]/45'
+                          }`}
+                        >
+                          <SlidersHorizontal
+                            size={14}
+                            className="text-[#0E6370] dark:text-[#14B8A6]"
+                          />
+                          <span>Pengaturan</span>
+                          <span className="rounded-full bg-[#F59E0B]/15 px-2 py-0.5 text-[10.5px] font-semibold text-[#D97706] dark:bg-[#F59E0B]/15 dark:text-[#F59E0B]">
+                            {readingStyle === 'santai' ? 'Santai' : 'Rapi'}
+                          </span>
+                        </motion.button>
+
+                        <TriggerPopover
+                          open={teksSettingsOpen}
+                          triggerRef={teksSettingsTriggerRef}
+                          fallbackOrigin="top right"
+                          ariaLabel="Pengaturan Mode Teks"
+                          className="ocean-glass absolute top-full right-0 z-30 mt-2 w-72 space-y-3 rounded-3xl p-4 shadow-2xl"
+                        >
+                          <div>
+                            <p className="mb-1.5 text-[11px] font-bold tracking-wide text-[#0E6370] uppercase dark:text-[#F8FAFC]">
+                              Gaya Baca
+                            </p>
+                            <div className="grid grid-cols-2 gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-low)] p-1">
+                              <motion.button
+                                type="button"
+                                whileTap={{ scale: PRESS_SCALE }}
+                                onClick={() => setReadingStyle('santai')}
+                                className={`ocean-pill-btn cursor-pointer py-1.5 text-xs font-semibold ${
+                                  readingStyle === 'santai'
+                                    ? 'ocean-active-pill'
+                                    : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                                }`}
+                              >
+                                Santai
+                              </motion.button>
+                              <motion.button
+                                type="button"
+                                whileTap={{ scale: PRESS_SCALE }}
+                                onClick={() => setReadingStyle('rapi')}
+                                className={`ocean-pill-btn cursor-pointer py-1.5 text-xs font-semibold ${
+                                  readingStyle === 'rapi'
+                                    ? 'ocean-active-pill'
+                                    : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                                }`}
+                              >
+                                Rapi
+                              </motion.button>
+                            </div>
+                          </div>
+
+                          <div className="space-y-2 border-t border-[var(--border)] pt-2.5">
+                            <motion.button
+                              type="button"
+                              whileTap={{ scale: PRESS_SCALE }}
+                              aria-pressed={protectEntities}
+                              onClick={() => setProtectEntities((v) => !v)}
+                              className="flex w-full cursor-pointer items-center justify-between rounded-2xl bg-[var(--surface-low)] px-3 py-2 text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-subtle)]"
+                            >
+                              <span>Pertahankan Nama &amp; Merek</span>
+                              <span
+                                className={`h-2.5 w-2.5 rounded-full ${
+                                  protectEntities
+                                    ? 'bg-[#14B8A6]'
+                                    : 'bg-[var(--border-strong)]'
+                                }`}
+                              />
+                            </motion.button>
+
+                            <motion.button
+                              type="button"
+                              whileTap={{ scale: PRESS_SCALE }}
+                              aria-pressed={convertEnglishInMixed}
+                              onClick={() => setConvertEnglishInMixed((v) => !v)}
+                              className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-2xl bg-[var(--surface-low)] px-3 py-2 text-left text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-subtle)]"
+                            >
+                              <span>Ubah Teks Inggris di Campuran</span>
+                              <span
+                                className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                                  convertEnglishInMixed
+                                    ? 'bg-[#14B8A6]'
+                                    : 'bg-[var(--border-strong)]'
+                                }`}
+                              />
+                            </motion.button>
+                          </div>
+                        </TriggerPopover>
+                      </div>
+                    </div>
+
+                    {focusMode ? (
+                      <OutputPane
+                        paragraphs={displayParagraphs}
+                        focusMode={focusMode}
+                        onToggleFocusMode={() => setFocusMode((v) => !v)}
+                        hoveredWordIdx={hoveredWordIdx}
+                        onHoverWord={setHoveredWordIdx}
+                        onSpeakWord={handleSpeakWord}
+                        speechState={speechState}
+                        speed={speed}
+                        onChangeSpeed={setSpeed}
+                        onTogglePlay={handleTogglePlaySpeech}
+                        onStopSpeech={handleStopSpeech}
+                        speechSupported={speechSupported}
+                        isProcessing={isProcessing}
+                        customDictCount={Object.keys(customDict).length}
+                        onSaveCustomWord={handleSaveCustomWord}
+                        onResetCustomWord={handleResetCustomWord}
+                        onClearAllCustomDict={handleClearAllCustomDict}
+                        onExportCustomDict={handleExportCustomDict}
+                      />
+                    ) : (
+                      <div className="ocean-glass grid min-h-[540px] grid-cols-1 divide-y divide-[var(--border)] overflow-hidden rounded-3xl md:grid-cols-2 md:divide-x md:divide-y-0">
+                        <SourcePane
+                          text={text}
+                          onChangeText={setText}
+                          selectedLang={selectedLang}
+                          onSelectExample={handleSelectExample}
+                          detectedLabel={result.detectedLabel}
+                          sourceParagraphs={result.sourceParagraphs}
+                          hoveredWordIdx={hoveredWordIdx}
+                          onHoverWord={setHoveredWordIdx}
+                          wordCount={result.wordCount}
+                          isProcessing={isProcessing}
+                        />
+
+                        <OutputPane
+                          paragraphs={displayParagraphs}
+                          focusMode={focusMode}
+                          onToggleFocusMode={() => setFocusMode((v) => !v)}
+                          hoveredWordIdx={hoveredWordIdx}
+                          onHoverWord={setHoveredWordIdx}
+                          onSpeakWord={handleSpeakWord}
+                          speechState={speechState}
+                          speed={speed}
+                          onChangeSpeed={setSpeed}
+                          onTogglePlay={handleTogglePlaySpeech}
+                          onStopSpeech={handleStopSpeech}
+                          speechSupported={speechSupported}
+                          isProcessing={isProcessing}
+                          customDictCount={Object.keys(customDict).length}
+                          onSaveCustomWord={handleSaveCustomWord}
+                          onResetCustomWord={handleResetCustomWord}
+                          onClearAllCustomDict={handleClearAllCustomDict}
+                          onExportCustomDict={handleExportCustomDict}
+                        />
+                      </div>
+                    )}
+
+                    <div className="mt-4 flex flex-wrap items-center justify-center gap-4 text-[11px] font-medium text-[var(--ink-muted)] select-none">
+                      <div className="flex items-center gap-1.5">
+                        <kbd className="rounded-md bg-[var(--surface-high)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--ink)]">
+                          Spasi
+                        </kbd>
+                        <span>Putar audio</span>
+                      </div>
+                      <span>·</span>
+                      <div className="flex items-center gap-1.5">
+                        <kbd className="rounded-md bg-[var(--surface-high)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--ink)]">
+                          Klik Kata
+                        </kbd>
+                        <span>Ubah ejaan</span>
+                      </div>
+                      <span>·</span>
+                      <div className="flex items-center gap-1.5">
+                        <kbd className="rounded-md bg-[var(--surface-high)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--ink)]">
+                          Esc
+                        </kbd>
+                        <span>Tutup layar penuh</span>
+                      </div>
+                    </div>
+                  </motion.main>
+                ) : mode === 'teleprompter' ? (
+                  <motion.main
+                    key="view-teleprompter"
+                    initial={{ opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0, transition: VIEW_ENTER }}
+                    exit={{ opacity: 0, y: -4, transition: VIEW_EXIT }}
+                    className="relative z-10 w-full flex-1"
+                  >
+                    <TeleprompterView
+                      paragraphs={displayParagraphs}
+                      theme={theme}
+                      bottomDockVisible={showBottomDock}
+                      onSwitchToDokumen={() => handleChangeMode('dokumen')}
+                    />
+                  </motion.main>
+                ) : (
+                  <motion.main
+                    key="view-karaoke"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1, transition: VIEW_ENTER }}
+                    exit={{ opacity: 0, transition: VIEW_EXIT }}
+                    className="w-full flex-1"
+                  >
+                    <KaraokeView
+                      player={player}
+                      theme={theme}
+                      onToggleTheme={handleToggleTheme}
+                      readingStyle={readingStyle}
+                      onToggleReadingStyle={() =>
+                        setReadingStyle((prev) =>
+                          prev === 'santai' ? 'rapi' : 'santai'
+                        )
+                      }
+                      protectEntities={protectEntities}
+                      onToggleProtectEntities={() => setProtectEntities((v) => !v)}
+                      convertEnglishInMixed={convertEnglishInMixed}
+                      onToggleConvertEnglishInMixed={() =>
+                        setConvertEnglishInMixed((v) => !v)
+                      }
+                      customDict={customDict}
+                      onSaveCustomWord={handleSaveCustomWord}
+                      onResetCustomWord={handleResetCustomWord}
+                      onClearAllCustomDict={handleClearAllCustomDict}
+                      onExportCustomDict={handleExportCustomDict}
+                      onSpeakWord={handleSpeakWord}
+                      isSpotifyConnected={spotify.isConnected}
+                      spotifyCurrentlyPlaying={spotify.currentlyPlaying}
+                      onSwitchToTeleprompter={() => handleChangeMode('teleprompter')}
+                    />
+                  </motion.main>
+                )}
+              </AnimatePresence>
+
+              {/* Part 4: Persistent Spotify-Style Bottom Audio Player Dock */}
+              <SpotifyBottomDock
+                visible={showBottomDock}
+                theme={theme}
+                trackKey={player.currentTrackKey}
+                artworkUrl={
+                  player.trackMeta.artworkUrl ||
+                  (player.ytVideoId
+                    ? `https://i.ytimg.com/vi/${player.ytVideoId}/hqdefault.jpg`
+                    : null)
+                }
+                title={player.trackMeta.title}
+                artist={
+                  player.syncSource === 'audio' && player.audioFileName
+                    ? player.audioFileName
+                    : player.trackMeta.artist
+                }
+                isPlaying={player.isPlaying}
+                canPlayPause={player.canPlayPause}
+                onTogglePlay={player.handleTogglePlay}
+                canPrev={player.canPrevTrack}
+                canNext={player.canNextTrack}
+                onPrevTrack={() => player.handlePrevTrack(true)}
+                onNextTrack={() => player.handleNextTrack(true)}
+                playbackTime={player.playbackTime}
+                durationSec={player.durationSec}
+                seekDisabled={player.syncSource === 'spotify_companion'}
+                onSeek={player.handleSeekToTime}
+                volume={player.volume}
+                muted={player.muted}
+                onToggleMute={player.handleToggleMute}
+                onVolumeChange={player.handleVolumeSlider}
+                isFavorited={player.isCurrentFavorited}
+                onToggleFavorite={player.handleToggleFavorite}
+                sourceBadge={player.dockSourceBadge}
+                onOpenStage={() => {
+                  setMode('karaoke');
+                  player.setViewState('stage');
+                }}
+              />
+
+              {!hideGlobalNav ? (
+                <MobileBottomNav
+                  mode={mode}
+                  onChangeMode={handleChangeMode}
+                  historyCount={historyItems.length}
+                  onOpenHistory={() => setHistoryOpen(true)}
+                />
+              ) : null}
+            </motion.div>
           )}
+        </AnimatePresence>
 
-          {!hideGlobalNav ? (
-            <MobileBottomNav
-              mode={mode}
-              onChangeMode={handleChangeMode}
-              historyCount={historyItems.length}
-              onOpenHistory={() => setHistoryOpen(true)}
-            />
-          ) : null}
-        </>
-      )}
+        {/* Persistent Hidden HTML5 Audio Element */}
+        {player.audioUrl ? (
+          <audio
+            ref={player.audioRef}
+            src={player.audioUrl}
+            onLoadedMetadata={(e) => {
+              const dur = e.currentTarget.duration;
+              if (Number.isFinite(dur) && dur > 0) player.setDurationSec(dur);
+            }}
+            onTimeUpdate={(e) => player.setPlaybackTime(e.currentTarget.currentTime)}
+            onEnded={() => player.setIsPlaying(false)}
+            onPause={() => player.setIsPlaying(false)}
+            onPlay={() => player.setIsPlaying(true)}
+          />
+        ) : null}
 
-      <HistoryDrawer
-        open={historyOpen}
-        onClose={() => setHistoryOpen(false)}
-        items={historyItems}
-        onSelect={handleSelectHistory}
-        onDelete={handleDeleteHistory}
-        onClearAll={handleClearHistory}
-      />
-    </div>
+        {/* Persistent YouTube Audio/Video Iframe Host */}
+        <YouTubeMiniPlayer
+          ref={player.ytPlayerRef}
+          videoId={player.ytVideoId}
+          title={player.trackMeta.title}
+          volume={player.volume}
+          muted={player.muted}
+          theme={theme}
+          visible={
+            !showWelcome &&
+            mode === 'karaoke' &&
+            player.viewState === 'stage' &&
+            player.syncSource === 'youtube' &&
+            Boolean(player.ytVideoId) &&
+            player.ytVisible &&
+            !player.stageOverlayOpen
+          }
+          onToggleVisible={() => player.setYtVisible((v) => !v)}
+          onTimeUpdate={(sec) => player.setPlaybackTime(sec)}
+          onPlayingChange={(playing) => player.setIsPlaying(playing)}
+          onDurationChange={(dur) => {
+            player.ytDurationRef.current = dur;
+            player.setDurationSec(dur);
+          }}
+          onErrorMessage={(msg) => player.setYtError(msg)}
+        />
+
+        <HistoryDrawer
+          open={historyOpen}
+          onClose={() => setHistoryOpen(false)}
+          items={historyItems}
+          onSelect={handleSelectHistory}
+          onDelete={handleDeleteHistory}
+          onClearAll={handleClearHistory}
+        />
+      </div>
+    </LayoutGroup>
   );
 }

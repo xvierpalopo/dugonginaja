@@ -1,0 +1,1606 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { YouTubePlayerHandle } from '@/components/YouTubeMiniPlayer';
+import {
+  findClosestYouTubeTrack,
+  useSmartAudioPlayer,
+} from '@/hooks/useSmartAudioPlayer';
+import { applyCustomDictToTokens, type CustomDictMap } from '@/lib/custom-dict';
+import {
+  buildFavoriteTrackKey,
+  isTrackFavorited,
+  loadFavoriteTracks,
+  toggleFavoriteTrack,
+  type FavoriteTrackRecord,
+} from '@/lib/favorites';
+import type { HistoryItem } from '@/lib/history';
+import {
+  processLyricsInBatches,
+  type BatchCancelToken,
+} from '@/lib/lyrics/batch-phonetics';
+import {
+  extractYouTubeVideoId,
+  findActiveLineIndex,
+  parseLrcLyrics,
+} from '@/lib/lyrics/lrc-parser';
+import { detectMusicPlatformUrl } from '@/lib/lyrics/music-url';
+import { DEMO_LRC_TRACKS, type DemoLrcTrack } from '@/lib/lyrics/samples';
+import { cleanYouTubeTitle } from '@/lib/lyrics/youtube-title';
+import type {
+  KaraokeSyncSource,
+  LrclibTrack,
+  ParsedLyricLine,
+  ProcessedLyricLine,
+  QueueTrackItem,
+  ReadingStyle,
+  ResolvedMusicTrack,
+  SourceLanguageSelection,
+  SpotifyCurrentlyPlaying,
+  SpotifyTrackItem,
+  YouTubeSearchResult,
+} from '@/lib/types';
+
+const KARAOKE_VOLUME_KEY = 'dugongin-karaoke-volume';
+const KARAOKE_MUTED_KEY = 'dugongin-karaoke-muted';
+
+export interface SearchOutcome {
+  tracks: LrclibTrack[];
+  error: string | null;
+}
+
+export function detectSmartYouTubeId(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  if (/^[A-Za-z0-9_-]{11}$/.test(trimmed)) {
+    const looksLikeId =
+      /[0-9_-]/.test(trimmed) || (/[a-z]/.test(trimmed) && /[A-Z]/.test(trimmed));
+    return looksLikeId ? trimmed : null;
+  }
+
+  return extractYouTubeVideoId(trimmed);
+}
+
+function normalizeMatchField(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(
+      /[\(\[\{][^)\]}]*(official|lyric|lyrics|video|audio|ver\.?|version|mv|live)[^)\]}]*[\)\]\}]/gi,
+      ' '
+    )
+    .replace(/[^a-z0-9\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+export function scoreTrackMatch(
+  track: LrclibTrack,
+  targetTitle: string,
+  targetArtist: string,
+  targetDurationSec?: number
+): number {
+  let score = 0;
+  const hasRealSync = Boolean(
+    track.syncedLyrics && /\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]/.test(track.syncedLyrics)
+  );
+  if (hasRealSync) score += 1000;
+  else if (track.plainLyrics) score += 0;
+  if (track.instrumental) score -= 2000;
+
+  const tLower = normalizeMatchField(track.trackName);
+  const aLower = normalizeMatchField(track.artistName);
+  const qTitle = normalizeMatchField(targetTitle);
+  const qArtist = normalizeMatchField(targetArtist);
+
+  let normalMatch = 0;
+  if (qTitle && tLower) {
+    if (tLower === qTitle) normalMatch += 45;
+    else if (tLower.includes(qTitle) || qTitle.includes(tLower)) normalMatch += 28;
+  }
+  if (qArtist && aLower) {
+    if (aLower === qArtist) normalMatch += 35;
+    else if (aLower.includes(qArtist) || qArtist.includes(aLower)) normalMatch += 22;
+  }
+
+  let swappedMatch = 0;
+  if (qTitle && aLower && qArtist && tLower) {
+    const titleMatchesArtist =
+      aLower === qTitle || aLower.includes(qTitle) || qTitle.includes(aLower);
+    const artistMatchesTitle =
+      tLower === qArtist || tLower.includes(qArtist) || qArtist.includes(tLower);
+    if (titleMatchesArtist && artistMatchesTitle) {
+      swappedMatch += 60;
+    }
+  }
+
+  const combinedQuery = `${qArtist} ${qTitle}`.trim();
+  if (normalMatch === 0 && swappedMatch === 0 && combinedQuery) {
+    if (tLower && combinedQuery.includes(tLower)) normalMatch += 20;
+    if (aLower && combinedQuery.includes(aLower)) normalMatch += 20;
+  }
+
+  if (track.trackName.includes(' - ')) {
+    score -= 12;
+  }
+
+  score += Math.max(normalMatch, swappedMatch);
+
+  if (targetDurationSec && targetDurationSec > 0) {
+    const dur = track.duration;
+    if (typeof dur === 'number' && dur > 0) {
+      if (dur < 20 || dur > Math.max(900, targetDurationSec * 2.5)) {
+        score -= 120;
+      } else {
+        const diff = Math.abs(dur - targetDurationSec);
+        if (diff <= 5) score += 80;
+        else if (diff <= 10) score += 55;
+        else if (diff <= 20) score += 25;
+        else if (diff <= 35) score += 5;
+        else score -= 50;
+      }
+    } else {
+      score -= 15;
+    }
+  }
+  return score;
+}
+
+export async function fetchLyricsResilient(
+  query: string,
+  opts?: {
+    signal?: AbortSignal;
+    artistGuess?: string;
+    titleGuess?: string;
+  }
+): Promise<SearchOutcome> {
+  const trimmed = query.trim();
+  if (!trimmed) return { tracks: [], error: null };
+
+  let serverErrorMsg: string | null = null;
+
+  try {
+    const res = await fetch(`/api/lyrics/search?q=${encodeURIComponent(trimmed)}`, {
+      signal: opts?.signal,
+    });
+    const data = (await res.json()) as {
+      tracks?: LrclibTrack[];
+      error?: string;
+    };
+
+    if (res.ok) {
+      const tracks = (data.tracks ?? []).filter((t) =>
+        Boolean(t.syncedLyrics || t.plainLyrics)
+      );
+      if (tracks.length > 0) {
+        return { tracks, error: null };
+      }
+    } else {
+      serverErrorMsg = data.error ?? `Status ${res.status}`;
+    }
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') throw err;
+    serverErrorMsg = err instanceof Error ? err.message : 'Koneksi ke proksi server gagal';
+  }
+
+  if (serverErrorMsg) {
+    try {
+      const directRes = await fetch(
+        `https://lrclib.net/api/search?q=${encodeURIComponent(trimmed)}`,
+        {
+          headers: {
+            'X-User-Agent': 'DugonginAja/1.0.0 (https://dugonginaja.vercel.app)',
+            Accept: 'application/json',
+          },
+          signal: opts?.signal,
+        }
+      );
+      if (directRes.ok) {
+        const raw = (await directRes.json()) as LrclibTrack[];
+        const tracks = (Array.isArray(raw) ? raw : []).filter((t) =>
+          Boolean(t.syncedLyrics || t.plainLyrics)
+        );
+        if (tracks.length > 0) {
+          return { tracks, error: null };
+        }
+        serverErrorMsg = null;
+      }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') throw err;
+    }
+  }
+
+  let artist = opts?.artistGuess?.trim() ?? '';
+  let title = opts?.titleGuess?.trim() ?? '';
+  if ((!artist || !title) && trimmed.includes(' - ')) {
+    const parts = trimmed.split(/\s+-\s+/);
+    artist = parts[0]?.trim() ?? '';
+    title = parts.slice(1).join(' ').trim();
+  }
+
+  if (artist && title) {
+    try {
+      const fbRes = await fetch(
+        `/api/lyrics/fallback?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`,
+        { signal: opts?.signal }
+      );
+      if (fbRes.ok) {
+        const fbData = (await fbRes.json()) as { tracks?: LrclibTrack[] };
+        if ((fbData.tracks ?? []).length > 0) {
+          return { tracks: fbData.tracks!, error: null };
+        }
+      }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') throw err;
+    }
+  }
+
+  return {
+    tracks: [],
+    error: serverErrorMsg
+      ? `Gagal memuat lirik (${serverErrorMsg}). Anda tetap dapat menempel lirik manual di Pengaturan.`
+      : null,
+  };
+}
+
+interface UsePersistentKaraokePlayerOptions {
+  selectedLang: SourceLanguageSelection;
+  onSelectLang: (lang: SourceLanguageSelection) => void;
+  readingStyle: ReadingStyle;
+  protectEntities: boolean;
+  convertEnglishInMixed: boolean;
+  customDict: CustomDictMap;
+  isSpotifyConnected: boolean;
+  isSpotifyPremium: boolean;
+  spotifyCurrentlyPlaying: SpotifyCurrentlyPlaying | null;
+  onRefreshSpotifyPlaying: () => Promise<SpotifyCurrentlyPlaying | null>;
+  followSpotifyNonce: number;
+  restoredHistory: HistoryItem | null;
+  onRecordHistory?: (entry: {
+    title: string;
+    sourceText: string;
+    youtubeUrl?: string;
+    syncOffsetSec: number;
+  }) => void;
+  onRequestKaraokeStage?: () => void;
+}
+
+export function usePersistentKaraokePlayer({
+  selectedLang,
+  onSelectLang,
+  readingStyle,
+  protectEntities,
+  convertEnglishInMixed,
+  customDict,
+  isSpotifyConnected,
+  isSpotifyPremium,
+  spotifyCurrentlyPlaying,
+  onRefreshSpotifyPlaying,
+  followSpotifyNonce,
+  restoredHistory,
+  onRecordHistory,
+  onRequestKaraokeStage,
+}: UsePersistentKaraokePlayerOptions) {
+  const initialDemo = DEMO_LRC_TRACKS[0];
+
+  const [viewState, setViewState] = useState<'home' | 'results' | 'stage'>('home');
+  const [stageBackground, setStageBackground] = useState<'video_blur' | 'ambient' | 'plain'>('video_blur');
+  const [stageOverlayOpen, setStageOverlayOpen] = useState(false);
+  const [showOriginalAbove, setShowOriginalAbove] = useState(true);
+
+  const [rawLyricsText, setRawLyricsText] = useState<string>(initialDemo.lrc);
+  const [trackMeta, setTrackMeta] = useState<{
+    id: number | null;
+    title: string;
+    artist: string;
+    isSynced: boolean;
+    durationSec: number;
+    artworkUrl: string | null;
+    spotifyUri: string | null;
+  }>({
+    id: null,
+    title: initialDemo.title,
+    artist: initialDemo.artist,
+    isSynced: true,
+    durationSec: initialDemo.durationSec,
+    artworkUrl: null,
+    spotifyUri: null,
+  });
+
+  const [versionMatches, setVersionMatches] = useState<LrclibTrack[]>([]);
+  const [parsedLines, setParsedLines] = useState<ParsedLyricLine[]>(() =>
+    parseLrcLyrics(initialDemo.lrc, initialDemo.durationSec).lines
+  );
+  const [processedLines, setProcessedLines] = useState<ProcessedLyricLine[]>([]);
+  const [batchProgress, setBatchProgress] = useState<{ done: number; total: number } | null>(
+    null
+  );
+
+  const [syncSource, setSyncSource] = useState<KaraokeSyncSource>('timer');
+  const [playbackTime, setPlaybackTime] = useState(0);
+  const [durationSec, setDurationSec] = useState(initialDemo.durationSec);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [offsetSec, setOffsetSec] = useState(0);
+
+  const [volume, setVolume] = useState<number>(85);
+  const [muted, setMuted] = useState<boolean>(false);
+
+  const [queue, setQueue] = useState<QueueTrackItem[]>([]);
+  const [queueIndex, setQueueIndex] = useState<number>(-1);
+  const [favorites, setFavorites] = useState<FavoriteTrackRecord[]>([]);
+
+  const timerStartRef = useRef<number>(0);
+  const timerBaseSecRef = useRef<number>(0);
+  const timerRafRef = useRef<number | null>(null);
+
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [audioFileName, setAudioFileName] = useState<string | null>(null);
+
+  const ytPlayerRef = useRef<YouTubePlayerHandle | null>(null);
+  const [ytSourceUrl, setYtSourceUrl] = useState('');
+  const [ytVideoId, setYtVideoId] = useState('');
+  const [ytVisible, setYtVisible] = useState(true);
+  const [ytError, setYtError] = useState<string | null>(null);
+  const [ytStatus, setYtStatus] = useState<string | null>(null);
+  const [resolvingLink, setResolvingLink] = useState(false);
+  const [lyricsSelectError, setLyricsSelectError] = useState<string | null>(null);
+
+  const ytDurationRef = useRef<number>(0);
+  const activeResolvedRef = useRef<{
+    title: string;
+    artist: string;
+    durationSeconds: number;
+    artworkUrl: string | null;
+    spotifyUri: string | null;
+  } | null>(null);
+  const companionTrackIdRef = useRef<string | null>(null);
+  const lastFollowNonceRef = useRef<number>(0);
+  const restoredSeqRef = useRef<string | null>(null);
+
+  // Restore saved volume, mute, and favorites on mount
+  useEffect(() => {
+    setFavorites(loadFavoriteTracks());
+    try {
+      const savedVol = window.localStorage.getItem(KARAOKE_VOLUME_KEY);
+      const savedMuted = window.localStorage.getItem(KARAOKE_MUTED_KEY);
+      if (savedVol !== null) {
+        const parsed = Number(savedVol);
+        if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 100) {
+          setVolume(parsed);
+        }
+      }
+      if (savedMuted === 'true') {
+        setMuted(true);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  // Persist volume & sync HTML5 audio element
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(KARAOKE_VOLUME_KEY, String(volume));
+      window.localStorage.setItem(KARAOKE_MUTED_KEY, String(muted));
+    } catch {
+      // Ignore storage error
+    }
+    if (audioRef.current) {
+      audioRef.current.volume = Math.max(0, Math.min(1, volume / 100));
+      audioRef.current.muted = muted || volume === 0;
+    }
+  }, [volume, muted, audioUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (timerRafRef.current !== null) cancelAnimationFrame(timerRafRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (audioUrl) URL.revokeObjectURL(audioUrl);
+    };
+  }, [audioUrl]);
+
+  // Process phonetic batches
+  useEffect(() => {
+    const cancelToken: BatchCancelToken = { cancelled: false };
+
+    if (parsedLines.length === 0) {
+      setProcessedLines([]);
+      setBatchProgress(null);
+      return;
+    }
+
+    setBatchProgress({ done: 0, total: parsedLines.length });
+
+    processLyricsInBatches(
+      parsedLines,
+      selectedLang,
+      (done, total) => {
+        if (!cancelToken.cancelled) {
+          setBatchProgress({ done, total });
+        }
+      },
+      cancelToken,
+      protectEntities,
+      readingStyle,
+      convertEnglishInMixed
+    )
+      .then((res) => {
+        if (cancelToken.cancelled) return;
+        setProcessedLines(res);
+        setBatchProgress(null);
+      })
+      .catch(() => {
+        if (!cancelToken.cancelled) {
+          setBatchProgress(null);
+        }
+      });
+
+    return () => {
+      cancelToken.cancelled = true;
+    };
+  }, [parsedLines, selectedLang, protectEntities, readingStyle, convertEnglishInMixed]);
+
+  // Timer RAF loop
+  useEffect(() => {
+    if (syncSource !== 'timer' || !isPlaying) {
+      if (timerRafRef.current !== null) cancelAnimationFrame(timerRafRef.current);
+      return;
+    }
+
+    timerStartRef.current = performance.now();
+
+    const tick = (now: number) => {
+      const elapsed = (now - timerStartRef.current) / 1000;
+      const next = timerBaseSecRef.current + elapsed;
+      if (next >= durationSec) {
+        setPlaybackTime(durationSec);
+        timerBaseSecRef.current = durationSec;
+        setIsPlaying(false);
+        return;
+      }
+      setPlaybackTime(next);
+      timerRafRef.current = requestAnimationFrame(tick);
+    };
+
+    timerRafRef.current = requestAnimationFrame(tick);
+    return () => {
+      if (timerRafRef.current !== null) cancelAnimationFrame(timerRafRef.current);
+    };
+  }, [syncSource, isPlaying, durationSec]);
+
+  // HTML5 audio time sync
+  useEffect(() => {
+    if (syncSource !== 'audio' || !isPlaying) return;
+    const interval = setInterval(() => {
+      if (audioRef.current) {
+        setPlaybackTime(audioRef.current.currentTime);
+      }
+    }, 100);
+    return () => clearInterval(interval);
+  }, [syncSource, isPlaying]);
+
+  const handleSmartFallbackToYouTube = useCallback(async () => {
+    const info = activeResolvedRef.current;
+    if (!info) return;
+    setYtStatus('Mencari video musik terdekat...');
+    const match = await findClosestYouTubeTrack(
+      info.artist,
+      info.title,
+      info.durationSeconds
+    );
+    if (match) {
+      setSyncSource('youtube');
+      setYtVideoId(match.videoId);
+      setYtSourceUrl(`https://www.youtube.com/watch?v=${match.videoId}`);
+      setYtVisible(true);
+      ytDurationRef.current = match.durationSeconds;
+      if (!info.durationSeconds && match.durationSeconds > 0) {
+        setDurationSec(match.durationSeconds);
+      }
+      setYtStatus(null);
+    } else {
+      setSyncSource('timer');
+      setYtStatus('Audio otomatis belum ditemukan. Anda tetap bisa bernyanyi dengan timer.');
+    }
+  }, []);
+
+  const smartPlayer = useSmartAudioPlayer({
+    isSpotifyConnected,
+    isPremium: isSpotifyPremium,
+    active: syncSource === 'spotify',
+    volume,
+    muted,
+    onTimeUpdate: setPlaybackTime,
+    onPlayingChange: setIsPlaying,
+    onDurationChange: (dur) => {
+      if (dur > 0) setDurationSec(dur);
+    },
+    onSilentFallbackToYouTube: handleSmartFallbackToYouTube,
+  });
+
+  const stopAllPlayback = useCallback(() => {
+    setIsPlaying(false);
+    if (audioRef.current) {
+      audioRef.current.pause();
+    }
+    ytPlayerRef.current?.pause();
+    smartPlayer.pause();
+  }, [smartPlayer]);
+
+  const loadRawLyrics = useCallback(
+    (
+      raw: string,
+      title: string,
+      artist: string,
+      fallbackDuration?: number | null,
+      trackId: number | null = null,
+      preserveExternalPlayback = false,
+      extraMeta?: { artworkUrl?: string | null; spotifyUri?: string | null }
+    ) => {
+      if (!preserveExternalPlayback) {
+        stopAllPlayback();
+        setPlaybackTime(0);
+        timerBaseSecRef.current = 0;
+      }
+      const parsed = parseLrcLyrics(raw, fallbackDuration);
+      setRawLyricsText(raw);
+      setParsedLines(parsed.lines);
+      setTrackMeta((prev) => ({
+        id: trackId,
+        title,
+        artist,
+        isSynced: parsed.isSynced,
+        durationSec: parsed.estimatedDurationSec,
+        artworkUrl:
+          extraMeta?.artworkUrl !== undefined
+            ? extraMeta.artworkUrl
+            : preserveExternalPlayback
+              ? prev.artworkUrl
+              : null,
+        spotifyUri:
+          extraMeta?.spotifyUri !== undefined
+            ? extraMeta.spotifyUri
+            : preserveExternalPlayback
+              ? prev.spotifyUri
+              : null,
+      }));
+      if (!preserveExternalPlayback || durationSec <= 0) {
+        setDurationSec(parsed.estimatedDurationSec);
+      }
+    },
+    [stopAllPlayback, durationSec]
+  );
+
+  const handleSelectLrclibTrack = useCallback(
+    (track: LrclibTrack, allVersions?: LrclibTrack[], preservePlayback = false) => {
+      setViewState('stage');
+      onRequestKaraokeStage?.();
+      setLyricsSelectError(null);
+      const raw = track.syncedLyrics || track.plainLyrics || '';
+      if (!raw.trim()) {
+        setLyricsSelectError(
+          track.instrumental
+            ? 'Lagu ini ditandai sebagai instrumental dan tidak memiliki lirik.'
+            : 'Lagu ini belum memiliki data lirik.'
+        );
+        return;
+      }
+      if (!preservePlayback) {
+        setYtVideoId('');
+        setYtSourceUrl('');
+        setYtStatus(null);
+        setYtError(null);
+        if (audioUrl) {
+          URL.revokeObjectURL(audioUrl);
+          setAudioUrl(null);
+        }
+        setAudioFileName(null);
+        setSyncSource('timer');
+      }
+      if (allVersions) {
+        setVersionMatches(allVersions);
+      }
+      loadRawLyrics(
+        raw,
+        track.trackName,
+        track.artistName,
+        track.duration,
+        track.id,
+        preservePlayback
+      );
+    },
+    [loadRawLyrics, audioUrl, onRequestKaraokeStage]
+  );
+
+  const handleSelectYouTubeResult = useCallback(
+    async (
+      item: YouTubeSearchResult,
+      opts?: {
+        openStage?: boolean;
+        queueItems?: QueueTrackItem[];
+        rawSearchQuery?: string;
+        lang?: SourceLanguageSelection;
+      }
+    ) => {
+      stopAllPlayback();
+      if (audioUrl) {
+        URL.revokeObjectURL(audioUrl);
+        setAudioUrl(null);
+      }
+      setAudioFileName(null);
+      if (opts?.lang) {
+        onSelectLang(opts.lang);
+      }
+      if (opts?.openStage !== false) {
+        setViewState('stage');
+        onRequestKaraokeStage?.();
+      }
+      setSyncSource('youtube');
+      setYtError(null);
+      setLyricsSelectError(null);
+      setYtSourceUrl(`https://www.youtube.com/watch?v=${item.videoId}`);
+      setYtVideoId(item.videoId);
+      setYtVisible(true);
+      setPlaybackTime(0);
+      timerBaseSecRef.current = 0;
+      ytDurationRef.current = item.durationSeconds;
+      if (item.durationSeconds > 0) {
+        setDurationSec(item.durationSeconds);
+      }
+
+      const cleaned = cleanYouTubeTitle(item.title, item.author);
+      const targetTitle = cleaned.titleGuess || cleaned.cleanedTitle || item.title;
+      const targetArtist = cleaned.artistGuess || item.author || 'YouTube';
+      const primaryQuery = cleaned.cleanedQuery || cleaned.cleanedTitle || item.title;
+
+      const artUrl = item.hqThumbnail || item.thumbnail || null;
+      setTrackMeta({
+        id: null,
+        title: targetTitle,
+        artist: targetArtist,
+        isSynced: true,
+        durationSec: item.durationSeconds > 0 ? item.durationSeconds : 180,
+        artworkUrl: artUrl,
+        spotifyUri: null,
+      });
+
+      if (opts?.queueItems && opts.queueItems.length > 0) {
+        setQueue(opts.queueItems);
+        const foundIdx = opts.queueItems.findIndex(
+          (q) => q.youtubeVideoId === item.videoId
+        );
+        setQueueIndex(foundIdx >= 0 ? foundIdx : 0);
+      } else {
+        setQueue((prev) => {
+          const idx = prev.findIndex((q) => q.youtubeVideoId === item.videoId);
+          if (idx >= 0) {
+            setQueueIndex(idx);
+            return prev;
+          }
+          const single: QueueTrackItem = {
+            key: `yt:${item.videoId}`,
+            title: targetTitle,
+            artist: targetArtist,
+            durationSeconds: item.durationSeconds,
+            artworkUrl: artUrl,
+            youtubeVideoId: item.videoId,
+            lang: opts?.lang,
+          };
+          setQueueIndex(0);
+          return [single];
+        });
+      }
+
+      setYtStatus(`Mencari lirik "${primaryQuery}"...`);
+
+      try {
+        let outcome = await fetchLyricsResilient(primaryQuery, {
+          artistGuess: targetArtist,
+          titleGuess: targetTitle,
+        });
+
+        const rawQ = (opts?.rawSearchQuery ?? '').trim();
+        if (
+          outcome.tracks.length === 0 &&
+          rawQ &&
+          rawQ.toLowerCase() !== primaryQuery.toLowerCase()
+        ) {
+          outcome = await fetchLyricsResilient(rawQ, {
+            artistGuess: targetArtist,
+            titleGuess: targetTitle,
+          });
+        }
+
+        if (outcome.tracks.length === 0) {
+          setVersionMatches([]);
+          setParsedLines([]);
+          setRawLyricsText('');
+          setYtStatus(
+            outcome.error ??
+              `Lirik untuk "${targetTitle}" belum ditemukan. Anda tetap bisa memutar video atau menempel lirik di Pengaturan.`
+          );
+          return;
+        }
+
+        const sorted = [...outcome.tracks].sort(
+          (a, b) =>
+            scoreTrackMatch(
+              b,
+              targetTitle,
+              targetArtist,
+              item.durationSeconds || undefined
+            ) -
+            scoreTrackMatch(
+              a,
+              targetTitle,
+              targetArtist,
+              item.durationSeconds || undefined
+            )
+        );
+        handleSelectLrclibTrack(sorted[0], sorted, true);
+        setYtStatus(null);
+      } catch {
+        setYtStatus('Gagal mencari lirik untuk video ini. Coba tempel lirik di Pengaturan.');
+      }
+    },
+    [stopAllPlayback, audioUrl, onSelectLang, onRequestKaraokeStage, handleSelectLrclibTrack]
+  );
+
+  const fetchAndApplyLyricsForMeta = useCallback(
+    async (
+      artist: string,
+      title: string,
+      durationSeconds: number,
+      artworkUrl: string | null,
+      spotifyUri: string | null
+    ) => {
+      const queryMain = `${artist} ${title}`.trim();
+      let outcome = await fetchLyricsResilient(queryMain, {
+        artistGuess: artist,
+        titleGuess: title,
+      });
+
+      if (outcome.tracks.length === 0 && title) {
+        outcome = await fetchLyricsResilient(title, {
+          artistGuess: artist,
+          titleGuess: title,
+        });
+      }
+
+      if (outcome.tracks.length === 0) {
+        setVersionMatches([]);
+        setParsedLines([]);
+        setRawLyricsText('');
+        return false;
+      }
+
+      const sorted = [...outcome.tracks].sort(
+        (a, b) =>
+          scoreTrackMatch(b, title, artist, durationSeconds || undefined) -
+          scoreTrackMatch(a, title, artist, durationSeconds || undefined)
+      );
+
+      handleSelectLrclibTrack(sorted[0], sorted, true);
+      setTrackMeta((prev) => ({
+        ...prev,
+        artworkUrl: artworkUrl ?? prev.artworkUrl,
+        spotifyUri: spotifyUri ?? prev.spotifyUri,
+      }));
+      return true;
+    },
+    [handleSelectLrclibTrack]
+  );
+
+  const handlePlayTrackThroughRouter = useCallback(
+    async (
+      resolved: {
+        title: string;
+        artist: string;
+        durationSeconds: number;
+        artworkUrl: string | null;
+        spotifyUri: string | null;
+      },
+      opts?: { openStage?: boolean; queueItems?: QueueTrackItem[] }
+    ) => {
+      stopAllPlayback();
+      if (audioUrl) {
+        URL.revokeObjectURL(audioUrl);
+        setAudioUrl(null);
+      }
+      setAudioFileName(null);
+      setYtVideoId('');
+      setYtSourceUrl('');
+      setYtError(null);
+      setLyricsSelectError(null);
+      setPlaybackTime(0);
+      timerBaseSecRef.current = 0;
+      ytDurationRef.current = resolved.durationSeconds;
+      activeResolvedRef.current = resolved;
+      companionTrackIdRef.current = null;
+
+      if (opts?.openStage !== false) {
+        setViewState('stage');
+        onRequestKaraokeStage?.();
+      }
+      if (resolved.artworkUrl) {
+        setStageBackground('video_blur');
+      }
+      setTrackMeta({
+        id: null,
+        title: resolved.title,
+        artist: resolved.artist,
+        isSynced: true,
+        durationSec: resolved.durationSeconds > 0 ? resolved.durationSeconds : 180,
+        artworkUrl: resolved.artworkUrl,
+        spotifyUri: resolved.spotifyUri,
+      });
+      if (resolved.durationSeconds > 0) {
+        setDurationSec(resolved.durationSeconds);
+      }
+
+      if (opts?.queueItems && opts.queueItems.length > 0) {
+        setQueue(opts.queueItems);
+        const key = buildFavoriteTrackKey(resolved);
+        const idx = opts.queueItems.findIndex((q) => q.key === key);
+        setQueueIndex(idx >= 0 ? idx : 0);
+      }
+
+      setYtStatus(`Menyiapkan "${resolved.title}"...`);
+
+      const lyricsTask = fetchAndApplyLyricsForMeta(
+        resolved.artist,
+        resolved.title,
+        resolved.durationSeconds,
+        resolved.artworkUrl,
+        resolved.spotifyUri
+      );
+
+      let playedViaSpotify = false;
+      if (smartPlayer.canUseSpotifyPlayback && resolved.spotifyUri) {
+        setSyncSource('spotify');
+        setStageBackground('video_blur');
+        setYtStatus('Memutar lewat Spotify...');
+        playedViaSpotify = await smartPlayer.playSpotifyUri(resolved.spotifyUri);
+      }
+
+      if (!playedViaSpotify) {
+        setYtStatus('Mencari audio yang paling cocok...');
+        const ytMatch = await findClosestYouTubeTrack(
+          resolved.artist,
+          resolved.title,
+          resolved.durationSeconds
+        );
+        if (ytMatch) {
+          setSyncSource('youtube');
+          setYtVideoId(ytMatch.videoId);
+          setYtSourceUrl(`https://www.youtube.com/watch?v=${ytMatch.videoId}`);
+          setYtVisible(true);
+          ytDurationRef.current = ytMatch.durationSeconds;
+          if (!resolved.durationSeconds && ytMatch.durationSeconds > 0) {
+            setDurationSec(ytMatch.durationSeconds);
+          }
+        } else {
+          setSyncSource('timer');
+        }
+      }
+
+      const foundLyrics = await lyricsTask;
+      if (!foundLyrics) {
+        setYtStatus(
+          `Lirik untuk "${resolved.title}" belum ditemukan. Anda tetap bisa tempel lirik di Pengaturan.`
+        );
+      } else {
+        setYtStatus(null);
+      }
+    },
+    [
+      stopAllPlayback,
+      audioUrl,
+      onRequestKaraokeStage,
+      fetchAndApplyLyricsForMeta,
+      smartPlayer,
+    ]
+  );
+
+  const handleResolveMusicUrl = useCallback(
+    async (rawUrl: string) => {
+      const detected = detectMusicPlatformUrl(rawUrl);
+      if (!detected) return;
+
+      setResolvingLink(true);
+      setViewState('stage');
+      onRequestKaraokeStage?.();
+      setYtError(null);
+      setLyricsSelectError(null);
+      setYtStatus(
+        detected.provider === 'spotify'
+          ? 'Membaca tautan Spotify...'
+          : 'Membaca tautan Apple Music...'
+      );
+
+      try {
+        const res = await fetch(
+          `/api/music/resolve?url=${encodeURIComponent(detected.url)}`
+        );
+        const data = (await res.json()) as ResolvedMusicTrack & { error?: string };
+        if (!res.ok || !data.title) {
+          setYtStatus(
+            data.error ?? 'Tautan lagu belum bisa dibaca. Coba cari judulnya di atas.'
+          );
+          return;
+        }
+        await handlePlayTrackThroughRouter({
+          title: data.title,
+          artist: data.artist,
+          durationSeconds: data.durationSeconds,
+          artworkUrl: data.artworkUrl,
+          spotifyUri: data.spotifyUri,
+        });
+      } catch {
+        setYtStatus('Gagal membaca tautan lagu. Periksa koneksi lalu coba lagi.');
+      } finally {
+        setResolvingLink(false);
+      }
+    },
+    [onRequestKaraokeStage, handlePlayTrackThroughRouter]
+  );
+
+  const handleSelectSpotifyTrack = useCallback(
+    (track: SpotifyTrackItem, queueList?: SpotifyTrackItem[]) => {
+      const mappedQueue: QueueTrackItem[] | undefined = queueList?.map((t) => ({
+        key: buildFavoriteTrackKey({ spotifyUri: t.uri, title: t.title, artist: t.artist }),
+        title: t.title,
+        artist: t.artist,
+        durationSeconds: t.durationSeconds,
+        artworkUrl: t.artworkUrl,
+        spotifyUri: t.uri,
+      }));
+      handlePlayTrackThroughRouter(
+        {
+          title: track.title,
+          artist: track.artist,
+          durationSeconds: track.durationSeconds,
+          artworkUrl: track.artworkUrl,
+          spotifyUri: track.uri,
+        },
+        { queueItems: mappedQueue }
+      );
+    },
+    [handlePlayTrackThroughRouter]
+  );
+
+  const handleSwitchSpotifyToYouTube = useCallback(async () => {
+    await smartPlayer.pause();
+    await handleSmartFallbackToYouTube();
+  }, [smartPlayer, handleSmartFallbackToYouTube]);
+
+  const handleEnterCompanionMode = useCallback(
+    async (snapshot?: SpotifyCurrentlyPlaying | null) => {
+      const target =
+        snapshot ?? spotifyCurrentlyPlaying ?? (await onRefreshSpotifyPlaying());
+      if (!target) {
+        setViewState('stage');
+        onRequestKaraokeStage?.();
+        setYtStatus('Belum ada lagu yang sedang diputar di aplikasi Spotify kamu.');
+        return;
+      }
+
+      stopAllPlayback();
+      if (audioUrl) {
+        URL.revokeObjectURL(audioUrl);
+        setAudioUrl(null);
+      }
+      setAudioFileName(null);
+      setYtVideoId('');
+      setYtSourceUrl('');
+      setYtError(null);
+      setLyricsSelectError(null);
+
+      companionTrackIdRef.current = target.track.id;
+      activeResolvedRef.current = {
+        title: target.track.title,
+        artist: target.track.artist,
+        durationSeconds: target.track.durationSeconds,
+        artworkUrl: target.track.artworkUrl,
+        spotifyUri: target.track.uri,
+      };
+
+      setSyncSource('spotify_companion');
+      setViewState('stage');
+      onRequestKaraokeStage?.();
+      if (target.track.artworkUrl) {
+        setStageBackground('video_blur');
+      }
+      setIsPlaying(target.isPlaying);
+      setPlaybackTime(target.progressMs / 1000);
+      setDurationSec(
+        target.track.durationSeconds > 0 ? target.track.durationSeconds : 180
+      );
+      setTrackMeta({
+        id: null,
+        title: target.track.title,
+        artist: target.track.artist,
+        isSynced: true,
+        durationSec:
+          target.track.durationSeconds > 0 ? target.track.durationSeconds : 180,
+        artworkUrl: target.track.artworkUrl,
+        spotifyUri: target.track.uri,
+      });
+      setYtStatus(`Menyinkronkan lirik "${target.track.title}"...`);
+
+      const ok = await fetchAndApplyLyricsForMeta(
+        target.track.artist,
+        target.track.title,
+        target.track.durationSeconds,
+        target.track.artworkUrl,
+        target.track.uri
+      );
+      setYtStatus(
+        ok
+          ? null
+          : `Lirik untuk "${target.track.title}" belum ditemukan. Anda bisa menempel lirik manual di Pengaturan.`
+      );
+    },
+    [
+      spotifyCurrentlyPlaying,
+      onRefreshSpotifyPlaying,
+      onRequestKaraokeStage,
+      stopAllPlayback,
+      audioUrl,
+      fetchAndApplyLyricsForMeta,
+    ]
+  );
+
+  // React to TopBar / Account "Ikuti yang Sedang Diputar" trigger
+  useEffect(() => {
+    if (followSpotifyNonce > 0 && followSpotifyNonce !== lastFollowNonceRef.current) {
+      lastFollowNonceRef.current = followSpotifyNonce;
+      handleEnterCompanionMode();
+    }
+  }, [followSpotifyNonce, handleEnterCompanionMode]);
+
+  // Companion 60fps progress interpolation
+  useEffect(() => {
+    if (syncSource !== 'spotify_companion' || !spotifyCurrentlyPlaying) return;
+
+    const current = spotifyCurrentlyPlaying;
+    setIsPlaying(current.isPlaying);
+    if (current.track.durationSeconds > 0) {
+      setDurationSec(current.track.durationSeconds);
+    }
+
+    if (
+      companionTrackIdRef.current &&
+      current.track.id !== companionTrackIdRef.current
+    ) {
+      handleEnterCompanionMode(current);
+      return;
+    }
+
+    if (!current.isPlaying) {
+      setPlaybackTime(current.progressMs / 1000);
+      return;
+    }
+
+    let rafId: number | null = null;
+    const tick = () => {
+      const elapsedMs = Date.now() - current.fetchedAtMs;
+      setPlaybackTime(Math.max(0, (current.progressMs + elapsedMs) / 1000));
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+    };
+  }, [syncSource, spotifyCurrentlyPlaying, handleEnterCompanionMode]);
+
+  const autoFetchLyricsForYouTube = useCallback(
+    async (videoId: string) => {
+      setYtStatus('Mengambil info lagu...');
+      try {
+        const metaRes = await fetch(
+          `/api/youtube/meta?videoId=${encodeURIComponent(videoId)}`
+        );
+        if (!metaRes.ok) {
+          setYtStatus('Video siap. Cari judul lagu di atas jika lirik belum muncul.');
+          return;
+        }
+        const meta = (await metaRes.json()) as {
+          cleanedQuery: string;
+          cleanedTitle: string;
+          artistGuess: string;
+          titleGuess: string;
+        };
+
+        const query = meta.cleanedQuery || meta.cleanedTitle;
+        if (!query) {
+          setYtStatus('Video siap. Cari judul lagu di atas.');
+          return;
+        }
+
+        setTrackMeta((prev) => ({
+          ...prev,
+          title: meta.titleGuess || meta.cleanedTitle || prev.title,
+          artist: meta.artistGuess || 'YouTube',
+          artworkUrl:
+            prev.artworkUrl ?? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+        }));
+        setYtStatus(`Mencari lirik "${query}"...`);
+
+        const outcome = await fetchLyricsResilient(query, {
+          artistGuess: meta.artistGuess,
+          titleGuess: meta.titleGuess,
+        });
+
+        if (outcome.tracks.length === 0) {
+          setYtStatus(
+            outcome.error ??
+              `Lirik untuk "${query}" belum ditemukan. Coba tempel lirik di Pengaturan.`
+          );
+          return;
+        }
+
+        const sorted = [...outcome.tracks].sort(
+          (a, b) =>
+            scoreTrackMatch(
+              b,
+              meta.titleGuess || meta.cleanedTitle,
+              meta.artistGuess,
+              ytDurationRef.current || undefined
+            ) -
+            scoreTrackMatch(
+              a,
+              meta.titleGuess || meta.cleanedTitle,
+              meta.artistGuess,
+              ytDurationRef.current || undefined
+            )
+        );
+
+        handleSelectLrclibTrack(sorted[0], sorted, true);
+        setYtStatus(null);
+      } catch {
+        setYtStatus('Gagal mengambil lirik otomatis dari tautan YouTube.');
+      }
+    },
+    [handleSelectLrclibTrack]
+  );
+
+  const handleLoadYouTube = useCallback(
+    (rawInput: string) => {
+      const id = detectSmartYouTubeId(rawInput);
+      if (!id) return;
+
+      stopAllPlayback();
+      if (audioUrl) {
+        URL.revokeObjectURL(audioUrl);
+        setAudioUrl(null);
+      }
+      setAudioFileName(null);
+      setSyncSource('youtube');
+      setYtError(null);
+      setYtSourceUrl(rawInput.trim());
+      setYtVideoId(id);
+      setYtVisible(true);
+      setPlaybackTime(0);
+      timerBaseSecRef.current = 0;
+      ytDurationRef.current = 0;
+      autoFetchLyricsForYouTube(id);
+    },
+    [stopAllPlayback, audioUrl, autoFetchLyricsForYouTube]
+  );
+
+  const handleLoadDemo = useCallback(
+    (demo: DemoLrcTrack) => {
+      setViewState('stage');
+      onRequestKaraokeStage?.();
+      onSelectLang(demo.lang);
+      setVersionMatches([]);
+      setYtVideoId('');
+      setYtSourceUrl('');
+      setYtStatus(null);
+      setYtError(null);
+      if (audioUrl) {
+        URL.revokeObjectURL(audioUrl);
+        setAudioUrl(null);
+      }
+      setAudioFileName(null);
+      setSyncSource('timer');
+      loadRawLyrics(demo.lrc, demo.title, demo.artist, demo.durationSec, null);
+    },
+    [audioUrl, loadRawLyrics, onRequestKaraokeStage, onSelectLang]
+  );
+
+  const handleApplyPaste = useCallback(
+    (pasteText: string) => {
+      if (!pasteText.trim()) return;
+      setViewState('stage');
+      onRequestKaraokeStage?.();
+      setVersionMatches([]);
+      setYtStatus(null);
+      const keepExternal =
+        (syncSource === 'youtube' && Boolean(ytVideoId)) ||
+        (syncSource === 'audio' && Boolean(audioUrl));
+      loadRawLyrics(
+        pasteText,
+        'Lirik Kustom',
+        'Tempel Manual',
+        null,
+        null,
+        keepExternal
+      );
+    },
+    [audioUrl, loadRawLyrics, onRequestKaraokeStage, syncSource, ytVideoId]
+  );
+
+  const handleLoadAudioFile = useCallback(
+    (file: File | undefined) => {
+      if (!file) return;
+      stopAllPlayback();
+      if (audioUrl) URL.revokeObjectURL(audioUrl);
+      const nextUrl = URL.createObjectURL(file);
+      setYtVideoId('');
+      setYtSourceUrl('');
+      setYtStatus(null);
+      setYtError(null);
+      setAudioUrl(nextUrl);
+      setAudioFileName(file.name);
+      setSyncSource('audio');
+      setPlaybackTime(0);
+      setIsPlaying(false);
+    },
+    [audioUrl, stopAllPlayback]
+  );
+
+  const handleClearAudioFile = useCallback(() => {
+    stopAllPlayback();
+    if (audioUrl) URL.revokeObjectURL(audioUrl);
+    setAudioUrl(null);
+    setAudioFileName(null);
+    setSyncSource('timer');
+    setPlaybackTime(0);
+    timerBaseSecRef.current = 0;
+  }, [audioUrl, stopAllPlayback]);
+
+  // Restore saved history item
+  useEffect(() => {
+    if (!restoredHistory || restoredHistory.mode !== 'karaoke') return;
+    const tokenKey = `${restoredHistory.id}:${restoredHistory.updatedAt}`;
+    if (restoredSeqRef.current === tokenKey) return;
+    restoredSeqRef.current = tokenKey;
+
+    setViewState('stage');
+    loadRawLyrics(
+      restoredHistory.sourceText,
+      restoredHistory.title,
+      'Riwayat Tersimpan',
+      null,
+      null
+    );
+    if (typeof restoredHistory.syncOffsetSec === 'number') {
+      setOffsetSec(restoredHistory.syncOffsetSec);
+    }
+    if (restoredHistory.youtubeUrl) {
+      const vid = extractYouTubeVideoId(restoredHistory.youtubeUrl);
+      if (vid) {
+        setSyncSource('youtube');
+        setYtSourceUrl(restoredHistory.youtubeUrl);
+        setYtVideoId(vid);
+        setYtVisible(true);
+      }
+    }
+  }, [restoredHistory, loadRawLyrics]);
+
+  // Auto-save Karaoke track to Riwayat
+  useEffect(() => {
+    if (!onRecordHistory || !rawLyricsText.trim()) return;
+    if (rawLyricsText === initialDemo.lrc && !ytVideoId && offsetSec === 0) return;
+
+    const timer = setTimeout(() => {
+      onRecordHistory({
+        title: `${trackMeta.title}${trackMeta.artist ? ` - ${trackMeta.artist}` : ''}`,
+        sourceText: rawLyricsText,
+        youtubeUrl: ytVideoId ? ytSourceUrl || `https://youtu.be/${ytVideoId}` : undefined,
+        syncOffsetSec: offsetSec,
+      });
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [
+    onRecordHistory,
+    rawLyricsText,
+    trackMeta.title,
+    trackMeta.artist,
+    ytVideoId,
+    ytSourceUrl,
+    offsetSec,
+    initialDemo.lrc,
+  ]);
+
+  const handleTogglePlay = useCallback(() => {
+    if (syncSource === 'timer') {
+      if (isPlaying) {
+        timerBaseSecRef.current = playbackTime;
+        setIsPlaying(false);
+      } else {
+        if (playbackTime >= durationSec - 0.1) {
+          timerBaseSecRef.current = 0;
+          setPlaybackTime(0);
+        } else {
+          timerBaseSecRef.current = playbackTime;
+        }
+        setIsPlaying(true);
+      }
+      return;
+    }
+
+    if (syncSource === 'audio') {
+      const audio = audioRef.current;
+      if (!audio || !audioUrl) return;
+      if (isPlaying) {
+        audio.pause();
+        setIsPlaying(false);
+      } else {
+        audio.play().catch(() => {});
+        setIsPlaying(true);
+      }
+      return;
+    }
+
+    if (syncSource === 'youtube') {
+      if (!ytVideoId) return;
+      if (isPlaying) {
+        ytPlayerRef.current?.pause();
+      } else {
+        ytPlayerRef.current?.play();
+      }
+      return;
+    }
+
+    if (syncSource === 'spotify') {
+      smartPlayer.togglePlay();
+    }
+  }, [syncSource, isPlaying, playbackTime, durationSec, audioUrl, ytVideoId, smartPlayer]);
+
+  const handleSeekToTime = useCallback(
+    (targetPlaybackSec: number) => {
+      if (syncSource === 'spotify_companion') return;
+      const clamped = Math.max(0, Math.min(durationSec, targetPlaybackSec));
+      setPlaybackTime(clamped);
+
+      if (syncSource === 'timer') {
+        timerBaseSecRef.current = clamped;
+        timerStartRef.current = performance.now();
+      } else if (syncSource === 'audio' && audioRef.current) {
+        audioRef.current.currentTime = clamped;
+      } else if (syncSource === 'youtube') {
+        ytPlayerRef.current?.seekTo(clamped);
+      } else if (syncSource === 'spotify') {
+        smartPlayer.seekTo(clamped);
+      }
+    },
+    [durationSec, syncSource, smartPlayer]
+  );
+
+  const handleToggleMute = useCallback(() => {
+    if (muted || volume === 0) {
+      setMuted(false);
+      if (volume === 0) setVolume(50);
+    } else {
+      setMuted(true);
+    }
+  }, [muted, volume]);
+
+  const handleVolumeSlider = useCallback(
+    (val: number) => {
+      setVolume(val);
+      if (val > 0 && muted) {
+        setMuted(false);
+      }
+    },
+    [muted]
+  );
+
+  const playQueueItem = useCallback(
+    (item: QueueTrackItem, keepCurrentView = true) => {
+      const openStage = !keepCurrentView;
+      if (item.spotifyUri) {
+        handlePlayTrackThroughRouter(
+          {
+            title: item.title,
+            artist: item.artist,
+            durationSeconds: item.durationSeconds,
+            artworkUrl: item.artworkUrl,
+            spotifyUri: item.spotifyUri,
+          },
+          { openStage }
+        );
+      } else if (item.youtubeVideoId) {
+        handleSelectYouTubeResult(
+          {
+            videoId: item.youtubeVideoId,
+            title: `${item.artist} - ${item.title}`,
+            author: item.artist,
+            durationText: '',
+            durationSeconds: item.durationSeconds,
+            views: 1000000,
+            viewsText: 'Antrean',
+            thumbnail:
+              item.artworkUrl ||
+              `https://i.ytimg.com/vi/${item.youtubeVideoId}/hqdefault.jpg`,
+            hqThumbnail:
+              item.artworkUrl ||
+              `https://i.ytimg.com/vi/${item.youtubeVideoId}/hqdefault.jpg`,
+            isOfficial: true,
+          },
+          { openStage, lang: item.lang }
+        );
+      }
+    },
+    [handlePlayTrackThroughRouter, handleSelectYouTubeResult]
+  );
+
+  const canPrevTrack = queue.length > 1 && queueIndex > 0;
+  const canNextTrack = queue.length > 1 && queueIndex >= 0 && queueIndex < queue.length - 1;
+
+  const handlePrevTrack = useCallback(
+    (keepCurrentView = true) => {
+      if (!canPrevTrack) return;
+      const nextIdx = queueIndex - 1;
+      setQueueIndex(nextIdx);
+      playQueueItem(queue[nextIdx], keepCurrentView);
+    },
+    [canPrevTrack, queueIndex, queue, playQueueItem]
+  );
+
+  const handleNextTrack = useCallback(
+    (keepCurrentView = true) => {
+      if (!canNextTrack) return;
+      const nextIdx = queueIndex + 1;
+      setQueueIndex(nextIdx);
+      playQueueItem(queue[nextIdx], keepCurrentView);
+    },
+    [canNextTrack, queueIndex, queue, playQueueItem]
+  );
+
+  const currentTrackKey = useMemo(
+    () =>
+      buildFavoriteTrackKey({
+        spotifyUri: trackMeta.spotifyUri,
+        youtubeVideoId: ytVideoId || null,
+        title: trackMeta.title,
+        artist: trackMeta.artist,
+      }),
+    [trackMeta.spotifyUri, trackMeta.title, trackMeta.artist, ytVideoId]
+  );
+
+  const isCurrentFavorited = useMemo(
+    () => isTrackFavorited(currentTrackKey, favorites),
+    [currentTrackKey, favorites]
+  );
+
+  const handleToggleFavorite = useCallback(() => {
+    const res = toggleFavoriteTrack({
+      title: trackMeta.title,
+      artist: trackMeta.artist,
+      artworkUrl:
+        trackMeta.artworkUrl ||
+        (ytVideoId ? `https://i.ytimg.com/vi/${ytVideoId}/hqdefault.jpg` : null),
+      durationSeconds: durationSec,
+      spotifyUri: trackMeta.spotifyUri,
+      youtubeVideoId: ytVideoId || null,
+    });
+    setFavorites(res.list);
+  }, [trackMeta, ytVideoId, durationSec]);
+
+  const displayLines = useMemo(
+    () =>
+      processedLines.map((line) => ({
+        ...line,
+        tokens: applyCustomDictToTokens(line.tokens, customDict),
+      })),
+    [processedLines, customDict]
+  );
+
+  const activeLineIdx = useMemo(
+    () => findActiveLineIndex(displayLines, playbackTime, offsetSec),
+    [displayLines, playbackTime, offsetSec]
+  );
+
+  const dockSourceBadge: 'Spotify SDK' | 'YouTube Audio' | 'File Lokal' | 'Timer Lirik' =
+    syncSource === 'spotify' || syncSource === 'spotify_companion'
+      ? 'Spotify SDK'
+      : syncSource === 'youtube'
+        ? 'YouTube Audio'
+        : syncSource === 'audio'
+          ? 'File Lokal'
+          : 'Timer Lirik';
+
+  const canPlayPause =
+    syncSource !== 'spotify_companion' &&
+    !(syncSource === 'audio' && !audioUrl) &&
+    !(syncSource === 'youtube' && !ytVideoId);
+
+  return {
+    viewState,
+    setViewState,
+    stageBackground,
+    setStageBackground,
+    stageOverlayOpen,
+    setStageOverlayOpen,
+    showOriginalAbove,
+    setShowOriginalAbove,
+    rawLyricsText,
+    trackMeta,
+    currentTrackKey,
+    versionMatches,
+    setVersionMatches,
+    parsedLines,
+    processedLines,
+    displayLines,
+    activeLineIdx,
+    batchProgress,
+    syncSource,
+    playbackTime,
+    setPlaybackTime,
+    durationSec,
+    setDurationSec,
+    isPlaying,
+    setIsPlaying,
+    offsetSec,
+    setOffsetSec,
+    volume,
+    muted,
+    audioRef,
+    audioUrl,
+    audioFileName,
+    ytPlayerRef,
+    ytSourceUrl,
+    ytVideoId,
+    ytVisible,
+    setYtVisible,
+    ytError,
+    setYtError,
+    ytStatus,
+    setYtStatus,
+    resolvingLink,
+    lyricsSelectError,
+    setLyricsSelectError,
+    ytDurationRef,
+    queue,
+    setQueue,
+    queueIndex,
+    setQueueIndex,
+    canPrevTrack,
+    canNextTrack,
+    handlePrevTrack,
+    handleNextTrack,
+    isCurrentFavorited,
+    handleToggleFavorite,
+    dockSourceBadge,
+    canPlayPause,
+    stopAllPlayback,
+    loadRawLyrics,
+    handleSelectLrclibTrack,
+    handleSelectYouTubeResult,
+    handlePlayTrackThroughRouter,
+    handleResolveMusicUrl,
+    handleSelectSpotifyTrack,
+    handleSwitchSpotifyToYouTube,
+    handleEnterCompanionMode,
+    handleLoadYouTube,
+    handleLoadDemo,
+    handleApplyPaste,
+    handleLoadAudioFile,
+    handleClearAudioFile,
+    handleTogglePlay,
+    handleSeekToTime,
+    handleToggleMute,
+    handleVolumeSlider,
+  };
+}
+
+export type PersistentKaraokePlayer = ReturnType<typeof usePersistentKaraokePlayer>;
