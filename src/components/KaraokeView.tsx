@@ -80,7 +80,7 @@ interface PopularSongCard {
   thumbnailVideoId: string;
   title: string;
   artist: string;
-  category: 'K-Pop' | 'J-Pop' | 'Barat' | 'Latin';
+  category: 'K-Pop' | 'J-Pop' | 'T-Pop' | 'Barat' | 'Latin';
   durationText: string;
   durationSec: number;
   previewLine: string;
@@ -125,16 +125,16 @@ const POPULAR_SONG_CARDS: PopularSongCard[] = [
     lang: 'ja',
   },
   {
-    id: 'twice-feels',
-    videoId: '1eZRyXPwIhM',
-    thumbnailVideoId: 'f5_wn8mexmM',
-    title: 'The Feels',
-    artist: 'TWICE',
-    category: 'K-Pop',
-    durationText: '03:25',
-    durationSec: 205,
-    previewLine: 'boi ai now ai now yu got de fils',
-    lang: 'en-us',
+    id: 'nont-tohrim',
+    videoId: 'woBarc4RdWY',
+    thumbnailVideoId: 'XqQMisU5En8',
+    title: 'โต๊ะริม (melt)',
+    artist: 'NONT TANONT',
+    category: 'T-Pop',
+    durationText: '04:06',
+    durationSec: 246,
+    previewLine: 'ke pan ma piang sop ta, meuan wa jai loi lut pai',
+    lang: 'th',
   },
   {
     id: 'fonsi-despacito',
@@ -165,9 +165,9 @@ const POPULAR_SONG_CARDS: PopularSongCard[] = [
 const TRENDING_SEARCH_PILLS = [
   '5 Seconds of Summer Disconnected',
   'Hearts2Hearts RUDE',
+  'NONT TANONT โต๊ะริม',
   'YOASOBI Idol',
   'Rosé APT',
-  'Bruno Mars Die With A Smile',
 ];
 
 interface KaraokeViewProps {
@@ -388,7 +388,7 @@ export default function KaraokeView({
   const [searchQuery, setSearchQuery] = useState('');
   const [viewState, setViewState] = useState<'home' | 'results' | 'stage'>('home');
   const [homeTab, setHomeTab] = useState<'popular' | 'spotify'>('popular');
-  const [popularCategory, setPopularCategory] = useState<'Semua' | 'K-Pop' | 'J-Pop' | 'Barat' | 'Latin'>('Semua');
+  const [popularCategory, setPopularCategory] = useState<'Semua' | 'K-Pop' | 'J-Pop' | 'T-Pop' | 'Barat' | 'Latin'>('Semua');
   const [stageBackground, setStageBackground] = useState<'video_blur' | 'ambient' | 'plain'>('video_blur');
   const [ytFilter, setYtFilter] = useState<'all' | 'official'>('all');
   const [ytResults, setYtResults] = useState<YouTubeSearchResult[]>([]);
@@ -2035,7 +2035,7 @@ export default function KaraokeView({
 
             {homeTab === 'popular' ? (
               <div className="flex flex-wrap items-center gap-1.5">
-                {(['Semua', 'K-Pop', 'J-Pop', 'Barat', 'Latin'] as const).map((cat) => (
+                {(['Semua', 'K-Pop', 'J-Pop', 'T-Pop', 'Barat', 'Latin'] as const).map((cat) => (
                   <button
                     key={cat}
                     type="button"

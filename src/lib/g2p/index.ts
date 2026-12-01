@@ -27,6 +27,7 @@ import {
   phonemizeJapaneseParagraph,
 } from './japanese';
 import { hasHangul, phonemizeKoreanWord } from './korean';
+import { hasThai, phonemizeThaiParagraph } from './thai';
 import { tokenizeParagraphs } from './tokenizer';
 
 export interface Stage1Output {
@@ -78,9 +79,15 @@ export async function runStage1G2P(
   const sourceParagraphs: SourceToken[][] = [];
   const lineSegmentsMeta: {
     tokens: SourceToken[];
-    segGroups: { lang: DetectedLanguageId; tokens: SourceToken[]; jaWords?: G2PWord[] }[];
+    segGroups: {
+      lang: DetectedLanguageId;
+      tokens: SourceToken[];
+      jaWords?: G2PWord[];
+      thWords?: G2PWord[];
+    }[];
   }[] = [];
   const detectedLangs: DetectedLanguageId[] = [];
+  const sharedPrevThaiWord = { surface: '' };
 
   let lineGlobalOffset = 0;
   let nextWordIndex = 0;
@@ -95,7 +102,12 @@ export async function runStage1G2P(
 
     const segments = segmentLineForAutoDetect(line, selection, docLatinPrior, docHasKana);
     const lineTokens: SourceToken[] = [];
-    const segGroups: { lang: DetectedLanguageId; tokens: SourceToken[]; jaWords?: G2PWord[] }[] = [];
+    const segGroups: {
+      lang: DetectedLanguageId;
+      tokens: SourceToken[];
+      jaWords?: G2PWord[];
+      thWords?: G2PWord[];
+    }[] = [];
     let segOffset = 0;
 
     for (const seg of segments) {
@@ -109,6 +121,20 @@ export async function runStage1G2P(
         );
         lineTokens.push(...res.sourceTokens);
         segGroups.push({ lang: 'ja', tokens: res.sourceTokens, jaWords: res.g2pWords });
+        nextWordIndex = res.nextWordIndex;
+        segOffset += seg.text.length;
+        continue;
+      }
+
+      if (seg.lang === 'th') {
+        const res = await phonemizeThaiParagraph(
+          seg.text,
+          lineGlobalOffset + segOffset,
+          nextWordIndex,
+          sharedPrevThaiWord
+        );
+        lineTokens.push(...res.sourceTokens);
+        segGroups.push({ lang: 'th', tokens: res.sourceTokens, thWords: res.g2pWords });
         nextWordIndex = res.nextWordIndex;
         segOffset += seg.text.length;
         continue;
@@ -144,22 +170,25 @@ export async function runStage1G2P(
     lineGlobalOffset += line.length + 1;
   }
 
-  // Detect Korean/Japanese/Mandarin context so "Ubah Teks Inggris di Lagu Campuran" can pass English verbatim
+  // Detect Korean/Japanese/Mandarin/Thai context so "Ubah Teks Inggris di Lagu Campuran" can pass English verbatim
   const hasAsianContext =
     selection === 'ko' ||
     selection === 'ja' ||
     selection === 'zh' ||
+    selection === 'th' ||
     lineSegmentsMeta.some((lm) =>
-      lm.segGroups.some((g) => g.lang === 'ko' || g.lang === 'ja' || g.lang === 'zh')
+      lm.segGroups.some(
+        (g) => g.lang === 'ko' || g.lang === 'ja' || g.lang === 'zh' || g.lang === 'th'
+      )
     );
   const preserveMixedEnglish = !convertEnglishInMixed && hasAsianContext;
   const isUntouchedMixedEnglish = (lang: DetectedLanguageId, surface: string): boolean => {
     if (!preserveMixedEnglish) return false;
     if (lang === 'en-us' || lang === 'en-gb') return true;
     if (
-      (lang === 'ko' || lang === 'ja' || lang === 'zh') &&
+      (lang === 'ko' || lang === 'ja' || lang === 'zh' || lang === 'th') &&
       /[A-Za-z]/.test(surface) &&
-      !/[\uAC00-\uD7AF\u3040-\u30FF\u4E00-\u9FFF]/.test(surface)
+      !/[\uAC00-\uD7AF\u3040-\u30FF\u4E00-\u9FFF\u0E00-\u0E7F]/.test(surface)
     ) {
       return true;
     }
@@ -276,6 +305,39 @@ export async function runStage1G2P(
             lineWords.push({
               wordIndex: wIdx,
               surface: tok.text,
+              ipa: gw?.ipa ?? '',
+              lang: langCode,
+              nativeReading: gw?.nativeReading,
+            });
+          }
+        }
+        continue;
+      }
+
+      if (group.lang === 'th') {
+        const thWords = group.thWords ?? [];
+        let tIdx = 0;
+        for (const tok of wordTokens) {
+          const gw = thWords[tIdx++];
+          const wIdx = tok.wordIndex!;
+          const resolvedSurface = gw?.surface ?? tok.text;
+          const langCode = gw?.lang ?? (hasThai(resolvedSurface) ? 'th' : 'en-us');
+          if (
+            protectedWordIndices.has(wIdx) ||
+            directReadingOverrides.has(wIdx) ||
+            isUntouchedMixedEnglish(langCode, tok.text)
+          ) {
+            lineWords.push({
+              wordIndex: wIdx,
+              surface: tok.text,
+              ipa: '',
+              lang: 'id',
+            });
+          } else {
+            detectedLangs.push(langCode);
+            lineWords.push({
+              wordIndex: wIdx,
+              surface: resolvedSurface,
               ipa: gw?.ipa ?? '',
               lang: langCode,
               nativeReading: gw?.nativeReading,

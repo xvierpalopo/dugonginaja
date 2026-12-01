@@ -48,6 +48,7 @@ export const SOURCE_LANGUAGE_CHOICES: {
   { code: 'ko', label: 'Korea' },
   { code: 'ja', label: 'Jepang' },
   { code: 'zh', label: 'Mandarin' },
+  { code: 'th', label: 'Thailand' },
 ];
 
 export const SOURCE_LANGUAGES: LanguageOption[] = [
@@ -149,6 +150,17 @@ export const SOURCE_LANGUAGES: LanguageOption[] = [
     g2pEngineLabel: 'Mandarin Easy Lyrics',
     sampleText: '你好，谢谢你一直陪伴我。月亮代表我的心。',
   },
+  {
+    code: 'th',
+    shortCode: 'TH',
+    label: 'Thailand',
+    nativeName: 'ภาษาไทย',
+    espeakVoice: 'th',
+    speechLocale: 'th-TH',
+    g2pEngineLabel: 'Thai Easy Lyrics',
+    sampleText:
+      'สวัสดีครับ วันนี้คิดถึงเธอมากเลย ไม่เป็นไรนะ ฉันอยู่ตรงนี้เสมอ',
+  },
 ];
 
 export const LANGUAGE_BY_CODE: Record<SourceLanguageCode, LanguageOption> =
@@ -194,5 +206,17 @@ export const QUICK_EXAMPLES: QuickExampleItem[] = [
     label: 'Kalimat Jepang',
     lang: 'auto',
     text: 'おはようございます。今日は東京の新幹線に乗って、富士山を見に行きます。',
+  },
+  {
+    id: 'ex-th',
+    label: 'Kalimat Thailand',
+    lang: 'auto',
+    text: 'สวัสดีครับ วันนี้ฉันคิดถึงเธอมากเลย\nไม่เป็นไรนะ เพราะยังมีฉันอยู่ตรงนี้เสมอ',
+  },
+  {
+    id: 'ex-tpop-mix',
+    label: 'Campuran Thailand + Inggris',
+    lang: 'auto',
+    text: "รักเธอมากเลย tonight don't fade away\nขอแค่เธอยิ้มก็พอ I will be fine",
   },
 ];

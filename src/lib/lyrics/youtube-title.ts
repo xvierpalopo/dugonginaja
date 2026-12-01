@@ -9,7 +9,7 @@ export interface CleanedYouTubeMeta {
 }
 
 const BRACKETED_NOISE_RE =
-  /[\(\[\{][^)\]}]*(official|music\s*video|video|audio|lyric|lyrics|karaoke|instrumental|live|ver\.?|version|mv|m\/v|4k|hd|hq|uhd|visualizer|performance|color\s*coded|sub\s*indo|eng\s*sub|rom\/han|han\/rom|teaser|trailer|shorts|topic|acoustic|remix|dance\s*practice|choreography)[^)\]}]*[\)\]\}]/gi;
+  /[\(\[\{][^)\]}]*(official|music\s*video|video|audio|lyric|lyrics|karaoke|instrumental|live|ver\.?|version|mv|m\/v|4k|hd|hq|uhd|visualizer|performance|color\s*coded|sub\s*indo|eng\s*sub|rom\/han|han\/rom|teaser|trailer|shorts|topic|acoustic|remix|dance\s*practice|choreography|เนื้อเพลง|ซับไทย|คำร้อง|แปลไทย)[^)\]}]*[\)\]\}]/gi;
 
 const TRAILING_NOISE_RE =
   /\b(official\s*music\s*video|official\s*video|official\s*audio|lyric\s*video|lyrics\s*video|color\s*coded\s*lyrics|music\s*video|m\/v|mv|full\s*audio|audio\s*only|karaoke|instrumental|sub\s*indo|eng\s*sub|4k|hd|hq)\b/gi;

@@ -7,7 +7,8 @@ export type SourceLanguageCode =
   | 'it'
   | 'ko'
   | 'ja'
-  | 'zh';
+  | 'zh'
+  | 'th';
 
 export type SourceLanguageSelection = 'auto' | SourceLanguageCode;
 

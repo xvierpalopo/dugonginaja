@@ -1,6 +1,6 @@
 import type { SourceToken } from '../types';
 
-const WORD_CHAR_RE = /[\p{L}\p{N}’'`]/u;
+const WORD_CHAR_RE = /[\p{L}\p{N}\p{M}’'`]/u;
 const DASH_CHAR_RE = /^[-–—]$/;
 const DOTTED_INITIALISM_PREFIX_RE = /^(?:[A-Z]\.){2,}[A-Z]?\.?(?![\p{L}\p{N}])/u;
 

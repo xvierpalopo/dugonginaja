@@ -3,6 +3,7 @@ import { getKuromojiStatus, runStage1G2P, warmG2PEngine } from './g2p';
 import { chineseWordToEasyLyrics, hasHanzi } from './g2p/chinese';
 import { katakanaToEasyLyrics } from './g2p/japanese';
 import { hasHangul, koreanWordToEasyLyrics } from './g2p/korean';
+import { hasThai, thaiWordToEasyLyrics } from './g2p/thai';
 import { warmAcronymClassifier } from './ml/acronym-classifier';
 import { applyConnectedSpeech } from './ml/connected-speech';
 import { inferPhonemesBatch, loadOnnxModel } from './ml/onnx-engine';
@@ -94,7 +95,8 @@ export async function runPhoneticPipeline(
   const isDirectEasyWord = (w: (typeof allWords)[number]): boolean =>
     (w.lang === 'ko' && hasHangul(w.surface)) ||
     (w.lang === 'ja' && Boolean(w.nativeReading)) ||
-    (w.lang === 'zh' && hasHanzi(w.surface));
+    (w.lang === 'zh' && hasHanzi(w.surface)) ||
+    (w.lang === 'th' && hasThai(w.surface));
 
   const ipaInputs = allWords.map((w) =>
     isDirectEasyWord(w) ? { ipa: '', lang: 'id' as const } : { ipa: w.ipa, lang: w.lang }
@@ -122,7 +124,9 @@ export async function runPhoneticPipeline(
           ? katakanaToEasyLyrics(w.nativeReading, readingStyle)
           : w.lang === 'zh' && hasHanzi(w.surface)
             ? chineseWordToEasyLyrics(w.surface, readingStyle, w.ipa)
-            : null;
+            : w.lang === 'th' && hasThai(w.surface)
+              ? thaiWordToEasyLyrics(w.surface, readingStyle)
+              : null;
 
     const readingText = isProtected
       ? w.surface

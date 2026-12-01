@@ -113,6 +113,7 @@ export const DETECTED_LANG_LABELS: Record<DetectedLanguageId, string> = {
   ko: 'Korea',
   ja: 'Jepang',
   zh: 'Mandarin',
+  th: 'Thailand',
 };
 
 export interface ScriptSegment {
@@ -124,6 +125,7 @@ export interface ScriptSegment {
 const HANGUL_CHAR_RE = /[\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F]/;
 const KANA_CHAR_RE = /[\u3040-\u30FF\u31F0-\u31FF]/;
 const JAPANESE_CHAR_RE = /[\u3040-\u30FF\u31F0-\u31FF\u4E00-\u9FFF\u3400-\u4DBF々]/;
+const THAI_CHAR_RE = /[\u0E00-\u0E7F]/;
 
 function normalizeWord(w: string): string {
   return w.toLowerCase().replace(/[’‘`]/g, "'").replace(/^'+|'+$/g, '');
@@ -273,15 +275,28 @@ export function segmentLineForAutoDetect(
 
   const lineHasKana = Boolean(docHasKana) || KANA_CHAR_RE.test(line);
 
-  // Split by script runs first: Hangul vs CJK (Japanese/Mandarin) vs Other/Latin
-  const scriptChunks: { text: string; script: 'ko' | 'cjk' | 'latin' }[] = [];
+  // Split by script runs first: Hangul vs CJK (Japanese/Mandarin) vs Thai vs Other/Latin
+  const scriptChunks: { text: string; script: 'ko' | 'cjk' | 'th' | 'latin' }[] = [];
   let i = 0;
 
   while (i < line.length) {
     const ch = line[i];
-    let script: 'ko' | 'cjk' | 'latin' = 'latin';
+    let script: 'ko' | 'cjk' | 'th' | 'latin' = 'latin';
     if (HANGUL_CHAR_RE.test(ch)) script = 'ko';
     else if (JAPANESE_CHAR_RE.test(ch)) script = 'cjk';
+    else if (THAI_CHAR_RE.test(ch)) script = 'th';
+    else if (
+      scriptChunks.length > 0 &&
+      scriptChunks[scriptChunks.length - 1].script === 'th' &&
+      /[ \t]/.test(ch)
+    ) {
+      // Keep spaces inside continuous Thai phrases together so Intl.Segmenter & `ๆ` see full context
+      let look = i + 1;
+      while (look < line.length && /[ \t]/.test(line[look])) look += 1;
+      if (look < line.length && THAI_CHAR_RE.test(line[look])) {
+        script = 'th';
+      }
+    }
 
     if (
       scriptChunks.length > 0 &&
@@ -298,6 +313,10 @@ export function segmentLineForAutoDetect(
   for (const chunk of scriptChunks) {
     if (chunk.script === 'ko') {
       result.push({ text: chunk.text, lang: 'ko', isWordLike: true });
+      continue;
+    }
+    if (chunk.script === 'th') {
+      result.push({ text: chunk.text, lang: 'th', isWordLike: true });
       continue;
     }
     if (chunk.script === 'cjk') {
@@ -367,6 +386,7 @@ export function formatDetectedSummary(langs: DetectedLanguageId[]): {
     ko: 'ko-KR',
     ja: 'ja-JP',
     zh: 'zh-CN',
+    th: 'th-TH',
   };
 
   return {

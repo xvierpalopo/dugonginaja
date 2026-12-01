@@ -64,7 +64,7 @@ export function WelcomeView({
         </h1>
 
         <p className="mt-5 max-w-2xl text-base leading-relaxed text-[var(--ink-muted)] sm:text-lg">
-          Ketik lirik atau tempel tautan lagu favoritmu. Korea, Jepang, Mandarin, Inggris,
+          Ketik lirik atau tempel tautan lagu favoritmu. Korea, Jepang, Thailand, Mandarin, Inggris,
           Prancis, hingga Spanyol langsung terbaca santai sesuai irama.
         </p>
 
