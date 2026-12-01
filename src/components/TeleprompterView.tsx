@@ -495,11 +495,9 @@ export default function TeleprompterView({
                             const nextTok = seg.tokens[tIdx + 1];
                             const needsVisualGap = nextTok?.kind === 'word';
                             return (
-                              <span
-                                key={`tp-w-${seg.id}-${tok.word.wordIndex}-${tIdx}`}
-                                className={needsVisualGap ? 'mr-2' : undefined}
-                              >
-                                {tok.word.readingText}
+                              <span key={`tp-w-${seg.id}-${tok.word.wordIndex}-${tIdx}`}>
+                                <span>{tok.word.readingText}</span>
+                                {needsVisualGap ? ' ' : null}
                               </span>
                             );
                           }

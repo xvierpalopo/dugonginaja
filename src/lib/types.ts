@@ -8,7 +8,8 @@ export type SourceLanguageCode =
   | 'ko'
   | 'ja'
   | 'zh'
-  | 'th';
+  | 'th'
+  | 'tl';
 
 export type SourceLanguageSelection = 'auto' | SourceLanguageCode;
 

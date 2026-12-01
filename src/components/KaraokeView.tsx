@@ -80,7 +80,7 @@ interface PopularSongCard {
   thumbnailVideoId: string;
   title: string;
   artist: string;
-  category: 'K-Pop' | 'J-Pop' | 'T-Pop' | 'Barat' | 'Latin';
+  category: 'K-Pop' | 'J-Pop' | 'T-Pop' | 'OPM' | 'Barat' | 'Latin';
   durationText: string;
   durationSec: number;
   previewLine: string;
@@ -137,6 +137,42 @@ const POPULAR_SONG_CARDS: PopularSongCard[] = [
     lang: 'th',
   },
   {
+    id: 'lola-raining-manila',
+    videoId: 'dglBgJSMr-E',
+    thumbnailVideoId: 'dglBgJSMr-E',
+    title: 'Raining in Manila',
+    artist: 'Lola Amour',
+    category: 'OPM',
+    durationText: '04:53',
+    durationSec: 293,
+    previewLine: "It's been raining in Manila, hin di ka ba ni la la mig?",
+    lang: 'tl',
+  },
+  {
+    id: 'tj-palagi',
+    videoId: '908773h7OAM',
+    thumbnailVideoId: 'v82VtUUGFqk',
+    title: 'PALAGI',
+    artist: 'TJ Monterde',
+    category: 'OPM',
+    durationText: '03:41',
+    durationSec: 221,
+    previewLine: 'Hin di man a rao-a rao na na ka ngi ti',
+    lang: 'tl',
+  },
+  {
+    id: 'tmd-fontokmai',
+    videoId: 'm9h12tuUqGo',
+    thumbnailVideoId: 'ENnGPkhVu2g',
+    title: 'ฝนตกไหม',
+    artist: 'Three Man Down',
+    category: 'T-Pop',
+    durationText: '04:28',
+    durationSec: 268,
+    previewLine: 'fon tok ik leo, keun ni kong nao kwa keun nai nai',
+    lang: 'th',
+  },
+  {
     id: 'fonsi-despacito',
     videoId: '72UO0v5ESUo',
     thumbnailVideoId: 'kJQP7kiw5Fk',
@@ -163,11 +199,11 @@ const POPULAR_SONG_CARDS: PopularSongCard[] = [
 ];
 
 const TRENDING_SEARCH_PILLS = [
-  '5 Seconds of Summer Disconnected',
-  'Hearts2Hearts RUDE',
+  'Nobodyknows Heroes Come Back',
+  'Lola Amour Raining in Manila',
   'NONT TANONT โต๊ะริม',
+  'Hearts2Hearts RUDE',
   'YOASOBI Idol',
-  'Rosé APT',
 ];
 
 interface KaraokeViewProps {
@@ -388,7 +424,7 @@ export default function KaraokeView({
   const [searchQuery, setSearchQuery] = useState('');
   const [viewState, setViewState] = useState<'home' | 'results' | 'stage'>('home');
   const [homeTab, setHomeTab] = useState<'popular' | 'spotify'>('popular');
-  const [popularCategory, setPopularCategory] = useState<'Semua' | 'K-Pop' | 'J-Pop' | 'T-Pop' | 'Barat' | 'Latin'>('Semua');
+  const [popularCategory, setPopularCategory] = useState<'Semua' | 'K-Pop' | 'J-Pop' | 'T-Pop' | 'OPM' | 'Barat' | 'Latin'>('Semua');
   const [stageBackground, setStageBackground] = useState<'video_blur' | 'ambient' | 'plain'>('video_blur');
   const [ytFilter, setYtFilter] = useState<'all' | 'official'>('all');
   const [ytResults, setYtResults] = useState<YouTubeSearchResult[]>([]);
@@ -2035,7 +2071,7 @@ export default function KaraokeView({
 
             {homeTab === 'popular' ? (
               <div className="flex flex-wrap items-center gap-1.5">
-                {(['Semua', 'K-Pop', 'J-Pop', 'T-Pop', 'Barat', 'Latin'] as const).map((cat) => (
+                {(['Semua', 'K-Pop', 'J-Pop', 'T-Pop', 'OPM', 'Barat', 'Latin'] as const).map((cat) => (
                   <button
                     key={cat}
                     type="button"
@@ -2868,28 +2904,30 @@ export default function KaraokeView({
                             const nextTok = line.tokens[tIdx + 1];
                             const needsVisualGap = nextTok?.kind === 'word';
                             return (
-                              <span
-                                key={`k-w-${idx}-${tok.word.wordIndex}-${tIdx}`}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  const r = e.currentTarget.getBoundingClientRect();
-                                  setEditingWord({
-                                    word: tok.word,
-                                    rect: { top: r.bottom, left: r.left, width: r.width },
-                                  });
-                                }}
-                                title={`Klik kata untuk ubah ejaan "${tok.word.sourceText}"`}
-                                className={`inline rounded-md px-0.5 ${
-                                  isLightStage ? 'hover:bg-[#0E6370]/15' : 'hover:bg-[#167D8D]/30'
-                                } ${needsVisualGap ? 'mr-1.5' : ''} ${
-                                  tok.word.isCustomOverride
-                                    ? isLightStage
-                                      ? 'underline decoration-[#0E6370] decoration-dotted underline-offset-4'
-                                      : 'underline decoration-[#B9E4E8] decoration-dotted underline-offset-4'
-                                    : ''
-                                }`}
-                              >
-                                {tok.word.readingText}
+                              <span key={`k-w-${idx}-${tok.word.wordIndex}-${tIdx}`}>
+                                <span
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    const r = e.currentTarget.getBoundingClientRect();
+                                    setEditingWord({
+                                      word: tok.word,
+                                      rect: { top: r.bottom, left: r.left, width: r.width },
+                                    });
+                                  }}
+                                  title={`Klik kata untuk ubah ejaan "${tok.word.sourceText}"`}
+                                  className={`inline rounded-md px-0.5 ${
+                                    isLightStage ? 'hover:bg-[#0E6370]/15' : 'hover:bg-[#167D8D]/30'
+                                  } ${
+                                    tok.word.isCustomOverride
+                                      ? isLightStage
+                                        ? 'underline decoration-[#0E6370] decoration-dotted underline-offset-4'
+                                        : 'underline decoration-[#B9E4E8] decoration-dotted underline-offset-4'
+                                      : ''
+                                  }`}
+                                >
+                                  {tok.word.readingText}
+                                </span>
+                                {needsVisualGap ? ' ' : null}
                               </span>
                             );
                           })}

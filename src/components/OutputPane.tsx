@@ -149,27 +149,12 @@ export default function OutputPane({
                   const isBeingEdited = editingWord?.word.wordIndex === word.wordIndex;
 
                   return (
-                    <span
-                      key={`w-${para.paragraphIndex}-${word.wordIndex}-${tIdx}`}
-                      data-output-word-idx={word.wordIndex}
-                      onMouseEnter={() => onHoverWord(word.wordIndex)}
-                      onMouseLeave={() => onHoverWord(null)}
-                      onClick={(e) => {
-                        const r = e.currentTarget.getBoundingClientRect();
-                        setEditingWord({
-                          word,
-                          rect: {
-                            top: r.bottom,
-                            left: r.left,
-                            width: r.width,
-                          },
-                        });
-                      }}
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
+                    <span key={`wwrap-${para.paragraphIndex}-${word.wordIndex}-${tIdx}`}>
+                      <span
+                        data-output-word-idx={word.wordIndex}
+                        onMouseEnter={() => onHoverWord(word.wordIndex)}
+                        onMouseLeave={() => onHoverWord(null)}
+                        onClick={(e) => {
                           const r = e.currentTarget.getBoundingClientRect();
                           setEditingWord({
                             word,
@@ -179,22 +164,37 @@ export default function OutputPane({
                               width: r.width,
                             },
                           });
-                        }
-                      }}
-                      title={`Asal: ${word.sourceText}`}
-                      className={`inline rounded px-1 py-0.5 cursor-pointer transition-all ${
-                        needsVisualGap ? 'mr-1' : ''
-                      } ${
-                        word.isCustomOverride
-                          ? 'underline decoration-dotted decoration-[var(--accent)] underline-offset-4'
-                          : ''
-                      } ${
-                        isBeingEdited || isHighlighted
-                          ? 'bg-[var(--accent-tint)] text-[var(--accent-ink)] font-medium shadow-xs'
-                          : 'hover:bg-[var(--border)]/70'
-                      }`}
-                    >
-                      {word.readingText}
+                        }}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            const r = e.currentTarget.getBoundingClientRect();
+                            setEditingWord({
+                              word,
+                              rect: {
+                                top: r.bottom,
+                                left: r.left,
+                                width: r.width,
+                              },
+                            });
+                          }
+                        }}
+                        title={`Asal: ${word.sourceText}`}
+                        className={`inline rounded px-1 py-0.5 cursor-pointer transition-all ${
+                          word.isCustomOverride
+                            ? 'underline decoration-dotted decoration-[var(--accent)] underline-offset-4'
+                            : ''
+                        } ${
+                          isBeingEdited || isHighlighted
+                            ? 'bg-[var(--accent-tint)] text-[var(--accent-ink)] font-medium shadow-xs'
+                            : 'hover:bg-[var(--border)]/70'
+                        }`}
+                      >
+                        {word.readingText}
+                      </span>
+                      {needsVisualGap ? ' ' : null}
                     </span>
                   );
                 })}

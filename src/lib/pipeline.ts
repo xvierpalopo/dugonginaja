@@ -1,6 +1,7 @@
 import { ACTIVE_TARGET_PROFILE } from './languages';
 import { getKuromojiStatus, runStage1G2P, warmG2PEngine } from './g2p';
 import { chineseWordToEasyLyrics, hasHanzi } from './g2p/chinese';
+import { filipinoWordToEasyLyrics } from './g2p/filipino';
 import { katakanaToEasyLyrics } from './g2p/japanese';
 import { hasHangul, koreanWordToEasyLyrics } from './g2p/korean';
 import { hasThai, thaiWordToEasyLyrics } from './g2p/thai';
@@ -96,7 +97,8 @@ export async function runPhoneticPipeline(
     (w.lang === 'ko' && hasHangul(w.surface)) ||
     (w.lang === 'ja' && Boolean(w.nativeReading)) ||
     (w.lang === 'zh' && hasHanzi(w.surface)) ||
-    (w.lang === 'th' && hasThai(w.surface));
+    (w.lang === 'th' && hasThai(w.surface)) ||
+    (w.lang === 'tl' && /[a-zA-ZñÑ]/.test(w.surface));
 
   const ipaInputs = allWords.map((w) =>
     isDirectEasyWord(w) ? { ipa: '', lang: 'id' as const } : { ipa: w.ipa, lang: w.lang }
@@ -126,7 +128,9 @@ export async function runPhoneticPipeline(
             ? chineseWordToEasyLyrics(w.surface, readingStyle, w.ipa)
             : w.lang === 'th' && hasThai(w.surface)
               ? thaiWordToEasyLyrics(w.surface, readingStyle)
-              : null;
+              : w.lang === 'tl' && /[a-zA-ZñÑ]/.test(w.surface)
+                ? filipinoWordToEasyLyrics(w.surface, readingStyle)
+                : null;
 
     const readingText = isProtected
       ? w.surface

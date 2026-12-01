@@ -27,6 +27,7 @@ import {
   phonemizeJapaneseParagraph,
 } from './japanese';
 import { hasHangul, phonemizeKoreanWord } from './korean';
+import { filipinoWordToEasyLyrics, filipinoWordToIpa } from './filipino';
 import { hasThai, phonemizeThaiParagraph } from './thai';
 import { tokenizeParagraphs } from './tokenizer';
 
@@ -170,19 +171,29 @@ export async function runStage1G2P(
     lineGlobalOffset += line.length + 1;
   }
 
-  // Detect Korean/Japanese/Mandarin/Thai context so "Ubah Teks Inggris di Lagu Campuran" can pass English verbatim
+  // Detect Korean/Japanese/Mandarin/Thai/Filipino context so mixed English phrases can stay verbatim
   const hasAsianContext =
     selection === 'ko' ||
     selection === 'ja' ||
     selection === 'zh' ||
     selection === 'th' ||
+    selection === 'tl' ||
     lineSegmentsMeta.some((lm) =>
       lm.segGroups.some(
-        (g) => g.lang === 'ko' || g.lang === 'ja' || g.lang === 'zh' || g.lang === 'th'
+        (g) =>
+          g.lang === 'ko' ||
+          g.lang === 'ja' ||
+          g.lang === 'zh' ||
+          g.lang === 'th' ||
+          g.lang === 'tl'
       )
     );
   const preserveMixedEnglish = !convertEnglishInMixed && hasAsianContext;
   const isUntouchedMixedEnglish = (lang: DetectedLanguageId, surface: string): boolean => {
+    // Pure numeric tokens (e.g. `3`, `2`, `1`, `4`, `5`) inside mixed songs stay numeric (`3-2-1`, `4 kai`)
+    if (hasAsianContext && /^\d+(?:[.,:-]\d+)*$/.test(surface)) {
+      return true;
+    }
     if (!preserveMixedEnglish) return false;
     if (lang === 'en-us' || lang === 'en-gb') return true;
     if (
@@ -439,6 +450,34 @@ export async function runStage1G2P(
             surface: tok.text,
             ipa: '',
             lang: 'id',
+          });
+        }
+        continue;
+      }
+
+      if (group.lang === 'tl') {
+        for (const tok of wordTokens) {
+          const wIdx = tok.wordIndex!;
+          if (
+            protectedWordIndices.has(wIdx) ||
+            directReadingOverrides.has(wIdx) ||
+            /^\d+(?:[.,:-]\d+)*$/.test(tok.text)
+          ) {
+            lineWords.push({
+              wordIndex: wIdx,
+              surface: tok.text,
+              ipa: '',
+              lang: 'id',
+            });
+            continue;
+          }
+          detectedLangs.push('tl');
+          lineWords.push({
+            wordIndex: wIdx,
+            surface: tok.text,
+            ipa: filipinoWordToIpa(tok.text),
+            lang: 'tl',
+            nativeReading: filipinoWordToEasyLyrics(tok.text, 'santai'),
           });
         }
         continue;

@@ -1101,8 +1101,12 @@ function segmentThaiLine(line: string): IntlSegmentItem[] {
   return merged;
 }
 
-function isPureLatinOrDigit(text: string): boolean {
-  return /^[A-Za-z0-9'’-]+$/.test(text);
+function isPureLatinWord(text: string): boolean {
+  return /^[A-Za-z'’-]+$/.test(text) && /[A-Za-z]/.test(text);
+}
+
+function isPureNumericToken(text: string): boolean {
+  return /^\d+(?:[.,:-]\d+)*$/.test(text);
 }
 
 /**
@@ -1168,8 +1172,9 @@ export async function phonemizeThaiParagraph(
       prevThaiTracker.surface = segText.replace(/ๆ+$/, '');
     }
 
-    const isLatin = isPureLatinOrDigit(segText);
-    const langCode = isLatin ? 'en-us' : 'th';
+    const isLatinWord = isPureLatinWord(segText);
+    const isNumberToken = isPureNumericToken(segText);
+    const langCode = isLatinWord ? 'en-us' : isNumberToken ? 'id' : 'th';
 
     sourceTokens.push({
       kind: 'word',
@@ -1180,13 +1185,20 @@ export async function phonemizeThaiParagraph(
       detectedLang: langCode,
     });
 
-    if (isLatin) {
+    if (isLatinWord) {
       const ipa = await phonemizeSingleEspeakWord(segText, 'en-us');
       g2pWords.push({
         wordIndex: idx,
         surface: segText,
         ipa,
         lang: 'en-us',
+      });
+    } else if (isNumberToken) {
+      g2pWords.push({
+        wordIndex: idx,
+        surface: segText,
+        ipa: '',
+        lang: 'id',
       });
     } else {
       const nativeEasy = thaiWordToEasyLyrics(resolvedThaiSurface, 'santai');

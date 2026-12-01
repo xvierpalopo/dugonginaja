@@ -28,13 +28,20 @@ export async function processLyricsInBatches(
   const output: ProcessedLyricLine[] = [];
   const batchSize = 5;
 
-  // Preserve mixed-song context (Korean/Japanese/Mandarin/Thai + English) across separate 5-line batches
+  // Preserve mixed-song context (Korean/Japanese/Mandarin/Thai/Tagalog + English) across separate 5-line batches
   const hasAsianInSong =
     lang === 'ko' ||
     lang === 'ja' ||
     lang === 'zh' ||
     lang === 'th' ||
-    lines.some((l) => /[\uAC00-\uD7AF\u3040-\u30FF\u4E00-\u9FFF\u0E00-\u0E7F]/.test(l.originalLine));
+    lang === 'tl' ||
+    lines.some(
+      (l) =>
+        /[\uAC00-\uD7AF\u3040-\u30FF\u4E00-\u9FFF\u0E00-\u0E7F]/.test(l.originalLine) ||
+        /\b(ang|mga|hindi|ikaw|ako|naman|kahit|kasi|palagi|alaala|giliw|kumusta)\b/i.test(
+          l.originalLine
+        )
+    );
 
   onProgress(0, total);
 

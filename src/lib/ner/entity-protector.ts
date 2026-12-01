@@ -92,12 +92,15 @@ export async function detectProtectedWordIndices(
     const wordTokens = tokens.filter((t) => t.kind === 'word' && t.wordIndex !== null);
     if (wordTokens.length === 0) continue;
 
-    // Detect if the line is >60% ALL-CAPS shouting so we don't freeze shouting/title lines
+    // Detect if the line is >60% ALL-CAPS shouting or >=70% Title-Case song lyrics
+    // so we don't freeze shouting/title-cased English lyrics halfway via NER
     const alphaWords = wordTokens.filter((w) => /[A-Za-z]/.test(w.text));
     const allCapsCount = alphaWords.filter(
       (w) => w.text.length >= 2 && !/[a-z]/.test(w.text)
     ).length;
     const lineIsAllCaps = alphaWords.length >= 2 && allCapsCount / alphaWords.length > 0.6;
+    const titleCapCount = alphaWords.filter((w) => /^[A-Z]/.test(w.text)).length;
+    const lineIsTitleCase = alphaWords.length >= 3 && titleCapCount / alphaWords.length >= 0.7;
 
     // Map each wordIndex to its position in the line + whether it follows sentence-ending punct
     const afterBreakByWord = new Map<number, boolean>();
@@ -184,6 +187,7 @@ export async function detectProtectedWordIndices(
       const neverProtect =
         (!isCapitalized && !isCamelCase && !inCuratedDict) ||
         (lineIsAllCaps && !inCuratedDict) ||
+        (lineIsTitleCase && !inCuratedDict) ||
         (isAcronymCandidate(text) && !inCuratedDict) ||
         (isContraction && !inCuratedDict);
 

@@ -71,4 +71,16 @@ export const DEMO_LRC_TRACKS: DemoLrcTrack[] = [
 [00:10.00]ก็คิดถึงเธอ อยากรู้ว่าเธอน่ะเป็นเช่นไร
 [00:15.00]สวัสดีครับ วันนี้สบายดีไหม ไม่เป็นไรนะ`,
   },
+  {
+    id: 'demo-tl',
+    lang: 'auto',
+    shortLabel: 'Filipina',
+    title: 'Raining in Manila & Palagi (Demo Filipina)',
+    artist: 'Contoh Lirik Tagalog & Taglish',
+    durationSec: 22,
+    lrc: `[00:00.50]It's been raining in Manila, hindi ka ba nilalamig?
+[00:05.50]So, I'll be waiting in Manila kahit 'di ka na babalik
+[00:10.50]Hindi man araw-araw na nakangiti
+[00:15.50]Mga alaala'y ibabaon, kalakip ang tamis ng kahapon`,
+  },
 ];

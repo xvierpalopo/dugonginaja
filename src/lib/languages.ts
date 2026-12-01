@@ -49,6 +49,7 @@ export const SOURCE_LANGUAGE_CHOICES: {
   { code: 'ja', label: 'Jepang' },
   { code: 'zh', label: 'Mandarin' },
   { code: 'th', label: 'Thailand' },
+  { code: 'tl', label: 'Filipina' },
 ];
 
 export const SOURCE_LANGUAGES: LanguageOption[] = [
@@ -161,6 +162,17 @@ export const SOURCE_LANGUAGES: LanguageOption[] = [
     sampleText:
       'สวัสดีครับ วันนี้คิดถึงเธอมากเลย ไม่เป็นไรนะ ฉันอยู่ตรงนี้เสมอ',
   },
+  {
+    code: 'tl',
+    shortCode: 'TL',
+    label: 'Filipina',
+    nativeName: 'Filipino / Tagalog',
+    espeakVoice: 'tl',
+    speechLocale: 'fil-PH',
+    g2pEngineLabel: 'Filipino Easy Lyrics',
+    sampleText:
+      "Mahal kita, kumusta ka na? Mga alaala'y nasa puso ko pa rin habang umuulan sa Manila.",
+  },
 ];
 
 export const LANGUAGE_BY_CODE: Record<SourceLanguageCode, LanguageOption> =
@@ -218,5 +230,17 @@ export const QUICK_EXAMPLES: QuickExampleItem[] = [
     label: 'Campuran Thailand + Inggris',
     lang: 'auto',
     text: "รักเธอมากเลย tonight don't fade away\nขอแค่เธอยิ้มก็พอ I will be fine",
+  },
+  {
+    id: 'ex-tl',
+    label: 'Kalimat Filipina (Tagalog)',
+    lang: 'auto',
+    text: "Hindi man araw-araw na nakangiti\nMga alaala'y ibabaon, kalakip ang tamis ng kahapon",
+  },
+  {
+    id: 'ex-taglish-mix',
+    label: 'Campuran Filipina + Inggris',
+    lang: 'auto',
+    text: "It's been raining in Manila, hindi ka ba nilalamig?\nSo, I'll be waiting in Manila kahit 'di ka na babalik",
   },
 ];

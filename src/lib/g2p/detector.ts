@@ -1,8 +1,8 @@
 import type { DetectedLanguageId } from '../types';
 
-export type LatinLangCode = 'id' | 'en-us' | 'es' | 'fr-fr' | 'de' | 'it';
+export type LatinLangCode = 'id' | 'en-us' | 'es' | 'fr-fr' | 'de' | 'it' | 'tl';
 
-const LATIN_LANGS: LatinLangCode[] = ['id', 'en-us', 'es', 'fr-fr', 'de', 'it'];
+const LATIN_LANGS: LatinLangCode[] = ['id', 'en-us', 'es', 'fr-fr', 'de', 'it', 'tl'];
 
 // Strong Indonesian lexical anchors (strictly unambiguous vs English/Spanish/French/German/Italian)
 const ID_STRONG_WORDS = new Set([
@@ -44,7 +44,9 @@ const LEXICON: Record<LatinLangCode, Set<string>> = {
     'told', 'check', 'account', 'tell', 'before', 'everything',
     'a', 'life', 'web', 'cell', 'phone', 'call', 'calls', 'knows', 'up',
     'hashtag', 'disconnected', 'tangled', 'troubled', 'handled', 'muddled',
-    'twenty', 'called',
+    'twenty', 'called', 'stand', 'turn', 'noise', 'ready', 'hands',
+    'everybody', 'hero', 'back', 'count', 'gonna', 'show', 'real', 'proud',
+    'fade', 'wait', 'waiting', 'raining', 'manila', 'been', 'yes',
   ]),
   es: new Set([
     'el', 'la', 'los', 'las', 'un', 'una', 'de', 'del', 'y', 'o', 'que',
@@ -91,7 +93,34 @@ const LEXICON: Record<LatinLangCode, Set<string>> = {
     'italiana', 'buon', 'cibo', 'musica', 'cuore', 'amore', 'vita', 'sono',
     'siamo', 'sei', 'è', 'ho', 'hai', 'ha', 'abbiamo', 'mio', 'mia', 'tuo',
   ]),
+  tl: new Set([
+    'ako', 'ikaw', 'ka', 'mo', 'ko', 'siya', 'sya', 'niya', 'nya', 'kami',
+    'tayo', 'sila', 'natin', 'namin', 'ninyo', 'nyo', 'kayo', 'kanya', 'kaniya',
+    'ang', 'ng', 'mga', 'sa', 'nang', 'hindi', 'di', 'oo', 'ba', 'nga', 'na',
+    'pa', 'naman', 'din', 'rin', 'kasi', 'kung', 'kahit', 'dahil', 'sana',
+    'habang', 'kapag', 'basta', 'mahal', 'puso', 'giliw', 'salamat', 'kumusta',
+    'mabuhay', 'araw', 'gabi', 'buhay', 'taon', 'mundo', 'bayan', 'tahanan',
+    'alaala', 'kahapon', 'ngayon', 'bukas', 'palagi', 'wala', 'meron', 'may',
+    'dito', 'doon', 'diyan', 'saan', 'paano', 'pano', 'ano', 'sino', 'bakit',
+    'kailan', 'gusto', 'ayaw', 'alam', 'isip', 'pansin', 'tingin', 'lamang',
+    'lang', 'muna', 'tulad', 'parang', 'yung', 'yong', 'iyong', 'aking',
+    'ating', 'aming', 'sarili', 'nilalamig', 'maririnig', 'babalik', 'binigay',
+    'nakangiti', 'tampuhan', 'nanginginig', 'ito', 'eto', 'iyan', 'iyon',
+    'manhid', 'marupok', 'naririnig', 'umuulan', 'humihindi', 'kalakip',
+    'tamis', 'ibabaon', 'lilisan', 'lahat', 'pagmamahal', 'mabuting', 'tagalog',
+    'filipino', 'pilipino', 'pilipinas',
+  ]),
 };
+
+const TL_STRONG_ANCHORS = new Set([
+  'ako', 'ikaw', 'ko', 'mo', 'ka', 'ang', 'ng', 'mga', 'nang', 'hindi', 'oo',
+  'kahit', 'naman', 'kasi', 'natin', 'namin', 'kayo', 'siya', 'niya', 'lang',
+  'lamang', 'nga', 'ba', 'kung', 'dahil', 'habang', 'sana', 'mahal', 'puso',
+  'giliw', 'salamat', 'kumusta', 'mabuhay', 'palagi', 'paano', 'pano', 'saan',
+  'doon', 'noon', 'dito', 'diyan', 'yung', 'yong', 'iyong', 'aking', 'ating',
+  'nilalamig', 'maririnig', 'babalik', 'nanginginig', 'binigay', 'nakangiti',
+  'kalakip', 'kahapon', 'alaala', 'umuulan', 'tagalog', 'filipino', 'pilipino',
+]);
 
 const ORTHO_MARKERS: { lang: LatinLangCode; regex: RegExp; weight: number }[] = [
   { lang: 'es', regex: /[ñ¿¡áíóú]/i, weight: 3.5 },
@@ -114,6 +143,7 @@ export const DETECTED_LANG_LABELS: Record<DetectedLanguageId, string> = {
   ja: 'Jepang',
   zh: 'Mandarin',
   th: 'Thailand',
+  tl: 'Filipina',
 };
 
 export interface ScriptSegment {
@@ -149,6 +179,7 @@ export function detectLatinClauseLang(
     'fr-fr': 0,
     de: 0,
     it: 0,
+    tl: 0,
   };
   if (docLatinPrior) {
     scores[docLatinPrior] += 1.2;
@@ -156,8 +187,13 @@ export function detectLatinClauseLang(
 
   for (const w of words) {
     const root = w.replace(/'s$/, '');
+    const stemY = w.replace(/'[yt]$/, '');
     for (const code of LATIN_LANGS) {
-      if (LEXICON[code].has(w) || (root !== w && LEXICON[code].has(root))) {
+      if (
+        LEXICON[code].has(w) ||
+        (root !== w && LEXICON[code].has(root)) ||
+        (code === 'tl' && stemY !== w && LEXICON.tl.has(stemY))
+      ) {
         scores[code] += code === 'id' ? 2.6 : 2.2;
       }
     }
@@ -252,6 +288,65 @@ function splitMixedIndonesianLatin(
     }));
   }
 
+  // Split mixed Tagalog + English ("Taglish") runs when unambiguous Tagalog and English anchors coexist
+  if (idHits === 0) {
+    let tlHits = 0;
+    let enOnlyHits = 0;
+    const tlFlags: { raw: string; isSpace: boolean; isTl: boolean; isEn: boolean }[] = [];
+
+    for (const part of parts) {
+      if (!part) continue;
+      if (/^\s+$/.test(part)) {
+        tlFlags.push({ raw: part, isSpace: true, isTl: false, isEn: false });
+        continue;
+      }
+      const clean = normalizeWord(part.replace(/^[^\p{L}\p{N}’'`]+|[^\p{L}\p{N}’'`]+$/gu, ''));
+      const stemY = clean.replace(/'[yt]$/, '');
+      const root = clean.replace(/'s$/, '');
+      const isTl =
+        TL_STRONG_ANCHORS.has(clean) ||
+        TL_STRONG_ANCHORS.has(stemY) ||
+        part.replace(/[’‘`]/g, "'").toLowerCase() === "'di" ||
+        part.replace(/[’‘`]/g, "'").toLowerCase() === "'yong";
+      const isEn =
+        !isTl &&
+        clean.length > 0 &&
+        (LEXICON['en-us'].has(clean) ||
+          (root !== clean && LEXICON['en-us'].has(root)) ||
+          /(?:n't|'s|'ll|'re|'ve|'m|'d)$/i.test(clean));
+
+      if (isTl) tlHits += 1;
+      if (isEn) enOnlyHits += 1;
+      tlFlags.push({ raw: part, isSpace: false, isTl, isEn });
+    }
+
+    if (tlHits >= 1 && enOnlyHits >= 1) {
+      const runs: { text: string; lang: 'tl' | 'en-us' }[] = [];
+      for (const item of tlFlags) {
+        if (item.isSpace) {
+          if (runs.length > 0) runs[runs.length - 1].text += item.raw;
+          else runs.push({ text: item.raw, lang: 'en-us' });
+          continue;
+        }
+        const runLang: 'tl' | 'en-us' = item.isTl
+          ? 'tl'
+          : item.isEn
+            ? 'en-us'
+            : (runs[runs.length - 1]?.lang ?? 'tl');
+        if (runs.length > 0 && runs[runs.length - 1].lang === runLang) {
+          runs[runs.length - 1].text += item.raw;
+        } else {
+          runs.push({ text: item.raw, lang: runLang });
+        }
+      }
+      return runs.map((run) => ({
+        text: run.text,
+        lang: run.lang,
+        isWordLike: /[\p{L}\p{N}]/u.test(run.text),
+      }));
+    }
+  }
+
   return [
     {
       text: clauseText,
@@ -333,14 +428,24 @@ export function segmentLineForAutoDetect(
     }
 
     // Latin/punctuation chunk
-    if (overrideLang && overrideLang !== 'auto') {
+    if (overrideLang && overrideLang !== 'auto' && overrideLang !== 'tl') {
+      const latinLang: DetectedLanguageId =
+        (overrideLang === 'ko' ||
+          overrideLang === 'ja' ||
+          overrideLang === 'zh' ||
+          overrideLang === 'th') &&
+        /[A-Za-z]/.test(chunk.text)
+          ? 'en-us'
+          : overrideLang;
       result.push({
         text: chunk.text,
-        lang: overrideLang,
+        lang: latinLang,
         isWordLike: /[\p{L}\p{N}]/u.test(chunk.text),
       });
       continue;
     }
+
+    const effectivePrior = overrideLang === 'tl' ? 'tl' : docLatinPrior;
 
     // Split on major clause punctuation while preserving punctuation inside segments
     const subClauses = chunk.text.split(/([,.;!?¿¡\n]+)/);
@@ -349,12 +454,12 @@ export function segmentLineForAutoDetect(
       if (!part) continue;
       buf += part;
       if (/^[,.;!?¿¡\n]+$/.test(part)) {
-        result.push(...splitMixedIndonesianLatin(buf, docLatinPrior));
+        result.push(...splitMixedIndonesianLatin(buf, effectivePrior));
         buf = '';
       }
     }
     if (buf) {
-      result.push(...splitMixedIndonesianLatin(buf, docLatinPrior));
+      result.push(...splitMixedIndonesianLatin(buf, effectivePrior));
     }
   }
 
@@ -387,6 +492,7 @@ export function formatDetectedSummary(langs: DetectedLanguageId[]): {
     ja: 'ja-JP',
     zh: 'zh-CN',
     th: 'th-TH',
+    tl: 'fil-PH',
   };
 
   return {

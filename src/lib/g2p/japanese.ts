@@ -256,8 +256,12 @@ function isJapanesePunct(surface: string, pos: string): boolean {
   return /^[。、，．・！？「」『』（）()\[\]{}"'…—\-:;,.!?]+$/.test(surface);
 }
 
-function isPureLatinOrDigit(text: string): boolean {
-  return /^[A-Za-z0-9’'-]+$/.test(text);
+function isPureLatinWord(text: string): boolean {
+  return /^[A-Za-z’'-]+$/.test(text) && /[A-Za-z]/.test(text);
+}
+
+function isPureNumericToken(text: string): boolean {
+  return /^\d+(?:[.,:-]\d+)*$/.test(text);
 }
 
 interface MergedMorpheme {
@@ -319,32 +323,65 @@ export async function phonemizeJapaneseParagraph(
 
   if (tokenizer) {
     const rawTokens = tokenizer.tokenize(line);
-    for (const tok of rawTokens) {
-      const surface = tok.surface_form;
+    for (let rIdx = 0; rIdx < rawTokens.length; rIdx++) {
+      const tok = rawTokens[rIdx];
+      let surface = tok.surface_form;
       if (/^\s+$/.test(surface)) {
         merged.push({ surface, reading: '', isWord: false, isSpace: true });
         continue;
       }
+
+      // Re-join English contractions split by Kuromoji (e.g. `Hero` + `'` + `s` -> `Hero's`)
+      if (
+        /^[A-Za-z]+$/.test(surface) &&
+        rIdx + 2 < rawTokens.length &&
+        /^['’]$/.test(rawTokens[rIdx + 1].surface_form) &&
+        /^(s|m|re|ve|ll|d|t)$/i.test(rawTokens[rIdx + 2].surface_form)
+      ) {
+        surface = `${surface}${rawTokens[rIdx + 1].surface_form}${rawTokens[rIdx + 2].surface_form}`;
+        merged.push({ surface, reading: '', isWord: true, isSpace: false });
+        rIdx += 2;
+        continue;
+      }
+
+      // Fix common Kuromoji Kanji compound splits (`一人` -> ひとり, `二人` -> ふたり)
+      const nextTok = rawTokens[rIdx + 1];
+      if (
+        (surface === '一' || surface === '二') &&
+        nextTok?.surface_form === '人' &&
+        rawTokens[rIdx + 2]?.surface_form !== '目'
+      ) {
+        const mergedSurf = `${surface}${nextTok.surface_form}`;
+        const mergedRead = surface === '一' ? 'ヒトリ' : 'フタリ';
+        merged.push({ surface: mergedSurf, reading: mergedRead, isWord: true, isSpace: false });
+        rIdx += 1;
+        continue;
+      }
+
       if (isJapanesePunct(surface, tok.pos)) {
         merged.push({ surface, reading: '', isWord: false, isSpace: false });
         continue;
       }
 
-      // Particle reading fixes + Kanji lexicon fallback for rare/unknown Kanji
+      // Particle & common lyric Kanji reading fixes + Kanji lexicon fallback
       let reading =
         tok.pronunciation || tok.reading || lookupKanjiReading(surface, kanjiLexicon);
       if (tok.pos === '助詞') {
         if (surface === 'は') reading = 'ワ';
         else if (surface === 'へ') reading = 'エ';
         else if (surface === 'を') reading = 'オ';
+      } else if (surface === '皆' && reading === 'カイ') {
+        reading = 'ミナ';
       }
 
       // Merge auxiliary verbs / inflectional endings (ます, ました, て, た, ない, etc.) onto preceding word
       const shouldMergeWithPrev =
         merged.length > 0 &&
         merged[merged.length - 1].isWord &&
-        !isPureLatinOrDigit(merged[merged.length - 1].surface) &&
-        !isPureLatinOrDigit(surface) &&
+        !isPureLatinWord(merged[merged.length - 1].surface) &&
+        !isPureNumericToken(merged[merged.length - 1].surface) &&
+        !isPureLatinWord(surface) &&
+        !isPureNumericToken(surface) &&
         (tok.pos === '助動詞' ||
           (tok.pos === '助詞' && tok.pos_detail_1 === '接続助詞' && /^(て|で|ば|たら)$/.test(surface)) ||
           (tok.pos === '動詞' && tok.pos_detail_1 === '非自立'));
@@ -406,19 +443,22 @@ export async function phonemizeJapaneseParagraph(
       });
     } else {
       const idx = wordIdx++;
+      const isLatinWord = isPureLatinWord(item.surface);
+      const isNumberToken = isPureNumericToken(item.surface);
+
       sourceTokens.push({
         kind: 'word',
         text: item.surface,
         startOffset: globalLineOffset + actualStart,
         endOffset: globalLineOffset + actualEnd,
         wordIndex: idx,
-        detectedLang: 'ja',
+        detectedLang: isLatinWord ? 'en-us' : isNumberToken ? 'id' : 'ja',
       });
 
       let ipa = '';
-      if (isPureLatinOrDigit(item.surface)) {
+      if (isLatinWord) {
         ipa = await phonemizeSingleEspeakWord(item.surface, 'en-us');
-      } else {
+      } else if (!isNumberToken) {
         ipa = katakanaToIpa(item.reading);
       }
 
@@ -426,8 +466,8 @@ export async function phonemizeJapaneseParagraph(
         wordIndex: idx,
         surface: item.surface,
         ipa,
-        lang: isPureLatinOrDigit(item.surface) ? 'en-us' : 'ja',
-        nativeReading: isPureLatinOrDigit(item.surface) ? undefined : item.reading,
+        lang: isLatinWord ? 'en-us' : isNumberToken ? 'id' : 'ja',
+        nativeReading: isLatinWord || isNumberToken ? undefined : item.reading,
       });
     }
   }

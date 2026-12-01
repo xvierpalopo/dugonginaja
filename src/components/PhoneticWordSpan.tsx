@@ -34,41 +34,42 @@ export default function PhoneticWordSpan({
   const interactive = Boolean(onClickWord || onHoverWord);
 
   return (
-    <span
-      data-output-word-idx={word.wordIndex}
-      onMouseEnter={onHoverWord ? () => onHoverWord(word.wordIndex) : undefined}
-      onMouseLeave={onHoverWord ? () => onHoverWord(null) : undefined}
-      onClick={
-        onClickWord
-          ? (e) => {
-              e.stopPropagation();
-              onClickWord(word.sourceText);
-            }
-          : undefined
-      }
-      role={onClickWord ? 'button' : undefined}
-      tabIndex={onClickWord ? 0 : undefined}
-      onKeyDown={
-        onClickWord
-          ? (e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
+    <>
+      <span
+        data-output-word-idx={word.wordIndex}
+        onMouseEnter={onHoverWord ? () => onHoverWord(word.wordIndex) : undefined}
+        onMouseLeave={onHoverWord ? () => onHoverWord(null) : undefined}
+        onClick={
+          onClickWord
+            ? (e) => {
+                e.stopPropagation();
                 onClickWord(word.sourceText);
               }
-            }
-          : undefined
-      }
-      title={onClickWord ? `Klik untuk dengar: "${word.sourceText}"` : undefined}
-      className={`inline-flex flex-col items-start align-baseline px-0.5 -mx-0.5 rounded-[3px] transition-colors ${
-        interactive ? 'cursor-pointer' : ''
-      } ${needsVisualGap ? 'mr-1.5' : ''} ${
-        isHighlighted
-          ? 'bg-[var(--accent-tint)] outline outline-1 outline-[var(--accent-border)]'
-          : onClickWord
-            ? 'hover:bg-[var(--surface-subtle)]'
-            : ''
-      }`}
-    >
+            : undefined
+        }
+        role={onClickWord ? 'button' : undefined}
+        tabIndex={onClickWord ? 0 : undefined}
+        onKeyDown={
+          onClickWord
+            ? (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onClickWord(word.sourceText);
+                }
+              }
+            : undefined
+        }
+        title={onClickWord ? `Klik untuk dengar: "${word.sourceText}"` : undefined}
+        className={`inline-flex flex-col items-start align-baseline px-0.5 -mx-0.5 rounded-[3px] transition-colors ${
+          interactive ? 'cursor-pointer' : ''
+        } ${
+          isHighlighted
+            ? 'bg-[var(--accent-tint)] outline outline-1 outline-[var(--accent-border)]'
+            : onClickWord
+              ? 'hover:bg-[var(--surface-subtle)]'
+              : ''
+        }`}
+      >
       <span>
         {word.syllables.map((syll, sIdx) => {
           const isStressed = syll.stressed;
@@ -122,6 +123,8 @@ export default function PhoneticWordSpan({
           /{word.ipa}/
         </span>
       ) : null}
-    </span>
+      </span>
+      {needsVisualGap ? ' ' : null}
+    </>
   );
 }

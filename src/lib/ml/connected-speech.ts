@@ -102,7 +102,7 @@ function matchPhraseSlang(
     const replacement = LYRIC_SLANG_PHRASES[key];
     if (
       replacement &&
-      words.some((w) => ['en-us', 'en-gb', 'ko', 'ja', 'zh', 'th'].includes(w.word.detectedLang))
+      words.some((w) => ['en-us', 'en-gb', 'ko', 'ja', 'zh', 'th', 'tl'].includes(w.word.detectedLang))
     ) {
       let sourceText = '';
       for (let j = startIdx; j <= endIdx; j++) {
@@ -148,7 +148,7 @@ export function applyConnectedSpeech(
 
       const singleKey = cleanLookup(t0.word.sourceText);
       const singleSlang = LYRIC_SLANG_WORDS[singleKey];
-      if (singleSlang && ['en-us', 'en-gb', 'ko', 'ja', 'zh', 'th'].includes(t0.word.detectedLang)) {
+      if (singleSlang && ['en-us', 'en-gb', 'ko', 'ja', 'zh', 'th', 'tl'].includes(t0.word.detectedLang)) {
         const readingText = applySourceCase(singleSlang, t0.word.sourceText);
         result.push(buildSimpleWordToken(t0, readingText));
         i += 1;
