@@ -99,9 +99,9 @@ export default function TopBar({
           title="Kembali ke beranda utama"
         >
           <img
-            src="/logo.svg"
+            src="/logo.jpeg"
             alt="DugonginAja"
-            className="h-8 w-8 rounded-full shadow-xs"
+            className="brand-logo h-8 w-8 rounded-xl"
           />
           <span className="font-display text-sm font-extrabold tracking-tight text-[var(--ink)] sm:text-base">
             DugonginAja

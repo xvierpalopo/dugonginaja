@@ -2010,7 +2010,7 @@ export default function KaraokeView({
                     key={card.id}
                     type="button"
                     onClick={() => handleSelectPopularCard(card)}
-                    className="ocean-glass group flex cursor-pointer flex-col overflow-hidden rounded-3xl text-left transition-all hover:-translate-y-1 hover:border-[#167D8D]/50"
+                    className="reveal-on-scroll ocean-glass group flex cursor-pointer flex-col overflow-hidden rounded-3xl text-left transition-all hover:-translate-y-1.5 hover:-rotate-1 hover:border-[#167D8D]/50"
                   >
                     <div className="relative aspect-video w-full overflow-hidden bg-[#071B2B]">
                       <img
@@ -2392,6 +2392,12 @@ export default function KaraokeView({
                   <Home size={13} strokeWidth={1.75} />
                   <span>Beranda</span>
                 </button>
+
+                <img
+                  src="/logo.jpeg"
+                  alt="DugonginAja"
+                  className="brand-logo hidden h-8 w-8 shrink-0 rounded-xl sm:block"
+                />
 
                 {trackMeta.artworkUrl ? (
                   <img

@@ -58,9 +58,9 @@ export function WelcomeView({
           {/* Emblem + Wordmark */}
           <div className="mb-6 flex items-center gap-3">
             <img
-              src="/logo.svg"
+              src="/logo.jpeg"
               alt="Logo DugonginAja"
-              className="h-12 w-12 rounded-2xl shadow-sm"
+              className="brand-logo h-12 w-12 rounded-2xl"
             />
             <div className="text-left">
               <span className="font-display block text-lg font-extrabold tracking-tight text-[var(--ink)]">

@@ -1,9 +1,27 @@
 @import "tailwindcss";
 
-@theme inline {
-  --font-sans: var(--font-jakarta), var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-display: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+@theme {
+  --font-sans: 'Helvetica', 'Helvetica Neue', Arial, sans-serif;
+  --font-display: 'Helvetica', 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'Helvetica', 'Helvetica Neue', Arial, sans-serif;
+}
+
+@layer base {
+  html,
+  body,
+  button,
+  input,
+  textarea,
+  select {
+    font-family: 'Helvetica', 'Helvetica Neue', Arial, sans-serif;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    letter-spacing: -0.025em;
+  }
 }
 
 :root,
@@ -57,13 +75,55 @@ html,
 body {
   background-color: var(--bg);
   color: var(--ink);
-  font-family: var(--font-sans);
   min-height: 100%;
   overscroll-behavior: none;
 }
 
-.font-display {
-  font-family: var(--font-display);
+/* Brand logo frame (use with rounded-xl / rounded-2xl) */
+.brand-logo {
+  object-fit: cover;
+  border: 1px solid rgba(185, 228, 232, 0.4);
+  box-shadow: 0 0 18px -3px rgba(22, 125, 141, 0.55);
+}
+
+/* Squishy spring press on every enabled button */
+button:not(:disabled) {
+  transition:
+    transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1),
+    translate 0.28s cubic-bezier(0.34, 1.56, 0.64, 1),
+    rotate 0.28s cubic-bezier(0.34, 1.56, 0.64, 1),
+    scale 0.28s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 0.2s ease,
+    color 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    opacity 0.2s ease;
+}
+
+button:not(:disabled):active {
+  transform: scale(0.95);
+}
+
+/* Scroll-reveal: progressive enhancement, no JS (cards stay visible where unsupported) */
+@keyframes dugongReveal {
+  from {
+    opacity: 0;
+    translate: 0 18px;
+  }
+}
+
+@supports (animation-timeline: view()) {
+  .reveal-on-scroll {
+    animation: dugongReveal linear backwards;
+    animation-timeline: view();
+    animation-range: entry 0% entry 40%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal-on-scroll {
+    animation: none;
+  }
 }
 
 /* Ocean Liquid Glass surfaces */
@@ -99,7 +159,7 @@ body {
 }
 
 .ocean-pill-btn:active {
-  transform: scale(0.97);
+  transform: scale(0.95);
 }
 
 .ocean-active-pill {
