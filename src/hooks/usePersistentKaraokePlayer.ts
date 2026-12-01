@@ -1791,22 +1791,6 @@ export function usePersistentKaraokePlayer({
     setOffsetSec((prev) => Math.round((prev + deltaSec) * 10) / 10);
   }, []);
 
-  const handleAlignToVocalIntro = useCallback(() => {
-    const firstLineTime = displayLines[0]?.timeSec ?? 0;
-    if (playbackTime > 1.5) {
-      // Shift LRC clock so the first lyric entry aligns immediately at current playback position
-      const next = Math.round((firstLineTime - playbackTime) * 10) / 10;
-      setOffsetSec(next);
-      return;
-    }
-    if (adaptiveSyncInfo.durationDiffSec > 8) {
-      // Pre-shift for long MV intro when listener is still near 0:00
-      setOffsetSec(Math.round(-adaptiveSyncInfo.durationDiffSec * 10) / 10);
-      return;
-    }
-    setOffsetSec(Math.round((firstLineTime - playbackTime) * 10) / 10);
-  }, [displayLines, playbackTime, adaptiveSyncInfo.durationDiffSec]);
-
   const activeLineIdx = useMemo(
     () => findActiveLineIndex(displayLines, playbackTime, offsetSec),
     [displayLines, playbackTime, offsetSec]
@@ -1858,7 +1842,6 @@ export function usePersistentKaraokePlayer({
     autoTempoScale,
     setAutoTempoScale,
     adaptiveSyncInfo,
-    handleAlignToVocalIntro,
     volume,
     muted,
     audioRef,

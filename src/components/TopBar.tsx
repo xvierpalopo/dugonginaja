@@ -20,7 +20,6 @@ import type {
   SpotifyCurrentlyPlaying,
   SpotifyUserProfile,
 } from '@/lib/types';
-import { SpotifyMarkIcon } from './BrandIcons';
 import { SpotifyIcon } from './icons/SpotifyIcon';
 import {
   ArcModalDialog,
@@ -330,7 +329,7 @@ export default function TopBar({
               onClick={handleSpotifyConnectClick}
               className="ocean-pill-btn flex w-full cursor-pointer items-center justify-center gap-2.5 border border-[#1DB954] bg-[#1DB954] px-4 py-3 text-sm font-bold tracking-wide text-[#000000] transition hover:bg-[#1ED760] dark:border-[#1DB954]/40 dark:bg-white/[0.05] dark:text-white dark:shadow-[0_0_20px_rgba(29,185,84,0.15)] dark:hover:border-[#1DB954]/70 dark:hover:bg-white/[0.09]"
             >
-              <SpotifyMarkIcon className="h-5 w-5 shrink-0 fill-current text-[#000000] dark:text-[#1DB954]" />
+              <SpotifyIcon size={20} />
               <span>Hubungkan Akun Spotify</span>
             </motion.button>
 

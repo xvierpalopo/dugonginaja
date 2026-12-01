@@ -307,7 +307,6 @@ export default function KaraokeView({
     autoTempoScale,
     setAutoTempoScale,
     adaptiveSyncInfo,
-    handleAlignToVocalIntro,
     audioFileName,
     ytVideoId,
     ytError,
@@ -1067,19 +1066,6 @@ export default function KaraokeView({
         </div>
 
         <div className="mt-2 space-y-1.5">
-          <button
-            type="button"
-            onClick={handleAlignToVocalIntro}
-            className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-2xl px-3 py-2 text-xs font-medium ${
-              isLightStage
-                ? 'bg-[#EEF7F8] text-[#0E6370] hover:bg-[#E2F1F3]'
-                : 'bg-white/[0.04] text-[#F8FAFC] hover:bg-white/[0.08]'
-            }`}
-          >
-            <span>Sesuaikan dengan Intro Video</span>
-            <span className="text-[10.5px] opacity-75">Vokal #1</span>
-          </button>
-
           {adaptiveSyncInfo.hasDurationMismatch ? (
             <button
               type="button"
@@ -2603,7 +2589,7 @@ export default function KaraokeView({
                 </div>
               </div>
 
-              {/* Adaptive Sync Bar: Tempo Scaling Badge, Source Chip, Quick +/-0.5s, and Vocal Intro Align */}
+              {/* Adaptive Sync Bar: Tempo Scaling Badge, Source Chip, Quick +/-0.5s */}
               {(syncSource === 'youtube' ||
                 syncSource === 'audio' ||
                 trackMeta.sourceLabel === 'YouTube Captions' ||
@@ -2683,23 +2669,6 @@ export default function KaraokeView({
                       +0.5s
                     </button>
                   </div>
-
-                  {syncSource === 'youtube' || syncSource === 'audio' ? (
-                    <motion.button
-                      type="button"
-                      data-testid="align-intro-button"
-                      whileTap={{ scale: PRESS_SCALE }}
-                      onClick={handleAlignToVocalIntro}
-                      title="Klik saat penyanyi mulai masuk agar lirik sejajar dengan intro video"
-                      className={`ocean-pill-btn inline-flex h-7 cursor-pointer items-center border px-2.5 text-[11px] font-semibold backdrop-blur-md ${
-                        isLightStage
-                          ? 'border-[var(--border)] bg-white/75 text-[#0E6370] hover:border-[#0E6370]/45'
-                          : 'border-white/12 bg-[#0B0D13]/75 text-[#F8FAFC] hover:border-[#38BDF8]/45'
-                      }`}
-                    >
-                      <span>Sesuaikan dengan Intro Video</span>
-                    </motion.button>
-                  ) : null}
                 </div>
               ) : null}
 

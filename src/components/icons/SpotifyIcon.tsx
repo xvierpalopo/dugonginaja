@@ -1,27 +1,29 @@
+import React from 'react';
+
 interface SpotifyIconProps {
   className?: string;
+  size?: number;
 }
 
-/**
- * Standalone Spotify mark: official #1DB954 disc with three dark sound arcs.
- * Colors are hard-coded (not currentColor) so it renders identically in every theme and parent.
- */
-export function SpotifyIcon({ className = 'h-5 w-5' }: SpotifyIconProps) {
+/** Official Spotify mark on a 168x168 viewBox; colors are fixed so it looks identical in every theme. */
+export const SpotifyIcon: React.FC<SpotifyIconProps> = ({ className = '', size = 20 }) => {
   return (
     <svg
-      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      viewBox="0 0 168 168"
       fill="none"
-      role="img"
-      aria-label="Spotify"
-      className={`shrink-0 ${className}`}
+      xmlns="http://www.w3.org/2000/svg"
+      className={`shrink-0 aspect-square overflow-hidden ${className}`}
+      aria-hidden="true"
     >
-      <circle cx="12" cy="12" r="11" fill="#1DB954" />
+      <circle cx="84" cy="84" r="84" fill="#1DB954" />
       <path
-        d="M16.92 16.06a.82.82 0 0 1-1.13.27c-3.1-1.89-7-2.32-11.6-1.27a.82.82 0 1 1-.37-1.6c5.03-1.15 9.34-.65 12.83 1.48.39.24.51.74.27 1.12Zm1.31-2.92a1.03 1.03 0 0 1-1.42.34c-3.55-2.18-8.96-2.81-13.16-1.54a1.03 1.03 0 1 1-.6-1.97c4.8-1.46 10.76-.75 14.84 1.76.48.29.63.93.34 1.41Zm.11-3.04C14.08 7.57 7.06 7.34 3 8.57a1.24 1.24 0 0 1-.72-2.37c4.66-1.42 12.41-1.14 17.32 1.77a1.24 1.24 0 0 1-1.26 2.13Z"
-        fill="#090A0F"
+        d="M120.2 121.8c-1.5 2.5-4.8 3.3-7.3 1.8-20-12.2-45.2-15-74.9-8.2-2.9.7-5.7-1.1-6.4-4-.7-2.9 1.1-5.7 4-6.4 32.5-7.4 60.3-4.2 82.8 9.5 2.5 1.5 3.3 4.8 1.8 7.3zm10-22.3c-1.9 3.1-6 4-9.1 2.2-22.9-14.1-57.8-18.2-84.9-9.9-3.5 1.1-7.2-.9-8.3-4.4-1.1-3.5.9-7.2 4.4-8.3 31-9.4 69.4-4.8 95.7 11.3 3.1 1.9 4 6 2.2 9.1zm.9-23.2C103.7 60 56.6 58.4 29.3 66.7c-4.2 1.3-8.6-1.1-9.9-5.3-1.3-4.2 1.1-8.6 5.3-9.9 31.4-9.5 83.4-7.7 115.4 11.3 3.8 2.2 5 7.2 2.7 11-2.2 3.8-7.2 5-11.7 2.5z"
+        fill="#FFFFFF"
       />
     </svg>
   );
-}
+};
 
 export default SpotifyIcon;
