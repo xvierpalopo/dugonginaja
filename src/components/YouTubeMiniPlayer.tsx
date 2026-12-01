@@ -24,6 +24,7 @@ interface YouTubeMiniPlayerProps {
   volume: number;
   muted: boolean;
   visible: boolean;
+  theme?: 'light' | 'dark';
   onToggleVisible: () => void;
   onTimeUpdate: (seconds: number) => void;
   onPlayingChange: (playing: boolean) => void;
@@ -69,6 +70,7 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
       volume,
       muted,
       visible,
+      theme = 'dark',
       onToggleVisible,
       onTimeUpdate,
       onPlayingChange,
@@ -305,6 +307,8 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
 
     if (!videoId) return null;
 
+    const isLight = theme === 'light';
+
     // Keep iframe mounted at full playable size when collapsed (`Tutup`) so audio continues cleanly without interrupting playback
     return (
       <div
@@ -312,13 +316,25 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
         aria-hidden={!visible}
         className={
           visible
-            ? 'fixed bottom-24 right-4 sm:right-6 z-30 w-[290px] sm:w-[320px] max-w-[calc(100vw-24px)] rounded-3xl ocean-glass-dark text-[#FFFDF9] overflow-hidden transition-all duration-200 opacity-100 scale-100'
+            ? `fixed bottom-24 right-4 sm:right-6 z-30 w-[290px] sm:w-[320px] max-w-[calc(100vw-24px)] rounded-3xl overflow-hidden transition-all duration-200 opacity-100 scale-100 ${
+                isLight ? 'ocean-glass text-[#071B2B]' : 'ocean-glass-dark text-[#FFFDF9]'
+              }`
             : 'fixed bottom-24 right-4 sm:right-6 -z-10 w-[290px] sm:w-[320px] max-w-[calc(100vw-24px)] rounded-3xl overflow-hidden opacity-0 pointer-events-none scale-95 transition-all duration-200'
         }
       >
         {visible ? (
-          <div className="px-3.5 py-2 flex items-center justify-between gap-2 border-b border-[#B9E4E8]/15 bg-[#071B2B]/90">
-            <span className="text-[11px] font-semibold text-[#B9E4E8] truncate min-w-0 flex-1">
+          <div
+            className={`px-3.5 py-2 flex items-center justify-between gap-2 border-b ${
+              isLight
+                ? 'border-[var(--border)] bg-[#FFFDF9]/90'
+                : 'border-[#B9E4E8]/15 bg-[#071B2B]/90'
+            }`}
+          >
+            <span
+              className={`text-[11px] font-semibold truncate min-w-0 flex-1 ${
+                isLight ? 'text-[#071B2B]' : 'text-[#B9E4E8]'
+              }`}
+            >
               {title || 'Video Musik'}
               {ready ? '' : ' (memuat)'}
             </span>
@@ -326,7 +342,11 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
               type="button"
               onClick={onToggleVisible}
               title="Sembunyikan Video"
-              className="shrink-0 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-[#B9E4E8]/80 hover:bg-[#167D8D]/25 hover:text-[#FFFDF9] focus:outline-none cursor-pointer"
+              className={`shrink-0 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold focus:outline-none cursor-pointer ${
+                isLight
+                  ? 'text-[#0E6370] hover:bg-[#0E6370]/10'
+                  : 'text-[#B9E4E8]/80 hover:bg-[#167D8D]/25 hover:text-[#FFFDF9]'
+              }`}
             >
               <EyeOff size={12} strokeWidth={1.75} />
               <span>Tutup</span>

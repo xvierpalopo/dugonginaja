@@ -4,42 +4,34 @@ import type { CSSProperties } from 'react';
 
 interface SoundwaveRibbonProps {
   isPlaying: boolean;
-  sourceLabel?: string;
+  theme?: 'light' | 'dark';
 }
 
-const WAVE_BARS = Array.from({ length: 26 }, (_, idx) => {
-  const normalized = Math.sin((idx / 25) * Math.PI);
-  const heightPct = 36 + Math.round(normalized * 62);
-  const duration = 0.78 + ((idx * 17) % 9) * 0.09;
-  const delay = -((idx * 0.11) % 1.2);
+const WAVE_BARS = Array.from({ length: 42 }, (_, idx) => {
+  const normalized = Math.sin((idx / 41) * Math.PI);
+  const edgeWave = 0.72 + 0.28 * Math.sin(idx * 0.65);
+  const heightPct = Math.round((26 + normalized * 66) * edgeWave);
+  const duration = 0.85 + ((idx * 13) % 11) * 0.1;
+  const delay = -((idx * 0.14) % 1.4);
   return {
     id: idx,
-    heightPct,
+    heightPct: Math.min(96, Math.max(22, heightPct)),
     duration: `${duration.toFixed(2)}s`,
     delay: `${delay.toFixed(2)}s`,
   };
 });
 
-export function SoundwaveRibbon({ isPlaying, sourceLabel = 'Musik' }: SoundwaveRibbonProps) {
+export function SoundwaveRibbon({ isPlaying, theme = 'dark' }: SoundwaveRibbonProps) {
+  const isLight = theme === 'light';
+
   return (
     <div
-      className={`ocean-glass-dark mx-auto flex w-full max-w-2xl items-center justify-between gap-4 rounded-full px-4 py-2 text-[#FFFDF9] ${
-        isPlaying ? 'visualizer-active' : 'visualizer-paused'
+      aria-hidden="true"
+      className={`pointer-events-none absolute inset-0 z-[1] flex items-end justify-center overflow-hidden transition-opacity duration-500 ${
+        isPlaying ? 'visualizer-active opacity-100' : 'visualizer-paused opacity-55'
       }`}
-      aria-label={isPlaying ? 'Visualizer audio aktif' : 'Visualizer audio dijeda'}
     >
-      <div className="flex shrink-0 items-center gap-2">
-        <span
-          className={`h-2 w-2 rounded-full transition-colors duration-300 ${
-            isPlaying ? 'bg-[#B9E4E8] shadow-[0_0_10px_#B9E4E8]' : 'bg-[#B9E4E8]/35'
-          }`}
-        />
-        <span className="text-[11px] font-semibold tracking-wide text-[#B9E4E8]">
-          {isPlaying ? 'Audio Aktif' : 'Audio Dijeda'}
-        </span>
-      </div>
-
-      <div className="flex h-6 flex-1 items-end justify-center gap-1 overflow-hidden">
+      <div className="flex h-[74%] w-full items-end justify-between gap-1.5 px-2 pb-16 blur-xl sm:gap-2.5 sm:px-6 sm:blur-2xl">
         {WAVE_BARS.map((bar) => (
           <span
             key={bar.id}
@@ -50,16 +42,22 @@ export function SoundwaveRibbon({ isPlaying, sourceLabel = 'Musik' }: SoundwaveR
                 '--wave-delay': bar.delay,
               } as CSSProperties
             }
-            className={`wave-bar w-1 rounded-full ${
-              bar.id % 3 === 0 ? 'bg-[#B9E4E8]' : 'bg-[#167D8D]'
+            className={`wave-bar flex-1 rounded-full ${
+              isLight
+                ? bar.id % 3 === 0
+                  ? 'bg-[#0E6370]/25'
+                  : bar.id % 2 === 0
+                    ? 'bg-[#38BDF8]/28'
+                    : 'bg-[#167D8D]/20'
+                : bar.id % 3 === 0
+                  ? 'bg-[#67E8F9]/26'
+                  : bar.id % 2 === 0
+                    ? 'bg-[#38BDF8]/24'
+                    : 'bg-[#167D8D]/34'
             }`}
           />
         ))}
       </div>
-
-      <span className="shrink-0 rounded-full border border-[#B9E4E8]/20 bg-[#167D8D]/25 px-2.5 py-0.5 text-[11px] font-medium text-[#FFFDF9]/90">
-        {sourceLabel}
-      </span>
     </div>
   );
 }

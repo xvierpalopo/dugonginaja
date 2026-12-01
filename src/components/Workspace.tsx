@@ -613,6 +613,8 @@ export default function Workspace() {
           ) : (
             <main className="relative z-10 w-full flex-1">
               <KaraokeView
+                theme={theme}
+                onToggleTheme={handleToggleTheme}
                 selectedLang={selectedLang}
                 onSelectLang={setSelectedLang}
                 readingStyle={readingStyle}

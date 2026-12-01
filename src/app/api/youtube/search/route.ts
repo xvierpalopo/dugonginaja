@@ -13,16 +13,17 @@ interface RawCandidate extends YouTubeSearchResult {
 const NOISE_TITLE_RE =
   /\b(reaction|reacts\s+to|podcast|tutorial|guitar\s+lesson|piano\s+lesson|interview|explained|review|breakdown|unboxing|vlog|1\s*hour|full\s*album)\b/i;
 const LIVE_OR_KARAOKE_TITLE_RE =
-  /\b(karaoke|instrumental|minus\s*one|live|concert|vevo\s*certified|fancam|session|cover|acoustic|sped\s*up|slowed|nightcore|remix)\b/i;
+  /\b(karaoke|instrumental|minus\s*one|live|concert|vevo\s*certified|fancam|session|cover|acoustic|sped\s*up|slowed|nightcore|remix|the\s+first\s+take|home\s+take|choreography|dance\s+practice)\b/i;
 const STUDIO_AUDIO_RE =
   /\b(official\s*audio|provided\s+to\s+youtube|auto-generated\s+by\s+youtube)\b/i;
 const TOPIC_AUTHOR_RE = /\s-\sTopic$/i;
 const LYRIC_VIDEO_RE =
-  /\b((official\s*)?lyrics?(\s*video)?|color\s*coded|easy\s*lyrics|lirik)\b/i;
+  /\b((official\s*)?lyrics?(\s*video)?|color\s*coded|lirik|letra)\b/i;
+const EASY_LYRICS_RE = /\beasy\s*lyrics?\b/i;
 const OFFICIAL_MV_RE =
-  /\b(official\s*(music\s*)?video|m\/v|mv)\b/i;
+  /\b(official\s*(music\s*)?video|m\/v|\bmv\b|special\s+anime)\b/i;
 const OFFICIAL_TITLE_RE =
-  /\b(official\s*music\s*video|official\s*audio|official\s*video|m\/v|mv)\b/i;
+  /\b(official\s*music\s*video|official\s*audio|official\s*video|official\s*lyric\s*video|m\/v|mv)\b/i;
 const OFFICIAL_AUTHOR_RE = /(\s-\sTopic$|VEVO$|\bofficial\b)/i;
 
 function postJsonIpv4(
@@ -310,32 +311,77 @@ function rankAndFilter(candidates: RawCandidate[], query: string): YouTubeSearch
       : '';
   const finalTerm = queryTerms.length > 0 ? queryTerms[queryTerms.length - 1] : '';
 
+  const fullLenDurations = filtered
+    .map(({ item }) => item.durationSeconds)
+    .filter((d) => d >= 135 && d <= 420);
+  const lyricDurations = filtered
+    .filter(
+      ({ item }) =>
+        item.durationSeconds >= 135 &&
+        item.durationSeconds <= 420 &&
+        (TOPIC_AUTHOR_RE.test(item.author) ||
+          STUDIO_AUDIO_RE.test(item.title) ||
+          (LYRIC_VIDEO_RE.test(item.title) && !EASY_LYRICS_RE.test(item.title))) &&
+        !LIVE_OR_KARAOKE_TITLE_RE.test(item.title)
+    )
+    .map(({ item }) => item.durationSeconds);
+
+  const studioBaselineSec =
+    lyricDurations.length > 0
+      ? Math.min(...lyricDurations)
+      : fullLenDurations.length > 0
+        ? Math.min(...fullLenDurations)
+        : 0;
+  const hasFullLength = fullLenDurations.length > 0;
+
   const scored = filtered.map(({ item, rawIndex }) => {
     const titleLower = item.title.toLowerCase();
-    const posBonus = Math.max(0, 45 - rawIndex * 4);
+    const posBonus = Math.max(0, 40 - rawIndex * 3);
     const titleSongBonus =
       (longestTerm && titleLower.includes(longestTerm)) ||
       (finalTerm && titleLower.includes(finalTerm))
-        ? 30
+        ? 25
         : 0;
 
-    let score = 15 * Math.log10(Math.max(0, item.views) + 1) + posBonus + titleSongBonus;
-    if (TOPIC_AUTHOR_RE.test(item.author) || STUDIO_AUDIO_RE.test(item.title)) {
-      score += 60;
-    } else if (LYRIC_VIDEO_RE.test(item.title)) {
-      score += 45;
-    } else if (OFFICIAL_MV_RE.test(item.title)) {
-      score += 20;
+    let score = 10 * Math.log10(Math.max(0, item.views) + 1) + posBonus + titleSongBonus;
+    const isEasy = EASY_LYRICS_RE.test(item.title);
+    const isTopicOrAudio =
+      TOPIC_AUTHOR_RE.test(item.author) ||
+      STUDIO_AUDIO_RE.test(item.title) ||
+      /\bofficial\s+lyric\s+video\b/i.test(item.title);
+    const isCleanLyric = LYRIC_VIDEO_RE.test(item.title) && !isEasy;
+    const isMv = OFFICIAL_MV_RE.test(item.title);
+
+    if (isTopicOrAudio) {
+      score += 90;
+    } else if (isCleanLyric) {
+      score += 75;
+    } else if (isEasy) {
+      score += 38;
+    } else if (isMv) {
+      score += 10;
     }
-    if (item.isOfficialChannel && !TOPIC_AUTHOR_RE.test(item.author)) {
-      score += 18;
+
+    if (
+      studioBaselineSec > 0 &&
+      item.durationSeconds > studioBaselineSec + 8 &&
+      !wantsLive
+    ) {
+      // Long MV intros or cinematic cuts shift lyrics out of sync -> push below studio-timed tracks
+      score -= 60;
     }
+
+    if (hasFullLength && item.durationSeconds < 120) {
+      // TV-size / short clips should not beat full studio songs
+      score -= 65;
+    }
+
     if (
       !wantsKaraoke &&
       !wantsLive &&
       (LIVE_OR_KARAOKE_TITLE_RE.test(item.title) || LIVE_OR_KARAOKE_TITLE_RE.test(item.author))
     ) {
-      score -= 55;
+      score -= 65;
     }
     return { item, score };
   });
