@@ -29,7 +29,11 @@ export async function findClosestYouTubeTrack(
   const queries = [`${cleanQuery} official audio`, cleanQuery];
   for (const q of queries) {
     try {
-      const res = await fetch(`/api/youtube/search?q=${encodeURIComponent(q)}`);
+      const durationQs =
+        targetDurationSec > 0 ? `&duration=${Math.round(targetDurationSec)}` : '';
+      const res = await fetch(
+        `/api/youtube/search?q=${encodeURIComponent(q)}${durationQs}`
+      );
       if (!res.ok) continue;
       const data = (await res.json()) as { results?: YouTubeSearchResult[] };
       const list = Array.isArray(data.results) ? data.results : [];

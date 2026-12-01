@@ -300,6 +300,11 @@ export default function KaraokeView({
     isPlaying,
     offsetSec,
     setOffsetSec,
+    shiftOffsetSec,
+    autoTempoScale,
+    setAutoTempoScale,
+    adaptiveSyncInfo,
+    handleAlignToVocalIntro,
     audioFileName,
     ytVideoId,
     ytError,
@@ -895,7 +900,7 @@ export default function KaraokeView({
           <motion.button
             type="button"
             whileTap={{ scale: PRESS_SCALE }}
-            onClick={() => setOffsetSec((o) => Math.round((o - 0.5) * 10) / 10)}
+            onClick={() => shiftOffsetSec(-0.5)}
             aria-label="Kurangi offset 0.5 detik"
             className={`cursor-pointer rounded-xl px-3 py-1.5 font-mono text-xs ${
               isLightStage ? 'hover:bg-[#0E6370]/12' : 'hover:bg-white/[0.08]'
@@ -920,7 +925,7 @@ export default function KaraokeView({
           <motion.button
             type="button"
             whileTap={{ scale: PRESS_SCALE }}
-            onClick={() => setOffsetSec((o) => Math.round((o + 0.5) * 10) / 10)}
+            onClick={() => shiftOffsetSec(0.5)}
             aria-label="Tambah offset 0.5 detik"
             className={`cursor-pointer rounded-xl px-3 py-1.5 font-mono text-xs ${
               isLightStage ? 'hover:bg-[#0E6370]/12' : 'hover:bg-white/[0.08]'
@@ -928,6 +933,49 @@ export default function KaraokeView({
           >
             +0.5s
           </motion.button>
+        </div>
+
+        <div className="mt-2 space-y-1.5">
+          <button
+            type="button"
+            onClick={handleAlignToVocalIntro}
+            className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-2xl px-3 py-2 text-xs font-medium ${
+              isLightStage
+                ? 'bg-[#EEF7F8] text-[#0E6370] hover:bg-[#E2F1F3]'
+                : 'bg-white/[0.04] text-[#F8FAFC] hover:bg-white/[0.08]'
+            }`}
+          >
+            <span>Sesuaikan dengan Intro Video</span>
+            <span className="font-mono text-[10.5px] opacity-75">Vokal #1</span>
+          </button>
+
+          {adaptiveSyncInfo.hasDurationMismatch ? (
+            <button
+              type="button"
+              aria-pressed={autoTempoScale}
+              onClick={() => setAutoTempoScale((v) => !v)}
+              className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-2xl px-3 py-2 text-xs font-medium ${
+                isLightStage
+                  ? 'bg-[#EEF7F8] hover:bg-[#E2F1F3]'
+                  : 'bg-white/[0.04] hover:bg-white/[0.08]'
+              }`}
+            >
+              <span>
+                Sesuaikan Tempo Otomatis ({adaptiveSyncInfo.recommendedScale}x)
+              </span>
+              <span
+                className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                  autoTempoScale
+                    ? isLightStage
+                      ? 'bg-[#0E6370]'
+                      : 'bg-[#14B8A6]'
+                    : isLightStage
+                      ? 'bg-[#071B2B]/20'
+                      : 'bg-white/20'
+                }`}
+              />
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -2145,6 +2193,9 @@ export default function KaraokeView({
                       }`}
                     >
                       {trackMeta.artist} · {processedLines.length} baris
+                      {trackMeta.sourceLabel === 'YouTube Captions'
+                        ? ' · YouTube Captions'
+                        : ''}
                     </p>
                   </div>
                 </div>
@@ -2455,6 +2506,106 @@ export default function KaraokeView({
                   </motion.button>
                 </div>
               </div>
+
+              {/* Adaptive Sync Bar: Tempo Scaling Badge, Source Chip, Quick +/-0.5s, and Vocal Intro Align */}
+              {(syncSource === 'youtube' ||
+                syncSource === 'audio' ||
+                trackMeta.sourceLabel === 'YouTube Captions' ||
+                adaptiveSyncInfo.hasDurationMismatch ||
+                offsetSec !== 0) &&
+              displayLines.length > 0 ? (
+                <div className="mx-auto mt-2 flex max-w-4xl flex-wrap items-center justify-center gap-1.5 text-center">
+                  {trackMeta.sourceLabel === 'YouTube Captions' ? (
+                    <span
+                      data-testid="lyric-source-badge"
+                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                        isLightStage
+                          ? 'border-[#0E6370]/30 bg-[#0E6370]/10 text-[#0E6370]'
+                          : 'border-[#14B8A6]/35 bg-[#14B8A6]/15 text-[#14B8A6]'
+                      }`}
+                    >
+                      YouTube Captions
+                    </span>
+                  ) : null}
+
+                  {adaptiveSyncInfo.hasDurationMismatch ? (
+                    <motion.button
+                      type="button"
+                      data-testid="adaptive-tempo-badge"
+                      whileTap={{ scale: PRESS_SCALE }}
+                      aria-pressed={autoTempoScale}
+                      onClick={() => setAutoTempoScale((v) => !v)}
+                      title={`Selisih durasi audio vs lirik ${
+                        adaptiveSyncInfo.durationDiffSec > 0 ? '+' : ''
+                      }${adaptiveSyncInfo.durationDiffSec}s (rasio ${
+                        adaptiveSyncInfo.recommendedScale
+                      }x)`}
+                      className={`ocean-pill-btn inline-flex h-7 cursor-pointer items-center gap-1.5 border px-2.5 text-[11px] font-semibold transition-colors ${
+                        autoTempoScale
+                          ? 'border-[#14B8A6]/50 bg-[#0D9488] text-white'
+                          : isLightStage
+                            ? 'border-amber-500/40 bg-amber-500/12 text-amber-800 hover:bg-amber-500/20'
+                            : 'border-amber-400/35 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
+                      }`}
+                    >
+                      <span>Sesuaikan Tempo Otomatis</span>
+                      <span className="font-mono text-[10px] opacity-85">
+                        {adaptiveSyncInfo.recommendedScale}x
+                      </span>
+                    </motion.button>
+                  ) : null}
+
+                  <div
+                    className={`inline-flex h-7 items-center gap-0.5 rounded-full border px-1 backdrop-blur-md ${
+                      isLightStage
+                        ? 'border-[var(--border)] bg-white/75 text-[#071B2B]'
+                        : 'border-white/10 bg-[#0B0D13]/75 text-[#F8FAFC]'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => shiftOffsetSec(-0.5)}
+                      aria-label="Geser lirik -0.5 detik"
+                      className="cursor-pointer rounded-full px-2 py-0.5 font-mono text-[10.5px] font-semibold hover:bg-black/5 dark:hover:bg-white/10"
+                    >
+                      -0.5s
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOffsetSec(0)}
+                      title="Reset offset sinkronisasi ke +0.0s"
+                      className="cursor-pointer rounded-full px-1.5 py-0.5 font-mono text-[10.5px] font-bold tabular-nums text-[#0E6370] dark:text-[#14B8A6]"
+                    >
+                      {formatOffset(offsetSec)}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => shiftOffsetSec(0.5)}
+                      aria-label="Geser lirik +0.5 detik"
+                      className="cursor-pointer rounded-full px-2 py-0.5 font-mono text-[10.5px] font-semibold hover:bg-black/5 dark:hover:bg-white/10"
+                    >
+                      +0.5s
+                    </button>
+                  </div>
+
+                  {syncSource === 'youtube' || syncSource === 'audio' ? (
+                    <motion.button
+                      type="button"
+                      data-testid="align-intro-button"
+                      whileTap={{ scale: PRESS_SCALE }}
+                      onClick={handleAlignToVocalIntro}
+                      title="Klik saat penyanyi mulai masuk agar lirik sejajar dengan intro video"
+                      className={`ocean-pill-btn inline-flex h-7 cursor-pointer items-center border px-2.5 text-[11px] font-semibold backdrop-blur-md ${
+                        isLightStage
+                          ? 'border-[var(--border)] bg-white/75 text-[#0E6370] hover:border-[#0E6370]/45'
+                          : 'border-white/12 bg-[#0B0D13]/75 text-[#F8FAFC] hover:border-[#14B8A6]/45'
+                      }`}
+                    >
+                      <span>Sesuaikan dengan Intro Video</span>
+                    </motion.button>
+                  ) : null}
+                </div>
+              ) : null}
 
               {ytError || lyricsSelectError || batchProgress ? (
                 <div className="mx-auto mt-2 flex max-w-2xl flex-wrap items-center justify-center gap-2 text-center">

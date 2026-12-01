@@ -1,3 +1,5 @@
+import { sanitizeMusicTitle } from './sanitize-title';
+
 export interface CleanedYouTubeMeta {
   title: string;
   authorName: string;
@@ -88,10 +90,10 @@ export function cleanYouTubeTitle(
   return {
     title: rawTitle,
     authorName: rawAuthor,
-    cleanedTitle: working,
+    cleanedTitle: sanitizeMusicTitle(working) || working,
     cleanedAuthor,
-    artistGuess,
-    titleGuess,
+    artistGuess: sanitizeMusicTitle(artistGuess) || artistGuess,
+    titleGuess: sanitizeMusicTitle(titleGuess) || titleGuess,
     cleanedQuery: cleanedQuery || rawTitle,
   };
 }

@@ -47,6 +47,8 @@ const KARAOKE_MUTED_KEY = 'dugongin-karaoke-muted';
 export interface SearchOutcome {
   tracks: LrclibTrack[];
   error: string | null;
+  sourceLabel?: string;
+  tier?: number;
 }
 
 export function detectSmartYouTubeId(raw: string): string | null {
@@ -151,20 +153,36 @@ export async function fetchLyricsResilient(
     signal?: AbortSignal;
     artistGuess?: string;
     titleGuess?: string;
+    durationSec?: number;
+    videoId?: string;
   }
 ): Promise<SearchOutcome> {
   const trimmed = query.trim();
-  if (!trimmed) return { tracks: [], error: null };
+  const validVideoId = opts?.videoId && /^[A-Za-z0-9_-]{11}$/.test(opts.videoId)
+    ? opts.videoId
+    : '';
+  if (!trimmed && !validVideoId) return { tracks: [], error: null };
 
   let serverErrorMsg: string | null = null;
 
   try {
-    const res = await fetch(`/api/lyrics/search?q=${encodeURIComponent(trimmed)}`, {
+    const params = new URLSearchParams();
+    if (trimmed) params.set('q', trimmed);
+    if (opts?.titleGuess?.trim()) params.set('title', opts.titleGuess.trim());
+    if (opts?.artistGuess?.trim()) params.set('artist', opts.artistGuess.trim());
+    if (opts?.durationSec && opts.durationSec > 0) {
+      params.set('duration', String(Math.round(opts.durationSec)));
+    }
+    if (validVideoId) params.set('videoId', validVideoId);
+
+    const res = await fetch(`/api/lyrics/resolve?${params.toString()}`, {
       signal: opts?.signal,
     });
     const data = (await res.json()) as {
       tracks?: LrclibTrack[];
       error?: string;
+      sourceLabel?: string;
+      tier?: number;
     };
 
     if (res.ok) {
@@ -172,17 +190,23 @@ export async function fetchLyricsResilient(
         Boolean(t.syncedLyrics || t.plainLyrics)
       );
       if (tracks.length > 0) {
-        return { tracks, error: null };
+        return {
+          tracks,
+          error: null,
+          sourceLabel: data.sourceLabel,
+          tier: data.tier,
+        };
       }
-    } else {
-      serverErrorMsg = data.error ?? `Status ${res.status}`;
+      return { tracks: [], error: null, sourceLabel: data.sourceLabel, tier: 0 };
     }
+    serverErrorMsg = data.error ?? `Status ${res.status}`;
   } catch (err) {
     if (err instanceof Error && err.name === 'AbortError') throw err;
     serverErrorMsg = err instanceof Error ? err.message : 'Koneksi ke proksi server gagal';
   }
 
-  if (serverErrorMsg) {
+  // Browser direct LRCLIB fallback if internal /api/lyrics/resolve failed cleanly
+  if (serverErrorMsg && trimmed) {
     try {
       const directRes = await fetch(
         `https://lrclib.net/api/search?q=${encodeURIComponent(trimmed)}`,
@@ -200,34 +224,9 @@ export async function fetchLyricsResilient(
           Boolean(t.syncedLyrics || t.plainLyrics)
         );
         if (tracks.length > 0) {
-          return { tracks, error: null };
+          return { tracks, error: null, sourceLabel: 'LRCLIB', tier: 2 };
         }
         serverErrorMsg = null;
-      }
-    } catch (err) {
-      if (err instanceof Error && err.name === 'AbortError') throw err;
-    }
-  }
-
-  let artist = opts?.artistGuess?.trim() ?? '';
-  let title = opts?.titleGuess?.trim() ?? '';
-  if ((!artist || !title) && trimmed.includes(' - ')) {
-    const parts = trimmed.split(/\s+-\s+/);
-    artist = parts[0]?.trim() ?? '';
-    title = parts.slice(1).join(' ').trim();
-  }
-
-  if (artist && title) {
-    try {
-      const fbRes = await fetch(
-        `/api/lyrics/fallback?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`,
-        { signal: opts?.signal }
-      );
-      if (fbRes.ok) {
-        const fbData = (await fbRes.json()) as { tracks?: LrclibTrack[] };
-        if ((fbData.tracks ?? []).length > 0) {
-          return { tracks: fbData.tracks!, error: null };
-        }
       }
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') throw err;
@@ -294,6 +293,8 @@ export function usePersistentKaraokePlayer({
     artist: string;
     isSynced: boolean;
     durationSec: number;
+    lrcDurationSec: number | null;
+    sourceLabel: string | null;
     artworkUrl: string | null;
     spotifyUri: string | null;
   }>({
@@ -302,6 +303,8 @@ export function usePersistentKaraokePlayer({
     artist: initialDemo.artist,
     isSynced: true,
     durationSec: initialDemo.durationSec,
+    lrcDurationSec: initialDemo.durationSec,
+    sourceLabel: 'Demo',
     artworkUrl: null,
     spotifyUri: null,
   });
@@ -320,6 +323,8 @@ export function usePersistentKaraokePlayer({
   const [durationSec, setDurationSec] = useState(initialDemo.durationSec);
   const [isPlaying, setIsPlaying] = useState(false);
   const [offsetSec, setOffsetSec] = useState(0);
+  const [autoTempoScale, setAutoTempoScale] = useState(false);
+  const [activeVideoTitle, setActiveVideoTitle] = useState('');
 
   const [volume, setVolume] = useState<number>(85);
   const [muted, setMuted] = useState<boolean>(false);
@@ -546,12 +551,20 @@ export function usePersistentKaraokePlayer({
       fallbackDuration?: number | null,
       trackId: number | null = null,
       preserveExternalPlayback = false,
-      extraMeta?: { artworkUrl?: string | null; spotifyUri?: string | null }
+      extraMeta?: {
+        artworkUrl?: string | null;
+        spotifyUri?: string | null;
+        lrcDurationSec?: number | null;
+        sourceLabel?: string | null;
+      }
     ) => {
       if (!preserveExternalPlayback) {
         stopAllPlayback();
         setPlaybackTime(0);
         timerBaseSecRef.current = 0;
+        setOffsetSec(0);
+        setAutoTempoScale(false);
+        setActiveVideoTitle('');
       }
       const parsed = parseLrcLyrics(raw, fallbackDuration);
       setRawLyricsText(raw);
@@ -562,6 +575,13 @@ export function usePersistentKaraokePlayer({
         artist,
         isSynced: parsed.isSynced,
         durationSec: parsed.estimatedDurationSec,
+        lrcDurationSec:
+          extraMeta?.lrcDurationSec !== undefined
+            ? extraMeta.lrcDurationSec
+            : fallbackDuration && fallbackDuration > 0
+              ? fallbackDuration
+              : null,
+        sourceLabel: extraMeta?.sourceLabel ?? null,
         artworkUrl:
           extraMeta?.artworkUrl !== undefined
             ? extraMeta.artworkUrl
@@ -617,7 +637,18 @@ export function usePersistentKaraokePlayer({
         track.artistName,
         track.duration,
         track.id,
-        preservePlayback
+        preservePlayback,
+        {
+          lrcDurationSec:
+            track.sourceLabel === 'YouTube Captions'
+              ? null
+              : track.duration && track.duration > 0
+                ? track.duration
+                : null,
+          sourceLabel:
+            track.sourceLabel ??
+            (track.syncedLyrics ? 'LRCLIB' : 'LRCLIB (Teks Polos)'),
+        }
       );
     },
     [loadRawLyrics, audioUrl, onRequestKaraokeStage]
@@ -652,6 +683,9 @@ export function usePersistentKaraokePlayer({
       setYtSourceUrl(`https://www.youtube.com/watch?v=${item.videoId}`);
       setYtVideoId(item.videoId);
       setYtVisible(false);
+      setActiveVideoTitle(item.title);
+      setOffsetSec(0);
+      setAutoTempoScale(false);
       setPlaybackTime(0);
       timerBaseSecRef.current = 0;
       ytDurationRef.current = item.durationSeconds;
@@ -671,6 +705,8 @@ export function usePersistentKaraokePlayer({
         artist: targetArtist,
         isSynced: true,
         durationSec: item.durationSeconds > 0 ? item.durationSeconds : 180,
+        lrcDurationSec: null,
+        sourceLabel: null,
         artworkUrl: artUrl,
         spotifyUri: null,
       });
@@ -708,6 +744,8 @@ export function usePersistentKaraokePlayer({
         let outcome = await fetchLyricsResilient(primaryQuery, {
           artistGuess: targetArtist,
           titleGuess: targetTitle,
+          durationSec: item.durationSeconds || undefined,
+          videoId: item.videoId,
         });
 
         const rawQ = (opts?.rawSearchQuery ?? '').trim();
@@ -719,6 +757,8 @@ export function usePersistentKaraokePlayer({
           outcome = await fetchLyricsResilient(rawQ, {
             artistGuess: targetArtist,
             titleGuess: targetTitle,
+            durationSec: item.durationSeconds || undefined,
+            videoId: item.videoId,
           });
         }
 
@@ -763,18 +803,23 @@ export function usePersistentKaraokePlayer({
       title: string,
       durationSeconds: number,
       artworkUrl: string | null,
-      spotifyUri: string | null
+      spotifyUri: string | null,
+      fallbackVideoId?: string
     ) => {
       const queryMain = `${artist} ${title}`.trim();
       let outcome = await fetchLyricsResilient(queryMain, {
         artistGuess: artist,
         titleGuess: title,
+        durationSec: durationSeconds > 0 ? durationSeconds : undefined,
+        videoId: fallbackVideoId,
       });
 
       if (outcome.tracks.length === 0 && title) {
         outcome = await fetchLyricsResilient(title, {
           artistGuess: artist,
           titleGuess: title,
+          durationSec: durationSeconds > 0 ? durationSeconds : undefined,
+          videoId: fallbackVideoId,
         });
       }
 
@@ -823,6 +868,9 @@ export function usePersistentKaraokePlayer({
       setYtSourceUrl('');
       setYtError(null);
       setLyricsSelectError(null);
+      setOffsetSec(0);
+      setAutoTempoScale(false);
+      setActiveVideoTitle('');
       setPlaybackTime(0);
       timerBaseSecRef.current = 0;
       ytDurationRef.current = resolved.durationSeconds;
@@ -842,6 +890,8 @@ export function usePersistentKaraokePlayer({
         artist: resolved.artist,
         isSynced: true,
         durationSec: resolved.durationSeconds > 0 ? resolved.durationSeconds : 180,
+        lrcDurationSec: null,
+        sourceLabel: null,
         artworkUrl: resolved.artworkUrl,
         spotifyUri: resolved.spotifyUri,
       });
@@ -867,6 +917,7 @@ export function usePersistentKaraokePlayer({
       );
 
       let playedViaSpotify = false;
+      let resolvedYtVideoId = '';
       if (smartPlayer.canUseSpotifyPlayback && resolved.spotifyUri) {
         setSyncSource('spotify');
         setStageBackground('video_blur');
@@ -882,10 +933,12 @@ export function usePersistentKaraokePlayer({
           resolved.durationSeconds
         );
         if (ytMatch) {
+          resolvedYtVideoId = ytMatch.videoId;
           setSyncSource('youtube');
           setYtVideoId(ytMatch.videoId);
           setYtSourceUrl(`https://www.youtube.com/watch?v=${ytMatch.videoId}`);
           setYtVisible(false);
+          setActiveVideoTitle(ytMatch.title);
           ytDurationRef.current = ytMatch.durationSeconds;
           if (!resolved.durationSeconds && ytMatch.durationSeconds > 0) {
             setDurationSec(ytMatch.durationSeconds);
@@ -895,7 +948,18 @@ export function usePersistentKaraokePlayer({
         }
       }
 
-      const foundLyrics = await lyricsTask;
+      let foundLyrics = await lyricsTask;
+      if (!foundLyrics && resolvedYtVideoId) {
+        foundLyrics = await fetchAndApplyLyricsForMeta(
+          resolved.artist,
+          resolved.title,
+          resolved.durationSeconds || ytDurationRef.current,
+          resolved.artworkUrl,
+          resolved.spotifyUri,
+          resolvedYtVideoId
+        );
+      }
+
       if (!foundLyrics) {
         setYtStatus(
           `Lirik untuk "${resolved.title}" belum ditemukan. Anda tetap bisa tempel lirik di Pengaturan.`
@@ -1034,6 +1098,8 @@ export function usePersistentKaraokePlayer({
         isSynced: true,
         durationSec:
           target.track.durationSeconds > 0 ? target.track.durationSeconds : 180,
+        lrcDurationSec: null,
+        sourceLabel: null,
         artworkUrl: target.track.artworkUrl,
         spotifyUri: target.track.uri,
       });
@@ -1118,6 +1184,7 @@ export function usePersistentKaraokePlayer({
           return;
         }
         const meta = (await metaRes.json()) as {
+          title?: string;
           cleanedQuery: string;
           cleanedTitle: string;
           artistGuess: string;
@@ -1125,7 +1192,10 @@ export function usePersistentKaraokePlayer({
         };
 
         const query = meta.cleanedQuery || meta.cleanedTitle;
-        if (!query) {
+        if (meta.title) {
+          setActiveVideoTitle(meta.title);
+        }
+        if (!query && !videoId) {
           setYtStatus('Video siap. Cari judul lagu di atas.');
           return;
         }
@@ -1137,11 +1207,13 @@ export function usePersistentKaraokePlayer({
           artworkUrl:
             prev.artworkUrl ?? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
         }));
-        setYtStatus(`Mencari lirik "${query}"...`);
+        setYtStatus(`Mencari lirik "${query || videoId}"...`);
 
         const outcome = await fetchLyricsResilient(query, {
           artistGuess: meta.artistGuess,
-          titleGuess: meta.titleGuess,
+          titleGuess: meta.titleGuess || meta.cleanedTitle,
+          durationSec: ytDurationRef.current || undefined,
+          videoId,
         });
 
         if (outcome.tracks.length === 0) {
@@ -1193,6 +1265,9 @@ export function usePersistentKaraokePlayer({
       setYtSourceUrl(rawInput.trim());
       setYtVideoId(id);
       setYtVisible(false);
+      setOffsetSec(0);
+      setAutoTempoScale(false);
+      setActiveVideoTitle('');
       setPlaybackTime(0);
       timerBaseSecRef.current = 0;
       ytDurationRef.current = 0;
@@ -1503,14 +1578,100 @@ export function usePersistentKaraokePlayer({
     setFavorites(res.list);
   }, [trackMeta, ytVideoId, durationSec]);
 
+  const adaptiveSyncInfo = useMemo(() => {
+    const isTempoModifiedTrack =
+      /\b(tiktok|tik\s*tok|speed\s*up|sped\s*up|slowed|nightcore|daycore|pitch\s*shifted)\b/i.test(
+        activeVideoTitle
+      );
+    const ytAudioDur =
+      syncSource === 'youtube'
+        ? ytDurationRef.current > 0
+          ? ytDurationRef.current
+          : durationSec
+        : syncSource === 'audio'
+          ? durationSec
+          : 0;
+    const lrcMetaDur = trackMeta.lrcDurationSec ?? 0;
+    const durationDiffSec = ytAudioDur > 0 && lrcMetaDur > 0 ? ytAudioDur - lrcMetaDur : 0;
+    const rawRatio = ytAudioDur > 0 && lrcMetaDur > 0 ? ytAudioDur / lrcMetaDur : 1;
+    const recommendedScale = Number(Math.max(0.55, Math.min(1.65, rawRatio)).toFixed(3));
+    const hasDurationMismatch =
+      (syncSource === 'youtube' || syncSource === 'audio') &&
+      ytAudioDur > 0 &&
+      lrcMetaDur > 0 &&
+      Math.abs(durationDiffSec) > 8 &&
+      trackMeta.sourceLabel !== 'YouTube Captions';
+    const activeTempoScale =
+      autoTempoScale && hasDurationMismatch ? recommendedScale : 1;
+
+    return {
+      isTempoModifiedTrack,
+      hasDurationMismatch,
+      durationDiffSec: Math.round(durationDiffSec),
+      recommendedScale,
+      activeTempoScale,
+    };
+  }, [
+    activeVideoTitle,
+    syncSource,
+    durationSec,
+    trackMeta.lrcDurationSec,
+    trackMeta.sourceLabel,
+    autoTempoScale,
+  ]);
+
+  // Automatically enable tempo scaling when a speed-up/slowed audio track has >8s mismatch
+  const autoArmedTrackKeyRef = useRef<string>('');
+  useEffect(() => {
+    const key = `${ytVideoId}:${trackMeta.id ?? 'x'}:${trackMeta.lrcDurationSec ?? 0}`;
+    if (
+      adaptiveSyncInfo.isTempoModifiedTrack &&
+      adaptiveSyncInfo.hasDurationMismatch &&
+      autoArmedTrackKeyRef.current !== key
+    ) {
+      autoArmedTrackKeyRef.current = key;
+      setAutoTempoScale(true);
+    }
+  }, [
+    ytVideoId,
+    trackMeta.id,
+    trackMeta.lrcDurationSec,
+    adaptiveSyncInfo.isTempoModifiedTrack,
+    adaptiveSyncInfo.hasDurationMismatch,
+  ]);
+
   const displayLines = useMemo(
     () =>
       processedLines.map((line) => ({
         ...line,
+        timeSec:
+          adaptiveSyncInfo.activeTempoScale !== 1
+            ? Math.round(line.timeSec * adaptiveSyncInfo.activeTempoScale * 100) / 100
+            : line.timeSec,
         tokens: applyCustomDictToTokens(line.tokens, customDict),
       })),
-    [processedLines, customDict]
+    [processedLines, customDict, adaptiveSyncInfo.activeTempoScale]
   );
+
+  const shiftOffsetSec = useCallback((deltaSec: number) => {
+    setOffsetSec((prev) => Math.round((prev + deltaSec) * 10) / 10);
+  }, []);
+
+  const handleAlignToVocalIntro = useCallback(() => {
+    const firstLineTime = displayLines[0]?.timeSec ?? 0;
+    if (playbackTime > 1.5) {
+      // Shift LRC clock so the first lyric entry aligns immediately at current playback position
+      const next = Math.round((firstLineTime - playbackTime) * 10) / 10;
+      setOffsetSec(next);
+      return;
+    }
+    if (adaptiveSyncInfo.durationDiffSec > 8) {
+      // Pre-shift for long MV intro when listener is still near 0:00
+      setOffsetSec(Math.round(-adaptiveSyncInfo.durationDiffSec * 10) / 10);
+      return;
+    }
+    setOffsetSec(Math.round((firstLineTime - playbackTime) * 10) / 10);
+  }, [displayLines, playbackTime, adaptiveSyncInfo.durationDiffSec]);
 
   const activeLineIdx = useMemo(
     () => findActiveLineIndex(displayLines, playbackTime, offsetSec),
@@ -1559,6 +1720,11 @@ export function usePersistentKaraokePlayer({
     setIsPlaying,
     offsetSec,
     setOffsetSec,
+    shiftOffsetSec,
+    autoTempoScale,
+    setAutoTempoScale,
+    adaptiveSyncInfo,
+    handleAlignToVocalIntro,
     volume,
     muted,
     audioRef,

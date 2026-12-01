@@ -102,6 +102,9 @@ export interface LrclibTrack {
   instrumental: boolean;
   syncedLyrics: string | null;
   plainLyrics: string | null;
+  sourceLabel?: string;
+  sourceTier?: 1 | 2 | 3;
+  titleSimilarity?: number;
 }
 
 export interface ParsedLyricLine {
