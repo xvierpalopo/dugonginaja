@@ -533,7 +533,7 @@ export default function TeleprompterView({
         aria-label="Kontrol Teleprompter"
         className={`fixed left-1/2 z-30 flex w-max max-w-[96vw] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 rounded-3xl px-3 py-2 transition-all duration-200 md:flex-nowrap md:gap-2 md:rounded-full md:px-4 ${
           bottomDockVisible
-            ? 'bottom-[178px] md:bottom-24'
+            ? 'bottom-[138px] md:bottom-[90px]'
             : 'bottom-20 md:bottom-5'
         } ${
           isLight

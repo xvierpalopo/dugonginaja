@@ -89,7 +89,7 @@ export default function SourcePane({
   return (
     <section
       aria-label="Panel Teks Asli"
-      className="flex min-h-[320px] flex-col bg-transparent lg:min-h-[540px]"
+      className="flex min-h-[240px] flex-col bg-transparent lg:min-h-[540px]"
     >
       {/* Top meta bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface-low)] px-5 py-3.5">
@@ -146,8 +146,8 @@ export default function SourcePane({
       </div>
 
       {/* Editorial Input Canvas + Bottom Metadata */}
-      <div className="p-6 flex-1 flex flex-col justify-between">
-        <div className="relative flex-1 min-h-[260px]">
+      <div className="p-4 sm:p-6 flex-1 flex flex-col justify-between">
+        <div className="relative flex-1 min-h-[190px] sm:min-h-[240px]">
           <div
             ref={mirrorRef}
             aria-hidden="true"
@@ -189,7 +189,7 @@ export default function SourcePane({
             spellCheck={false}
             placeholder="Ketik atau tempel teks bahasa asing di sini..."
             aria-label="Masukkan teks bahasa asing"
-            className="dugong-textarea relative z-10 w-full h-full min-h-[260px] resize-none text-[16px] leading-[1.7] tracking-[-0.005em] font-sans bg-transparent text-[var(--ink)] caret-[var(--accent)] focus:outline-none overflow-y-auto selection:bg-[var(--accent-tint)]"
+            className="dugong-textarea relative z-10 w-full h-full min-h-[190px] sm:min-h-[240px] resize-none text-[16px] leading-[1.7] tracking-[-0.005em] font-sans bg-transparent text-[var(--ink)] caret-[var(--accent)] focus:outline-none overflow-y-auto selection:bg-[var(--accent-tint)]"
           />
         </div>
 

@@ -46,13 +46,13 @@ import {
   runPhoneticPipelineViaWorker,
   warmPipelineViaWorker,
 } from '@/lib/worker-client';
+import GlobalBottomPlayer from './GlobalBottomPlayer';
 import { HistoryDrawer } from './HistoryDrawer';
 import { InteractiveParticleField } from './InteractiveParticleField';
 import KaraokeView from './KaraokeView';
 import { TriggerPopover } from './MotionPrimitives';
 import OutputPane from './OutputPane';
 import SourcePane from './SourcePane';
-import SpotifyBottomDock from './SpotifyBottomDock';
 import TeleprompterView from './TeleprompterView';
 import TopBar, { MobileBottomNav } from './TopBar';
 import { WelcomeView } from './WelcomeView';
@@ -315,6 +315,10 @@ export default function Workspace() {
     (nextMode: AppMode) => {
       stopSpeech();
       setSpeechState('idle');
+      if (nextMode !== 'karaoke') {
+        // Auto-hide visual YouTube PiP when navigating to Teks or Teleprompter; audio keeps playing
+        player.setYtVisible(false);
+      }
       if (nextMode === 'karaoke' && mode === 'karaoke' && player.viewState === 'stage') {
         player.setViewState('home');
       }
@@ -357,7 +361,7 @@ export default function Workspace() {
   );
 
   const hideGlobalNav = mode === 'karaoke' && player.viewState === 'stage';
-  const showBottomDock = !showWelcome && !hideGlobalNav;
+  const showBottomDock = !showWelcome;
 
   return (
     <LayoutGroup id="dugongin-app">
@@ -427,7 +431,7 @@ export default function Workspace() {
                     initial={{ opacity: 0, y: 4 }}
                     animate={{ opacity: 1, y: 0, transition: VIEW_ENTER }}
                     exit={{ opacity: 0, y: -4, transition: VIEW_EXIT }}
-                    className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col px-4 pt-6 pb-48 sm:px-6 md:pb-28"
+                    className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col px-4 pt-6 pb-40 sm:px-6 md:pb-28"
                   >
                     {/* Compact Ocean Glass Control Strip */}
                     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -520,7 +524,7 @@ export default function Workspace() {
                           triggerRef={teksSettingsTriggerRef}
                           fallbackOrigin="top right"
                           ariaLabel="Pengaturan Mode Teks"
-                          className="ocean-glass absolute top-full right-0 z-30 mt-2 w-72 space-y-3 rounded-3xl p-4 shadow-2xl"
+                          className="ocean-glass absolute top-full right-0 z-30 mt-2 w-72 space-y-3 rounded-3xl p-4 shadow-2xl dark:border-white/15 dark:bg-[#0B0D13]/95"
                         >
                           <div>
                             <p className="mb-1.5 text-[11px] font-bold tracking-wide text-[#0E6370] uppercase dark:text-[#F8FAFC]">
@@ -615,7 +619,7 @@ export default function Workspace() {
                         onExportCustomDict={handleExportCustomDict}
                       />
                     ) : (
-                      <div className="ocean-glass grid min-h-[540px] grid-cols-1 divide-y divide-[var(--border)] overflow-hidden rounded-3xl md:grid-cols-2 md:divide-x md:divide-y-0">
+                      <div className="ocean-glass grid grid-cols-1 divide-y divide-[var(--border)] overflow-hidden rounded-3xl md:min-h-[540px] md:grid-cols-2 md:divide-x md:divide-y-0">
                         <SourcePane
                           text={text}
                           onChangeText={setText}
@@ -728,9 +732,10 @@ export default function Workspace() {
                 )}
               </AnimatePresence>
 
-              {/* Part 4: Persistent Spotify-Style Bottom Audio Player Dock */}
-              <SpotifyBottomDock
+              {/* Single Persistent Bottom Audio Player Bar across Home, Results, Teks, Teleprompter, and Stage 3 */}
+              <GlobalBottomPlayer
                 visible={showBottomDock}
+                isStage={hideGlobalNav}
                 theme={theme}
                 trackKey={player.currentTrackKey}
                 artworkUrl={
@@ -750,8 +755,11 @@ export default function Workspace() {
                 onTogglePlay={player.handleTogglePlay}
                 canPrev={player.canPrevTrack}
                 canNext={player.canNextTrack}
-                onPrevTrack={() => player.handlePrevTrack(true)}
-                onNextTrack={() => player.handleNextTrack(true)}
+                onPrevTrack={() => player.handlePrevTrack(!hideGlobalNav)}
+                onNextTrack={() => player.handleNextTrack(!hideGlobalNav)}
+                onSeekRelative={(delta) =>
+                  player.handleSeekToTime(player.playbackTime + delta)
+                }
                 playbackTime={player.playbackTime}
                 durationSec={player.durationSec}
                 seekDisabled={player.syncSource === 'spotify_companion'}
@@ -763,19 +771,23 @@ export default function Workspace() {
                 isFavorited={player.isCurrentFavorited}
                 onToggleFavorite={player.handleToggleFavorite}
                 sourceBadge={player.dockSourceBadge}
+                hasYouTubeAudio={
+                  player.syncSource === 'youtube' && Boolean(player.ytVideoId)
+                }
+                ytVisible={player.ytVisible}
+                onToggleYtVisible={() => player.setYtVisible((v) => !v)}
                 onOpenStage={() => {
                   setMode('karaoke');
                   player.setViewState('stage');
                 }}
+                onCloseStage={() => {
+                  player.setYtVisible(false);
+                  player.setViewState('home');
+                }}
               />
 
               {!hideGlobalNav ? (
-                <MobileBottomNav
-                  mode={mode}
-                  onChangeMode={handleChangeMode}
-                  historyCount={historyItems.length}
-                  onOpenHistory={() => setHistoryOpen(true)}
-                />
+                <MobileBottomNav mode={mode} onChangeMode={handleChangeMode} />
               ) : null}
             </motion.div>
           )}

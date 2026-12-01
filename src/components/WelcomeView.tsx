@@ -213,7 +213,7 @@ export function WelcomeView({
             type="button"
             whileTap={{ scale: PRESS_SCALE }}
             onClick={handleSpotifyClick}
-            className="ocean-pill-btn flex w-full cursor-pointer items-center justify-center gap-2.5 bg-[#1DB954] px-5 py-3 text-sm font-semibold text-[#090A0F] shadow-sm transition hover:brightness-105"
+            className="ocean-pill-btn flex w-full cursor-pointer items-center justify-center gap-2 bg-[#1DB954]/15 hover:bg-[#1DB954]/25 border border-[#1DB954]/40 px-5 py-3 text-sm font-semibold text-[#071B2B] dark:text-white transition"
           >
             <SpotifyLogoIcon className="h-5 w-5" />
             <span>Masuk dengan Spotify</span>

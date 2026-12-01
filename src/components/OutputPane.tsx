@@ -98,7 +98,7 @@ export default function OutputPane({
       className={`flex flex-col overflow-hidden bg-transparent ${
         focusMode
           ? 'ocean-glass min-h-[calc(100dvh-160px)] rounded-3xl'
-          : 'min-h-[320px] lg:min-h-[540px]'
+          : 'min-h-[240px] lg:min-h-[540px]'
       }`}
     >
       {/* Top meta bar */}

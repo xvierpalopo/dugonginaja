@@ -318,8 +318,8 @@ export function ArcModalDialog({
   open,
   onClose,
   ariaLabel,
-  backdropClassName = 'fixed inset-0 z-50 flex items-center justify-center bg-[#090A0F]/70 p-4 backdrop-blur-md',
-  panelClassName = 'ocean-glass w-full max-w-md rounded-3xl p-6',
+  backdropClassName = 'fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4',
+  panelClassName = 'bg-[#FFFDF9]/95 dark:bg-[#0B0D13]/95 border border-[var(--border)] dark:border-white/15 shadow-2xl rounded-2xl p-6 max-w-md w-full mx-4',
   children,
 }: {
   open: boolean;

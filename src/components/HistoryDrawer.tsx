@@ -65,7 +65,7 @@ export function HistoryDrawer({
             initial={{ x: '100%' }}
             animate={{ x: 0, transition: { duration: 0.25, ease: EASE_OUT } }}
             exit={{ x: '100%', transition: { duration: 0.2, ease: EASE_IN } }}
-            className="ocean-glass flex h-full w-full max-w-[390px] flex-col rounded-l-3xl border-l border-[var(--border)]"
+            className="flex h-full w-full max-w-[390px] flex-col rounded-l-3xl border-l border-[var(--border)] bg-[#FFFDF9]/95 shadow-2xl backdrop-blur-2xl dark:border-white/15 dark:bg-[#0B0D13]/95"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-3.5">

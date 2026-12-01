@@ -5,6 +5,7 @@
   --font-sans: 'Helvetica', 'Helvetica Neue', Arial, sans-serif;
   --font-display: 'Helvetica', 'Helvetica Neue', Arial, sans-serif;
   --font-mono: 'Helvetica', 'Helvetica Neue', Arial, sans-serif;
+  --font-serif: 'Helvetica', 'Helvetica Neue', Arial, sans-serif;
 }
 
 @layer base {
@@ -13,7 +14,11 @@
   button,
   input,
   textarea,
-  select {
+  select,
+  code,
+  kbd,
+  pre,
+  samp {
     font-family: 'Helvetica', 'Helvetica Neue', Arial, sans-serif;
   }
 
@@ -214,6 +219,25 @@ button:not(:disabled):active,
 
 .animate-dugong-in {
   animation: dugongFadeIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes dugongMarquee {
+  0%, 15% {
+    transform: translateX(0%);
+  }
+  70%, 85% {
+    transform: translateX(-35%);
+  }
+  100% {
+    transform: translateX(0%);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dugong-marquee {
+    animation: dugongMarquee 8.5s ease-in-out infinite;
+    will-change: transform;
+  }
 }
 
 /* Crisp hairline scrollbars */

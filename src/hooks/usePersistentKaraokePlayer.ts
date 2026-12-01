@@ -339,7 +339,7 @@ export function usePersistentKaraokePlayer({
   const ytPlayerRef = useRef<YouTubePlayerHandle | null>(null);
   const [ytSourceUrl, setYtSourceUrl] = useState('');
   const [ytVideoId, setYtVideoId] = useState('');
-  const [ytVisible, setYtVisible] = useState(true);
+  const [ytVisible, setYtVisible] = useState(false);
   const [ytError, setYtError] = useState<string | null>(null);
   const [ytStatus, setYtStatus] = useState<string | null>(null);
   const [resolvingLink, setResolvingLink] = useState(false);
@@ -356,6 +356,13 @@ export function usePersistentKaraokePlayer({
   const companionTrackIdRef = useRef<string | null>(null);
   const lastFollowNonceRef = useRef<number>(0);
   const restoredSeqRef = useRef<string | null>(null);
+
+  // Automatically hide visual PiP window whenever leaving Stage 3; audio keeps playing off-screen
+  useEffect(() => {
+    if (viewState !== 'stage') {
+      setYtVisible(false);
+    }
+  }, [viewState]);
 
   // Restore saved volume, mute, and favorites on mount
   useEffect(() => {
@@ -496,7 +503,7 @@ export function usePersistentKaraokePlayer({
       setSyncSource('youtube');
       setYtVideoId(match.videoId);
       setYtSourceUrl(`https://www.youtube.com/watch?v=${match.videoId}`);
-      setYtVisible(true);
+      setYtVisible(false);
       ytDurationRef.current = match.durationSeconds;
       if (!info.durationSeconds && match.durationSeconds > 0) {
         setDurationSec(match.durationSeconds);
@@ -644,7 +651,7 @@ export function usePersistentKaraokePlayer({
       setLyricsSelectError(null);
       setYtSourceUrl(`https://www.youtube.com/watch?v=${item.videoId}`);
       setYtVideoId(item.videoId);
-      setYtVisible(true);
+      setYtVisible(false);
       setPlaybackTime(0);
       timerBaseSecRef.current = 0;
       ytDurationRef.current = item.durationSeconds;
@@ -878,7 +885,7 @@ export function usePersistentKaraokePlayer({
           setSyncSource('youtube');
           setYtVideoId(ytMatch.videoId);
           setYtSourceUrl(`https://www.youtube.com/watch?v=${ytMatch.videoId}`);
-          setYtVisible(true);
+          setYtVisible(false);
           ytDurationRef.current = ytMatch.durationSeconds;
           if (!resolved.durationSeconds && ytMatch.durationSeconds > 0) {
             setDurationSec(ytMatch.durationSeconds);
@@ -1185,7 +1192,7 @@ export function usePersistentKaraokePlayer({
       setYtError(null);
       setYtSourceUrl(rawInput.trim());
       setYtVideoId(id);
-      setYtVisible(true);
+      setYtVisible(false);
       setPlaybackTime(0);
       timerBaseSecRef.current = 0;
       ytDurationRef.current = 0;
@@ -1290,7 +1297,7 @@ export function usePersistentKaraokePlayer({
         setSyncSource('youtube');
         setYtSourceUrl(restoredHistory.youtubeUrl);
         setYtVideoId(vid);
-        setYtVisible(true);
+        setYtVisible(false);
       }
     }
   }, [restoredHistory, loadRawLyrics]);
