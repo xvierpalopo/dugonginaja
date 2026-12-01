@@ -1,0 +1,62 @@
+import type { SourceLanguageSelection } from '../types';
+
+export interface DemoLrcTrack {
+  id: string;
+  lang: SourceLanguageSelection;
+  shortLabel: string;
+  title: string;
+  artist: string;
+  durationSec: number;
+  lrc: string;
+}
+
+export const DEMO_LRC_TRACKS: DemoLrcTrack[] = [
+  {
+    id: 'demo-en',
+    lang: 'auto',
+    shortLabel: 'Inggris',
+    title: 'Treat You Better (Demo)',
+    artist: 'Contoh Lirik Inggris',
+    durationSec: 20,
+    lrc: `[00:03.00]Give me a sign, take my hand we'll be fine
+[00:07.50]Promise I won't let you down
+[00:11.50]Just know that you don't have to do this alone
+[00:16.50]Because I know I can treat you better than he can`,
+  },
+  {
+    id: 'demo-kpop',
+    lang: 'auto',
+    shortLabel: 'Korea + Inggris',
+    title: 'Midnight Seoul (Demo Campuran)',
+    artist: 'Contoh Lirik K-Pop',
+    durationSec: 22,
+    lrc: `[00:00.50]사랑해 baby don't stop tonight
+[00:04.50]오늘 밤 we'll be fine
+[00:08.50]안녕하세요 서울 하늘 아래
+[00:13.00]Hold me close, jangan pernah pergi`,
+  },
+  {
+    id: 'demo-fr',
+    lang: 'auto',
+    shortLabel: 'Prancis',
+    title: 'Lune sur la Montagne (Demo)',
+    artist: 'Contoh Lirik Prancis',
+    durationSec: 22,
+    lrc: `[00:00.50]Bonjour mon ami, regarde la lune
+[00:04.50]Je suis très heureux de marcher ce soir
+[00:08.50]Dans cette rue paisible et silencieuse
+[00:13.00]Chaque mot résonne avec douceur et rythme`,
+  },
+  {
+    id: 'demo-ja',
+    lang: 'auto',
+    shortLabel: 'Jepang',
+    title: '東京の朝 (Demo)',
+    artist: 'Contoh Lirik Jepang',
+    durationSec: 22,
+    lrc: `[00:00.50]おはようございます 朝の光の中で
+[00:04.50]東京の街が静かに目覚めていく
+[00:09.00]新幹線に乗って遠くへ旅に出よう
+[00:13.50]富士山を見上げながら深呼吸をして`,
+  },
+];

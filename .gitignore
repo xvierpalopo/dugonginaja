@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+
+# Next.js build output
+.next/
+out/
+next-env.d.ts
+
+# Logs & OS
+*.log
+.DS_Store
+
+# Local environment
+.env*.local
+
+# Python ML training environment & local dataset/video caches
+ml-training/.venv/
+ml-training/venv/
+ml-training/__pycache__/
+ml-training/.cache/
+ml-training/datasets/*.json
+__pycache__/
+*.pyc
+
+# Copied runtime WASM/dict assets (populated by postinstall & build)
+public/ort/
+public/dict/
+public/espeak/
+
+# Note: public/models/ is intentionally tracked in Git for zero-config Vercel deploys.

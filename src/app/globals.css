@@ -1,0 +1,174 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-jakarta), var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --ocean-navy: #071B2B;
+  --ocean-teal: #167D8D;
+  --ocean-aqua: #B9E4E8;
+  --ocean-ivory: #FFFDF9;
+
+  --bg: #FFFDF9;
+  --surface: rgba(255, 253, 249, 0.78);
+  --surface-low: rgba(255, 253, 249, 0.62);
+  --surface-subtle: #EEF7F8;
+  --surface-high: #E2F1F3;
+  --border: rgba(22, 125, 141, 0.16);
+  --border-strong: rgba(22, 125, 141, 0.30);
+  --ink: #071B2B;
+  --ink-muted: rgba(7, 27, 43, 0.62);
+  --accent: #167D8D;
+  --accent-hover: #0F6472;
+  --accent-tint: rgba(185, 228, 232, 0.48);
+  --accent-ink: #071B2B;
+  --accent-border: rgba(22, 125, 141, 0.35);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --ocean-navy: #071B2B;
+  --ocean-teal: #167D8D;
+  --ocean-aqua: #B9E4E8;
+  --ocean-ivory: #FFFDF9;
+
+  --bg: #071B2B;
+  --surface: rgba(12, 37, 57, 0.74);
+  --surface-low: rgba(10, 31, 48, 0.68);
+  --surface-subtle: rgba(22, 125, 141, 0.14);
+  --surface-high: rgba(22, 125, 141, 0.24);
+  --border: rgba(185, 228, 232, 0.14);
+  --border-strong: rgba(185, 228, 232, 0.26);
+  --ink: #FFFDF9;
+  --ink-muted: rgba(185, 228, 232, 0.72);
+  --accent: #B9E4E8;
+  --accent-hover: #D6F1F3;
+  --accent-tint: rgba(22, 125, 141, 0.28);
+  --accent-ink: #FFFDF9;
+  --accent-border: rgba(185, 228, 232, 0.34);
+}
+
+html,
+body {
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  min-height: 100%;
+  overscroll-behavior: none;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+/* Ocean Liquid Glass surfaces */
+.ocean-glass {
+  background: var(--surface);
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  border: 1px solid var(--border);
+  box-shadow:
+    0 12px 36px -12px rgba(7, 27, 43, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+[data-theme="dark"] .ocean-glass {
+  box-shadow:
+    0 16px 40px -12px rgba(2, 10, 18, 0.55),
+    inset 0 1px 0 rgba(185, 228, 232, 0.12);
+}
+
+.ocean-glass-dark {
+  background: rgba(7, 27, 43, 0.80);
+  backdrop-filter: blur(26px) saturate(175%);
+  -webkit-backdrop-filter: blur(26px) saturate(175%);
+  border: 1px solid rgba(185, 228, 232, 0.18);
+  box-shadow:
+    0 20px 50px -15px rgba(2, 10, 18, 0.65),
+    inset 0 1px 0 rgba(185, 228, 232, 0.14);
+}
+
+.ocean-pill-btn {
+  border-radius: 9999px;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.ocean-pill-btn:active {
+  transform: scale(0.97);
+}
+
+.ocean-active-pill {
+  background: #167D8D;
+  color: #FFFDF9;
+  box-shadow: 0 6px 20px -6px rgba(22, 125, 141, 0.55);
+}
+
+/* Interactive Soundwave Visualizer */
+@keyframes waveDance {
+  0%, 100% {
+    transform: scaleY(0.24);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.wave-bar {
+  transform-origin: center bottom;
+  transition: transform 0.25s ease, opacity 0.25s ease;
+}
+
+.visualizer-active .wave-bar {
+  animation: waveDance var(--wave-duration, 1.15s) ease-in-out var(--wave-delay, 0s) infinite;
+}
+
+.visualizer-paused .wave-bar {
+  animation-play-state: paused;
+  transform: scaleY(0.2);
+  opacity: 0.42;
+}
+
+@keyframes dugongFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-dugong-in {
+  animation: dugongFadeIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Crisp hairline scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--border-strong);
+  border-radius: 3px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.dugong-textarea::placeholder {
+  color: var(--ink-muted);
+  opacity: 0.6;
+}

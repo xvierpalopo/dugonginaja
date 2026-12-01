@@ -1,0 +1,170 @@
+import { ACTIVE_TARGET_PROFILE } from './languages';
+import { getKuromojiStatus, runStage1G2P, warmG2PEngine } from './g2p';
+import { warmAcronymClassifier } from './ml/acronym-classifier';
+import { applyConnectedSpeech } from './ml/connected-speech';
+import { inferPhonemesBatch, loadOnnxModel } from './ml/onnx-engine';
+import { buildCasualReadingWord, buildWordSyllables } from './ml/syllabifier';
+import type {
+  AlignedWord,
+  EngineStatus,
+  OutputToken,
+  ParagraphResult,
+  PipelineResult,
+  ReadingStyle,
+  SourceLanguageSelection,
+  TargetReaderProfile,
+} from './types';
+
+export async function warmPipeline(
+  lang: SourceLanguageSelection,
+  onStatus: (patch: Partial<EngineStatus>) => void,
+  profile: TargetReaderProfile = ACTIVE_TARGET_PROFILE
+): Promise<void> {
+  if (lang === 'ja') {
+    onStatus({ kuromojiState: 'loading' });
+  }
+
+  await Promise.all([
+    warmG2PEngine(lang).then(() => {
+      onStatus({
+        g2pReady: true,
+        ...(lang === 'ja' ? { kuromojiState: getKuromojiStatus() } : {}),
+      });
+    }),
+    loadOnnxModel(profile).then(() => {
+      onStatus({ onnxReady: true });
+    }),
+    warmAcronymClassifier().catch(() => {}),
+  ]);
+}
+
+export interface PipelineOptions {
+  profile?: TargetReaderProfile;
+  protectEntities?: boolean;
+  readingStyle?: ReadingStyle;
+  convertEnglishInMixed?: boolean;
+}
+
+/**
+ * Full 2-stage local pipeline:
+ *   Stage 1: Source Text -> IPA (auto-detect/mixed-language + Entity Protection + WASM G2P)
+ *   Stage 2: IPA -> Casual Indonesian ('Dugong') reading text (ONNX Runtime Web)
+ */
+export async function runPhoneticPipeline(
+  text: string,
+  lang: SourceLanguageSelection,
+  profileOrOptions: TargetReaderProfile | PipelineOptions = ACTIVE_TARGET_PROFILE
+): Promise<PipelineResult> {
+  const t0 = performance.now();
+  const profile =
+    'modelUrl' in profileOrOptions
+      ? profileOrOptions
+      : (profileOrOptions.profile ?? ACTIVE_TARGET_PROFILE);
+  const protectEntities =
+    'modelUrl' in profileOrOptions
+      ? true
+      : (profileOrOptions.protectEntities ?? true);
+  const readingStyle: ReadingStyle =
+    'modelUrl' in profileOrOptions
+      ? 'santai'
+      : (profileOrOptions.readingStyle ?? 'santai');
+  const convertEnglishInMixed =
+    'modelUrl' in profileOrOptions
+      ? true
+      : (profileOrOptions.convertEnglishInMixed ?? true);
+
+  if (!text.trim()) {
+    return {
+      paragraphs: [],
+      sourceParagraphs: [],
+      wordCount: 0,
+      durationMs: 0,
+      g2pEngineUsed: '',
+      detectedLanguages: [],
+      detectedLabel: '',
+      primarySpeechLocale: 'en-US',
+    };
+  }
+
+  const stage1 = await runStage1G2P(text, lang, protectEntities, convertEnglishInMixed);
+  const allWords = stage1.wordsByParagraph.flat();
+  const ipaInputs = allWords.map((w) => ({ ipa: w.ipa, lang: w.lang }));
+
+  const predictions = await inferPhonemesBatch(ipaInputs, profile);
+
+  const wordMap = new Map<number, AlignedWord>();
+  for (let i = 0; i < allWords.length; i++) {
+    const w = allWords[i];
+    const preds = predictions[i] ?? [];
+    const isProtected = stage1.protectedWordIndices.has(w.wordIndex);
+    const directOverride = stage1.directReadingOverrides.get(w.wordIndex);
+    const casingSurface = stage1.shoutingLowerIndices.has(w.wordIndex)
+      ? w.surface.toLowerCase()
+      : w.surface;
+
+    const readingText = isProtected
+      ? w.surface
+      : directOverride !== undefined
+        ? directOverride
+        : buildCasualReadingWord(preds, w.lang, casingSurface);
+
+    const syllables =
+      directOverride !== undefined
+        ? [
+            {
+              text: directOverride,
+              stressed: false,
+              spans: [{ text: directOverride, ipa: '', foreignScore: 0, hint: null }],
+            },
+          ]
+        : buildWordSyllables(preds, w.lang, casingSurface);
+
+    wordMap.set(w.wordIndex, {
+      wordIndex: w.wordIndex,
+      sourceText: w.surface,
+      readingText,
+      detectedLang: w.lang,
+      isProtectedEntity: isProtected,
+      ipa: w.ipa.replace(/_/g, ''),
+      syllables,
+      hasForeignSound: false,
+    });
+  }
+
+  const paragraphs: ParagraphResult[] = stage1.sourceParagraphs.map((tokens, pIdx) => {
+    const outTokens: OutputToken[] = tokens.map((tok, tIdx) => {
+      if (tok.kind === 'word' && tok.wordIndex !== null) {
+        const aligned = wordMap.get(tok.wordIndex)!;
+        return { kind: 'word', word: aligned };
+      }
+      // Replace intra-compound hyphen/dash with a space in casual Dugong output while preserving source offsets
+      if (
+        tok.kind === 'punct' &&
+        /^[-–—]$/.test(tok.text) &&
+        tokens[tIdx - 1]?.kind === 'word' &&
+        tokens[tIdx + 1]?.kind === 'word'
+      ) {
+        return { kind: 'space', text: ' ' };
+      }
+      return { kind: tok.kind === 'space' ? 'space' : 'punct', text: tok.text };
+    });
+
+    return {
+      paragraphIndex: pIdx,
+      tokens: applyConnectedSpeech(outTokens, readingStyle),
+    };
+  });
+
+  const durationMs = Math.max(1, Math.round(performance.now() - t0));
+
+  return {
+    paragraphs,
+    sourceParagraphs: stage1.sourceParagraphs,
+    wordCount: stage1.wordCount,
+    durationMs,
+    g2pEngineUsed: stage1.engineLabel,
+    detectedLanguages: stage1.detectedLanguages,
+    detectedLabel: stage1.detectedLabel,
+    primarySpeechLocale: stage1.primarySpeechLocale,
+  };
+}

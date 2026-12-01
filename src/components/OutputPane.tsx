@@ -1,0 +1,323 @@
+'use client';
+
+import { useState } from 'react';
+import {
+  Check,
+  Copy,
+  Maximize2,
+  Minimize2,
+  Play,
+  SlidersHorizontal,
+  Square,
+} from 'lucide-react';
+import { formatParagraphsForCopy } from '@/lib/ml/syllabifier';
+import type { AlignedWord, ParagraphResult } from '@/lib/types';
+import type { PlaybackSpeed, SpeechState } from '@/lib/speech';
+import { WordOverridePopover } from './WordOverridePopover';
+
+interface OutputPaneProps {
+  paragraphs: ParagraphResult[];
+  focusMode: boolean;
+  onToggleFocusMode: () => void;
+  hoveredWordIdx: number | null;
+  onHoverWord: (wordIdx: number | null) => void;
+  onSpeakWord: (word: string) => void;
+  speechState: SpeechState;
+  speed: PlaybackSpeed;
+  onChangeSpeed: (speed: PlaybackSpeed) => void;
+  onTogglePlay: () => void;
+  onStopSpeech: () => void;
+  speechSupported: boolean;
+  isProcessing: boolean;
+  customDictCount: number;
+  onSaveCustomWord: (sourceText: string, customReading: string) => void;
+  onResetCustomWord: (sourceText: string) => void;
+  onClearAllCustomDict: () => void;
+  onExportCustomDict: () => void;
+}
+
+export default function OutputPane({
+  paragraphs,
+  focusMode,
+  onToggleFocusMode,
+  hoveredWordIdx,
+  onHoverWord,
+  onSpeakWord,
+  speechState,
+  speed,
+  onChangeSpeed,
+  onTogglePlay,
+  onStopSpeech,
+  speechSupported,
+  isProcessing,
+  customDictCount,
+  onSaveCustomWord,
+  onResetCustomWord,
+  onClearAllCustomDict,
+  onExportCustomDict,
+}: OutputPaneProps) {
+  const [copied, setCopied] = useState(false);
+  const [editingWord, setEditingWord] = useState<{
+    word: AlignedWord;
+    rect: { top: number; left: number; width: number };
+  } | null>(null);
+
+  const hasContent = paragraphs.some((p) => p.tokens.some((t) => t.kind === 'word'));
+
+  const inspectedWord = (() => {
+    if (editingWord) return editingWord.word;
+    if (hoveredWordIdx === null) return null;
+    for (const para of paragraphs) {
+      for (const tok of para.tokens) {
+        if (tok.kind === 'word' && tok.word.wordIndex === hoveredWordIdx) {
+          return tok.word;
+        }
+      }
+    }
+    return null;
+  })();
+
+  const handleCopy = async () => {
+    const out = formatParagraphsForCopy(paragraphs);
+    if (!out.trim()) return;
+    try {
+      await navigator.clipboard.writeText(out);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
+
+  return (
+    <section
+      aria-label="Panel Cara Baca Bahasa Indonesia"
+      className={`flex flex-col overflow-hidden bg-transparent ${
+        focusMode
+          ? 'ocean-glass min-h-[calc(100dvh-160px)] rounded-3xl'
+          : 'min-h-[320px] lg:min-h-[540px]'
+      }`}
+    >
+      {/* Top meta bar */}
+      <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface-low)] px-5 py-3.5">
+        <div className="flex items-center gap-2">
+          <span className="text-[11px] font-bold tracking-[0.06em] text-[#167D8D] uppercase dark:text-[#B9E4E8]">
+            Cara Baca
+          </span>
+          <span
+            className="h-2 w-2 rounded-full bg-[#167D8D] dark:bg-[#B9E4E8]"
+            aria-hidden="true"
+          />
+        </div>
+        <span className="text-xs italic text-[var(--ink-muted)]">
+          {isProcessing ? 'Memproses...' : 'Klik kata untuk ubah ejaan'}
+        </span>
+      </div>
+
+      {/* Body / Phonetic Output Display */}
+      <div className="p-6 flex-1 flex flex-col justify-between overflow-y-auto">
+        <div
+          className={
+            focusMode
+              ? 'max-w-[740px] mx-auto w-full py-4 text-[21px] leading-[2.0]'
+              : 'text-[18px] sm:text-[19px] leading-[2.05] tracking-normal select-text'
+          }
+        >
+          {!hasContent ? (
+            <p className="text-[15px] leading-[1.7] text-[var(--ink-muted)]">
+              Cara baca bahasa Indonesia yang santai dan mudah diucapkan akan muncul di sini.
+            </p>
+          ) : (
+            paragraphs.map((para) => (
+              <p
+                key={`p-${para.paragraphIndex}`}
+                className="mb-4 last:mb-0 break-words"
+              >
+                {para.tokens.map((tok, tIdx) => {
+                  if (tok.kind !== 'word') {
+                    return (
+                      <span key={`nw-${para.paragraphIndex}-${tIdx}`}>
+                        {tok.text}
+                      </span>
+                    );
+                  }
+
+                  const { word } = tok;
+                  const nextTok = para.tokens[tIdx + 1];
+                  const needsVisualGap = nextTok?.kind === 'word';
+                  const isHighlighted = hoveredWordIdx === word.wordIndex;
+                  const isBeingEdited = editingWord?.word.wordIndex === word.wordIndex;
+
+                  return (
+                    <span
+                      key={`w-${para.paragraphIndex}-${word.wordIndex}-${tIdx}`}
+                      data-output-word-idx={word.wordIndex}
+                      onMouseEnter={() => onHoverWord(word.wordIndex)}
+                      onMouseLeave={() => onHoverWord(null)}
+                      onClick={(e) => {
+                        const r = e.currentTarget.getBoundingClientRect();
+                        setEditingWord({
+                          word,
+                          rect: {
+                            top: r.bottom,
+                            left: r.left,
+                            width: r.width,
+                          },
+                        });
+                      }}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          const r = e.currentTarget.getBoundingClientRect();
+                          setEditingWord({
+                            word,
+                            rect: {
+                              top: r.bottom,
+                              left: r.left,
+                              width: r.width,
+                            },
+                          });
+                        }
+                      }}
+                      title={`Asal: ${word.sourceText}`}
+                      className={`inline rounded px-1 py-0.5 cursor-pointer transition-all ${
+                        needsVisualGap ? 'mr-1' : ''
+                      } ${
+                        word.isCustomOverride
+                          ? 'underline decoration-dotted decoration-[var(--accent)] underline-offset-4'
+                          : ''
+                      } ${
+                        isBeingEdited || isHighlighted
+                          ? 'bg-[var(--accent-tint)] text-[var(--accent-ink)] font-medium shadow-xs'
+                          : 'hover:bg-[var(--border)]/70'
+                      }`}
+                    >
+                      {word.readingText}
+                    </span>
+                  );
+                })}
+              </p>
+            ))
+          )}
+        </div>
+
+        {/* Quiet Inline Word Telemetry Tip */}
+        {inspectedWord ? (
+          <div className="mt-6 p-3 bg-[var(--surface)] rounded-lg border border-[var(--border)] flex items-center justify-between gap-3 text-[12.5px]">
+            <div className="flex items-center gap-2 min-w-0">
+              <SlidersHorizontal size={14} strokeWidth={1.75} className="text-[var(--accent)] shrink-0" />
+              <span className="text-[var(--ink)] truncate">
+                Kata terpilih: <strong className="font-semibold">{inspectedWord.readingText}</strong>
+              </span>
+              <span className="font-mono text-[11.5px] text-[var(--ink-muted)] truncate">
+                Asal: {inspectedWord.sourceText}
+              </span>
+            </div>
+            <span className="text-[11px] font-medium text-[var(--accent)] shrink-0">
+              Klik untuk ubah
+            </span>
+          </div>
+        ) : null}
+      </div>
+
+      {editingWord ? (
+        <WordOverridePopover
+          sourceText={editingWord.word.sourceText}
+          currentReading={editingWord.word.readingText}
+          isCustomOverride={Boolean(editingWord.word.isCustomOverride)}
+          anchorRect={editingWord.rect}
+          customDictCount={customDictCount}
+          onSave={onSaveCustomWord}
+          onResetWord={onResetCustomWord}
+          onClearAllDict={onClearAllCustomDict}
+          onExportDict={onExportCustomDict}
+          onSpeakWord={onSpeakWord}
+          onClose={() => setEditingWord(null)}
+        />
+      ) : null}
+
+      {/* Bottom Action Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] bg-[var(--surface-low)] px-4 py-3">
+        {/* Audio Playback Controls */}
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            disabled={!hasContent || !speechSupported}
+            onClick={speechState === 'playing' ? onStopSpeech : onTogglePlay}
+            className={`ocean-pill-btn flex cursor-pointer items-center gap-2 px-4 py-1.5 text-xs font-semibold transition-all disabled:pointer-events-none disabled:opacity-40 ${
+              speechState === 'playing'
+                ? 'ocean-active-pill'
+                : 'border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--ink)] hover:border-[#167D8D]/45'
+            }`}
+          >
+            {speechState === 'playing' ? (
+              <>
+                <Square size={13} strokeWidth={1.75} className="fill-current" />
+                <span>Berhenti</span>
+              </>
+            ) : (
+              <>
+                <Play size={14} strokeWidth={1.75} className="fill-current text-[#167D8D] dark:text-[#B9E4E8]" />
+                <span>Dengarkan</span>
+              </>
+            )}
+            <span className="rounded-full bg-[var(--surface-subtle)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ink-muted)]">
+              {speed.toFixed(1)}x
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onChangeSpeed(speed === 1.0 ? 0.7 : 1.0)}
+            title="Ubah kecepatan bicara (1.0x / 0.7x)"
+            className="ocean-pill-btn flex h-8 cursor-pointer items-center justify-center border border-[var(--border)] bg-[var(--surface)] px-3 font-mono text-[11px] font-semibold text-[var(--ink-muted)] transition-colors hover:border-[#167D8D]/45 hover:text-[var(--ink)]"
+          >
+            {speed === 1.0 ? '0.7x' : '1.0x'}
+          </button>
+        </div>
+
+        {/* Utilities: Salin, Layar Penuh */}
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleCopy}
+            disabled={!hasContent}
+            className="ocean-pill-btn flex cursor-pointer items-center gap-1.5 border border-[var(--border)] bg-[var(--surface)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:border-[#167D8D]/45 disabled:pointer-events-none disabled:opacity-40"
+          >
+            {copied ? (
+              <>
+                <Check size={14} strokeWidth={1.75} className="text-[#167D8D] dark:text-[#B9E4E8]" />
+                <span className="text-[#167D8D] dark:text-[#B9E4E8]">Tersalin</span>
+              </>
+            ) : (
+              <>
+                <Copy size={14} strokeWidth={1.75} className="text-[var(--ink-muted)]" />
+                <span>Salin</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={focusMode}
+            onClick={onToggleFocusMode}
+            title={focusMode ? 'Keluar Layar Penuh (Esc)' : 'Layar Penuh'}
+            className={`flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border transition-colors ${
+              focusMode
+                ? 'border-[#167D8D]/50 bg-[#167D8D] text-[#FFFDF9]'
+                : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] hover:border-[#167D8D]/45 hover:text-[var(--ink)]'
+            }`}
+          >
+            {focusMode ? (
+              <Minimize2 size={15} strokeWidth={1.75} />
+            ) : (
+              <Maximize2 size={15} strokeWidth={1.75} />
+            )}
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}

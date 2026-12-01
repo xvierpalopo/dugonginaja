@@ -1,0 +1,5 @@
+ml-training/
+*.pyc
+__pycache__/
+.venv/
+.pytest_cache/

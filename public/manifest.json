@@ -1,0 +1,17 @@
+{
+  "name": "DugonginAja",
+  "short_name": "DugonginAja",
+  "description": "Panduan baca lirik dan teks bahasa asing ke ejaan santai bahasa Indonesia langsung di peramban.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFFDF9",
+  "theme_color": "#071B2B",
+  "icons": [
+    {
+      "src": "/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

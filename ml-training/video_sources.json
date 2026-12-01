@@ -1,0 +1,53 @@
+[
+  {
+    "id": "hearts2hearts_rude",
+    "enabled": true,
+    "source_type": "youtube_url",
+    "url": "https://www.youtube.com/watch?v=3ehT_ky6pUs",
+    "song": "Hearts2Hearts RUDE",
+    "artist": "Hearts2Hearts",
+    "title": "RUDE!",
+    "language": "ko",
+    "style": "easy_lyrics",
+    "crop_roi": {
+      "x1": 0.12,
+      "y1": 0.18,
+      "x2": 0.88,
+      "y2": 0.84
+    }
+  },
+  {
+    "id": "example_tiktok_dugong",
+    "enabled": false,
+    "source_type": "tiktok_url",
+    "url": "https://www.tiktok.com/@example/video/1234567890",
+    "song": "Example Track",
+    "artist": "Example Artist",
+    "title": "Example Track",
+    "language": "en-us",
+    "style": "lirik_dugong",
+    "crop_roi": {
+      "x1": 0.10,
+      "y1": 0.20,
+      "x2": 0.90,
+      "y2": 0.80
+    }
+  },
+  {
+    "id": "example_local_screenshot_or_mp4",
+    "enabled": false,
+    "source_type": "local_path",
+    "local_path": "ml-training/.cache/videos/sample_slide.png",
+    "song": "Example Local Slide",
+    "artist": "Example Artist",
+    "title": "Example Title",
+    "language": "ko",
+    "style": "easy_lyrics",
+    "crop_roi": {
+      "x1": 0.10,
+      "y1": 0.15,
+      "x2": 0.90,
+      "y2": 0.85
+    }
+  }
+]

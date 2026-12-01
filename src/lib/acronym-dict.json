@@ -1,0 +1,73 @@
+{
+  "initialisms": [
+    "ceo", "cfo", "cto", "coo", "cmo", "cio", "cia", "fbi", "ai", "ui", "ux",
+    "usa", "uk", "uae", "eu", "un", "pov", "omg", "tbh", "btw", "imo", "imho",
+    "idk", "irl", "dm", "pm", "diy", "faq", "fyi", "asap", "eta", "kpi", "roi",
+    "ipo", "sla", "okr", "atm", "cctv", "pdf", "html", "css", "http", "https",
+    "api", "url", "uri", "usb", "cpu", "gpu", "tpu", "ssd", "hdd", "led", "lcd",
+    "vip", "tv", "dj", "mc", "pc", "hr", "pr", "qa", "mvp", "prd", "b2b", "b2c",
+    "c2c", "p2p", "4k", "8k", "3d", "2d", "5g", "4g", "h2o", "co2", "gps", "sms",
+    "dna", "rna", "icu", "mri", "rsvp", "tba", "tbd", "eod", "ooo", "pto", "wfh",
+    "fyp", "ootd", "nsfw", "tldr", "lgtm", "afk", "brb", "smh", "ngl", "wth",
+    "wtf", "sql", "ssh", "jwt", "vpn", "dns", "sdk", "cli", "gui", "png", "jpg",
+    "svg", "csv", "xml", "btc", "eth", "nft", "xrp", "kgb", "mcp", "onnx", "llm",
+    "rag", "ps", "id", "am", "fm", "ac", "dc", "bmw", "vw", "bts", "jyp", "nct",
+    "exo", "txt", "kfc", "hbo", "ibm", "amd", "nba", "nfl", "psg", "ps5", "ps4",
+    "sm", "yg", "rm", "lv", "hm", "who", "gdp", "imf", "wto", "bbc", "cnn", "mtv",
+    "espn", "ufc", "f1", "ost", "mv", "ep", "lp", "cd", "dvd", "mp3", "mp4", "wav"
+  ],
+  "acronyms": [
+    "nasa", "nato", "unesco", "unicef", "opec", "fomo", "yolo", "pin", "ram",
+    "rom", "sim", "laser", "radar", "scuba", "sonar", "wifi", "gif", "jpeg",
+    "mpeg", "json", "lora", "sora", "wasm", "cuda", "bert", "bash", "perl",
+    "lisp", "cobol", "basic", "spam", "swot", "stem", "mooc", "aids", "sars",
+    "darpa", "fema", "osha", "hipaa", "asean", "brics", "cern", "saas", "paas",
+    "iaas", "acid", "crud", "mime", "fifa", "qris", "ikea", "lego", "asics",
+    "potus", "norad", "ligo", "kube", "helm"
+  ],
+  "acronym_readings": {
+    "nasa": "Nasa",
+    "nato": "Neito",
+    "fomo": "Fomo",
+    "unesco": "Yunesko",
+    "unicef": "Yunisef",
+    "opec": "Opek",
+    "wifi": "Waifai",
+    "ram": "Ram",
+    "rom": "Rom",
+    "pin": "Pin",
+    "sim": "Sim",
+    "gif": "Gif",
+    "json": "Jeison",
+    "lora": "Lora",
+    "sora": "Sora",
+    "scuba": "Skuba",
+    "radar": "Redar",
+    "laser": "Leizer",
+    "sonar": "Sonar",
+    "yolo": "Yolo",
+    "fifa": "Fifa",
+    "qris": "Kris",
+    "darpa": "Darpa",
+    "fema": "Fima",
+    "asean": "Asean",
+    "brics": "Briks",
+    "saas": "Sas",
+    "paas": "Pas",
+    "iaas": "Aias"
+  },
+  "id_native_abbreviations": [
+    "ktp", "bpjs", "krl", "umkm", "sim", "nik", "npwp", "stnk", "bumn", "dpr",
+    "mpr", "kpk", "pln", "pdam", "rt", "rw", "sd", "smp", "sma", "smk", "itb",
+    "ugm", "ppn", "pph", "thr", "phk", "asn", "pns", "tni", "polri", "bmkg",
+    "bpom", "ojk", "idr", "wib", "wita", "wit", "kk", "skck", "kpr", "kur",
+    "ukm", "pt", "cv", "tbk", "hut", "ri", "nkri", "rsud", "igd", "ugd", "pkl",
+    "kkn", "sks", "ipk", "nim", "nisn", "bos", "ppdb", "snbp", "snbt", "utbk",
+    "lpdp", "cpns", "pppk"
+  ],
+  "id_unambiguous_abbreviations": [
+    "ktp", "bpjs", "krl", "umkm", "nik", "npwp", "stnk", "bumn", "dpr", "mpr",
+    "kpk", "pln", "pdam", "bmkg", "bpom", "ojk", "wib", "wita", "wit", "skck",
+    "utbk", "lpdp", "cpns", "pppk", "nkri", "rsud", "ppdb", "snbp", "snbt"
+  ]
+}
