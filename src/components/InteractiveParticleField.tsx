@@ -3,399 +3,553 @@
 import { useEffect, useRef } from 'react';
 
 interface InteractiveParticleFieldProps {
-  theme: 'light' | 'dark';
-  /** Full-screen stage / teleprompter: stop loop and clear canvas cleanly. */
+  className?: string;
   paused?: boolean;
+  theme?: 'light' | 'dark';
 }
 
-interface ConfettiParticle {
-  x: number;
-  y: number;
-  baseHomeX: number;
-  baseHomeY: number;
-  vx: number;
-  vy: number;
+type ParticleShape = 'pill' | 'dot';
+
+interface Particle {
+  // Normalized elliptical coordinates relative to canvas dimensions
   angle: number;
-  orbitAngle: number;
-  orbitSpeed: number;
-  orbitRadius: number;
-  length: number;
-  thickness: number;
-  dotRadius: number;
-  isDash: boolean;
-  alpha: number;
-  color: string;
-}
-
-interface ClickShockwave {
-  x: number;
-  y: number;
-  start: number;
-  color: string;
-}
-
-interface ClickSpark {
+  ringScale: number;
   x: number;
   y: number;
   vx: number;
   vy: number;
-  angle: number;
+  spinAngle: number;
+  angVel: number;
+  shape: ParticleShape;
   length: number;
   thickness: number;
+  radius: number;
   color: string;
+  lightAlpha: number;
+  darkAlpha: number;
+  phaseX: number;
+  phaseY: number;
+  freqX: number;
+  freqY: number;
+  driftX: number;
+  driftY: number;
+}
+
+interface Shockwave {
+  x: number;
+  y: number;
   start: number;
 }
 
-const LIGHT_COLORS = ['#0D7A8A', '#2563EB', '#0EA5E9', '#F97316', '#F59E0B', '#4F46E5'];
-const DARK_COLORS = ['#67E8F9', '#2DD4BF', '#38BDF8', '#FB923C', '#FBBF24'];
+interface Spark {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  start: number;
+  color: string;
+  size: number;
+}
 
-const FRAME_MS = 1000 / 60;
-const POINTER_RADIUS = 150;
-const BLAST_RADIUS = 220;
-const SHOCKWAVE_MS = 500;
-const SHOCKWAVE_STAGGER_MS = 70;
-const SPARK_MS = 450;
+const PALETTE = [
+  '#3B82F6', // Cobalt Blue
+  '#EF4444', // Warm Coral Red
+  '#F97316', // Coral Orange
+  '#EAB308', // Sunshine Gold
+  '#F59E0B', // Warm Amber
+  '#10B981', // Emerald Mint
+  '#06B6D4', // Soft Aqua
+  '#6366F1', // Electric Indigo
+];
 
-const easeOutQuart = (t: number) => 1 - (1 - t) ** 4;
+const MOUSE_RADIUS = 180;
+const SPRING_K = 0.018;
+const DAMPING = 0.88;
+const BLAST_RADIUS = 380;
+const BLAST_MAX_IMPULSE = 14;
+const PRIMARY_RING_MAX_R = 480;
+const PRIMARY_RING_DURATION = 650;
+const ECHO_RING_DELAY = 80;
+const ECHO_RING_MAX_R = 300;
+const ECHO_RING_DURATION = 560;
+const SPARK_DURATION = 350;
+
+function easeOutCubic(t: number): number {
+  const clamped = Math.max(0, Math.min(1, t));
+  return 1 - Math.pow(1 - clamped, 3);
+}
+
+function getParticleHome(
+  p: Particle,
+  width: number,
+  height: number,
+  nowSec: number
+): { hx: number; hy: number; tangentAngle: number } {
+  const cx = width * 0.5;
+  const cy = height * 0.5;
+  const a = width * 0.38 * p.ringScale;
+  const b = height * 0.32 * p.ringScale;
+
+  // Dual-harmonic Perlin-like organic orbital drift
+  const driftTheta =
+    Math.sin(nowSec * p.freqX + p.phaseX) * 0.035 +
+    Math.cos(nowSec * p.freqY * 0.7 + p.phaseY) * 0.025;
+  const theta = p.angle + driftTheta;
+
+  const hx =
+    cx +
+    Math.cos(theta) * a +
+    Math.sin(nowSec * p.freqX + p.phaseX) * p.driftX;
+  const hy =
+    cy +
+    Math.sin(theta) * b +
+    Math.cos(nowSec * p.freqY + p.phaseY) * p.driftY;
+
+  const tangentAngle = Math.atan2(Math.cos(theta) * b, -Math.sin(theta) * a);
+  return { hx, hy, tangentAngle };
+}
+
+function createParticles(width: number, height: number): Particle[] {
+  const isDesktop = width >= 768;
+  const count = isDesktop ? 120 : 40;
+  const particles: Particle[] = [];
+
+  for (let i = 0; i < count; i++) {
+    // Golden-angle / stratified distribution around elliptical halo with open center
+    const baseAngle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.14;
+    const ringScale = 0.78 + Math.random() * 0.38; // keeps center airy & open
+    const shape: ParticleShape = Math.random() < 0.75 ? 'pill' : 'dot';
+
+    const p: Particle = {
+      angle: baseAngle,
+      ringScale,
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      spinAngle: 0,
+      angVel: 0,
+      shape,
+      length: 7 + Math.random() * 6, // 7-13px
+      thickness: 2.2 + Math.random() * 0.6, // 2.2-2.8px
+      radius: 1.6 + Math.random() * 0.8, // 1.6-2.4px
+      color: PALETTE[i % PALETTE.length],
+      lightAlpha: 0.55 + Math.random() * 0.3, // 0.55-0.85
+      darkAlpha: 0.45 + Math.random() * 0.3, // 0.45-0.75
+      phaseX: Math.random() * Math.PI * 2,
+      phaseY: Math.random() * Math.PI * 2,
+      freqX: 0.45 + Math.random() * 0.55,
+      freqY: 0.4 + Math.random() * 0.5,
+      driftX: 6 + Math.random() * 14,
+      driftY: 6 + Math.random() * 12,
+    };
+
+    const { hx, hy } = getParticleHome(p, width, height, 0);
+    p.x = hx;
+    p.y = hy;
+    particles.push(p);
+  }
+
+  return particles;
+}
 
 export function InteractiveParticleField({
-  theme,
+  className = '',
   paused = false,
+  theme,
 }: InteractiveParticleFieldProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const pausedRef = useRef(paused);
+  const themeRef = useRef(theme);
+
+  useEffect(() => {
+    pausedRef.current = paused;
+  }, [paused]);
+
+  useEffect(() => {
+    themeRef.current = theme;
+  }, [theme]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    const ctx = canvas?.getContext('2d');
-    if (!canvas || !ctx) return;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
 
-    const prefersReduced =
+    const prefersReducedMotion =
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const resolveIsDark = () =>
+      themeRef.current
+        ? themeRef.current === 'dark'
+        : document.documentElement.getAttribute('data-theme') === 'dark';
+
+    let isDark = resolveIsDark();
+
+    const themeObserver = new MutationObserver(() => {
+      isDark = resolveIsDark();
+    });
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme'],
+    });
 
     let width = window.innerWidth;
     let height = window.innerHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let particles = createParticles(width, height);
 
-    const applyCanvasSize = () => {
+    const shockwaves: Shockwave[] = [];
+    const sparks: Spark[] = [];
+
+    let targetMx = -9999;
+    let targetMy = -9999;
+    let smoothMx = -9999;
+    let smoothMy = -9999;
+    let mvx = 0;
+    let mvy = 0;
+    let pointerActive = false;
+
+    const resize = () => {
       width = window.innerWidth;
       height = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
-    applyCanvasSize();
 
-    if (paused || prefersReduced) {
-      ctx.clearRect(0, 0, width, height);
-      return;
-    }
-
-    const palette = theme === 'dark' ? DARK_COLORS : LIGHT_COLORS;
-    const count = width < 768 ? 36 : 96;
-
-    // Seed particles in an open breathing halo framing center typography
-    const particles: ConfettiParticle[] = Array.from({ length: count }, (_, idx) => {
-      const theta = (idx / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
-      const ringBand = 0.24 + Math.random() * 0.34;
-      const cx = width * 0.5;
-      const cy = height * 0.48;
-      const rawHomeX = cx + Math.cos(theta) * width * ringBand + (Math.random() - 0.5) * 60;
-      const rawHomeY = cy + Math.sin(theta) * height * ringBand + (Math.random() - 0.5) * 60;
-      const baseHomeX = Math.max(18, Math.min(width - 18, rawHomeX));
-      const baseHomeY = Math.max(18, Math.min(height - 18, rawHomeY));
-
-      return {
-        x: baseHomeX,
-        y: baseHomeY,
-        baseHomeX,
-        baseHomeY,
-        vx: (Math.random() - 0.5) * 0.4,
-        vy: (Math.random() - 0.5) * 0.4,
-        angle: theta + Math.PI / 2,
-        orbitAngle: Math.random() * Math.PI * 2,
-        orbitSpeed: (0.008 + Math.random() * 0.014) * (idx % 2 === 0 ? 1 : -1),
-        orbitRadius: 8 + Math.random() * 18,
-        length: 6 + Math.random() * 5,
-        thickness: 2 + Math.random() * 0.8,
-        dotRadius: 1.5 + Math.random() * 0.7,
-        isDash: idx % 5 !== 0,
-        alpha:
-          theme === 'dark'
-            ? 0.45 + Math.random() * 0.3
-            : 0.55 + Math.random() * 0.3,
-        color: palette[idx % palette.length],
-      };
-    });
-
-    const shockwaves: ClickShockwave[] = [];
-    const sparks: ClickSpark[] = [];
-
-    const pointer = {
-      targetX: -9999,
-      targetY: -9999,
-      mx: -9999,
-      my: -9999,
-      mvx: 0,
-      mvy: 0,
-      active: false,
-    };
-
-    const onMove = (e: PointerEvent) => {
-      if (!pointer.active) {
-        pointer.mx = e.clientX;
-        pointer.my = e.clientY;
-        pointer.mvx = 0;
-        pointer.mvy = 0;
-      }
-      pointer.targetX = e.clientX;
-      pointer.targetY = e.clientY;
-      pointer.active = true;
-    };
-
-    const onLeave = () => {
-      pointer.active = false;
-      pointer.mvx = 0;
-      pointer.mvy = 0;
-    };
-
-    const onUp = (e: PointerEvent) => {
-      if (e.pointerType !== 'mouse') {
-        pointer.active = false;
+      const desiredCount = width >= 768 ? 120 : 40;
+      if (Math.abs(particles.length - desiredCount) > 10) {
+        particles = createParticles(width, height);
       }
     };
 
-    const onDown = (e: PointerEvent) => {
-      const now = performance.now();
+    resize();
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (!pointerActive) {
+        smoothMx = e.clientX;
+        smoothMy = e.clientY;
+        pointerActive = true;
+      }
+      targetMx = e.clientX;
+      targetMy = e.clientY;
+    };
+
+    const onPointerLeave = () => {
+      pointerActive = false;
+      targetMx = -9999;
+      targetMy = -9999;
+      mvx = 0;
+      mvy = 0;
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (pausedRef.current || document.hidden || prefersReducedMotion) return;
+
       const cx = e.clientX;
       const cy = e.clientY;
+      const now = performance.now();
 
-      // 1. Staggered elastic double-ring shockwave (0ms and +70ms)
-      shockwaves.push(
-        { x: cx, y: cy, start: now, color: '#167D8D' },
-        { x: cx, y: cy, start: now + SHOCKWAVE_STAGGER_MS, color: '#38BDF8' }
-      );
+      shockwaves.push({ x: cx, y: cy, start: now });
 
-      // 2. Confetti micro-spark pop (9 colorful dashes bursting radially)
-      const sparkCount = 9;
-      for (let s = 0; s < sparkCount; s++) {
-        const ang = (s / sparkCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
-        const speed = 3 + Math.random() * 4;
+      // Spawn 8-12 center confetti sparks (10 sparks)
+      const sparkCount = 10;
+      for (let i = 0; i < sparkCount; i++) {
+        const theta =
+          (i / sparkCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+        const targetDist = 20 + Math.random() * 25; // 20-45px over 350ms
+        const speed = targetDist / (SPARK_DURATION / 16.67);
         sparks.push({
           x: cx,
           y: cy,
-          vx: Math.cos(ang) * speed,
-          vy: Math.sin(ang) * speed,
-          angle: ang,
-          length: 6 + Math.random() * 4,
-          thickness: 2 + Math.random() * 0.7,
-          color: palette[(s + Math.floor(Math.random() * palette.length)) % palette.length],
+          vx: Math.cos(theta) * speed * 1.4,
+          vy: Math.sin(theta) * speed * 1.4,
           start: now,
+          color: PALETTE[Math.floor(Math.random() * PALETTE.length)],
+          size: 1.8 + Math.random() * 1.4,
         });
       }
 
-      // 3. Real particle blast impulse within 220px
+      // Radial blast impulse + angular spin within 380px
       for (const p of particles) {
         const dx = p.x - cx;
         const dy = p.y - cy;
         const dist = Math.hypot(dx, dy);
-        if (dist >= BLAST_RADIUS) continue;
-        const invDist = 1 - dist / BLAST_RADIUS;
-        const ux = dist > 0.5 ? dx / dist : Math.cos(p.orbitAngle);
-        const uy = dist > 0.5 ? dy / dist : Math.sin(p.orbitAngle);
-        const kick = invDist * 11;
-        p.vx += ux * kick;
-        p.vy += uy * kick;
-      }
-    };
-
-    const onResize = () => {
-      const prevW = width || 1;
-      const prevH = height || 1;
-      applyCanvasSize();
-      const sx = width / prevW;
-      const sy = height / prevH;
-      for (const p of particles) {
-        p.baseHomeX *= sx;
-        p.baseHomeY *= sy;
-        p.x *= sx;
-        p.y *= sy;
-      }
-    };
-
-    let raf = 0;
-    let lastNow = 0;
-
-    const frame = (now: number) => {
-      const dt = Math.min((now - (lastNow || now - FRAME_MS)) / FRAME_MS, 2.5);
-      lastNow = now;
-
-      if (pointer.active) {
-        const nextMx = pointer.mx + (pointer.targetX - pointer.mx) * 0.35;
-        const nextMy = pointer.my + (pointer.targetY - pointer.my) * 0.35;
-        pointer.mvx = nextMx - pointer.mx;
-        pointer.mvy = nextMy - pointer.my;
-        pointer.mx = nextMx;
-        pointer.my = nextMy;
-      }
-
-      ctx.clearRect(0, 0, width, height);
-      ctx.lineCap = 'round';
-
-      const damping = 0.9 ** dt;
-      const springK = 0.015 * dt;
-
-      for (const p of particles) {
-        p.orbitAngle += p.orbitSpeed * dt;
-        const homeX = p.baseHomeX + Math.cos(p.orbitAngle) * p.orbitRadius;
-        const homeY = p.baseHomeY + Math.sin(p.orbitAngle) * p.orbitRadius;
-
-        // Spring return force toward gentle orbital home
-        p.vx += (homeX - p.x) * springK;
-        p.vy += (homeY - p.y) * springK;
-
-        // Mouse-move repulsion + tangential swirl vortex + cursor-wake drag
-        if (pointer.active) {
-          const dx = p.x - pointer.mx;
-          const dy = p.y - pointer.my;
-          const distSq = dx * dx + dy * dy;
-          if (distSq < POINTER_RADIUS * POINTER_RADIUS) {
-            const dist = Math.max(4, Math.sqrt(distSq));
-            const falloff = 1 - dist / POINTER_RADIUS;
-            const push = falloff * 1.15 * dt;
-            const swirl = falloff * 0.72 * dt;
-            p.vx += (dx / dist) * push + (-dy / dist) * swirl + pointer.mvx * 0.12 * falloff;
-            p.vy += (dy / dist) * push + (dx / dist) * swirl + pointer.mvy * 0.12 * falloff;
-          }
+        if (dist > 0 && dist < BLAST_RADIUS) {
+          const factor = 1 - dist / BLAST_RADIUS;
+          const impulse = factor * BLAST_MAX_IMPULSE;
+          const nx = dx / dist;
+          const ny = dy / dist;
+          p.vx += nx * impulse;
+          p.vy += ny * impulse;
+          const dir = (iSign(dx + dy) || 1) * (Math.random() < 0.5 ? 1 : -1);
+          p.angVel += dir * factor * 0.45;
         }
+      }
+    };
 
-        p.vx *= damping;
-        p.vy *= damping;
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
+    function iSign(n: number): number {
+      return n >= 0 ? 1 : -1;
+    }
 
-        // Rotate smoothly toward motion vector or orbital tangent
-        const speed = Math.hypot(p.vx, p.vy);
-        const targetAngle =
-          speed > 0.25 ? Math.atan2(p.vy, p.vx) : p.orbitAngle + Math.PI / 2;
-        const angleDiff = Math.atan2(
-          Math.sin(targetAngle - p.angle),
-          Math.cos(targetAngle - p.angle)
-        );
-        p.angle += angleDiff * 0.16;
+    let rafId = 0;
+    let isRunning = false;
 
-        ctx.globalAlpha = p.alpha;
-        if (p.isDash) {
-          const half = p.length * 0.5;
-          const ux = Math.cos(p.angle);
-          const uy = Math.sin(p.angle);
-          ctx.strokeStyle = p.color;
-          ctx.lineWidth = p.thickness;
+    const drawRing = (
+      x: number,
+      y: number,
+      radius: number,
+      alpha: number,
+      lineWidth: number
+    ) => {
+      if (radius <= 0.5 || alpha <= 0.005) return;
+      const grad = ctx.createLinearGradient(
+        x - radius,
+        y - radius,
+        x + radius,
+        y + radius
+      );
+      grad.addColorStop(0, '#38BDF8');
+      grad.addColorStop(1, '#818CF8');
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = lineWidth;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    const drawStaticFrame = () => {
+      ctx.clearRect(0, 0, width, height);
+      for (const p of particles) {
+        const { hx, hy, tangentAngle } = getParticleHome(p, width, height, 0);
+        ctx.save();
+        ctx.globalAlpha = isDark ? p.darkAlpha : p.lightAlpha;
+        ctx.fillStyle = p.color;
+        if (p.shape === 'dot') {
           ctx.beginPath();
-          ctx.moveTo(p.x - ux * half, p.y - uy * half);
-          ctx.lineTo(p.x + ux * half, p.y + uy * half);
-          ctx.stroke();
+          ctx.arc(hx, hy, p.radius, 0, Math.PI * 2);
+          ctx.fill();
         } else {
-          ctx.fillStyle = p.color;
+          ctx.translate(hx, hy);
+          ctx.rotate(tangentAngle);
           ctx.beginPath();
-          ctx.arc(p.x, p.y, p.dotRadius, 0, Math.PI * 2);
+          ctx.roundRect(
+            -p.length * 0.5,
+            -p.thickness * 0.5,
+            p.length,
+            p.thickness,
+            p.thickness * 0.5
+          );
           ctx.fill();
         }
+        ctx.restore();
+      }
+    };
+
+    const tick = (now: number) => {
+      if (pausedRef.current || document.hidden || prefersReducedMotion) {
+        isRunning = false;
+        return;
       }
 
-      // Elastic double-ring shockwaves
+      const nowSec = now * 0.001;
+      isDark = resolveIsDark();
+      ctx.clearRect(0, 0, width, height);
+
+      // Smooth cursor tracking & velocity
+      if (pointerActive) {
+        const prevMx = smoothMx;
+        const prevMy = smoothMy;
+        smoothMx += (targetMx - smoothMx) * 0.28;
+        smoothMy += (targetMy - smoothMy) * 0.28;
+        mvx = Math.max(-28, Math.min(28, smoothMx - prevMx));
+        mvy = Math.max(-28, Math.min(28, smoothMy - prevMy));
+      } else {
+        mvx *= 0.85;
+        mvy *= 0.85;
+      }
+
+      // Draw viewport-scale dual shockwaves
       for (let i = shockwaves.length - 1; i >= 0; i--) {
         const sw = shockwaves[i];
         const elapsed = now - sw.start;
-        if (elapsed < 0) continue;
-        const progress = elapsed / SHOCKWAVE_MS;
-        if (progress >= 1) {
-          shockwaves.splice(i, 1);
-          continue;
+
+        if (elapsed <= PRIMARY_RING_DURATION) {
+          const t1 = elapsed / PRIMARY_RING_DURATION;
+          const r1 = easeOutCubic(t1) * PRIMARY_RING_MAX_R;
+          const a1 = (1 - easeOutCubic(t1)) * (isDark ? 0.6 : 0.52);
+          drawRing(sw.x, sw.y, r1, a1, 2.2 - t1 * 1.1);
         }
-        const eased = easeOutQuart(progress);
-        const radius = 4 + 106 * eased;
-        const lineW = 2.5 - 2.1 * eased;
-        ctx.globalAlpha = 0.65 * (1 - progress);
-        ctx.strokeStyle = sw.color;
-        ctx.lineWidth = Math.max(0.4, lineW);
-        ctx.beginPath();
-        ctx.arc(sw.x, sw.y, radius, 0, Math.PI * 2);
-        ctx.stroke();
+
+        const echoElapsed = elapsed - ECHO_RING_DELAY;
+        if (echoElapsed > 0 && echoElapsed <= ECHO_RING_DURATION) {
+          const t2 = echoElapsed / ECHO_RING_DURATION;
+          const r2 = easeOutCubic(t2) * ECHO_RING_MAX_R;
+          const a2 = (1 - easeOutCubic(t2)) * (isDark ? 0.42 : 0.36);
+          drawRing(sw.x, sw.y, r2, a2, 1.5 - t2 * 0.7);
+        }
+
+        if (elapsed > ECHO_RING_DELAY + ECHO_RING_DURATION) {
+          shockwaves.splice(i, 1);
+        }
       }
 
-      // Click confetti micro-spark bursts
-      const sparkDrag = 0.92 ** dt;
+      // Update & draw sparks
       for (let i = sparks.length - 1; i >= 0; i--) {
         const sp = sparks[i];
-        const progress = (now - sp.start) / SPARK_MS;
-        if (progress >= 1) {
+        const elapsed = now - sp.start;
+        if (elapsed >= SPARK_DURATION) {
           sparks.splice(i, 1);
           continue;
         }
-        sp.vx *= sparkDrag;
-        sp.vy *= sparkDrag;
-        sp.x += sp.vx * dt;
-        sp.y += sp.vy * dt;
+        const t = elapsed / SPARK_DURATION;
+        sp.x += sp.vx * (1 - t * 0.6);
+        sp.y += sp.vy * (1 - t * 0.6);
+        sp.vx *= 0.92;
+        sp.vy *= 0.92;
 
-        const scale = 1 - progress * 0.65;
-        const half = sp.length * 0.5 * scale;
-        const ux = Math.cos(sp.angle);
-        const uy = Math.sin(sp.angle);
-        ctx.globalAlpha = 0.9 * (1 - progress);
-        ctx.strokeStyle = sp.color;
-        ctx.lineWidth = Math.max(1, sp.thickness * scale);
+        ctx.save();
+        ctx.globalAlpha = (1 - t) * (isDark ? 0.85 : 0.9);
+        ctx.fillStyle = sp.color;
         ctx.beginPath();
-        ctx.moveTo(sp.x - ux * half, sp.y - uy * half);
-        ctx.lineTo(sp.x + ux * half, sp.y + uy * half);
-        ctx.stroke();
+        ctx.arc(sp.x, sp.y, sp.size * (1 - t * 0.4), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
       }
 
-      ctx.globalAlpha = 1;
-      raf = requestAnimationFrame(frame);
+      // Update & draw particles
+      for (const p of particles) {
+        const { hx, hy, tangentAngle } = getParticleHome(
+          p,
+          width,
+          height,
+          nowSec
+        );
+
+        // Hooke's law spring pull back to halo anchor
+        p.vx += (hx - p.x) * SPRING_K;
+        p.vy += (hy - p.y) * SPRING_K;
+
+        // Cursor repulsion + curl wake swirl within 180px
+        if (pointerActive) {
+          const dx = p.x - smoothMx;
+          const dy = p.y - smoothMy;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 0.5 && dist < MOUSE_RADIUS) {
+            const norm = 1 - dist / MOUSE_RADIUS;
+            const nx = dx / dist;
+            const ny = dy / dist;
+
+            // Radial push away
+            const push = norm * norm * 1.95;
+            p.vx += nx * push;
+            p.vy += ny * push;
+
+            // Curl vortex perpendicular swirl + subtle wake drag
+            const curl = norm * 0.65;
+            p.vx += -ny * curl + mvx * norm * 0.085;
+            p.vy += nx * curl + mvy * norm * 0.085;
+          }
+        }
+
+        p.vx *= DAMPING;
+        p.vy *= DAMPING;
+        p.x += p.vx;
+        p.y += p.vy;
+
+        p.spinAngle += p.angVel;
+        p.angVel *= 0.92;
+        if (Math.abs(p.angVel) < 0.002) {
+          p.spinAngle *= 0.9;
+        }
+
+        const speed = Math.hypot(p.vx, p.vy);
+        const renderAngle =
+          speed > 0.35
+            ? Math.atan2(p.vy, p.vx) + p.spinAngle
+            : tangentAngle + p.spinAngle;
+
+        ctx.save();
+        ctx.globalAlpha = isDark ? p.darkAlpha : p.lightAlpha;
+        ctx.fillStyle = p.color;
+
+        if (p.shape === 'dot') {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.translate(p.x, p.y);
+          ctx.rotate(renderAngle);
+          ctx.beginPath();
+          ctx.roundRect(
+            -p.length * 0.5,
+            -p.thickness * 0.5,
+            p.length,
+            p.thickness,
+            p.thickness * 0.5
+          );
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      rafId = window.requestAnimationFrame(tick);
     };
 
-    const start = () => {
-      if (raf || document.hidden) return;
-      lastNow = 0;
-      raf = requestAnimationFrame(frame);
+    const ensureLoop = () => {
+      if (prefersReducedMotion) {
+        drawStaticFrame();
+        return;
+      }
+      if (!isRunning && !pausedRef.current && !document.hidden) {
+        isRunning = true;
+        rafId = window.requestAnimationFrame(tick);
+      }
     };
-    const stop = () => {
-      cancelAnimationFrame(raf);
-      raf = 0;
-    };
-    const onVisibility = () => (document.hidden ? stop() : start());
 
-    window.addEventListener('resize', onResize);
-    window.addEventListener('pointermove', onMove, { passive: true });
-    window.addEventListener('pointerdown', onDown, { passive: true });
-    window.addEventListener('pointerup', onUp, { passive: true });
-    window.addEventListener('pointercancel', onLeave, { passive: true });
-    document.documentElement.addEventListener('pointerleave', onLeave);
-    document.addEventListener('visibilitychange', onVisibility);
-    start();
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        if (rafId) window.cancelAnimationFrame(rafId);
+        isRunning = false;
+      } else {
+        ensureLoop();
+      }
+    };
+
+    window.addEventListener('resize', resize);
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('pointerleave', onPointerLeave, { passive: true });
+    window.addEventListener('pointerdown', onPointerDown, { passive: true });
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    ensureLoop();
 
     return () => {
-      stop();
-      window.removeEventListener('resize', onResize);
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerdown', onDown);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onLeave);
-      document.documentElement.removeEventListener('pointerleave', onLeave);
-      document.removeEventListener('visibilitychange', onVisibility);
+      themeObserver.disconnect();
+      window.removeEventListener('resize', resize);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerleave', onPointerLeave);
+      window.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      if (rafId) window.cancelAnimationFrame(rafId);
     };
-  }, [theme, paused]);
+  }, [paused]);
+
+  if (paused) return null;
 
   return (
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className={`pointer-events-none fixed inset-0 z-0 transition-opacity duration-500 ${
-        paused ? 'opacity-0' : 'opacity-100'
-      }`}
+      className={`pointer-events-none fixed inset-0 z-0 ${className}`}
     />
   );
 }

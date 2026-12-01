@@ -157,7 +157,7 @@ export default function TopBar({
             <History className="h-3.5 w-3.5" />
             <span>Riwayat</span>
             {historyCount > 0 && (
-              <span className="rounded-full bg-[#167D8D] px-1.5 py-0.2 text-[10px] font-bold text-[#FFFDF9]">
+              <span className="rounded-full bg-[#FF5733] px-1.5 py-0.2 text-[10px] font-bold text-white">
                 {historyCount}
               </span>
             )}
@@ -188,7 +188,7 @@ export default function TopBar({
                     className="h-7 w-7 rounded-full object-cover"
                   />
                 ) : (
-                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#1DB954] text-[11px] font-bold text-[#071B2B]">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#1DB954] text-[11px] font-bold text-[#090A0F]">
                     {spotifyProfile.displayName.slice(0, 1).toUpperCase()}
                   </span>
                 )}
@@ -203,9 +203,9 @@ export default function TopBar({
                   setInfoNote(null);
                   setAccountOpen((prev) => !prev);
                 }}
-                className="ocean-pill-btn flex items-center gap-1.5 border border-[var(--border)] bg-[var(--surface-low)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] hover:border-[#167D8D]/45"
+                className="ocean-pill-btn flex items-center gap-1.5 border border-[var(--border)] bg-[var(--surface-low)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] hover:border-[#14B8A6]/45"
               >
-                <User className="h-3.5 w-3.5 text-[#167D8D] dark:text-[#B9E4E8]" />
+                <User className="h-3.5 w-3.5 text-[#0E6370] dark:text-[#94A3B8]" />
                 <span className="hidden sm:inline">Akun</span>
               </button>
             )}
@@ -222,7 +222,7 @@ export default function TopBar({
                           className="h-10 w-10 rounded-full object-cover"
                         />
                       ) : (
-                        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#1DB954] text-sm font-bold text-[#071B2B]">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#1DB954] text-sm font-bold text-[#090A0F]">
                           {spotifyProfile.displayName.slice(0, 1).toUpperCase()}
                         </div>
                       )}
@@ -284,13 +284,13 @@ export default function TopBar({
                     <button
                       type="button"
                       onClick={handleSpotifyConnectClick}
-                      className="ocean-pill-btn flex w-full items-center justify-center gap-2 bg-[#1DB954] px-4 py-2.5 text-xs font-bold text-[#071B2B] transition hover:brightness-105"
+                      className="ocean-pill-btn flex w-full items-center justify-center gap-2 bg-[#1DB954] px-4 py-2.5 text-xs font-bold text-[#090A0F] transition hover:brightness-105"
                     >
                       <Music className="h-3.5 w-3.5" />
                       <span>Hubungkan Akun Spotify</span>
                     </button>
                     {infoNote && (
-                      <p className="rounded-2xl border border-[#167D8D]/25 bg-[#167D8D]/10 px-3 py-2 text-[11px] leading-relaxed text-[var(--ink)]">
+                      <p className="rounded-2xl border border-[#14B8A6]/25 bg-[#14B8A6]/10 px-3 py-2 text-[11px] leading-relaxed text-[var(--ink)]">
                         {infoNote}
                       </p>
                     )}
@@ -371,7 +371,7 @@ export function MobileBottomNav({
           <div className="relative">
             <History className="h-4 w-4" />
             {historyCount > 0 && (
-              <span className="absolute -top-1 -right-2 rounded-full bg-[#167D8D] px-1 text-[9px] font-bold text-[#FFFDF9]">
+              <span className="absolute -top-1 -right-2 rounded-full bg-[#FF5733] px-1 text-[9px] font-bold text-white">
                 {historyCount}
               </span>
             )}

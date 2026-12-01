@@ -40,7 +40,7 @@ export function HistoryDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-[#071B2B]/45 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex justify-end bg-[#090A0F]/65 backdrop-blur-xs"
       onClick={onClose}
       role="dialog"
       aria-modal="true"

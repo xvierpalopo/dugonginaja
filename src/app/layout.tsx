@@ -38,7 +38,7 @@ export default function RootLayout({
     >
       <head>
         <meta name="color-scheme" content="light dark" />
-        <meta name="theme-color" content="#071B2B" />
+        <meta name="theme-color" content="#090A0F" />
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="antialiased selection:bg-[var(--accent-tint)] selection:text-[var(--ink)]">

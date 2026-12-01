@@ -49,7 +49,7 @@ export function WelcomeView({
             <span className="font-display block text-xl font-extrabold tracking-tight text-[var(--ink)]">
               DugonginAja
             </span>
-            <span className="text-xs font-semibold text-[#0E6370] dark:text-[#B9E4E8]">
+            <span className="text-xs font-semibold text-[#0E6370] dark:text-[#94A3B8]">
               Panduan Baca Lirik &amp; Teks Asing
             </span>
           </div>
@@ -58,7 +58,7 @@ export function WelcomeView({
         {/* Full-Width Airy Editorial Headline */}
         <h1 className="font-display max-w-3xl text-4xl font-extrabold tracking-tight text-[var(--ink)] sm:text-6xl sm:leading-[1.08]">
           Nyanyi &amp; baca bahasa asing,{' '}
-          <span className="text-[#0E6370] dark:text-[#67E8F9]">
+          <span className="text-[#0E6370] dark:text-[#14B8A6]">
             semudah baca bahasa Indonesia.
           </span>
         </h1>
@@ -83,7 +83,7 @@ export function WelcomeView({
             <button
               type="button"
               onClick={() => onEnterWorkspace('karaoke')}
-              className="ocean-glass ocean-pill-btn flex w-full cursor-pointer items-center justify-center gap-2.5 px-7 py-3.5 text-sm font-semibold text-[var(--ink)] hover:border-[#0E6370]/50 sm:w-auto"
+              className="ocean-glass ocean-pill-btn flex w-full cursor-pointer items-center justify-center gap-2.5 px-7 py-3.5 text-sm font-semibold text-[var(--ink)] hover:border-[#14B8A6]/45 sm:w-auto"
             >
               <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
               <span>Masuk sebagai {spotifyProfile.displayName}</span>
@@ -95,9 +95,9 @@ export function WelcomeView({
                 setAuthNotice(null);
                 setAuthModalOpen(true);
               }}
-              className="ocean-glass ocean-pill-btn flex w-full cursor-pointer items-center justify-center gap-2 px-7 py-3.5 text-sm font-semibold text-[var(--ink)] hover:border-[#0E6370]/50 sm:w-auto"
+              className="ocean-glass ocean-pill-btn flex w-full cursor-pointer items-center justify-center gap-2 px-7 py-3.5 text-sm font-semibold text-[var(--ink)] hover:border-[#14B8A6]/45 sm:w-auto"
             >
-              <UserRound className="h-4 w-4 text-[#0E6370] dark:text-[#B9E4E8]" />
+              <UserRound className="h-4 w-4 text-[#0E6370] dark:text-[#94A3B8]" />
               <span>Masuk / Daftar</span>
             </button>
           )}
@@ -132,7 +132,7 @@ export function WelcomeView({
       {/* Auth / Masuk Modal */}
       {authModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#071B2B]/55 p-4 backdrop-blur-md"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#090A0F]/70 p-4 backdrop-blur-md"
           role="dialog"
           aria-modal="true"
           aria-label="Masuk ke DugonginAja"
@@ -161,7 +161,7 @@ export function WelcomeView({
               <button
                 type="button"
                 onClick={handleSpotifyClick}
-                className="ocean-pill-btn flex w-full cursor-pointer items-center justify-center gap-2.5 bg-[#1DB954] px-5 py-3 text-sm font-semibold text-[#071B2B] shadow-sm transition hover:brightness-105"
+                className="ocean-pill-btn flex w-full cursor-pointer items-center justify-center gap-2.5 bg-[#1DB954] px-5 py-3 text-sm font-semibold text-[#090A0F] shadow-sm transition hover:brightness-105"
               >
                 <Music2 className="h-4 w-4" />
                 <span>Masuk dengan Spotify</span>
@@ -174,14 +174,14 @@ export function WelcomeView({
                     'Login Google segera hadir. Kamu bisa lanjut sebagai Tamu tanpa batas sekarang juga.'
                   )
                 }
-                className="ocean-pill-btn flex w-full cursor-pointer items-center justify-center gap-2.5 border border-[var(--border-strong)] bg-[var(--surface-low)] px-5 py-3 text-sm font-semibold text-[var(--ink)] hover:border-[#0E6370]/45"
+                className="ocean-pill-btn flex w-full cursor-pointer items-center justify-center gap-2.5 border border-[var(--border-strong)] bg-[var(--surface-low)] px-5 py-3 text-sm font-semibold text-[var(--ink)] hover:border-[#14B8A6]/45"
               >
-                <span className="text-sm font-bold text-[#0E6370] dark:text-[#B9E4E8]">G</span>
+                <span className="text-sm font-bold text-[#F59E0B]">G</span>
                 <span>Lanjut dengan Google</span>
               </button>
 
               {authNotice && (
-                <div className="rounded-2xl border border-[#167D8D]/30 bg-[#167D8D]/10 px-3.5 py-2.5 text-xs leading-relaxed text-[var(--ink)]">
+                <div className="rounded-2xl border border-[#14B8A6]/30 bg-[#14B8A6]/10 px-3.5 py-2.5 text-xs leading-relaxed text-[var(--ink)]">
                   {authNotice}
                 </div>
               )}

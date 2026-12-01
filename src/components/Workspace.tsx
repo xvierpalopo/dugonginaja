@@ -397,7 +397,7 @@ export default function Workspace() {
                   <ArrowRight
                     size={13}
                     strokeWidth={1.75}
-                    className="mx-0.5 shrink-0 text-[#167D8D] dark:text-[#B9E4E8]"
+                    className="mx-0.5 shrink-0 text-[#0E6370] dark:text-[#94A3B8]"
                     aria-hidden="true"
                   />
 
@@ -438,13 +438,13 @@ export default function Workspace() {
                     aria-haspopup="dialog"
                     className={`ocean-glass ocean-pill-btn inline-flex h-10 cursor-pointer items-center gap-2 px-4 text-xs font-semibold transition-all ${
                       teksSettingsOpen
-                        ? 'border-[#167D8D] text-[#167D8D] dark:text-[#B9E4E8]'
-                        : 'text-[var(--ink)] hover:border-[#167D8D]/45'
+                        ? 'border-[#14B8A6] text-[#0E6370] dark:text-[#14B8A6]'
+                        : 'text-[var(--ink)] hover:border-[#14B8A6]/45'
                     }`}
                   >
-                    <SlidersHorizontal size={14} className="text-[#167D8D] dark:text-[#B9E4E8]" />
+                    <SlidersHorizontal size={14} className="text-[#0E6370] dark:text-[#14B8A6]" />
                     <span>Pengaturan</span>
-                    <span className="rounded-full bg-[#167D8D]/15 px-2 py-0.5 text-[10.5px] font-semibold text-[#167D8D] dark:bg-[#B9E4E8]/15 dark:text-[#B9E4E8]">
+                    <span className="rounded-full bg-[#F59E0B]/15 px-2 py-0.5 text-[10.5px] font-semibold text-[#D97706] dark:bg-[#F59E0B]/15 dark:text-[#F59E0B]">
                       {readingStyle === 'santai' ? 'Santai' : 'Rapi'}
                     </span>
                   </button>
@@ -456,7 +456,7 @@ export default function Workspace() {
                       className="ocean-glass animate-dugong-in absolute top-full right-0 z-30 mt-2 w-72 space-y-3 rounded-3xl p-4"
                     >
                       <div>
-                        <p className="mb-1.5 text-[11px] font-bold tracking-wide text-[#167D8D] uppercase dark:text-[#B9E4E8]">
+                        <p className="mb-1.5 text-[11px] font-bold tracking-wide text-[#0E6370] uppercase dark:text-[#F8FAFC]">
                           Gaya Baca
                         </p>
                         <div className="grid grid-cols-2 gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-low)] p-1">
@@ -495,7 +495,7 @@ export default function Workspace() {
                           <span>Pertahankan Nama &amp; Merek</span>
                           <span
                             className={`h-2.5 w-2.5 rounded-full ${
-                              protectEntities ? 'bg-[#167D8D] dark:bg-[#B9E4E8]' : 'bg-[var(--border-strong)]'
+                              protectEntities ? 'bg-[#14B8A6]' : 'bg-[var(--border-strong)]'
                             }`}
                           />
                         </button>
@@ -509,7 +509,7 @@ export default function Workspace() {
                           <span>Ubah Teks Inggris di Campuran</span>
                           <span
                             className={`h-2.5 w-2.5 shrink-0 rounded-full ${
-                              convertEnglishInMixed ? 'bg-[#167D8D] dark:bg-[#B9E4E8]' : 'bg-[var(--border-strong)]'
+                              convertEnglishInMixed ? 'bg-[#14B8A6]' : 'bg-[var(--border-strong)]'
                             }`}
                           />
                         </button>

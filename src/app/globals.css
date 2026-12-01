@@ -51,25 +51,25 @@
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --ocean-navy: #071B2B;
-  --ocean-teal: #167D8D;
-  --ocean-aqua: #B9E4E8;
-  --ocean-ivory: #FFFDF9;
+  --ocean-navy: #090A0F;
+  --ocean-teal: #14B8A6;
+  --ocean-aqua: #F8FAFC;
+  --ocean-ivory: #F8FAFC;
 
-  --bg: #071B2B;
-  --surface: rgba(12, 37, 57, 0.74);
-  --surface-low: rgba(10, 31, 48, 0.68);
-  --surface-subtle: rgba(22, 125, 141, 0.14);
-  --surface-high: rgba(22, 125, 141, 0.24);
-  --border: rgba(185, 228, 232, 0.14);
-  --border-strong: rgba(185, 228, 232, 0.26);
-  --ink: #FFFDF9;
-  --ink-muted: rgba(185, 228, 232, 0.72);
-  --accent: #B9E4E8;
-  --accent-hover: #D6F1F3;
-  --accent-tint: rgba(22, 125, 141, 0.28);
-  --accent-ink: #FFFDF9;
-  --accent-border: rgba(185, 228, 232, 0.34);
+  --bg: #090A0F;
+  --surface: rgba(255, 255, 255, 0.045);
+  --surface-low: rgba(255, 255, 255, 0.03);
+  --surface-subtle: rgba(255, 255, 255, 0.05);
+  --surface-high: rgba(255, 255, 255, 0.08);
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.15);
+  --ink: #F8FAFC;
+  --ink-muted: #94A3B8;
+  --accent: #14B8A6;
+  --accent-hover: #2DD4BF;
+  --accent-tint: rgba(20, 184, 166, 0.16);
+  --accent-ink: #F8FAFC;
+  --accent-border: rgba(20, 184, 166, 0.35);
 }
 
 html,
@@ -83,8 +83,8 @@ body {
 /* Brand logo frame (use with rounded-xl / rounded-2xl) */
 .brand-logo {
   object-fit: cover;
-  border: 1px solid rgba(185, 228, 232, 0.4);
-  box-shadow: 0 0 18px -3px rgba(22, 125, 141, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 0 18px -4px rgba(20, 184, 166, 0.45);
 }
 
 /* Squishy spring press on every enabled button */
@@ -139,19 +139,21 @@ button:not(:disabled):active {
 }
 
 [data-theme="dark"] .ocean-glass {
+  background: rgba(255, 255, 255, 0.042);
+  border-color: rgba(255, 255, 255, 0.08);
   box-shadow:
-    0 16px 40px -12px rgba(2, 10, 18, 0.55),
-    inset 0 1px 0 rgba(185, 228, 232, 0.12);
+    0 20px 48px -14px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
 .ocean-glass-dark {
-  background: rgba(7, 27, 43, 0.80);
-  backdrop-filter: blur(26px) saturate(175%);
-  -webkit-backdrop-filter: blur(26px) saturate(175%);
-  border: 1px solid rgba(185, 228, 232, 0.18);
+  background: rgba(11, 13, 19, 0.80);
+  backdrop-filter: blur(26px) saturate(165%);
+  -webkit-backdrop-filter: blur(26px) saturate(165%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   box-shadow:
-    0 20px 50px -15px rgba(2, 10, 18, 0.65),
-    inset 0 1px 0 rgba(185, 228, 232, 0.14);
+    0 20px 52px -15px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
 .ocean-pill-btn {
@@ -164,9 +166,9 @@ button:not(:disabled):active {
 }
 
 .ocean-active-pill {
-  background: #167D8D;
-  color: #FFFDF9;
-  box-shadow: 0 6px 20px -6px rgba(22, 125, 141, 0.55);
+  background: #0D9488;
+  color: #F8FAFC;
+  box-shadow: 0 6px 20px -6px rgba(20, 184, 166, 0.50);
 }
 
 /* Interactive Soundwave Visualizer */

@@ -94,7 +94,7 @@ export default function SourcePane({
       {/* Top meta bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface-low)] px-5 py-3.5">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="shrink-0 text-[11px] font-bold tracking-[0.06em] text-[#167D8D] uppercase dark:text-[#B9E4E8]">
+          <span className="shrink-0 text-[11px] font-bold tracking-[0.06em] text-[#0E6370] uppercase dark:text-[#F8FAFC]">
             Teks Asli
           </span>
           {selectedLang === 'auto' && detectedLabel && text.trim() ? (

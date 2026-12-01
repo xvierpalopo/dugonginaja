@@ -101,11 +101,11 @@ export default function OutputPane({
       {/* Top meta bar */}
       <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface-low)] px-5 py-3.5">
         <div className="flex items-center gap-2">
-          <span className="text-[11px] font-bold tracking-[0.06em] text-[#167D8D] uppercase dark:text-[#B9E4E8]">
+          <span className="text-[11px] font-bold tracking-[0.06em] text-[#0E6370] uppercase dark:text-[#F8FAFC]">
             Cara Baca
           </span>
           <span
-            className="h-2 w-2 rounded-full bg-[#167D8D] dark:bg-[#B9E4E8]"
+            className="h-2 w-2 rounded-full bg-[#14B8A6]"
             aria-hidden="true"
           />
         </div>
@@ -249,7 +249,7 @@ export default function OutputPane({
             className={`ocean-pill-btn flex cursor-pointer items-center gap-2 px-4 py-1.5 text-xs font-semibold transition-all disabled:pointer-events-none disabled:opacity-40 ${
               speechState === 'playing'
                 ? 'ocean-active-pill'
-                : 'border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--ink)] hover:border-[#167D8D]/45'
+                : 'border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--ink)] hover:border-[#14B8A6]/45'
             }`}
           >
             {speechState === 'playing' ? (
@@ -259,7 +259,7 @@ export default function OutputPane({
               </>
             ) : (
               <>
-                <Play size={14} strokeWidth={1.75} className="fill-current text-[#167D8D] dark:text-[#B9E4E8]" />
+                <Play size={14} strokeWidth={1.75} className="fill-current text-[#0E6370] dark:text-[#14B8A6]" />
                 <span>Dengarkan</span>
               </>
             )}
@@ -272,7 +272,7 @@ export default function OutputPane({
             type="button"
             onClick={() => onChangeSpeed(speed === 1.0 ? 0.7 : 1.0)}
             title="Ubah kecepatan bicara (1.0x / 0.7x)"
-            className="ocean-pill-btn flex h-8 cursor-pointer items-center justify-center border border-[var(--border)] bg-[var(--surface)] px-3 font-mono text-[11px] font-semibold text-[var(--ink-muted)] transition-colors hover:border-[#167D8D]/45 hover:text-[var(--ink)]"
+            className="ocean-pill-btn flex h-8 cursor-pointer items-center justify-center border border-[var(--border)] bg-[var(--surface)] px-3 font-mono text-[11px] font-semibold text-[var(--ink-muted)] transition-colors hover:border-[#14B8A6]/45 hover:text-[var(--ink)]"
           >
             {speed === 1.0 ? '0.7x' : '1.0x'}
           </button>
@@ -284,12 +284,12 @@ export default function OutputPane({
             type="button"
             onClick={handleCopy}
             disabled={!hasContent}
-            className="ocean-pill-btn flex cursor-pointer items-center gap-1.5 border border-[var(--border)] bg-[var(--surface)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:border-[#167D8D]/45 disabled:pointer-events-none disabled:opacity-40"
+            className="ocean-pill-btn flex cursor-pointer items-center gap-1.5 border border-[var(--border)] bg-[var(--surface)] px-3.5 py-1.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:border-[#14B8A6]/45 disabled:pointer-events-none disabled:opacity-40"
           >
             {copied ? (
               <>
-                <Check size={14} strokeWidth={1.75} className="text-[#167D8D] dark:text-[#B9E4E8]" />
-                <span className="text-[#167D8D] dark:text-[#B9E4E8]">Tersalin</span>
+                <Check size={14} strokeWidth={1.75} className="text-[#0E6370] dark:text-[#14B8A6]" />
+                <span className="text-[#0E6370] dark:text-[#14B8A6]">Tersalin</span>
               </>
             ) : (
               <>
@@ -306,8 +306,8 @@ export default function OutputPane({
             title={focusMode ? 'Keluar Layar Penuh (Esc)' : 'Layar Penuh'}
             className={`flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border transition-colors ${
               focusMode
-                ? 'border-[#167D8D]/50 bg-[#167D8D] text-[#FFFDF9]'
-                : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] hover:border-[#167D8D]/45 hover:text-[var(--ink)]'
+                ? 'border-[#14B8A6]/50 bg-[#0D9488] text-[#F8FAFC]'
+                : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] hover:border-[#14B8A6]/45 hover:text-[var(--ink)]'
             }`}
           >
             {focusMode ? (

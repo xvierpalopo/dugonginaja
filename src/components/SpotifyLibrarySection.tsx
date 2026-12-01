@@ -243,7 +243,7 @@ export default function SpotifyLibrarySection({
               key={`${track.id}-${idx}`}
               type="button"
               onClick={() => onSelectTrack(track)}
-              className="ocean-glass text-left flex items-center gap-3 p-2.5 rounded-2xl hover:border-[#167D8D]/45 hover:-translate-y-0.5 cursor-pointer transition-all"
+              className="ocean-glass text-left flex items-center gap-3 p-2.5 rounded-2xl hover:border-[#14B8A6]/45 hover:-translate-y-0.5 cursor-pointer transition-all"
             >
               {track.artworkUrl ? (
                 <img

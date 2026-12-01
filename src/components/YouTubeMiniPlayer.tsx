@@ -317,7 +317,7 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
         className={
           visible
             ? `fixed bottom-24 right-4 sm:right-6 z-30 w-[290px] sm:w-[320px] max-w-[calc(100vw-24px)] rounded-3xl overflow-hidden transition-all duration-200 opacity-100 scale-100 ${
-                isLight ? 'ocean-glass text-[#071B2B]' : 'ocean-glass-dark text-[#FFFDF9]'
+                isLight ? 'ocean-glass text-[#071B2B]' : 'ocean-glass-dark text-[#F8FAFC]'
               }`
             : 'fixed bottom-24 right-4 sm:right-6 -z-10 w-[290px] sm:w-[320px] max-w-[calc(100vw-24px)] rounded-3xl overflow-hidden opacity-0 pointer-events-none scale-95 transition-all duration-200'
         }
@@ -327,12 +327,12 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
             className={`px-3.5 py-2 flex items-center justify-between gap-2 border-b ${
               isLight
                 ? 'border-[var(--border)] bg-[#FFFDF9]/90'
-                : 'border-[#B9E4E8]/15 bg-[#071B2B]/90'
+                : 'border-white/[0.08] bg-[#0B0D13]/92'
             }`}
           >
             <span
               className={`text-[11px] font-semibold truncate min-w-0 flex-1 ${
-                isLight ? 'text-[#071B2B]' : 'text-[#B9E4E8]'
+                isLight ? 'text-[#071B2B]' : 'text-[#F8FAFC]'
               }`}
             >
               {title || 'Video Musik'}
@@ -345,7 +345,7 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
               className={`shrink-0 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold focus:outline-none cursor-pointer ${
                 isLight
                   ? 'text-[#0E6370] hover:bg-[#0E6370]/10'
-                  : 'text-[#B9E4E8]/80 hover:bg-[#167D8D]/25 hover:text-[#FFFDF9]'
+                  : 'text-[#94A3B8] hover:bg-white/[0.08] hover:text-[#F8FAFC]'
               }`}
             >
               <EyeOff size={12} strokeWidth={1.75} />
