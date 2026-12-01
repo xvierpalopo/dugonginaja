@@ -107,6 +107,17 @@ const EN_EASY_OVERRIDES: Record<string, string> = {
   "it's": 'its',
   "that's": 'dets',
   "what's": 'wats',
+  "couldn't": 'kudent',
+  "actin'": 'ektin',
+  yeah: 'ye',
+  gonna: 'gona',
+  okay: 'okei',
+  tonight: 'tunait',
+  fade: 'feid',
+  noise: 'noiz',
+  count: 'kaunt',
+  down: 'daun',
+  proud: 'praud',
 };
 
 /**

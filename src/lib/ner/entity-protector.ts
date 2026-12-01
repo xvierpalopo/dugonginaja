@@ -92,25 +92,31 @@ export async function detectProtectedWordIndices(
     const wordTokens = tokens.filter((t) => t.kind === 'word' && t.wordIndex !== null);
     if (wordTokens.length === 0) continue;
 
-    // Detect if the line is >60% ALL-CAPS shouting or >=70% Title-Case song lyrics
+    // Detect if the line is >60% ALL-CAPS shouting or >=65% Title-Case song lyrics
     // so we don't freeze shouting/title-cased English lyrics halfway via NER
     const alphaWords = wordTokens.filter((w) => /[A-Za-z]/.test(w.text));
     const allCapsCount = alphaWords.filter(
       (w) => w.text.length >= 2 && !/[a-z]/.test(w.text)
     ).length;
     const lineIsAllCaps = alphaWords.length >= 2 && allCapsCount / alphaWords.length > 0.6;
-    const titleCapCount = alphaWords.filter((w) => /^[A-Z]/.test(w.text)).length;
-    const lineIsTitleCase = alphaWords.length >= 3 && titleCapCount / alphaWords.length >= 0.7;
+    const titleCapCount = alphaWords.filter((w) =>
+      /^[A-Z]/.test(w.text.replace(/^[^A-Za-z]+/, ''))
+    ).length;
+    const lineIsTitleCase = alphaWords.length >= 2 && titleCapCount / alphaWords.length >= 0.65;
 
-    // Map each wordIndex to its position in the line + whether it follows sentence-ending punct
+    // Map each wordIndex to its position in the line + whether it follows a clause break or non-Latin script
     const afterBreakByWord = new Map<number, boolean>();
     let afterSentenceBreak = true;
+    let prevWasNonLatin = false;
     for (const tok of tokens) {
       if (tok.kind === 'word' && tok.wordIndex !== null) {
-        afterBreakByWord.set(tok.wordIndex, afterSentenceBreak);
+        const isLatinWord = /[A-Za-z]/.test(tok.text) && !/[\uAC00-\uD7AF\u3040-\u30FF\u4E00-\u9FFF\u0E00-\u0E7F]/.test(tok.text);
+        afterBreakByWord.set(tok.wordIndex, afterSentenceBreak || (prevWasNonLatin && isLatinWord));
         afterSentenceBreak = false;
-      } else if (tok.kind === 'punct' && /[.!?。！？]/.test(tok.text)) {
+        prevWasNonLatin = !isLatinWord;
+      } else if (tok.kind === 'punct' && /[.!?。！？("「『\[“‘]/.test(tok.text)) {
         afterSentenceBreak = true;
+        prevWasNonLatin = false;
       }
     }
 

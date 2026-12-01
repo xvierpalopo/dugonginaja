@@ -61,7 +61,7 @@ export default function Workspace() {
   const [selectedLang, setSelectedLang] = useState<SourceLanguageSelection>('auto');
   const [readingStyle, setReadingStyle] = useState<ReadingStyle>('santai');
   const [protectEntities, setProtectEntities] = useState<boolean>(true);
-  const [convertEnglishInMixed, setConvertEnglishInMixed] = useState<boolean>(false);
+  const [convertEnglishInMixed, setConvertEnglishInMixed] = useState<boolean>(true);
   const [text, setText] = useState<string>(QUICK_EXAMPLES[0].text);
 
   const [focusMode, setFocusMode] = useState<boolean>(false);

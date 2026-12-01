@@ -145,7 +145,7 @@ const POPULAR_SONG_CARDS: PopularSongCard[] = [
     category: 'OPM',
     durationText: '04:53',
     durationSec: 293,
-    previewLine: "It's been raining in Manila, hin di ka ba ni la la mig?",
+    previewLine: 'Its bin reining in Manila, hin di ka ba ni la la mig?',
     lang: 'tl',
   },
   {
