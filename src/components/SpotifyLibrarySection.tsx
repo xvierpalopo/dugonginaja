@@ -210,6 +210,8 @@ export default function SpotifyLibrarySection({
     }
   };
 
+  const needsReauth = errorStatus === 401 || /token|auth/i.test(errorMsg ?? '');
+
   const shownTracks =
     activeTab === 'recent'
       ? recentTracks
@@ -312,24 +314,31 @@ export default function SpotifyLibrarySection({
               <p className="text-sm font-semibold text-[var(--ink)]">
                 Gagal memuat lagu di playlist ini
               </p>
-              <p>{errorMsg}</p>
+              <p className="mt-1 max-w-md rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-1.5 font-mono text-xs break-all text-red-400">
+                {errorMsg || 'Network / Unknown Error'}{' '}
+                {errorStatus ? `[HTTP ${errorStatus}]` : ''}
+              </p>
               <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleOpenPlaylist(selectedPlaylist)}
-                  className="ocean-pill-btn ocean-active-pill min-h-11 cursor-pointer px-5 text-xs font-semibold"
-                >
-                  Coba Lagi
-                </button>
-                {errorStatus === 401 ? (
+                {needsReauth ? (
                   <button
                     type="button"
                     onClick={() => void startSpotifyLogin()}
-                    className="ocean-pill-btn min-h-11 cursor-pointer border border-[var(--border-strong)] px-5 text-xs font-semibold text-[var(--ink)]"
+                    className="ocean-pill-btn ocean-active-pill min-h-11 cursor-pointer px-5 text-xs font-semibold"
                   >
                     Hubungkan Ulang Spotify
                   </button>
                 ) : null}
+                <button
+                  type="button"
+                  onClick={() => handleOpenPlaylist(selectedPlaylist)}
+                  className={`ocean-pill-btn min-h-11 cursor-pointer px-5 text-xs font-semibold ${
+                    needsReauth
+                      ? 'border border-[var(--border-strong)] text-[var(--ink)]'
+                      : 'ocean-active-pill'
+                  }`}
+                >
+                  Coba Lagi
+                </button>
               </div>
             </div>
           ) : (

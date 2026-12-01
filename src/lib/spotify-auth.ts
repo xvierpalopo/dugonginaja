@@ -492,32 +492,41 @@ export class SpotifyApiError extends Error {
   }
 }
 
+/** Accepts a bare ID, a spotify:playlist: URI or an open.spotify.com URL and returns the 22-char base62 ID. */
+export function sanitizeSpotifyId(rawId: string): string {
+  if (!rawId) return '';
+  const match = rawId.match(/([a-zA-Z0-9]{22})/);
+  return match ? match[1] : rawId.trim();
+}
+
 export async function fetchSpotifyPlaylistTracks(
   playlistId: string,
   nextUrl?: string | null
 ): Promise<PaginatedSpotifyTracks> {
-  if (!nextUrl && !/^[A-Za-z0-9]+$/.test(playlistId)) {
-    throw new SpotifyApiError('ID playlist tidak valid.', 400);
+  const stored = readStoredTokens();
+  const tokenStr = stored?.accessToken?.trim();
+  if (!tokenStr || tokenStr === 'null' || tokenStr === 'undefined') {
+    throw new SpotifyApiError('Token tidak ditemukan, silakan hubungkan ulang akun', 401);
   }
-  let res: Response | null;
-  if (nextUrl) {
-    res = await fetchSpotifyWeb(nextUrl);
-  } else {
-    // Spotify renamed /tracks to /items; keep /tracks as fallback for apps still on the old API.
-    const query = 'limit=50&additional_types=track';
-    res = await fetchSpotifyWeb(`/playlists/${playlistId}/items?${query}`);
-    if (res && (res.status === 404 || res.status === 400)) {
-      res = await fetchSpotifyWeb(`/playlists/${playlistId}/tracks?${query}`);
-    }
+  const cleanId = sanitizeSpotifyId(playlistId);
+  if (!nextUrl && !cleanId) throw new SpotifyApiError('ID playlist tidak valid.', 400);
+
+  const res = await fetchSpotifyWeb(
+    nextUrl || `/playlists/${encodeURIComponent(cleanId)}/tracks?limit=50`
+  );
+  if (!res) {
+    throw new SpotifyApiError('Token tidak ditemukan, silakan hubungkan ulang akun', 401);
   }
-  if (!res) throw new SpotifyApiError('Sesi Spotify berakhir. Hubungkan ulang akunmu.', 401);
   if (!res.ok) {
-    throw new SpotifyApiError(
-      res.status === 403
-        ? 'Spotify tidak mengizinkan membaca isi playlist ini.'
-        : `Gagal memuat isi playlist (Spotify ${res.status}).`,
-      res.status
-    );
+    const errorBody = await res.text().catch(() => '');
+    let message = `Spotify API error (${res.status})`;
+    try {
+      const parsed = JSON.parse(errorBody);
+      if (parsed?.error?.message) message = parsed.error.message;
+    } catch {
+      // Body was not JSON; keep the status-based message
+    }
+    throw new SpotifyApiError(message, res.status);
   }
   // Playlist rows wrap the track as `track` (legacy) or `item`; episodes, local files and removed tracks have no id/uri and are dropped
   const data = (await res.json()) as {
