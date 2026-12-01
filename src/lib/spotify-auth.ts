@@ -482,14 +482,42 @@ export async function fetchSpotifyPlaylists(
   };
 }
 
+/** Spotify failure with the HTTP status, so the UI can tell "log in again" (401) from "not allowed" (403). */
+export class SpotifyApiError extends Error {
+  constructor(
+    message: string,
+    public status: number
+  ) {
+    super(message);
+  }
+}
+
 export async function fetchSpotifyPlaylistTracks(
   playlistId: string,
   nextUrl?: string | null
 ): Promise<PaginatedSpotifyTracks> {
-  const endpoint = nextUrl || `/playlists/${encodeURIComponent(playlistId)}/tracks?limit=50`;
-  const res = await fetchSpotifyWeb(endpoint);
-  if (!res || !res.ok) {
-    throw new Error('Gagal memuat isi playlist.');
+  if (!nextUrl && !/^[A-Za-z0-9]+$/.test(playlistId)) {
+    throw new SpotifyApiError('ID playlist tidak valid.', 400);
+  }
+  let res: Response | null;
+  if (nextUrl) {
+    res = await fetchSpotifyWeb(nextUrl);
+  } else {
+    // Spotify renamed /tracks to /items; keep /tracks as fallback for apps still on the old API.
+    const query = 'limit=50&additional_types=track';
+    res = await fetchSpotifyWeb(`/playlists/${playlistId}/items?${query}`);
+    if (res && (res.status === 404 || res.status === 400)) {
+      res = await fetchSpotifyWeb(`/playlists/${playlistId}/tracks?${query}`);
+    }
+  }
+  if (!res) throw new SpotifyApiError('Sesi Spotify berakhir. Hubungkan ulang akunmu.', 401);
+  if (!res.ok) {
+    throw new SpotifyApiError(
+      res.status === 403
+        ? 'Spotify tidak mengizinkan membaca isi playlist ini.'
+        : `Gagal memuat isi playlist (Spotify ${res.status}).`,
+      res.status
+    );
   }
   // Playlist rows wrap the track as `track` (legacy) or `item`; episodes, local files and removed tracks have no id/uri and are dropped
   const data = (await res.json()) as {

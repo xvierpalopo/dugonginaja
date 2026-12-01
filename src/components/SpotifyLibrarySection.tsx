@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
 import {
   ArrowLeft,
@@ -23,6 +23,8 @@ import {
   fetchSpotifyPlaylists,
   fetchSpotifyRecentlyPlayed,
   fetchSpotifySavedTracks,
+  SpotifyApiError,
+  startSpotifyLogin,
 } from '@/lib/spotify-auth';
 import type { SpotifyPlaylistItem, SpotifyTrackItem } from '@/lib/types';
 import { LAYOUT_MORPH_TRANSITION } from './MotionPrimitives';
@@ -63,6 +65,8 @@ export default function SpotifyLibrarySection({
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorStatus, setErrorStatus] = useState<number | null>(null);
+  const openSeqRef = useRef(0);
 
   useEffect(() => {
     let active = true;
@@ -135,15 +139,30 @@ export default function SpotifyLibrarySection({
     setPlaylistNextUrl(null);
     setLoading(true);
     setErrorMsg(null);
+    setErrorStatus(null);
+    const seq = ++openSeqRef.current;
     try {
       const page = await fetchSpotifyPlaylistTracks(pl.id);
+      if (seq !== openSeqRef.current) return;
       setPlaylistTracks(page.items);
       setPlaylistNextUrl(page.nextUrl);
     } catch (err) {
+      if (seq !== openSeqRef.current) return;
       setErrorMsg(err instanceof Error ? err.message : 'Gagal memuat isi playlist.');
+      setErrorStatus(err instanceof SpotifyApiError ? err.status : null);
     } finally {
-      setLoading(false);
+      if (seq === openSeqRef.current) setLoading(false);
     }
+  };
+
+  const handleBackToPlaylists = () => {
+    openSeqRef.current++;
+    setSelectedPlaylist(null);
+    setPlaylistTracks([]);
+    setPlaylistNextUrl(null);
+    setErrorMsg(null);
+    setErrorStatus(null);
+    setLoading(false);
   };
 
   const handleLoadMore = async () => {
@@ -210,7 +229,14 @@ export default function SpotifyLibrarySection({
           : playlistsNextUrl;
 
   return (
-    <div data-testid="spotify-library-section" className="w-full space-y-3.5">
+    <div
+      data-testid="spotify-library-section"
+      className={`w-full space-y-3.5 ${
+        activeTab === 'playlists' && selectedPlaylist
+          ? 'flex min-h-[50dvh] flex-col overflow-y-auto pb-32'
+          : ''
+      }`}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <LayoutGroup id="spotify-lib-tabs">
           <div className="inline-flex gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-low)] p-1">
@@ -229,11 +255,7 @@ export default function SpotifyLibrarySection({
                   aria-pressed={active}
                   onClick={() => {
                     setActiveTab(id);
-                    if (id !== 'playlists') {
-                      setSelectedPlaylist(null);
-                      setPlaylistTracks([]);
-                      setPlaylistNextUrl(null);
-                    }
+                    if (id !== 'playlists') handleBackToPlaylists();
                   }}
                   className={`ocean-pill-btn relative inline-flex h-8 cursor-pointer items-center gap-1.5 px-3.5 text-[12px] font-semibold transition-colors ${
                     active
@@ -256,45 +278,67 @@ export default function SpotifyLibrarySection({
           </div>
         </LayoutGroup>
 
-        {activeTab === 'playlists' && selectedPlaylist ? (
-          <motion.button
-            type="button"
-            whileTap={{ scale: PRESS_SCALE }}
-            onClick={() => {
-              setSelectedPlaylist(null);
-              setPlaylistTracks([]);
-              setPlaylistNextUrl(null);
-              setErrorMsg(null);
-            }}
-            className="ocean-pill-btn inline-flex h-8 cursor-pointer items-center gap-1.5 border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 text-[12px] font-semibold text-[var(--ink)] hover:border-[#0E6370]/45 dark:hover:border-[#38BDF8]/50"
-          >
-            <ArrowLeft size={13} strokeWidth={1.75} />
-            <span>Kembali ke Daftar Playlist</span>
-          </motion.button>
-        ) : null}
       </div>
 
       {activeTab === 'playlists' && selectedPlaylist ? (
-        <div className="flex items-center gap-2 px-1 text-[12.5px] font-medium text-[var(--ink-muted)]">
-          <span>Playlist:</span>
-          <span className="font-semibold text-[var(--ink)]">{selectedPlaylist.name}</span>
-          <span className="text-[11px] tabular-nums text-[var(--ink-muted)]">
-            ({playlistTracks.length}
-            {selectedPlaylist.trackCount > 0
-              ? `/${selectedPlaylist.trackCount}`
-              : ''}{' '}
-            lagu)
-          </span>
+        <div>
+          <button
+            type="button"
+            onClick={handleBackToPlaylists}
+            className="mb-4 inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm font-medium text-[var(--ink)] active:scale-[0.98] transition-transform touch-manipulation"
+          >
+            <ArrowLeft size={15} strokeWidth={1.75} />
+            <span>Kembali ke Playlist</span>
+          </button>
+          <div className="flex items-center gap-2 px-1 text-[12.5px] font-medium text-[var(--ink-muted)]">
+            <span className="min-w-0 truncate font-semibold text-[var(--ink)]">
+              {selectedPlaylist.name}
+            </span>
+            <span className="shrink-0 text-[11px] tabular-nums">
+              ({playlistTracks.length}
+              {selectedPlaylist.trackCount > 0 ? `/${selectedPlaylist.trackCount}` : ''} lagu)
+            </span>
+          </div>
         </div>
       ) : null}
 
       {errorMsg ? (
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 text-[12.5px] text-[var(--accent)]">
-          {errorMsg}
+        <div
+          role="alert"
+          className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 text-[12.5px] text-[var(--accent)]"
+        >
+          {activeTab === 'playlists' && selectedPlaylist ? (
+            <div className="space-y-3">
+              <p className="text-sm font-semibold text-[var(--ink)]">
+                Gagal memuat lagu di playlist ini
+              </p>
+              <p>{errorMsg}</p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleOpenPlaylist(selectedPlaylist)}
+                  className="ocean-pill-btn ocean-active-pill min-h-11 cursor-pointer px-5 text-xs font-semibold"
+                >
+                  Coba Lagi
+                </button>
+                {errorStatus === 401 ? (
+                  <button
+                    type="button"
+                    onClick={() => void startSpotifyLogin()}
+                    className="ocean-pill-btn min-h-11 cursor-pointer border border-[var(--border-strong)] px-5 text-xs font-semibold text-[var(--ink)]"
+                  >
+                    Hubungkan Ulang Spotify
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          ) : (
+            errorMsg
+          )}
         </div>
       ) : loading ? (
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          {[0, 1, 2].map((i) => (
+          {[0, 1, 2, 3, 4].map((i) => (
             <div
               key={i}
               className="flex animate-pulse items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2.5"
@@ -347,7 +391,7 @@ export default function SpotifyLibrarySection({
                       }}
                       whileTap={{ scale: PRESS_SCALE }}
                       onClick={() => handleOpenPlaylist(pl)}
-                      className="ocean-glass flex cursor-pointer items-center gap-3 rounded-2xl p-2.5 text-left transition-colors hover:border-[#0E6370]/45 dark:hover:border-[#38BDF8]/50"
+                      className="ocean-glass flex cursor-pointer touch-manipulation items-center gap-3 rounded-2xl p-2.5 text-left transition-[color,background-color,border-color,transform] hover:border-[#0E6370]/45 active:scale-[0.98] dark:hover:border-[#38BDF8]/50"
                     >
                       {pl.artworkUrl ? (
                         <img
