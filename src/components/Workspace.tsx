@@ -1,33 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
 import { ArrowRight, ChevronDown, SlidersHorizontal } from 'lucide-react';
-import { usePersistentKaraokePlayer } from '@/hooks/usePersistentKaraokePlayer';
-import { useSpotifySession } from '@/hooks/useSpotifySession';
-import {
-  applyCustomDictToParagraphs,
-  clearCustomDict,
-  exportCustomDictJson,
-  loadCustomDict,
-  removeCustomDictEntry,
-  saveCustomDictEntry,
-  type CustomDictMap,
-} from '@/lib/custom-dict';
-import { triggerTextDownload } from '@/lib/export/subtitles';
-import {
-  clearHistoryEntries,
-  loadHistory,
-  removeHistoryEntry,
-  saveHistoryEntry,
-  type HistoryItem,
-} from '@/lib/history';
+import type { HistoryItem } from '@/lib/history';
 import {
   ACTIVE_TARGET_PROFILE,
-  DEFAULT_TARGET_SCRIPT,
   SOURCE_LANGUAGE_CHOICES,
   TARGET_SCRIPT_CHOICES,
-  TARGET_SCRIPT_STORAGE_KEY,
   isValidTargetScript,
 } from '@/lib/languages';
 import { PRESS_SCALE, VIEW_ENTER, VIEW_EXIT } from '@/lib/motion';
@@ -38,31 +18,30 @@ import {
   type PlaybackSpeed,
   type SpeechState,
 } from '@/lib/speech';
-import type {
-  AppMode,
-  PipelineResult,
-  ReadingStyle,
-  SourceLanguageSelection,
-  TargetScript,
-} from '@/lib/types';
-import {
-  runPhoneticPipelineViaWorker,
-  warmPipelineViaWorker,
-} from '@/lib/worker-client';
+import type { AppMode, SourceLanguageSelection } from '@/lib/types';
+import { warmPipelineViaWorker } from '@/lib/worker-client';
 import GlobalBottomPlayer from './GlobalBottomPlayer';
 import { HistoryDrawer } from './HistoryDrawer';
 import { InteractiveParticleField } from './InteractiveParticleField';
 import KaraokeView from './KaraokeView';
 import { TriggerPopover } from './MotionPrimitives';
 import OutputPane from './OutputPane';
+import { useDocument } from './providers/DocumentProvider';
+import { useKaraokePlayer } from './providers/KaraokePlayerProvider';
+import { usePreferences } from './providers/PreferencesProvider';
+import { useSpotify } from './providers/SpotifyProvider';
 import SourcePane from './SourcePane';
 import TeleprompterView from './TeleprompterView';
 import TopBar, { MobileBottomNav } from './TopBar';
-
-const PARTICLES_STORAGE_KEY = 'dugongin-particles-enabled';
 import { WelcomeView } from './WelcomeView';
-import YouTubeMiniPlayer from './YouTubeMiniPlayer';
 
+/**
+ * Phase 2A: temporary navigation shell. Shared state now lives in the providers
+ * (preferences / spotify / document / karaoke player); only navigation (`mode`, `showWelcome`)
+ * and view-local UI state stay here until Phase 2B splits them into real routes.
+ *
+ * NOTE: do not call useKaraokeTime() here. It ticks ~10x/s and would re-render the whole shell.
+ */
 export default function Workspace() {
   const [showWelcome, setShowWelcome] = useState<boolean>(true);
   const [mode, setMode] = useState<AppMode>('karaoke');
@@ -70,68 +49,55 @@ export default function Workspace() {
   const teksSettingsRef = useRef<HTMLDivElement | null>(null);
   const teksSettingsTriggerRef = useRef<HTMLButtonElement | null>(null);
 
-  const [selectedLang, setSelectedLang] = useState<SourceLanguageSelection>('auto');
-  const [readingStyle, setReadingStyle] = useState<ReadingStyle>('santai');
-  const [targetScript, setTargetScript] = useState<TargetScript>(DEFAULT_TARGET_SCRIPT);
-  const [particlesEnabled, setParticlesEnabled] = useState(true);
-  const [protectEntities, setProtectEntities] = useState<boolean>(true);
-  const [convertEnglishInMixed, setConvertEnglishInMixed] = useState<boolean>(true);
-  const [text, setText] = useState<string>('');
-
   const [focusMode, setFocusMode] = useState<boolean>(false);
-  const [followSpotifyNonce, setFollowSpotifyNonce] = useState<number>(0);
   const [hoveredWordIdx, setHoveredWordIdx] = useState<number | null>(null);
-  const [theme, setTheme] = useState<'light' | 'dark'>('light');
-  const spotify = useSpotifySession();
 
-  const [customDict, setCustomDict] = useState<CustomDictMap>({});
-  const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
-  const [historyOpen, setHistoryOpen] = useState<boolean>(false);
-  const [restoredHistory, setRestoredHistory] = useState<HistoryItem | null>(null);
-
-  const [result, setResult] = useState<PipelineResult>({
-    paragraphs: [],
-    sourceParagraphs: [],
-    wordCount: 0,
-    durationMs: 0,
-    g2pEngineUsed: '',
-    detectedLanguages: [],
-    detectedLabel: '',
-    primarySpeechLocale: 'en-US',
-  });
-  const [isProcessing, setIsProcessing] = useState<boolean>(false);
+  const {
+    theme,
+    selectedLang,
+    setSelectedLang,
+    readingStyle,
+    setReadingStyle,
+    targetScript,
+    changeTargetScript,
+    protectEntities,
+    setProtectEntities,
+    toggleProtectEntities,
+    convertEnglishInMixed,
+    toggleConvertEnglishInMixed,
+    customDict,
+    saveCustomWord,
+    resetCustomWord,
+    clearAllCustomDict,
+    exportCustomDict,
+    particlesEnabled,
+    toggleParticles,
+    historyItems,
+    historyOpen,
+    setHistoryOpen,
+    recordHistory,
+    deleteHistory,
+    clearHistory,
+  } = usePreferences();
+  const spotify = useSpotify();
+  const { text, setText, result, displayParagraphs, isProcessing } = useDocument();
+  const player = useKaraokePlayer();
+  const {
+    registerStageRequestHandler,
+    setYtPipAllowed,
+    setYtVisible,
+    setViewState,
+    viewState,
+    restoreHistory,
+    followCurrentlyPlaying,
+  } = player;
 
   const [speechState, setSpeechState] = useState<SpeechState>('idle');
   const [speed, setSpeed] = useState<PlaybackSpeed>(1.0);
   const [speechSupported, setSpeechSupported] = useState<boolean>(true);
 
-  const requestSeqRef = useRef(0);
-
+  // Deep links (?mode=..., Spotify OAuth return) + service worker. Browser-only, so effect-only.
   useEffect(() => {
-    const current = document.documentElement.dataset.theme;
-    if (current === 'dark' || current === 'light') {
-      setTheme(current);
-    }
-    setCustomDict(loadCustomDict());
-    setHistoryItems(loadHistory());
-
-    try {
-      if (localStorage.getItem(PARTICLES_STORAGE_KEY) === '0') setParticlesEnabled(false);
-    } catch {
-      // Ignore storage errors
-    }
-
-    try {
-      const savedScript =
-        localStorage.getItem(TARGET_SCRIPT_STORAGE_KEY) ??
-        localStorage.getItem('dugongin-target-script');
-      if (isValidTargetScript(savedScript)) {
-        setTargetScript(savedScript);
-      }
-    } catch {
-      // Ignore storage errors
-    }
-
     try {
       const params = new URLSearchParams(window.location.search);
       if (params.get('mode') === 'karaoke' || params.has('code')) {
@@ -154,6 +120,18 @@ export default function Workspace() {
     }
   }, []);
 
+  // Player asks for the Karaoke stage (song picked, link resolved, ...) -> temporary mode switch.
+  useEffect(
+    () => registerStageRequestHandler(() => setMode('karaoke')),
+    [registerStageRequestHandler]
+  );
+
+  // The floating YouTube PiP may only show while the Karaoke screen is on display.
+  useEffect(() => {
+    setYtPipAllowed(!showWelcome && mode === 'karaoke');
+    return () => setYtPipAllowed(false);
+  }, [showWelcome, mode, setYtPipAllowed]);
+
   useEffect(() => {
     const onPointerDown = (event: MouseEvent) => {
       if (teksSettingsRef.current && !teksSettingsRef.current.contains(event.target as Node)) {
@@ -169,41 +147,6 @@ export default function Workspace() {
       window.removeEventListener('mousedown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, []);
-
-  const handleToggleTheme = useCallback(() => {
-    setTheme((prev) => {
-      const next = prev === 'light' ? 'dark' : 'light';
-      document.documentElement.dataset.theme = next;
-      document.documentElement.style.colorScheme = next;
-      try {
-        localStorage.setItem('dugongin-theme', next);
-      } catch {
-        // Ignore storage errors
-      }
-      return next;
-    });
-  }, []);
-
-  const handleToggleParticles = useCallback(() => {
-    setParticlesEnabled((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem(PARTICLES_STORAGE_KEY, next ? '1' : '0');
-      } catch {
-        // Ignore storage errors
-      }
-      return next;
-    });
-  }, []);
-
-  const handleChangeTargetScript = useCallback((nextScript: TargetScript) => {
-    setTargetScript(nextScript);
-    try {
-      localStorage.setItem(TARGET_SCRIPT_STORAGE_KEY, nextScript);
-    } catch {
-      // Ignore storage errors
-    }
   }, []);
 
   useEffect(() => {
@@ -232,147 +175,39 @@ export default function Workspace() {
     warmPipelineViaWorker(selectedLang, () => {}, ACTIVE_TARGET_PROFILE).catch(() => {});
   }, [selectedLang, showWelcome]);
 
-  useEffect(() => {
-    const seq = ++requestSeqRef.current;
-    if (!text.trim()) {
-      setResult({
-        paragraphs: [],
-        sourceParagraphs: [],
-        wordCount: 0,
-        durationMs: 0,
-        g2pEngineUsed: '',
-        detectedLanguages: [],
-        detectedLabel: '',
-        primarySpeechLocale: 'en-US',
-      });
-      setIsProcessing(false);
-      return;
-    }
-
-    setIsProcessing(true);
-
-    const timer = setTimeout(() => {
-      runPhoneticPipelineViaWorker(text, selectedLang, {
-        profile: ACTIVE_TARGET_PROFILE,
-        protectEntities,
-        readingStyle,
-        convertEnglishInMixed,
-        targetScript,
-      })
-        .then((res) => {
-          if (seq !== requestSeqRef.current) return;
-          setResult(res);
-          setIsProcessing(false);
-        })
-        .catch(() => {
-          if (seq !== requestSeqRef.current) return;
-          setIsProcessing(false);
-        });
-    }, 100);
-
-    return () => clearTimeout(timer);
-  }, [text, selectedLang, protectEntities, readingStyle, convertEnglishInMixed, targetScript]);
-
-  const displayParagraphs = useMemo(
-    () => applyCustomDictToParagraphs(result.paragraphs, customDict),
-    [result.paragraphs, customDict]
-  );
-
+  // Auto-save Teks / Teleprompter text to Riwayat (Karaoke records itself from the player provider).
   useEffect(() => {
     if (mode === 'karaoke') return;
     const trimmed = text.trim();
     if (!trimmed) return;
 
     const timer = setTimeout(() => {
-      const updated = saveHistoryEntry({
+      recordHistory({
         mode,
         sourceText: text,
         sourceLang: selectedLang,
         readingStyle,
         protectEntities,
       });
-      setHistoryItems(updated);
     }, 1400);
     return () => clearTimeout(timer);
-  }, [mode, text, selectedLang, readingStyle, protectEntities]);
+  }, [mode, text, selectedLang, readingStyle, protectEntities, recordHistory]);
 
-  const handleRecordKaraokeHistory = useCallback(
-    (entry: {
-      title: string;
-      sourceText: string;
-      youtubeUrl?: string;
-      syncOffsetSec: number;
-    }) => {
-      const updated = saveHistoryEntry({
-        mode: 'karaoke',
-        title: entry.title,
-        sourceText: entry.sourceText,
-        sourceLang: selectedLang,
-        readingStyle,
-        protectEntities,
-        youtubeUrl: entry.youtubeUrl,
-        syncOffsetSec: entry.syncOffsetSec,
-      });
-      setHistoryItems(updated);
+  const handleSelectHistory = useCallback(
+    (item: HistoryItem) => {
+      setSelectedLang(item.sourceLang);
+      setReadingStyle(item.readingStyle ?? 'santai');
+      setProtectEntities(item.protectEntities ?? true);
+      if (item.mode === 'karaoke') {
+        setMode('karaoke');
+        restoreHistory(item);
+      } else {
+        setText(item.sourceText);
+        setMode(item.mode);
+      }
     },
-    [selectedLang, readingStyle, protectEntities]
+    [setSelectedLang, setReadingStyle, setProtectEntities, restoreHistory, setText]
   );
-
-  const player = usePersistentKaraokePlayer({
-    selectedLang,
-    onSelectLang: setSelectedLang,
-    readingStyle,
-    targetScript,
-    protectEntities,
-    convertEnglishInMixed,
-    customDict,
-    isSpotifyConnected: spotify.isConnected,
-    isSpotifyPremium: spotify.isPremium,
-    spotifyCurrentlyPlaying: spotify.currentlyPlaying,
-    onRefreshSpotifyPlaying: spotify.refreshCurrentlyPlaying,
-    followSpotifyNonce,
-    restoredHistory,
-    onRecordHistory: handleRecordKaraokeHistory,
-    onRequestKaraokeStage: () => setMode('karaoke'),
-  });
-
-  const handleSelectHistory = useCallback((item: HistoryItem) => {
-    setSelectedLang(item.sourceLang);
-    setReadingStyle(item.readingStyle ?? 'santai');
-    setProtectEntities(item.protectEntities ?? true);
-    if (item.mode === 'karaoke') {
-      setMode('karaoke');
-      setRestoredHistory(item);
-    } else {
-      setText(item.sourceText);
-      setMode(item.mode);
-    }
-  }, []);
-
-  const handleDeleteHistory = useCallback((id: string) => {
-    setHistoryItems(removeHistoryEntry(id));
-  }, []);
-
-  const handleClearHistory = useCallback(() => {
-    setHistoryItems(clearHistoryEntries());
-  }, []);
-
-  const handleSaveCustomWord = useCallback((sourceText: string, customReading: string) => {
-    setCustomDict(saveCustomDictEntry(sourceText, customReading));
-  }, []);
-
-  const handleResetCustomWord = useCallback((sourceText: string) => {
-    setCustomDict(removeCustomDictEntry(sourceText));
-  }, []);
-
-  const handleClearAllCustomDict = useCallback(() => {
-    setCustomDict(clearCustomDict());
-  }, []);
-
-  const handleExportCustomDict = useCallback(() => {
-    const json = exportCustomDictJson(customDict);
-    triggerTextDownload('dugonginaja-kamus.json', json, 'application/json;charset=utf-8');
-  }, [customDict]);
 
   const handleChangeMode = useCallback(
     (nextMode: AppMode) => {
@@ -380,14 +215,14 @@ export default function Workspace() {
       setSpeechState('idle');
       if (nextMode !== 'karaoke') {
         // Auto-hide visual YouTube PiP when navigating to Teks or Teleprompter; audio keeps playing
-        player.setYtVisible(false);
+        setYtVisible(false);
       }
-      if (nextMode === 'karaoke' && mode === 'karaoke' && player.viewState === 'stage') {
-        player.setViewState('home');
+      if (nextMode === 'karaoke' && mode === 'karaoke' && viewState === 'stage') {
+        setViewState('home');
       }
       setMode(nextMode);
     },
-    [mode, player]
+    [mode, viewState, setYtVisible, setViewState]
   );
 
   const handleTogglePlaySpeech = useCallback(() => {
@@ -414,20 +249,19 @@ export default function Workspace() {
     [result.primarySpeechLocale, speed]
   );
 
-  const hideGlobalNav = mode === 'karaoke' && player.viewState === 'stage';
+  const hideGlobalNav = mode === 'karaoke' && viewState === 'stage';
   const showBottomDock = !showWelcome;
 
   return (
     <LayoutGroup id="dugongin-app">
       <div className="relative flex min-h-dvh flex-col bg-[var(--bg)] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] text-[var(--ink)]">
-        {/* Part 1 #6: Active point cloud on landing/home/results/teks (paused on teleprompter; Stage 3 renders its own ambient static halo) */}
-        {!hideGlobalNav ? (
-          <InteractiveParticleField
-            theme={theme}
-            visible={showWelcome || mode !== 'teleprompter' || particlesEnabled}
-            className="z-0"
-          />
-        ) : null}
+        {/* Always mounted (keeps its WebGL context); `visible` fades it out and pauses the rAF loop
+            on Stage 3 (which renders its own ambient halo) and on teleprompter with particles off. */}
+        <InteractiveParticleField
+          theme={theme}
+          visible={!hideGlobalNav && (showWelcome || mode !== 'teleprompter' || particlesEnabled)}
+          className="z-0"
+        />
 
         <AnimatePresence mode="popLayout" initial={false}>
           {showWelcome ? (
@@ -460,18 +294,9 @@ export default function Workspace() {
                 <TopBar
                   mode={mode}
                   onChangeMode={handleChangeMode}
-                  theme={theme}
-                  onToggleTheme={handleToggleTheme}
-                  historyCount={historyItems.length}
-                  onOpenHistory={() => setHistoryOpen(true)}
-                  spotifyProfile={spotify.profile}
-                  isSpotifyConfigured={spotify.isConfigured}
-                  currentlyPlaying={spotify.currentlyPlaying}
-                  onConnectSpotify={spotify.connectSpotify}
-                  onDisconnectSpotify={spotify.disconnect}
                   onFollowCurrentlyPlaying={() => {
                     setMode('karaoke');
-                    setFollowSpotifyNonce((n) => n + 1);
+                    followCurrentlyPlaying();
                   }}
                   onReturnWelcome={() => setShowWelcome(true)}
                 />
@@ -529,7 +354,7 @@ export default function Workspace() {
                             onChange={(e) => {
                               const val = e.target.value;
                               if (isValidTargetScript(val)) {
-                                handleChangeTargetScript(val);
+                                changeTargetScript(val);
                               }
                             }}
                             className="cursor-pointer appearance-none rounded-full bg-[var(--surface-low)] py-1.5 pr-7 pl-3.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--surface-high)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0E6370] dark:focus-visible:outline-[#38BDF8]"
@@ -591,7 +416,7 @@ export default function Workspace() {
                                     key={opt.id}
                                     type="button"
                                     aria-pressed={active}
-                                    onClick={() => handleChangeTargetScript(opt.id)}
+                                    onClick={() => changeTargetScript(opt.id)}
                                     className={`flex w-full cursor-pointer items-center justify-between rounded-2xl px-3 py-1.5 text-left text-xs font-semibold transition-colors ${
                                       active
                                         ? 'bg-[#0E6370] text-white dark:bg-[#38BDF8] dark:text-[#04101B]'
@@ -642,7 +467,7 @@ export default function Workspace() {
                               type="button"
                               whileTap={{ scale: PRESS_SCALE }}
                               aria-pressed={protectEntities}
-                              onClick={() => setProtectEntities((v) => !v)}
+                              onClick={toggleProtectEntities}
                               className="flex w-full cursor-pointer items-center justify-between rounded-2xl bg-[var(--surface-low)] px-3 py-2 text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-subtle)]"
                             >
                               <span>Pertahankan Nama &amp; Merek</span>
@@ -659,7 +484,7 @@ export default function Workspace() {
                               type="button"
                               whileTap={{ scale: PRESS_SCALE }}
                               aria-pressed={convertEnglishInMixed}
-                              onClick={() => setConvertEnglishInMixed((v) => !v)}
+                              onClick={toggleConvertEnglishInMixed}
                               className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-2xl bg-[var(--surface-low)] px-3 py-2 text-left text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-subtle)]"
                             >
                               <span>Ubah Teks Inggris di Campuran</span>
@@ -692,10 +517,10 @@ export default function Workspace() {
                         speechSupported={speechSupported}
                         isProcessing={isProcessing}
                         customDictCount={Object.keys(customDict).length}
-                        onSaveCustomWord={handleSaveCustomWord}
-                        onResetCustomWord={handleResetCustomWord}
-                        onClearAllCustomDict={handleClearAllCustomDict}
-                        onExportCustomDict={handleExportCustomDict}
+                        onSaveCustomWord={saveCustomWord}
+                        onResetCustomWord={resetCustomWord}
+                        onClearAllCustomDict={clearAllCustomDict}
+                        onExportCustomDict={exportCustomDict}
                       />
                     ) : (
                       <div className="editor-card grid grid-cols-1 divide-y divide-[var(--border)] overflow-hidden rounded-3xl md:min-h-[540px] md:grid-cols-2 md:divide-x md:divide-y-0">
@@ -725,10 +550,10 @@ export default function Workspace() {
                           speechSupported={speechSupported}
                           isProcessing={isProcessing}
                           customDictCount={Object.keys(customDict).length}
-                          onSaveCustomWord={handleSaveCustomWord}
-                          onResetCustomWord={handleResetCustomWord}
-                          onClearAllCustomDict={handleClearAllCustomDict}
-                          onExportCustomDict={handleExportCustomDict}
+                          onSaveCustomWord={saveCustomWord}
+                          onResetCustomWord={resetCustomWord}
+                          onClearAllCustomDict={clearAllCustomDict}
+                          onExportCustomDict={exportCustomDict}
                         />
                       </div>
                     )}
@@ -765,11 +590,7 @@ export default function Workspace() {
                     className="relative z-10 w-full flex-1"
                   >
                     <TeleprompterView
-                      paragraphs={displayParagraphs}
-                      theme={theme}
                       bottomDockVisible={showBottomDock}
-                      particlesEnabled={particlesEnabled}
-                      onToggleParticles={handleToggleParticles}
                       onSwitchToDokumen={() => handleChangeMode('dokumen')}
                     />
                   </motion.main>
@@ -782,31 +603,7 @@ export default function Workspace() {
                     className="w-full flex-1"
                   >
                     <KaraokeView
-                      player={player}
-                      theme={theme}
-                      onToggleTheme={handleToggleTheme}
-                      readingStyle={readingStyle}
-                      onToggleReadingStyle={() =>
-                        setReadingStyle((prev) =>
-                          prev === 'santai' ? 'rapi' : 'santai'
-                        )
-                      }
-                      targetScript={targetScript}
-                      onChangeTargetScript={handleChangeTargetScript}
-                      protectEntities={protectEntities}
-                      onToggleProtectEntities={() => setProtectEntities((v) => !v)}
-                      convertEnglishInMixed={convertEnglishInMixed}
-                      onToggleConvertEnglishInMixed={() =>
-                        setConvertEnglishInMixed((v) => !v)
-                      }
-                      customDict={customDict}
-                      onSaveCustomWord={handleSaveCustomWord}
-                      onResetCustomWord={handleResetCustomWord}
-                      onClearAllCustomDict={handleClearAllCustomDict}
-                      onExportCustomDict={handleExportCustomDict}
                       onSpeakWord={handleSpeakWord}
-                      isSpotifyConnected={spotify.isConnected}
-                      spotifyCurrentlyPlaying={spotify.currentlyPlaying}
                       onSwitchToTeleprompter={() => handleChangeMode('teleprompter')}
                     />
                   </motion.main>
@@ -817,53 +614,13 @@ export default function Workspace() {
               <GlobalBottomPlayer
                 visible={showBottomDock}
                 isStage={hideGlobalNav}
-                theme={theme}
-                trackKey={player.currentTrackKey}
-                artworkUrl={
-                  player.trackMeta.artworkUrl ||
-                  (player.ytVideoId
-                    ? `https://i.ytimg.com/vi/${player.ytVideoId}/hqdefault.jpg`
-                    : null)
-                }
-                title={player.trackMeta.title}
-                artist={
-                  player.syncSource === 'audio' && player.audioFileName
-                    ? player.audioFileName
-                    : player.trackMeta.artist
-                }
-                isPlaying={player.isPlaying}
-                canPlayPause={player.canPlayPause}
-                onTogglePlay={player.handleTogglePlay}
-                canPrev={player.canPrevTrack}
-                canNext={player.canNextTrack}
-                onPrevTrack={() => player.handlePrevTrack(!hideGlobalNav)}
-                onNextTrack={() => player.handleNextTrack(!hideGlobalNav)}
-                onSeekRelative={(delta) =>
-                  player.handleSeekToTime(player.playbackTime + delta)
-                }
-                playbackTime={player.playbackTime}
-                durationSec={player.durationSec}
-                seekDisabled={player.syncSource === 'spotify_companion'}
-                onSeek={player.handleSeekToTime}
-                volume={player.volume}
-                muted={player.muted}
-                onToggleMute={player.handleToggleMute}
-                onVolumeChange={player.handleVolumeSlider}
-                isFavorited={player.isCurrentFavorited}
-                onToggleFavorite={player.handleToggleFavorite}
-                sourceBadge={player.dockSourceBadge}
-                hasYouTubeAudio={
-                  player.syncSource === 'youtube' && Boolean(player.ytVideoId)
-                }
-                ytVisible={player.ytVisible}
-                onToggleYtVisible={() => player.setYtVisible((v) => !v)}
                 onOpenStage={() => {
                   setMode('karaoke');
-                  player.setViewState('stage');
+                  setViewState('stage');
                 }}
                 onCloseStage={() => {
-                  player.setYtVisible(false);
-                  player.setViewState('home');
+                  setYtVisible(false);
+                  setViewState('home');
                 }}
               />
 
@@ -874,57 +631,13 @@ export default function Workspace() {
           )}
         </AnimatePresence>
 
-        {/* Persistent Hidden HTML5 Audio Element */}
-        {player.audioUrl ? (
-          <audio
-            ref={player.audioRef}
-            src={player.audioUrl}
-            onLoadedMetadata={(e) => {
-              const dur = e.currentTarget.duration;
-              if (Number.isFinite(dur) && dur > 0) player.setDurationSec(dur);
-            }}
-            onTimeUpdate={(e) => player.setPlaybackTime(e.currentTarget.currentTime)}
-            onEnded={() => player.setIsPlaying(false)}
-            onPause={() => player.setIsPlaying(false)}
-            onPlay={() => player.setIsPlaying(true)}
-          />
-        ) : null}
-
-        {/* Persistent YouTube Audio/Video Iframe Host */}
-        <YouTubeMiniPlayer
-          ref={player.ytPlayerRef}
-          videoId={player.ytVideoId}
-          title={player.trackMeta.title}
-          volume={player.volume}
-          muted={player.muted}
-          theme={theme}
-          visible={
-            !showWelcome &&
-            mode === 'karaoke' &&
-            player.viewState === 'stage' &&
-            player.syncSource === 'youtube' &&
-            Boolean(player.ytVideoId) &&
-            player.ytVisible &&
-            !player.stageOverlayOpen
-          }
-          onToggleVisible={() => player.setYtVisible((v) => !v)}
-          onTimeUpdate={(sec) => player.setPlaybackTime(sec)}
-          onPlayingChange={(playing) => player.setIsPlaying(playing)}
-          onDurationChange={(dur) => {
-            player.ytDurationRef.current = dur;
-            player.setDurationSec(dur);
-          }}
-          onErrorMessage={(msg) => player.setYtError(msg)}
-          onPlayerError={player.handleYtPlayerError}
-        />
-
         <HistoryDrawer
           open={historyOpen}
           onClose={() => setHistoryOpen(false)}
           items={historyItems}
           onSelect={handleSelectHistory}
-          onDelete={handleDeleteHistory}
-          onClearAll={handleClearHistory}
+          onDelete={deleteHistory}
+          onClearAll={clearHistory}
         />
       </div>
     </LayoutGroup>

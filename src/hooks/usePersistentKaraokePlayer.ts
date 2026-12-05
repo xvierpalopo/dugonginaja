@@ -359,6 +359,9 @@ export function usePersistentKaraokePlayer({
     initialDemo.youtubeVideoId ? 'youtube' : 'timer'
   );
   const [playbackTime, setPlaybackTime] = useState(0);
+  // Read inside callbacks so their identity does not change on every playback tick (~10x/s).
+  const playbackTimeRef = useRef(0);
+  playbackTimeRef.current = playbackTime;
   const [durationSec, setDurationSec] = useState(initialDemo.durationSec);
   const [isPlaying, setIsPlaying] = useState(false);
   const [offsetSec, setOffsetSec] = useState(0);
@@ -1694,15 +1697,16 @@ export function usePersistentKaraokePlayer({
 
   const handleTogglePlay = useCallback(() => {
     if (syncSource === 'timer') {
+      const nowSec = playbackTimeRef.current;
       if (isPlaying) {
-        timerBaseSecRef.current = playbackTime;
+        timerBaseSecRef.current = nowSec;
         setIsPlaying(false);
       } else {
-        if (playbackTime >= durationSec - 0.1) {
+        if (nowSec >= durationSec - 0.1) {
           timerBaseSecRef.current = 0;
           setPlaybackTime(0);
         } else {
-          timerBaseSecRef.current = playbackTime;
+          timerBaseSecRef.current = nowSec;
         }
         setIsPlaying(true);
       }
@@ -1735,7 +1739,7 @@ export function usePersistentKaraokePlayer({
     if (syncSource === 'spotify') {
       smartPlayer.togglePlay();
     }
-  }, [syncSource, isPlaying, playbackTime, durationSec, audioUrl, ytVideoId, smartPlayer]);
+  }, [syncSource, isPlaying, durationSec, audioUrl, ytVideoId, smartPlayer]);
 
   const handleSeekToTime = useCallback(
     (targetPlaybackSec: number) => {
@@ -1755,6 +1759,11 @@ export function usePersistentKaraokePlayer({
       }
     },
     [durationSec, syncSource, smartPlayer]
+  );
+
+  const handleSeekRelative = useCallback(
+    (deltaSec: number) => handleSeekToTime(playbackTimeRef.current + deltaSec),
+    [handleSeekToTime]
   );
 
   const handleToggleMute = useCallback(() => {
@@ -2057,6 +2066,7 @@ export function usePersistentKaraokePlayer({
     handleClearAudioFile,
     handleTogglePlay,
     handleSeekToTime,
+    handleSeekRelative,
     handleToggleMute,
     handleVolumeSlider,
   };

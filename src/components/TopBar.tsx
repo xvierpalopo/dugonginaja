@@ -15,30 +15,19 @@ import {
   X,
 } from 'lucide-react';
 import { PRESS_SCALE } from '@/lib/motion';
-import type {
-  AppMode,
-  SpotifyCurrentlyPlaying,
-  SpotifyUserProfile,
-} from '@/lib/types';
+import type { AppMode } from '@/lib/types';
 import { SpotifyIcon } from './icons/SpotifyIcon';
 import {
   ArcModalDialog,
   BlurSwapIcon,
   LAYOUT_MORPH_TRANSITION,
 } from './MotionPrimitives';
+import { usePreferences } from './providers/PreferencesProvider';
+import { useSpotify } from './providers/SpotifyProvider';
 
 interface TopBarProps {
   mode: AppMode;
   onChangeMode: (mode: AppMode) => void;
-  theme: 'light' | 'dark';
-  onToggleTheme: () => void;
-  historyCount: number;
-  onOpenHistory: () => void;
-  spotifyProfile: SpotifyUserProfile | null;
-  isSpotifyConfigured: boolean;
-  currentlyPlaying: SpotifyCurrentlyPlaying | null;
-  onConnectSpotify: () => void;
-  onDisconnectSpotify: () => void;
   onFollowCurrentlyPlaying: () => void;
   onReturnWelcome?: () => void;
 }
@@ -52,18 +41,19 @@ const APP_MODES: { value: AppMode; label: string }[] = [
 export default function TopBar({
   mode,
   onChangeMode,
-  theme,
-  onToggleTheme,
-  historyCount,
-  onOpenHistory,
-  spotifyProfile,
-  isSpotifyConfigured,
-  currentlyPlaying,
-  onConnectSpotify,
-  onDisconnectSpotify,
   onFollowCurrentlyPlaying,
   onReturnWelcome,
 }: TopBarProps) {
+  const { theme, toggleTheme: onToggleTheme, historyItems, setHistoryOpen } = usePreferences();
+  const {
+    profile: spotifyProfile,
+    isConfigured: isSpotifyConfigured,
+    currentlyPlaying,
+    connectSpotify: onConnectSpotify,
+    disconnect: onDisconnectSpotify,
+  } = useSpotify();
+  const historyCount = historyItems.length;
+  const onOpenHistory = () => setHistoryOpen(true);
   const [accountOpen, setAccountOpen] = useState(false);
   const [infoNote, setInfoNote] = useState<string | null>(null);
 

@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { AppProviders } from '@/components/providers/AppProviders';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -52,7 +53,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="font-sans antialiased selection:bg-[var(--accent-tint)] selection:text-[var(--ink)]">
-        {children}
+        <AppProviders>{children}</AppProviders>
       </body>
     </html>
   );

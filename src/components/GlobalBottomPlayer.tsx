@@ -26,37 +26,13 @@ import {
   ElasticScrubber,
   LAYOUT_MORPH_TRANSITION,
 } from './MotionPrimitives';
+import { useKaraokePlayer, useKaraokeTime } from './providers/KaraokePlayerProvider';
+import { usePreferences } from './providers/PreferencesProvider';
 
 export interface GlobalBottomPlayerProps {
   visible: boolean;
   isStage: boolean;
-  theme: 'light' | 'dark';
-  trackKey: string;
-  artworkUrl: string | null;
-  title: string;
-  artist: string;
-  isPlaying: boolean;
-  canPlayPause: boolean;
-  onTogglePlay: () => void;
-  canPrev: boolean;
-  canNext: boolean;
-  onPrevTrack: () => void;
-  onNextTrack: () => void;
-  onSeekRelative?: (deltaSec: number) => void;
-  playbackTime: number;
-  durationSec: number;
-  seekDisabled?: boolean;
-  onSeek: (seconds: number) => void;
-  volume: number;
-  muted: boolean;
-  onToggleMute: () => void;
-  onVolumeChange: (val: number) => void;
-  isFavorited: boolean;
-  onToggleFavorite: () => void;
-  sourceBadge: 'Spotify SDK' | 'YouTube Audio' | 'File Lokal' | 'Timer Lirik';
-  hasYouTubeAudio?: boolean;
-  ytVisible?: boolean;
-  onToggleYtVisible?: () => void;
+  /** Navigation actions stay with the temporary navigation owner (Workspace) until Phase 2B routes. */
   onOpenStage: () => void;
   onCloseStage: () => void;
 }
@@ -68,36 +44,39 @@ export interface GlobalBottomPlayerProps {
 export default function GlobalBottomPlayer({
   visible,
   isStage,
-  theme,
-  trackKey,
-  artworkUrl,
-  title,
-  artist,
-  isPlaying,
-  canPlayPause,
-  onTogglePlay,
-  canPrev,
-  canNext,
-  onPrevTrack,
-  onNextTrack,
-  onSeekRelative,
-  playbackTime,
-  durationSec,
-  seekDisabled = false,
-  onSeek,
-  volume,
-  muted,
-  onToggleMute,
-  onVolumeChange,
-  isFavorited,
-  onToggleFavorite,
-  sourceBadge,
-  hasYouTubeAudio = false,
-  ytVisible = false,
-  onToggleYtVisible,
   onOpenStage,
   onCloseStage,
 }: GlobalBottomPlayerProps) {
+  const { theme } = usePreferences();
+  const player = useKaraokePlayer();
+  const playbackTime = useKaraokeTime();
+  const trackKey = player.currentTrackKey;
+  const artworkUrl =
+    player.trackMeta.artworkUrl ||
+    (player.ytVideoId ? `https://i.ytimg.com/vi/${player.ytVideoId}/hqdefault.jpg` : null);
+  const title = player.trackMeta.title;
+  const artist =
+    player.syncSource === 'audio' && player.audioFileName
+      ? player.audioFileName
+      : player.trackMeta.artist;
+  const { isPlaying, canPlayPause, durationSec, volume, muted } = player;
+  const onTogglePlay = player.handleTogglePlay;
+  const canPrev = player.canPrevTrack;
+  const canNext = player.canNextTrack;
+  const onPrevTrack = () => player.handlePrevTrack(!isStage);
+  const onNextTrack = () => player.handleNextTrack(!isStage);
+  const onSeekRelative = player.handleSeekRelative;
+  const seekDisabled = player.syncSource === 'spotify_companion';
+  const onSeek = player.handleSeekToTime;
+  const onToggleMute = player.handleToggleMute;
+  const onVolumeChange = player.handleVolumeSlider;
+  const isFavorited = player.isCurrentFavorited;
+  const onToggleFavorite = player.handleToggleFavorite;
+  const sourceBadge = player.dockSourceBadge;
+  const hasYouTubeAudio = player.syncSource === 'youtube' && Boolean(player.ytVideoId);
+  const ytVisible = player.ytVisible;
+  const { setYtVisible } = player;
+  const onToggleYtVisible = () => setYtVisible((v) => !v);
   const isLight = theme === 'light';
   const [heartPulseNonce, setHeartPulseNonce] = useState(0);
 

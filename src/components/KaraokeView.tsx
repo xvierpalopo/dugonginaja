@@ -34,7 +34,6 @@ import {
 import {
   detectSmartYouTubeId,
   fetchLyricsResilient,
-  type PersistentKaraokePlayer,
 } from '@/hooks/usePersistentKaraokePlayer';
 import type { CustomDictMap } from '@/lib/custom-dict';
 import {
@@ -86,6 +85,9 @@ import {
   RubberBandContainer,
   TriggerPopover,
 } from './MotionPrimitives';
+import { useKaraokePlayer, useKaraokeTime } from './providers/KaraokePlayerProvider';
+import { usePreferences } from './providers/PreferencesProvider';
+import { useSpotify } from './providers/SpotifyProvider';
 import { SoundwaveRibbon } from './SoundwaveRibbon';
 import SpotifyLibrarySection from './SpotifyLibrarySection';
 import { WordOverridePopover } from './WordOverridePopover';
@@ -239,50 +241,35 @@ type RecommendedCard =
     };
 
 interface KaraokeViewProps {
-  player: PersistentKaraokePlayer;
-  theme: 'light' | 'dark';
-  onToggleTheme: () => void;
-  readingStyle: ReadingStyle;
-  onToggleReadingStyle: () => void;
-  targetScript: TargetScript;
-  onChangeTargetScript: (script: TargetScript) => void;
-  protectEntities: boolean;
-  onToggleProtectEntities: () => void;
-  convertEnglishInMixed: boolean;
-  onToggleConvertEnglishInMixed: () => void;
-  customDict: CustomDictMap;
-  onSaveCustomWord: (sourceText: string, customReading: string) => void;
-  onResetCustomWord: (sourceText: string) => void;
-  onClearAllCustomDict: () => void;
-  onExportCustomDict: () => void;
   onSpeakWord: (text: string) => void;
-  isSpotifyConnected: boolean;
-  spotifyCurrentlyPlaying: SpotifyCurrentlyPlaying | null;
   onSwitchToTeleprompter?: () => void;
 }
 
 export default function KaraokeView({
-  player,
-  theme,
-  onToggleTheme,
-  readingStyle,
-  onToggleReadingStyle,
-  targetScript,
-  onChangeTargetScript,
-  protectEntities,
-  onToggleProtectEntities,
-  convertEnglishInMixed,
-  onToggleConvertEnglishInMixed,
-  customDict,
-  onSaveCustomWord,
-  onResetCustomWord,
-  onClearAllCustomDict,
-  onExportCustomDict,
   onSpeakWord,
-  isSpotifyConnected,
-  spotifyCurrentlyPlaying,
   onSwitchToTeleprompter,
 }: KaraokeViewProps) {
+  const {
+    theme,
+    toggleTheme: onToggleTheme,
+    readingStyle,
+    toggleReadingStyle: onToggleReadingStyle,
+    targetScript,
+    changeTargetScript: onChangeTargetScript,
+    protectEntities,
+    toggleProtectEntities: onToggleProtectEntities,
+    convertEnglishInMixed,
+    toggleConvertEnglishInMixed: onToggleConvertEnglishInMixed,
+    customDict,
+    saveCustomWord: onSaveCustomWord,
+    resetCustomWord: onResetCustomWord,
+    clearAllCustomDict: onClearAllCustomDict,
+    exportCustomDict: onExportCustomDict,
+  } = usePreferences();
+  const { isConnected: isSpotifyConnected, currentlyPlaying: spotifyCurrentlyPlaying } =
+    useSpotify();
+  const player = useKaraokePlayer();
+  const playbackTime = useKaraokeTime();
   const {
     viewState,
     setViewState,
@@ -298,7 +285,6 @@ export default function KaraokeView({
     activeLineIdx,
     batchProgress,
     syncSource,
-    playbackTime,
     durationSec,
     isPlaying,
     offsetSec,

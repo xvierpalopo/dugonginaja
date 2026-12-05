@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getValidSpotifyToken } from '@/lib/spotify-auth';
 import type { YouTubeSearchResult } from '@/lib/types';
 import type { SpotifyWebPlaybackPlayer } from '@/types/spotify-player';
@@ -370,14 +370,27 @@ export function useSmartAudioPlayer({
     await playerRef.current?.seek(Math.round(safeSec * 1000)).catch(() => {});
   }, []);
 
-  return {
-    canUseSpotifyPlayback,
-    isDesktop,
-    spotifyFailed,
-    playerReady,
-    playSpotifyUri,
-    togglePlay,
-    pause,
-    seekTo,
-  };
+  // Stable identity: consumers put this object in useCallback/useMemo dependency lists.
+  return useMemo(
+    () => ({
+      canUseSpotifyPlayback,
+      isDesktop,
+      spotifyFailed,
+      playerReady,
+      playSpotifyUri,
+      togglePlay,
+      pause,
+      seekTo,
+    }),
+    [
+      canUseSpotifyPlayback,
+      isDesktop,
+      spotifyFailed,
+      playerReady,
+      playSpotifyUri,
+      togglePlay,
+      pause,
+      seekTo,
+    ]
+  );
 }

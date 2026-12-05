@@ -5,7 +5,11 @@ import { memo, useEffect, useRef, useState } from 'react';
 export interface InteractiveParticleFieldProps {
   className?: string;
   paused?: boolean;
-  /** false fades the canvas out over 300ms, then pauses its rAF loop until true again */
+  /**
+   * Default true. false fades the canvas out (opacity-0), then marks it `invisible` and pauses the
+   * rAF loop. The component stays mounted and the WebGL context is kept alive; going back to true
+   * resumes the loop with a reset delta time (lastNow = 0), so the simulation never jumps.
+   */
   visible?: boolean;
   theme?: 'light' | 'dark';
 }
@@ -1966,15 +1970,17 @@ function InteractiveParticleFieldImpl({
   }, [effectivePaused, resolvedTheme]);
 
   const hasExplicitZ = /\bz-/.test(className);
+  // Fully hidden only after the fade-out finished; flips back instantly when visible returns.
+  const hiddenFully = !visible && fadedOut;
 
   return (
     <div
       ref={containerRef}
       aria-hidden="true"
-      style={{ opacity: visible ? 1 : 0, transition: 'opacity 300ms ease' }}
-      className={`pointer-events-none fixed inset-0 overflow-hidden bg-transparent ${
-        hasExplicitZ ? '' : 'z-0 '
-      }${className}`}
+      data-visible={visible ? 'true' : 'false'}
+      className={`pointer-events-none fixed inset-0 overflow-hidden bg-transparent transition-opacity duration-300 ease-in-out ${
+        visible ? 'opacity-100' : 'opacity-0'
+      } ${hiddenFully ? 'invisible' : ''} ${hasExplicitZ ? '' : 'z-0 '}${className}`}
     />
   );
 }

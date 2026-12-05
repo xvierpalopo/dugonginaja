@@ -19,13 +19,11 @@ import { PRESS_SCALE } from '@/lib/motion';
 import type { OutputToken, ParagraphResult } from '@/lib/types';
 import MobileSheet from './MobileSheet';
 import { BlurSwapIcon, ElasticScrubber } from './MotionPrimitives';
+import { useDocument } from './providers/DocumentProvider';
+import { usePreferences } from './providers/PreferencesProvider';
 
 interface TeleprompterViewProps {
-  paragraphs: ParagraphResult[];
-  theme?: 'light' | 'dark';
   bottomDockVisible?: boolean;
-  particlesEnabled?: boolean;
-  onToggleParticles?: () => void;
   onSwitchToDokumen: () => void;
 }
 
@@ -141,13 +139,11 @@ function renderCuePunctuation(text: string, breathCues: boolean, isLight: boolea
 }
 
 export default function TeleprompterView({
-  paragraphs,
-  theme = 'light',
   bottomDockVisible = false,
-  particlesEnabled = true,
-  onToggleParticles,
   onSwitchToDokumen,
 }: TeleprompterViewProps) {
+  const { theme, particlesEnabled, toggleParticles: onToggleParticles } = usePreferences();
+  const { displayParagraphs: paragraphs } = useDocument();
   const isLight = theme === 'light';
   const [isPlaying, setIsPlaying] = useState(false);
   const [speedLevel, setSpeedLevel] = useState(4);
