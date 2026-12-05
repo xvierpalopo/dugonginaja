@@ -26,7 +26,7 @@ function SpotifyCallbackInner() {
 
     completeSpotifyCallback(code, state)
       .then(() => {
-        router.replace('/?mode=karaoke');
+        router.replace('/karaoke');
       })
       .catch((err) => {
         setErrorMsg(
@@ -49,7 +49,7 @@ function SpotifyCallbackInner() {
             <p className="text-[13px] text-[var(--ink-muted)]">{errorMsg}</p>
             <button
               type="button"
-              onClick={() => router.replace('/?mode=karaoke')}
+              onClick={() => router.replace('/karaoke')}
               className="mt-2 h-9 px-4 rounded-lg bg-[var(--ink)] text-[var(--surface)] text-[12.5px] font-medium hover:opacity-90 cursor-pointer"
             >
               Kembali ke DugonginAja

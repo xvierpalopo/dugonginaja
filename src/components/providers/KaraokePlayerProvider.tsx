@@ -5,6 +5,7 @@ import {
   memo,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -14,11 +15,19 @@ import {
   type RefObject,
   type SetStateAction,
 } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   usePersistentKaraokePlayer,
   type PersistentKaraokePlayer,
 } from '@/hooks/usePersistentKaraokePlayer';
 import type { HistoryItem } from '@/lib/history';
+import {
+  STAGE_LOCAL_ID,
+  isStagePath,
+  isYouTubeId,
+  stagePath,
+  stageSegmentFromPath,
+} from '@/lib/routes';
 import YouTubeMiniPlayer, { type YouTubePlayerHandle } from '../YouTubeMiniPlayer';
 import { usePreferences } from './PreferencesProvider';
 import { useSpotify } from './SpotifyProvider';
@@ -38,13 +47,12 @@ export type KaraokePlayerContextValue = Omit<
   followCurrentlyPlaying: () => void;
   /** Load a saved Karaoke history entry into the player. */
   restoreHistory: (item: HistoryItem) => void;
-  /**
-   * Phase 2A bridge: the player asks "show the Karaoke stage" (e.g. after picking a song) and the
-   * temporary navigation owner (Workspace) answers. Phase 2B replaces this with router navigation.
-   */
-  registerStageRequestHandler: (handler: (() => void) | null) => () => void;
-  /** Navigation gate for the floating YouTube PiP (only allowed while the Karaoke route is on screen). */
-  setYtPipAllowed: Dispatch<SetStateAction<boolean>>;
+  /** True while the URL is `/karaoke/[videoId]` (Stage 3). Derived from the route, never stored. */
+  isStage: boolean;
+  /** Navigate to the Stage of the currently loaded track (`/karaoke/[videoId]`). */
+  openStage: () => void;
+  /** Leave the Stage for Karaoke Home (`/karaoke`). Audio keeps playing. */
+  closeStage: () => void;
 };
 
 export interface KaraokeTimeContextValue {
@@ -153,20 +161,18 @@ export function KaraokePlayerProvider({ children }: { children: ReactNode }) {
   } = usePreferences();
   const spotify = useSpotify();
 
+  const router = useRouter();
+  const pathname = usePathname();
+  const isStage = isStagePath(pathname);
+  const routeSegment = stageSegmentFromPath(pathname);
+
   const [followSpotifyNonce, setFollowSpotifyNonce] = useState<number>(0);
   const [restoredHistory, setRestoredHistory] = useState<HistoryItem | null>(null);
-  const [ytPipAllowed, setYtPipAllowed] = useState<boolean>(false);
 
-  const stageHandlerRef = useRef<(() => void) | null>(null);
-  const registerStageRequestHandler = useCallback((handler: (() => void) | null) => {
-    stageHandlerRef.current = handler;
-    return () => {
-      if (stageHandlerRef.current === handler) stageHandlerRef.current = null;
-    };
-  }, []);
-  const onRequestKaraokeStage = useCallback(() => {
-    stageHandlerRef.current?.();
-  }, []);
+  // The player asks "show the stage" (song picked, link resolved, ...). It is answered by an effect
+  // below (after the same batch's state, e.g. ytVideoId, has committed) so the pushed URL is right.
+  const [stageRequestNonce, setStageRequestNonce] = useState<number>(0);
+  const onRequestKaraokeStage = useCallback(() => setStageRequestNonce((n) => n + 1), []);
 
   const followCurrentlyPlaying = useCallback(() => setFollowSpotifyNonce((n) => n + 1), []);
   const restoreHistory = useCallback((item: HistoryItem) => setRestoredHistory(item), []);
@@ -211,14 +217,80 @@ export function KaraokePlayerProvider({ children }: { children: ReactNode }) {
   });
 
   const { playbackTime, setPlaybackTime, ...playerRest } = player;
+  const { ytVideoId, setYtVisible, handleLoadYouTube } = player;
+
+  // Latest values for effects that must not re-run when they change.
+  const latestRef = useRef({ pathname, ytVideoId, handleLoadYouTube });
+  latestRef.current = { pathname, ytVideoId, handleLoadYouTube };
+
+  const openStage = useCallback(() => {
+    router.push(stagePath(latestRef.current.ytVideoId));
+  }, [router]);
+  const closeStage = useCallback(() => {
+    setYtVisible(false);
+    router.push('/karaoke');
+  }, [router, setYtVisible]);
+
+  // Answer player stage requests with a real navigation (replace when already on a stage URL).
+  useEffect(() => {
+    if (stageRequestNonce === 0) return;
+    const { pathname: current, ytVideoId: id } = latestRef.current;
+    const target = stagePath(id);
+    if (current === target) return;
+    if (isStagePath(current)) router.replace(target);
+    else router.push(target);
+  }, [stageRequestNonce, router]);
+
+  // Keep `/karaoke/[videoId]` and the loaded track in sync, in both directions:
+  // - route changed (deep link / refresh / back / forward) -> load that video (cue only, no autoplay);
+  // - player changed (embed fallback, async lookup, new pick) -> rewrite the URL without a new entry.
+  // Warm navigation (route id === active video id) touches nothing, so audio never reloads.
+  const syncRef = useRef<{ segment: string | null; yt: string } | null>(null);
+  const bootedRef = useRef(false);
+  useEffect(() => {
+    const prev = syncRef.current;
+    syncRef.current = { segment: routeSegment, yt: ytVideoId };
+    const cold = !bootedRef.current;
+    bootedRef.current = true;
+
+    if (routeSegment === null) return;
+    if (routeSegment === (ytVideoId || STAGE_LOCAL_ID)) return;
+
+    if (cold) {
+      if (isYouTubeId(routeSegment)) {
+        latestRef.current.handleLoadYouTube(`https://www.youtube.com/watch?v=${routeSegment}`);
+      } else {
+        router.replace('/karaoke');
+      }
+      return;
+    }
+
+    const ytChanged = !prev || prev.yt !== ytVideoId;
+    const routeChanged = !prev || prev.segment !== routeSegment;
+    if (ytChanged) {
+      router.replace(stagePath(ytVideoId));
+    } else if (routeChanged) {
+      if (isYouTubeId(routeSegment)) {
+        latestRef.current.handleLoadYouTube(`https://www.youtube.com/watch?v=${routeSegment}`);
+      } else {
+        router.replace(stagePath(ytVideoId));
+      }
+    }
+  }, [routeSegment, ytVideoId, router]);
+
+  // The floating YouTube PiP only exists on the stage; hide it whenever the stage is left.
+  useEffect(() => {
+    if (!isStage) setYtVisible(false);
+  }, [isStage, setYtVisible]);
 
   // Constant key set => constant dependency count; identity only changes when a field changes.
   const apiFields: KaraokePlayerContextValue = {
     ...playerRest,
     followCurrentlyPlaying,
     restoreHistory,
-    registerStageRequestHandler,
-    setYtPipAllowed,
+    isStage,
+    openStage,
+    closeStage,
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const api = useMemo(() => apiFields, Object.values(apiFields));
@@ -226,8 +298,7 @@ export function KaraokePlayerProvider({ children }: { children: ReactNode }) {
   const timeValue = useMemo<KaraokeTimeContextValue>(() => ({ playbackTime }), [playbackTime]);
 
   const pipVisible =
-    ytPipAllowed &&
-    player.viewState === 'stage' &&
+    isStage &&
     player.syncSource === 'youtube' &&
     Boolean(player.ytVideoId) &&
     player.ytVisible &&

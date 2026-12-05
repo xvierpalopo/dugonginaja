@@ -318,7 +318,6 @@ export function usePersistentKaraokePlayer({
 }: UsePersistentKaraokePlayerOptions) {
   const initialDemo = DEFAULT_KARAOKE_TRACK;
 
-  const [viewState, setViewState] = useState<'home' | 'results' | 'stage'>('home');
   const [stageBackground, setStageBackground] = useState<'video_blur' | 'ambient' | 'plain'>('video_blur');
   const [stageOverlayOpen, setStageOverlayOpen] = useState(false);
   const [showOriginalAbove, setShowOriginalAbove] = useState(true);
@@ -442,13 +441,6 @@ export function usePersistentKaraokePlayer({
   const companionTrackIdRef = useRef<string | null>(null);
   const lastFollowNonceRef = useRef<number>(0);
   const restoredSeqRef = useRef<string | null>(null);
-
-  // Automatically hide visual PiP window whenever leaving Stage 3; audio keeps playing off-screen
-  useEffect(() => {
-    if (viewState !== 'stage') {
-      setYtVisible(false);
-    }
-  }, [viewState]);
 
   // Restore saved volume, mute, and favorites on mount
   useEffect(() => {
@@ -815,7 +807,6 @@ export function usePersistentKaraokePlayer({
 
   const handleSelectLrclibTrack = useCallback(
     (track: LrclibTrack, allVersions?: LrclibTrack[], preservePlayback = false) => {
-      setViewState('stage');
       onRequestKaraokeStage?.();
       setLyricsSelectError(null);
       const raw = track.syncedLyrics || track.plainLyrics || '';
@@ -887,7 +878,6 @@ export function usePersistentKaraokePlayer({
         onSelectLang(opts.lang);
       }
       if (opts?.openStage !== false) {
-        setViewState('stage');
         onRequestKaraokeStage?.();
       }
       setSyncSource('youtube');
@@ -1120,7 +1110,6 @@ export function usePersistentKaraokePlayer({
       companionTrackIdRef.current = null;
 
       if (opts?.openStage !== false) {
-        setViewState('stage');
         onRequestKaraokeStage?.();
       }
       if (resolved.artworkUrl) {
@@ -1256,7 +1245,6 @@ export function usePersistentKaraokePlayer({
       if (!detected) return;
 
       setResolvingLink(true);
-      setViewState('stage');
       onRequestKaraokeStage?.();
       setYtError(null);
       setLyricsSelectError(null);
@@ -1327,7 +1315,6 @@ export function usePersistentKaraokePlayer({
       const target =
         snapshot ?? spotifyCurrentlyPlaying ?? (await onRefreshSpotifyPlaying());
       if (!target) {
-        setViewState('stage');
         onRequestKaraokeStage?.();
         setYtStatus('Belum ada lagu yang sedang diputar di aplikasi Spotify kamu.');
         return;
@@ -1354,7 +1341,6 @@ export function usePersistentKaraokePlayer({
       };
 
       setSyncSource('spotify_companion');
-      setViewState('stage');
       onRequestKaraokeStage?.();
       if (target.track.artworkUrl) {
         setStageBackground('video_blur');
@@ -1563,7 +1549,6 @@ export function usePersistentKaraokePlayer({
 
   const handleLoadDemo = useCallback(
     (demo: DemoLrcTrack) => {
-      setViewState('stage');
       onRequestKaraokeStage?.();
       onSelectLang(demo.lang);
       setVersionMatches([]);
@@ -1585,7 +1570,6 @@ export function usePersistentKaraokePlayer({
   const handleApplyPaste = useCallback(
     (pasteText: string) => {
       if (!pasteText.trim()) return;
-      setViewState('stage');
       onRequestKaraokeStage?.();
       setVersionMatches([]);
       setYtStatus(null);
@@ -1640,7 +1624,7 @@ export function usePersistentKaraokePlayer({
     if (restoredSeqRef.current === tokenKey) return;
     restoredSeqRef.current = tokenKey;
 
-    setViewState('stage');
+    onRequestKaraokeStage?.();
     loadRawLyrics(
       restoredHistory.sourceText,
       restoredHistory.title,
@@ -1661,7 +1645,7 @@ export function usePersistentKaraokePlayer({
         setYtVisible(false);
       }
     }
-  }, [restoredHistory, loadRawLyrics, resetYtFallback]);
+  }, [restoredHistory, loadRawLyrics, resetYtFallback, onRequestKaraokeStage]);
 
   // Auto-save Karaoke track to Riwayat
   useEffect(() => {
@@ -1984,8 +1968,6 @@ export function usePersistentKaraokePlayer({
     !(syncSource === 'youtube' && !ytVideoId);
 
   return {
-    viewState,
-    setViewState,
     stageBackground,
     setStageBackground,
     stageOverlayOpen,

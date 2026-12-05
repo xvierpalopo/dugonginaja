@@ -1,6 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { LayoutGroup, motion } from 'framer-motion';
 import {
   FileText,
@@ -15,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { PRESS_SCALE } from '@/lib/motion';
+import { MODE_PATHS, modeFromPathname } from '@/lib/routes';
 import type { AppMode } from '@/lib/types';
 import { SpotifyIcon } from './icons/SpotifyIcon';
 import {
@@ -26,10 +29,7 @@ import { usePreferences } from './providers/PreferencesProvider';
 import { useSpotify } from './providers/SpotifyProvider';
 
 interface TopBarProps {
-  mode: AppMode;
-  onChangeMode: (mode: AppMode) => void;
   onFollowCurrentlyPlaying: () => void;
-  onReturnWelcome?: () => void;
 }
 
 const APP_MODES: { value: AppMode; label: string }[] = [
@@ -38,12 +38,12 @@ const APP_MODES: { value: AppMode; label: string }[] = [
   { value: 'teleprompter', label: 'Teleprompter' },
 ];
 
-export default function TopBar({
-  mode,
-  onChangeMode,
-  onFollowCurrentlyPlaying,
-  onReturnWelcome,
-}: TopBarProps) {
+/**
+ * Persistent top bar. The active tab comes straight from the URL and navigation is plain `<Link>`s.
+ * Must not subscribe to the playback clock (useKaraokeTime) or it would re-render ~10x/s.
+ */
+export default function TopBar({ onFollowCurrentlyPlaying }: TopBarProps) {
+  const mode = modeFromPathname(usePathname());
   const { theme, toggleTheme: onToggleTheme, historyItems, setHistoryOpen } = usePreferences();
   const {
     profile: spotifyProfile,
@@ -75,28 +75,22 @@ export default function TopBar({
         <div className="mx-auto w-full max-w-7xl px-3 sm:px-6">
           <div className="ocean-glass flex h-16 items-center justify-between gap-3 rounded-full px-3.5 sm:px-5">
             {/* Brand */}
-            <motion.button
-              type="button"
-              whileTap={{ scale: PRESS_SCALE }}
-              onClick={() => {
-                if (onReturnWelcome) {
-                  onReturnWelcome();
-                } else {
-                  onChangeMode('karaoke');
-                }
-              }}
-              className="flex shrink-0 cursor-pointer items-center gap-2.5 rounded-full py-1 pr-2 transition-opacity hover:opacity-85"
-              title="Kembali ke beranda utama"
-            >
-              <img
-                src="/logo.jpeg"
-                alt="DugonginAja"
-                className="brand-logo h-8 w-8 rounded-xl"
-              />
-              <span className="font-display text-sm font-extrabold tracking-tight text-[var(--ink)] sm:text-base">
-                DugonginAja
-              </span>
-            </motion.button>
+            <motion.div whileTap={{ scale: PRESS_SCALE }} className="shrink-0">
+              <Link
+                href="/"
+                className="flex cursor-pointer items-center gap-2.5 rounded-full py-1 pr-2 transition-opacity hover:opacity-85"
+                title="Kembali ke beranda utama"
+              >
+                <img
+                  src="/logo.jpeg"
+                  alt="DugonginAja"
+                  className="brand-logo h-8 w-8 rounded-xl"
+                />
+                <span className="font-display text-sm font-extrabold tracking-tight text-[var(--ink)] sm:text-base">
+                  DugonginAja
+                </span>
+              </Link>
+            </motion.div>
 
             {/* Center Segmented Pill Switcher with Shared layoutId (Rules 9 & 20) */}
             <LayoutGroup id="main-header-tabs">
@@ -107,11 +101,11 @@ export default function TopBar({
                 {APP_MODES.map((item) => {
                   const active = mode === item.value;
                   return (
-                    <button
+                    <Link
                       key={item.value}
-                      type="button"
-                      onClick={() => onChangeMode(item.value)}
-                      className={`ocean-pill-btn relative cursor-pointer px-4 py-1.5 text-xs font-semibold tracking-tight transition-colors ${
+                      href={MODE_PATHS[item.value]}
+                      aria-current={active ? 'page' : undefined}
+                      className={`ocean-pill-btn relative inline-block cursor-pointer px-4 py-1.5 text-xs font-semibold tracking-tight transition-colors ${
                         active
                           ? 'text-[#F8FAFC] dark:text-[#090A0F]'
                           : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
@@ -125,7 +119,7 @@ export default function TopBar({
                         />
                       ) : null}
                       <span className="relative z-10">{item.label}</span>
-                    </button>
+                    </Link>
                   );
                 })}
               </nav>
@@ -335,15 +329,11 @@ export default function TopBar({
   );
 }
 
-interface MobileBottomNavProps {
-  mode: AppMode;
-  onChangeMode: (mode: AppMode) => void;
-}
-
 /**
  * Clean 3-tab mobile navigation fixed to viewport bottom (< 768px).
  */
-export function MobileBottomNav({ mode, onChangeMode }: MobileBottomNavProps) {
+export function MobileBottomNav() {
+  const mode = modeFromPathname(usePathname());
   return (
     <nav
       aria-label="Navigasi Bawah"
@@ -361,10 +351,10 @@ export function MobileBottomNav({ mode, onChangeMode }: MobileBottomNavProps) {
           ).map(({ id, label, Icon }) => {
             const active = mode === id;
             return (
-              <button
+              <Link
                 key={id}
-                type="button"
-                onClick={() => onChangeMode(id)}
+                href={MODE_PATHS[id]}
+                aria-current={active ? 'page' : undefined}
                 className={`ocean-pill-btn relative flex min-h-[44px] cursor-pointer flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-semibold ${
                   active
                     ? 'text-[#F8FAFC]'
@@ -380,7 +370,7 @@ export function MobileBottomNav({ mode, onChangeMode }: MobileBottomNavProps) {
                 ) : null}
                 <Icon className="relative z-10 h-4 w-4" />
                 <span className="relative z-10">{label}</span>
-              </button>
+              </Link>
             );
           })}
         </div>

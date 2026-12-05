@@ -1,0 +1,171 @@
+'use client';
+
+import { useCallback, useEffect, type ReactNode } from 'react';
+import dynamic from 'next/dynamic';
+import { usePathname, useRouter } from 'next/navigation';
+import { LayoutGroup } from 'framer-motion';
+import type { HistoryItem } from '@/lib/history';
+import { ACTIVE_TARGET_PROFILE } from '@/lib/languages';
+import {
+  MODE_PATHS,
+  isAuthPath,
+  isStagePath,
+  isWelcomePath,
+  modeFromPathname,
+} from '@/lib/routes';
+import { stopSpeech } from '@/lib/speech';
+import { warmPipelineViaWorker } from '@/lib/worker-client';
+import GlobalBottomPlayer from '../GlobalBottomPlayer';
+import { HistoryDrawer } from '../HistoryDrawer';
+import { useDocument } from '../providers/DocumentProvider';
+import { useKaraokePlayer } from '../providers/KaraokePlayerProvider';
+import { usePreferences } from '../providers/PreferencesProvider';
+import TopBar, { MobileBottomNav } from '../TopBar';
+
+// Always mounted (keeps its WebGL context) but never server-rendered.
+const InteractiveParticleField = dynamic(
+  () => import('../InteractiveParticleField').then((m) => m.InteractiveParticleField),
+  { ssr: false }
+);
+
+/**
+ * Persistent app shell (mounted once in the root layout, so it survives every route change):
+ * particle field, top bar, global bottom player, mobile nav and history drawer.
+ *
+ * Visibility is derived from `pathname`:
+ * - `/`                      Welcome: particles only
+ * - `/auth/*`                bare (no chrome, no particles)
+ * - `/karaoke/[videoId]`     Stage: bottom player only (the stage draws its own ambient halo)
+ * - everything else          full chrome
+ *
+ * NOTE: never call useKaraokeTime() here or in TopBar. It ticks ~10x/s and would re-render the shell.
+ */
+export function AppShell({ children }: { children: ReactNode }) {
+  const router = useRouter();
+  const pathname = usePathname();
+
+  const isWelcome = isWelcomePath(pathname);
+  const isAuth = isAuthPath(pathname);
+  const isStage = isStagePath(pathname);
+  const mode = modeFromPathname(pathname);
+
+  const showTopBar = !isWelcome && !isAuth && !isStage;
+  const showBottomDock = !isWelcome && !isAuth;
+
+  const {
+    theme,
+    selectedLang,
+    setSelectedLang,
+    readingStyle,
+    setReadingStyle,
+    protectEntities,
+    setProtectEntities,
+    particlesEnabled,
+    historyItems,
+    historyOpen,
+    setHistoryOpen,
+    recordHistory,
+    deleteHistory,
+    clearHistory,
+  } = usePreferences();
+  const { text, setText } = useDocument();
+  const { followCurrentlyPlaying, restoreHistory, openStage, closeStage } = useKaraokePlayer();
+
+  // Service worker (production only).
+  useEffect(() => {
+    if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+  }, []);
+
+  // Moving to another page always silences text-to-speech.
+  useEffect(() => {
+    stopSpeech();
+  }, [pathname]);
+
+  // Warm the phonetic pipeline once the user is on a working page (not Welcome / auth).
+  const inWorkArea = !isWelcome && !isAuth;
+  useEffect(() => {
+    if (!inWorkArea) return;
+    warmPipelineViaWorker(selectedLang, () => {}, ACTIVE_TARGET_PROFILE).catch(() => {});
+  }, [selectedLang, inWorkArea]);
+
+  // Auto-save Teks / Teleprompter text to Riwayat (Karaoke records itself from the player provider).
+  const textMode = mode === 'dokumen' || mode === 'teleprompter' ? mode : null;
+  useEffect(() => {
+    if (!textMode) return;
+    const trimmed = text.trim();
+    if (!trimmed) return;
+
+    const timer = setTimeout(() => {
+      recordHistory({
+        mode: textMode,
+        sourceText: text,
+        sourceLang: selectedLang,
+        readingStyle,
+        protectEntities,
+      });
+    }, 1400);
+    return () => clearTimeout(timer);
+  }, [textMode, text, selectedLang, readingStyle, protectEntities, recordHistory]);
+
+  const handleFollowCurrentlyPlaying = useCallback(() => {
+    followCurrentlyPlaying();
+    // The player requests the stage itself once it has the Spotify track; land on Karaoke meanwhile.
+    if (!mode || mode !== 'karaoke') router.push(MODE_PATHS.karaoke);
+  }, [followCurrentlyPlaying, mode, router]);
+
+  const handleSelectHistory = useCallback(
+    (item: HistoryItem) => {
+      setSelectedLang(item.sourceLang);
+      setReadingStyle(item.readingStyle ?? 'santai');
+      setProtectEntities(item.protectEntities ?? true);
+      if (item.mode === 'karaoke') {
+        restoreHistory(item); // the player requests the stage route once the entry is loaded
+      } else {
+        setText(item.sourceText);
+        router.push(MODE_PATHS[item.mode]);
+      }
+    },
+    [setSelectedLang, setReadingStyle, setProtectEntities, restoreHistory, setText, router]
+  );
+
+  return (
+    <LayoutGroup id="dugongin-app">
+      <div className="relative flex min-h-dvh flex-col bg-[var(--bg)] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] text-[var(--ink)]">
+        {/* Fades out and pauses its rAF loop on the stage / auth pages and on the teleprompter with particles off. */}
+        <InteractiveParticleField
+          theme={theme}
+          visible={!isStage && !isAuth && (isWelcome || mode !== 'teleprompter' || particlesEnabled)}
+          className="z-0"
+        />
+
+        {showTopBar ? <TopBar onFollowCurrentlyPlaying={handleFollowCurrentlyPlaying} /> : null}
+
+        {children}
+
+        {showBottomDock ? (
+          <GlobalBottomPlayer
+            visible
+            isStage={isStage}
+            onOpenStage={openStage}
+            onCloseStage={closeStage}
+          />
+        ) : null}
+
+        {showTopBar ? <MobileBottomNav /> : null}
+
+        {showBottomDock ? (
+          <HistoryDrawer
+            open={historyOpen}
+            onClose={() => setHistoryOpen(false)}
+            items={historyItems}
+            onSelect={handleSelectHistory}
+            onDelete={deleteHistory}
+            onClearAll={clearHistory}
+          />
+        ) : null}
+      </div>
+    </LayoutGroup>
+  );
+}

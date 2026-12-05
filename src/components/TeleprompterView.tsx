@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import {
   Edit3,
@@ -22,10 +23,6 @@ import { BlurSwapIcon, ElasticScrubber } from './MotionPrimitives';
 import { useDocument } from './providers/DocumentProvider';
 import { usePreferences } from './providers/PreferencesProvider';
 
-interface TeleprompterViewProps {
-  bottomDockVisible?: boolean;
-  onSwitchToDokumen: () => void;
-}
 
 interface TeleprompterSegment {
   id: string;
@@ -138,10 +135,11 @@ function renderCuePunctuation(text: string, breathCues: boolean, isLight: boolea
   return <span>{text}</span>;
 }
 
-export default function TeleprompterView({
-  bottomDockVisible = false,
-  onSwitchToDokumen,
-}: TeleprompterViewProps) {
+export default function TeleprompterView() {
+  const router = useRouter();
+  // The global bottom player is always docked on this route.
+  const bottomDockVisible = true;
+  const onSwitchToDokumen = useCallback(() => router.push('/teks'), [router]);
   const { theme, particlesEnabled, toggleParticles: onToggleParticles } = usePreferences();
   const { displayParagraphs: paragraphs } = useDocument();
   const isLight = theme === 'light';

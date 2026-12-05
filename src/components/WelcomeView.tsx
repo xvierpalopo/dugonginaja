@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { ArrowRight, UserRound, X } from 'lucide-react';
 import {
@@ -8,24 +9,21 @@ import {
   EASE_OUT,
   PRESS_SCALE,
 } from '@/lib/motion';
-import type { AppMode, SpotifyUserProfile } from '@/lib/types';
+import { MODE_PATHS } from '@/lib/routes';
+import type { AppMode } from '@/lib/types';
 import { GoogleLogoIcon } from './BrandIcons';
 import { SpotifyIcon } from './icons/SpotifyIcon';
 import { ArcModalDialog } from './MotionPrimitives';
+import { useSpotify } from './providers/SpotifyProvider';
 
-interface WelcomeViewProps {
-  onEnterWorkspace: (targetMode?: AppMode) => void;
-  spotifyProfile: SpotifyUserProfile | null;
-  isSpotifyConfigured: boolean;
-  onConnectSpotify: () => void;
-}
-
-export function WelcomeView({
-  onEnterWorkspace,
-  spotifyProfile,
-  isSpotifyConfigured,
-  onConnectSpotify,
-}: WelcomeViewProps) {
+export function WelcomeView() {
+  const router = useRouter();
+  const {
+    profile: spotifyProfile,
+    isConfigured: isSpotifyConfigured,
+    connectSpotify: onConnectSpotify,
+  } = useSpotify();
+  const onEnterWorkspace = (targetMode: AppMode = 'karaoke') => router.push(MODE_PATHS[targetMode]);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
 

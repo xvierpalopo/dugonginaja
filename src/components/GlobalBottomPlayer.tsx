@@ -32,7 +32,7 @@ import { usePreferences } from './providers/PreferencesProvider';
 export interface GlobalBottomPlayerProps {
   visible: boolean;
   isStage: boolean;
-  /** Navigation actions stay with the temporary navigation owner (Workspace) until Phase 2B routes. */
+  /** Navigation actions are real route changes, wired by AppShell. */
   onOpenStage: () => void;
   onCloseStage: () => void;
 }

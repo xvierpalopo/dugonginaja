@@ -8,6 +8,7 @@ import {
   useState,
   type TouchEvent,
 } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
 import {
   ArrowLeft,
@@ -49,6 +50,7 @@ import { formatClock, formatOffset } from '@/lib/lyrics/lrc-parser';
 import { detectMusicPlatformUrl } from '@/lib/lyrics/music-url';
 import { resolveWordSpans, wordPlayState, type WordPlayState } from '@/lib/lyrics/word-timing';
 import { DEMO_LRC_TRACKS } from '@/lib/lyrics/samples';
+import { stagePath } from '@/lib/routes';
 import {
   DETAILS_SETTLE_DELAY_SEC,
   EASE_IN,
@@ -271,8 +273,8 @@ export default function KaraokeView({
   const player = useKaraokePlayer();
   const playbackTime = useKaraokeTime();
   const {
-    viewState,
-    setViewState,
+    isStage,
+    openStage,
     stageBackground,
     setStageBackground,
     setStageOverlayOpen,
@@ -320,7 +322,57 @@ export default function KaraokeView({
     handleSeekToTime,
   } = player;
 
-  const [searchQuery, setSearchQuery] = useState('');
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  // Routing: Stage = `/karaoke/[videoId]`; Home = `/karaoke`; Results = `/karaoke?q=...`.
+  // The URL is the source of truth, so browser Back from results lands on Home and from the stage on results.
+  const urlQuery = (searchParams.get('q') ?? '').trim();
+  const viewState: 'home' | 'results' | 'stage' = isStage ? 'stage' : urlQuery ? 'results' : 'home';
+  // The `q` we last wrote to the URL ourselves (lets us tell our own writes from back/forward/deep links).
+  const lastWrittenQueryRef = useRef(urlQuery);
+  const isStageRef = useRef(isStage);
+  isStageRef.current = isStage;
+
+  const [searchQuery, setSearchQuery] = useState(urlQuery);
+  const searchQueryRef = useRef(searchQuery);
+  searchQueryRef.current = searchQuery;
+
+  const navigateBrowse = useCallback(
+    (query: string) => {
+      const next = query.trim();
+      const href = next ? `/karaoke?q=${encodeURIComponent(next)}` : '/karaoke';
+      if (isStageRef.current) {
+        lastWrittenQueryRef.current = next;
+        router.push(href);
+        return;
+      }
+      if (next === lastWrittenQueryRef.current) return;
+      const hadQuery = Boolean(lastWrittenQueryRef.current);
+      lastWrittenQueryRef.current = next;
+      // First step into a search is a new history entry; refining or clearing it replaces that entry.
+      if (!hadQuery && next) router.push(href);
+      else router.replace(href);
+    },
+    [router]
+  );
+
+  const setViewState = useCallback(
+    (next: 'home' | 'results' | 'stage') => {
+      if (next === 'stage') openStage();
+      else if (next === 'results') navigateBrowse(searchQueryRef.current);
+      else navigateBrowse('');
+    },
+    [openStage, navigateBrowse]
+  );
+
+  // Back / forward / deep link changed `?q=`: mirror it into the input (the debounced effect re-runs the search).
+  useEffect(() => {
+    if (isStage || urlQuery === lastWrittenQueryRef.current) return;
+    lastWrittenQueryRef.current = urlQuery;
+    setSearchQuery(urlQuery);
+  }, [urlQuery, isStage]);
+
   const [homeTab, setHomeTab] = useState<'popular' | 'spotify'>('popular');
   const [popularCategory, setPopularCategory] = useState<CategoryFilter>('Semua');
   const [spotifyTopTracks, setSpotifyTopTracks] = useState<SpotifyTrackItem[]>([]);
@@ -480,7 +532,6 @@ export default function KaraokeView({
       const vid = detectSmartYouTubeId(trimmed);
       const musicLink = detectMusicPlatformUrl(trimmed);
       if (vid || musicLink) {
-        setViewState('stage');
         setYtResults([]);
         setYtSearchError(null);
         setYtSearching(false);
@@ -490,7 +541,7 @@ export default function KaraokeView({
         setYtResults([]);
         setYtSearchError(null);
         setYtSearching(false);
-        setViewState('home');
+        navigateBrowse('');
         return;
       }
 
@@ -498,7 +549,7 @@ export default function KaraokeView({
       const controller = new AbortController();
       searchAbortRef.current = controller;
 
-      setViewState('results');
+      navigateBrowse(trimmed);
       setLyricsOnlyOpen(false);
       setLyricsOnlyError(null);
       setLyricsSelectError(null);
@@ -538,7 +589,7 @@ export default function KaraokeView({
         }
       }
     },
-    [ytFilter, setViewState, setLyricsSelectError]
+    [ytFilter, navigateBrowse, setLyricsSelectError]
   );
 
   useEffect(() => {
@@ -627,12 +678,13 @@ export default function KaraokeView({
         searchTimerRef.current = null;
       }
       searchAbortRef.current?.abort();
-      setViewState('stage');
       setYtResults([]);
       setYtSearchError(null);
       setYtSearching(false);
       setSearchQuery('');
+      lastWrittenQueryRef.current = '';
       handleLoadYouTube(nextVal);
+      router.push(stagePath(vid));
       return;
     }
 
@@ -647,6 +699,7 @@ export default function KaraokeView({
       setYtSearchError(null);
       setYtSearching(false);
       setSearchQuery('');
+      lastWrittenQueryRef.current = '';
       handleResolveMusicUrl(musicLink.url);
       return;
     }

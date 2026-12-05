@@ -1,0 +1,354 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
+import { ArrowRight, ChevronDown, SlidersHorizontal } from 'lucide-react';
+import {
+  SOURCE_LANGUAGE_CHOICES,
+  TARGET_SCRIPT_CHOICES,
+  isValidTargetScript,
+} from '@/lib/languages';
+import { PRESS_SCALE } from '@/lib/motion';
+import type { SourceLanguageSelection } from '@/lib/types';
+import { useSpeechControls } from '@/hooks/useSpeechControls';
+import { TriggerPopover } from './MotionPrimitives';
+import OutputPane from './OutputPane';
+import { useDocument } from './providers/DocumentProvider';
+import { usePreferences } from './providers/PreferencesProvider';
+import SourcePane from './SourcePane';
+
+/** `/teks`: source / output panes (Mode Dokumen), extracted from the old Workspace. */
+export default function TeksView() {
+  const [teksSettingsOpen, setTeksSettingsOpen] = useState<boolean>(false);
+  const teksSettingsRef = useRef<HTMLDivElement | null>(null);
+  const teksSettingsTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const [focusMode, setFocusMode] = useState<boolean>(false);
+  const [hoveredWordIdx, setHoveredWordIdx] = useState<number | null>(null);
+
+  const {
+    selectedLang,
+    setSelectedLang,
+    readingStyle,
+    setReadingStyle,
+    targetScript,
+    changeTargetScript,
+    protectEntities,
+    toggleProtectEntities,
+    convertEnglishInMixed,
+    toggleConvertEnglishInMixed,
+    customDict,
+    saveCustomWord,
+    resetCustomWord,
+    clearAllCustomDict,
+    exportCustomDict,
+  } = usePreferences();
+  const { text, setText, result, displayParagraphs, isProcessing } = useDocument();
+  const {
+    speechState,
+    speed,
+    setSpeed,
+    speechSupported,
+    togglePlay: handleTogglePlaySpeech,
+    stop: handleStopSpeech,
+    speakWord: handleSpeakWord,
+  } = useSpeechControls();
+
+  useEffect(() => {
+    const onPointerDown = (event: MouseEvent) => {
+      if (teksSettingsRef.current && !teksSettingsRef.current.contains(event.target as Node)) {
+        setTeksSettingsOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setTeksSettingsOpen(false);
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!focusMode) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setFocusMode(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [focusMode]);
+
+  return (
+    <main className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col px-4 pt-6 pb-40 sm:px-6 md:pb-28">
+          {/* Compact Ocean Glass Control Strip */}
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="ocean-glass flex max-w-full items-center gap-1.5 overflow-x-auto rounded-full px-2.5 py-1.5">
+              <label className="relative inline-flex shrink-0 items-center">
+                <span className="sr-only">Bahasa sumber</span>
+                <select
+                  aria-label="Bahasa sumber"
+                  value={selectedLang}
+                  onChange={(e) => {
+                    setSelectedLang(e.target.value as SourceLanguageSelection);
+                    setHoveredWordIdx(null);
+                  }}
+                  className="cursor-pointer appearance-none rounded-full bg-[var(--surface-low)] py-1.5 pr-7 pl-3.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--surface-high)] focus:outline-none"
+                >
+                  {SOURCE_LANGUAGE_CHOICES.map((opt) => (
+                    <option key={opt.code} value={opt.code}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  size={14}
+                  strokeWidth={1.75}
+                  className="pointer-events-none absolute right-2 text-[var(--ink-muted)]"
+                />
+              </label>
+
+              <ArrowRight
+                size={13}
+                strokeWidth={1.75}
+                className="mx-0.5 shrink-0 text-[#0E6370] dark:text-[#94A3B8]"
+                aria-hidden="true"
+              />
+
+              <label className="relative inline-flex shrink-0 items-center">
+                <span className="sr-only">Target bahasa pembaca</span>
+                <select
+                  aria-label="Target bahasa pembaca"
+                  value={targetScript}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (isValidTargetScript(val)) {
+                      changeTargetScript(val);
+                    }
+                  }}
+                  className="cursor-pointer appearance-none rounded-full bg-[var(--surface-low)] py-1.5 pr-7 pl-3.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--surface-high)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0E6370] dark:focus-visible:outline-[#38BDF8]"
+                >
+                  {TARGET_SCRIPT_CHOICES.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.shortBadge}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  size={14}
+                  strokeWidth={1.75}
+                  className="pointer-events-none absolute right-2 text-[var(--ink-muted)]"
+                />
+              </label>
+            </div>
+
+            <div ref={teksSettingsRef} className="relative">
+              <motion.button
+                ref={teksSettingsTriggerRef}
+                type="button"
+                whileTap={{ scale: PRESS_SCALE }}
+                onClick={() => setTeksSettingsOpen((v) => !v)}
+                aria-expanded={teksSettingsOpen}
+                aria-haspopup="dialog"
+                className={`ocean-glass ocean-pill-btn inline-flex h-10 cursor-pointer items-center gap-2 px-4 text-xs font-semibold transition-all ${
+                  teksSettingsOpen
+                    ? 'border-[#0E6370] text-[#0E6370] dark:border-[#38BDF8] dark:text-[#38BDF8]'
+                    : 'text-[var(--ink)] hover:border-[#0E6370]/45 dark:hover:border-[#38BDF8]/50'
+                }`}
+              >
+                <SlidersHorizontal
+                  size={14}
+                  className="text-[#0E6370] dark:text-[#38BDF8]"
+                />
+                <span>Pengaturan</span>
+                <span className="rounded-full bg-[#F59E0B]/15 px-2 py-0.5 text-[10.5px] font-semibold text-[#D97706] dark:bg-[#F59E0B]/15 dark:text-[#F59E0B]">
+                  {readingStyle === 'santai' ? 'Santai' : 'Rapi'}
+                </span>
+              </motion.button>
+
+              <TriggerPopover
+                open={teksSettingsOpen}
+                triggerRef={teksSettingsTriggerRef}
+                fallbackOrigin="top right"
+                ariaLabel="Pengaturan Mode Teks"
+                className="absolute top-full right-0 z-30 mt-2 w-[304px] space-y-3 rounded-3xl border border-[var(--border)] bg-[#FFFDF9]/98 p-4 shadow-2xl backdrop-blur-2xl dark:border-white/15 dark:bg-[#0B0D13]/96"
+              >
+                <fieldset className="space-y-1.5">
+                  <legend className="mb-1.5 text-[11px] font-bold tracking-wide text-[#0E6370] uppercase dark:text-[#F8FAFC]">
+                    Target Cara Baca
+                  </legend>
+                  <div className="space-y-1">
+                    {TARGET_SCRIPT_CHOICES.map((opt) => {
+                      const active = targetScript === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => changeTargetScript(opt.id)}
+                          className={`flex w-full cursor-pointer items-center justify-between rounded-2xl px-3 py-1.5 text-left text-xs font-semibold transition-colors ${
+                            active
+                              ? 'bg-[#0E6370] text-white dark:bg-[#38BDF8] dark:text-[#04101B]'
+                              : 'bg-[var(--surface-low)] text-[var(--ink)] hover:bg-[var(--surface-subtle)]'
+                          }`}
+                        >
+                          <span>{opt.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+
+                <div className="border-t border-[var(--border)] pt-2.5">
+                  <p className="mb-1.5 text-[11px] font-bold tracking-wide text-[#0E6370] uppercase dark:text-[#F8FAFC]">
+                    Gaya Baca
+                  </p>
+                  <div className="grid grid-cols-2 gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-low)] p-1">
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: PRESS_SCALE }}
+                      onClick={() => setReadingStyle('santai')}
+                      className={`ocean-pill-btn cursor-pointer py-1.5 text-xs font-semibold ${
+                        readingStyle === 'santai'
+                          ? 'ocean-active-pill'
+                          : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                      }`}
+                    >
+                      Santai
+                    </motion.button>
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: PRESS_SCALE }}
+                      onClick={() => setReadingStyle('rapi')}
+                      className={`ocean-pill-btn cursor-pointer py-1.5 text-xs font-semibold ${
+                        readingStyle === 'rapi'
+                          ? 'ocean-active-pill'
+                          : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                      }`}
+                    >
+                      Rapi
+                    </motion.button>
+                  </div>
+                </div>
+
+                <div className="space-y-2 border-t border-[var(--border)] pt-2.5">
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: PRESS_SCALE }}
+                    aria-pressed={protectEntities}
+                    onClick={toggleProtectEntities}
+                    className="flex w-full cursor-pointer items-center justify-between rounded-2xl bg-[var(--surface-low)] px-3 py-2 text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-subtle)]"
+                  >
+                    <span>Pertahankan Nama &amp; Merek</span>
+                    <span
+                      className={`h-2.5 w-2.5 rounded-full ${
+                        protectEntities
+                          ? 'bg-[#0D9488] dark:bg-[#38BDF8]'
+                          : 'bg-[var(--border-strong)]'
+                      }`}
+                    />
+                  </motion.button>
+
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: PRESS_SCALE }}
+                    aria-pressed={convertEnglishInMixed}
+                    onClick={toggleConvertEnglishInMixed}
+                    className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-2xl bg-[var(--surface-low)] px-3 py-2 text-left text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-subtle)]"
+                  >
+                    <span>Ubah Teks Inggris di Campuran</span>
+                    <span
+                      className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                        convertEnglishInMixed
+                          ? 'bg-[#0D9488] dark:bg-[#38BDF8]'
+                          : 'bg-[var(--border-strong)]'
+                      }`}
+                    />
+                  </motion.button>
+                </div>
+              </TriggerPopover>
+            </div>
+          </div>
+
+          {focusMode ? (
+            <OutputPane
+              paragraphs={displayParagraphs}
+              focusMode={focusMode}
+              onToggleFocusMode={() => setFocusMode((v) => !v)}
+              hoveredWordIdx={hoveredWordIdx}
+              onHoverWord={setHoveredWordIdx}
+              onSpeakWord={handleSpeakWord}
+              speechState={speechState}
+              speed={speed}
+              onChangeSpeed={setSpeed}
+              onTogglePlay={handleTogglePlaySpeech}
+              onStopSpeech={handleStopSpeech}
+              speechSupported={speechSupported}
+              isProcessing={isProcessing}
+              customDictCount={Object.keys(customDict).length}
+              onSaveCustomWord={saveCustomWord}
+              onResetCustomWord={resetCustomWord}
+              onClearAllCustomDict={clearAllCustomDict}
+              onExportCustomDict={exportCustomDict}
+            />
+          ) : (
+            <div className="editor-card grid grid-cols-1 divide-y divide-[var(--border)] overflow-hidden rounded-3xl md:min-h-[540px] md:grid-cols-2 md:divide-x md:divide-y-0">
+              <SourcePane
+                text={text}
+                onChangeText={setText}
+                selectedLang={selectedLang}
+                detectedLabel={result.detectedLabel}
+                sourceParagraphs={result.sourceParagraphs}
+                hoveredWordIdx={hoveredWordIdx}
+                onHoverWord={setHoveredWordIdx}
+                wordCount={result.wordCount}
+              />
+
+              <OutputPane
+                paragraphs={displayParagraphs}
+                focusMode={focusMode}
+                onToggleFocusMode={() => setFocusMode((v) => !v)}
+                hoveredWordIdx={hoveredWordIdx}
+                onHoverWord={setHoveredWordIdx}
+                onSpeakWord={handleSpeakWord}
+                speechState={speechState}
+                speed={speed}
+                onChangeSpeed={setSpeed}
+                onTogglePlay={handleTogglePlaySpeech}
+                onStopSpeech={handleStopSpeech}
+                speechSupported={speechSupported}
+                isProcessing={isProcessing}
+                customDictCount={Object.keys(customDict).length}
+                onSaveCustomWord={saveCustomWord}
+                onResetCustomWord={resetCustomWord}
+                onClearAllCustomDict={clearAllCustomDict}
+                onExportCustomDict={exportCustomDict}
+              />
+            </div>
+          )}
+
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-4 text-[11px] font-medium text-[var(--ink-muted)] select-none">
+            <div className="flex items-center gap-1.5">
+              <kbd className="rounded-md bg-[var(--surface-high)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--ink)]">
+                Spasi
+              </kbd>
+              <span>Putar audio</span>
+            </div>
+            <span>·</span>
+            <div className="flex items-center gap-1.5">
+              <kbd className="rounded-md bg-[var(--surface-high)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--ink)]">
+                Klik Kata
+              </kbd>
+              <span>Ubah ejaan</span>
+            </div>
+            <span>·</span>
+            <div className="flex items-center gap-1.5">
+              <kbd className="rounded-md bg-[var(--surface-high)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--ink)]">
+                Esc
+              </kbd>
+              <span>Tutup layar penuh</span>
+            </div>
+          </div>
+    </main>
+  );
+}
