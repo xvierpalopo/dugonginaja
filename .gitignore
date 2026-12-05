@@ -37,3 +37,11 @@ yt_easy_lyric_ocr.py
 cek_area_crop.jpg
 hasil_lirik_lokal.txt
 *.part
+
+# Local design / mascot working files (kept on disk, never committed)
+MASKOT/
+MAKARA/
+design/
+*.mp4
+maskot.jpg
+maskot.jpeg

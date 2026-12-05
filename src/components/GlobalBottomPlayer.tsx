@@ -1,8 +1,10 @@
 'use client';
 
-import { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
+  ChevronDown,
+  ChevronUp,
   Disc3,
   Eye,
   EyeOff,
@@ -29,6 +31,71 @@ import {
 import { useKaraokePlayer, useKaraokeTime } from './providers/KaraokePlayerProvider';
 import { usePreferences } from './providers/PreferencesProvider';
 
+const YT_THUMB_RE = /^https:\/\/i\.ytimg\.com\/vi(?:_webp)?\/([\w-]{11})\/(\w+)\.(?:jpg|webp)/;
+
+/**
+ * Tiers to try, in order: the artwork itself; for a YouTube thumbnail that is not already `hqdefault`
+ * (e.g. `maxresdefault`, which YouTube often 404s) its `hqdefault.jpg`; then the playing video's `hqdefault.jpg`.
+ * After the last one fails the music icon takes over.
+ */
+function thumbnailCandidates(artworkUrl: string | null, ytVideoId: string): string[] {
+  const list: string[] = [];
+  if (artworkUrl) {
+    list.push(artworkUrl);
+    const yt = YT_THUMB_RE.exec(artworkUrl);
+    if (yt && yt[2] !== 'hqdefault') list.push(`https://i.ytimg.com/vi/${yt[1]}/hqdefault.jpg`);
+  }
+  if (ytVideoId) {
+    const hq = `https://i.ytimg.com/vi/${ytVideoId}/hqdefault.jpg`;
+    if (!list.includes(hq)) list.push(hq);
+  }
+  return list;
+}
+
+/**
+ * Artwork that never goes blank: walks the fallback tiers on `onError`, ends on the music icon.
+ * Mount it with a `key` derived from the source so the tier resets whenever the song or video changes.
+ */
+function Thumbnail({
+  artworkUrl,
+  ytVideoId,
+  alt,
+  iconSize,
+}: {
+  artworkUrl: string | null;
+  ytVideoId: string;
+  alt: string;
+  iconSize: number;
+}) {
+  const candidates = useMemo(() => thumbnailCandidates(artworkUrl, ytVideoId), [artworkUrl, ytVideoId]);
+  const [tier, setTier] = useState(0);
+  const src = candidates[tier];
+  const imgRef = useRef<HTMLImageElement>(null);
+
+  // The dock is server-rendered: an image that already failed before React hydrated never reaches `onError`.
+  useEffect(() => {
+    const img = imgRef.current;
+    if (img && img.complete && img.naturalWidth === 0) setTier((t) => t + 1);
+  }, [src]);
+
+  if (!src) {
+    return (
+      <div className="flex h-full w-full items-center justify-center text-[#0E6370] dark:text-[#38BDF8]">
+        <Disc3 size={iconSize} strokeWidth={1.75} />
+      </div>
+    );
+  }
+  return (
+    <img
+      ref={imgRef}
+      src={src}
+      alt={alt}
+      className="h-full w-full object-cover"
+      onError={() => setTier((t) => t + 1)}
+    />
+  );
+}
+
 export interface GlobalBottomPlayerProps {
   visible: boolean;
   isStage: boolean;
@@ -51,9 +118,10 @@ export default function GlobalBottomPlayer({
   const player = useKaraokePlayer();
   const playbackTime = useKaraokeTime();
   const trackKey = player.currentTrackKey;
-  const artworkUrl =
-    player.trackMeta.artworkUrl ||
-    (player.ytVideoId ? `https://i.ytimg.com/vi/${player.ytVideoId}/hqdefault.jpg` : null);
+  const artworkUrl = player.trackMeta.artworkUrl || null;
+  const ytVideoId = player.ytVideoId;
+  // Changing song / video remounts <Thumbnail>, which resets its fallback tier.
+  const thumbKey = `${artworkUrl ?? ''}|${ytVideoId}`;
   const title = player.trackMeta.title;
   const artist =
     player.syncSource === 'audio' && player.audioFileName
@@ -79,6 +147,9 @@ export default function GlobalBottomPlayer({
   const onToggleYtVisible = () => setYtVisible((v) => !v);
   const isLight = theme === 'light';
   const [heartPulseNonce, setHeartPulseNonce] = useState(0);
+  // Collapsed = compact pill. Pure presentation: audio / YouTube live in MediaHost and are never touched.
+  const [collapsed, setCollapsed] = useState(false);
+  const reduceMotion = useReducedMotion();
 
   if (!visible) return null;
 
@@ -100,20 +171,27 @@ export default function GlobalBottomPlayer({
   };
 
   return (
+    <>
     <motion.aside
       key="global-bottom-player"
       data-testid="global-bottom-player"
       aria-label="Pemutar Musik Aktif"
-      initial={{ opacity: 0, y: 18 }}
+      aria-hidden={collapsed}
+      inert={collapsed}
+      initial={reduceMotion ? false : { opacity: 0, y: 18 }}
       animate={{
-        opacity: 1,
+        opacity: collapsed ? 0 : 1,
         y: 0,
-        transition: { duration: 0.22, ease: EASE_OUT },
+        transition: { duration: reduceMotion ? 0 : 0.22, ease: EASE_OUT },
       }}
-      className={`fixed inset-x-0 z-40 pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] transition-[bottom] duration-200 md:bottom-0 ${
-        isStage
-          ? 'bottom-0 pb-[env(safe-area-inset-bottom,0px)] md:pb-0'
-          : 'bottom-16'
+      // Only transform-class properties animate (translate + opacity), so it stays on the compositor.
+      // The old `transition-[bottom]` re-laid the dock out on every Stage <-> page switch.
+      className={`fixed inset-x-0 bottom-0 z-40 pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] transition-[translate] duration-200 ease-out motion-reduce:transition-none ${
+        collapsed
+          ? 'pointer-events-none translate-y-[130%]'
+          : isStage
+            ? 'translate-y-0 pb-[env(safe-area-inset-bottom,0px)] md:pb-0'
+            : '-translate-y-16 md:translate-y-0'
       } ${
         isLight
           ? 'border-t border-[var(--border)] bg-[#FFFDF9]/92 text-[#071B2B] backdrop-blur-2xl shadow-[0_-10px_32px_-12px_rgba(7,27,43,0.12)]'
@@ -137,13 +215,7 @@ export default function GlobalBottomPlayer({
           className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left focus:outline-none"
         >
           <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-white/10 bg-[#0B0D13] shadow-sm">
-            {artworkUrl ? (
-              <img src={artworkUrl} alt={title} className="h-full w-full object-cover" />
-            ) : (
-              <div className="flex h-full w-full items-center justify-center text-[#0E6370] dark:text-[#38BDF8]">
-                <Disc3 size={18} strokeWidth={1.75} />
-              </div>
-            )}
+            <Thumbnail key={thumbKey} artworkUrl={artworkUrl} ytVideoId={ytVideoId} alt={title} iconSize={18} />
           </div>
 
           <div className="min-w-0 flex-1 overflow-hidden">
@@ -217,6 +289,17 @@ export default function GlobalBottomPlayer({
             {isStage ? <Minimize2 size={12} /> : <Maximize2 size={12} />}
             <span>{isStage ? 'Tutup' : 'Lirik'}</span>
           </motion.button>
+
+          <motion.button
+            type="button"
+            data-testid="dock-collapse"
+            onClick={() => setCollapsed(true)}
+            whileTap={{ scale: PRESS_SCALE }}
+            aria-label="Kecilkan pemutar"
+            className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-black/5 hover:text-[var(--ink)] dark:hover:bg-white/[0.08]"
+          >
+            <ChevronDown size={18} strokeWidth={1.9} />
+          </motion.button>
         </div>
       </div>
 
@@ -233,13 +316,7 @@ export default function GlobalBottomPlayer({
             title={isStage ? 'Tutup Panggung' : 'Buka Lirik Penuh'}
             className="relative h-12 w-12 shrink-0 cursor-pointer overflow-hidden rounded-xl border border-white/10 bg-[#0B0D13] shadow-sm"
           >
-            {artworkUrl ? (
-              <img src={artworkUrl} alt={title} className="h-full w-full object-cover" />
-            ) : (
-              <div className="flex h-full w-full items-center justify-center text-[#0E6370] dark:text-[#38BDF8]">
-                <Disc3 size={20} strokeWidth={1.75} />
-              </div>
-            )}
+            <Thumbnail key={thumbKey} artworkUrl={artworkUrl} ytVideoId={ytVideoId} alt={title} iconSize={20} />
           </motion.button>
 
           <div className="min-w-0 flex-1 overflow-hidden">
@@ -479,8 +556,83 @@ export default function GlobalBottomPlayer({
               </motion.span>
             </AnimatePresence>
           </motion.button>
+
+          <motion.button
+            type="button"
+            data-testid="dock-collapse-desktop"
+            onClick={() => setCollapsed(true)}
+            whileTap={{ scale: PRESS_SCALE }}
+            aria-label="Kecilkan pemutar"
+            title="Kecilkan pemutar"
+            className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-black/5 hover:text-[var(--ink)] dark:hover:bg-white/[0.08]"
+          >
+            <ChevronDown size={17} strokeWidth={1.9} />
+          </motion.button>
         </div>
       </div>
     </motion.aside>
+
+    {/* Compact pill. Mounted at all times; shown by translate + opacity only. */}
+    <div
+      className={`pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] transition-[translate] duration-200 ease-out motion-reduce:transition-none md:justify-end md:px-6 md:pb-4 ${
+        isStage
+          ? 'translate-y-0 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]'
+          : '-translate-y-16 pb-3 md:translate-y-0'
+      }`}
+    >
+      <div
+        data-testid="global-bottom-player-pill"
+        aria-label="Pemutar musik (diperkecil)"
+        aria-hidden={!collapsed}
+        inert={!collapsed}
+        className={`flex max-w-[calc(100vw-1.5rem)] items-center gap-1.5 rounded-full border p-1.5 pr-2 shadow-lg backdrop-blur-2xl transition-[translate,opacity] duration-200 ease-out motion-reduce:transition-none ${
+          collapsed ? 'pointer-events-auto translate-y-0 opacity-100' : 'translate-y-4 opacity-0'
+        } ${
+          isLight
+            ? 'border-[var(--border)] bg-[#FFFDF9]/92 text-[#071B2B]'
+            : 'border-white/10 bg-[#090A0F]/88 text-[#F8FAFC]'
+        }`}
+      >
+        <button
+          type="button"
+          data-testid="dock-expand"
+          onClick={() => setCollapsed(false)}
+          aria-label="Perluas pemutar"
+          title="Perluas pemutar"
+          className="flex min-w-0 cursor-pointer items-center gap-2 rounded-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0E6370] dark:focus-visible:ring-[#38BDF8]"
+        >
+          <span className="h-8 w-8 shrink-0 overflow-hidden rounded-full border border-white/10 bg-[#0B0D13]">
+            <Thumbnail key={`pill-${thumbKey}`} artworkUrl={artworkUrl} ytVideoId={ytVideoId} alt="" iconSize={15} />
+          </span>
+          <span className="max-w-[9.5rem] truncate pr-1 text-xs font-semibold text-[var(--ink)] sm:max-w-[13rem]">
+            {title}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          disabled={!canPlayPause}
+          onClick={onTogglePlay}
+          aria-label={isPlaying ? 'Jeda musik' : 'Putar musik'}
+          className="ocean-active-pill flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full disabled:opacity-40"
+        >
+          {isPlaying ? (
+            <Pause size={13} strokeWidth={2} className="fill-current" />
+          ) : (
+            <Play size={13} strokeWidth={2} className="ml-0.5 fill-current" />
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setCollapsed(false)}
+          aria-label="Perluas pemutar"
+          className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-black/5 hover:text-[var(--ink)] dark:hover:bg-white/[0.08]"
+        >
+          <ChevronUp size={17} strokeWidth={1.9} />
+        </button>
+      </div>
+    </div>
+    </>
   );
 }

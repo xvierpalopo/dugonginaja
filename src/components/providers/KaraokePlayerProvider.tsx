@@ -24,6 +24,7 @@ import type { HistoryItem } from '@/lib/history';
 import {
   STAGE_LOCAL_ID,
   isStagePath,
+  modeFromPathname,
   isYouTubeId,
   stagePath,
   stageSegmentFromPath,
@@ -214,6 +215,7 @@ export function KaraokePlayerProvider({ children }: { children: ReactNode }) {
     restoredHistory,
     onRecordHistory: handleRecordKaraokeHistory,
     onRequestKaraokeStage,
+    isKaraokeRoute: modeFromPathname(pathname) === 'karaoke',
   });
 
   const { playbackTime, setPlaybackTime, ...playerRest } = player;

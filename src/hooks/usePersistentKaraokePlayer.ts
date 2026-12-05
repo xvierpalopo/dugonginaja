@@ -294,6 +294,12 @@ interface UsePersistentKaraokePlayerOptions {
     syncOffsetSec: number;
   }) => void;
   onRequestKaraokeStage?: () => void;
+  /**
+   * True on /karaoke and /karaoke/*. The bundled demo song is only run through the phonetic engine once Karaoke
+   * has been opened (or the user picked a track): its Japanese lyrics would otherwise download the 17 MB
+   * Kuromoji dictionary on every other page.
+   */
+  isKaraokeRoute: boolean;
 }
 
 /** Embed-blocked videos skipped automatically before asking the user (best + 4 alternatives). */
@@ -315,6 +321,7 @@ export function usePersistentKaraokePlayer({
   restoredHistory,
   onRecordHistory,
   onRequestKaraokeStage,
+  isKaraokeRoute,
 }: UsePersistentKaraokePlayerOptions) {
   const initialDemo = DEFAULT_KARAOKE_TRACK;
 
@@ -349,6 +356,14 @@ export function usePersistentKaraokePlayer({
   const [parsedLines, setParsedLines] = useState<ParsedLyricLine[]>(() =>
     parseLrcLyrics(initialDemo.lrc, initialDemo.durationSec).lines
   );
+  // The untouched demo lines of the first render: while `parsedLines` is still this exact array, nobody picked a track.
+  const [initialDemoLines] = useState(parsedLines);
+  // Latched: once Karaoke was opened, background processing keeps running when navigating elsewhere.
+  const [karaokeOpened, setKaraokeOpened] = useState(false);
+  useEffect(() => {
+    if (isKaraokeRoute) setKaraokeOpened(true);
+  }, [isKaraokeRoute]);
+  const shouldProcessLyrics = isKaraokeRoute || karaokeOpened || parsedLines !== initialDemoLines;
   const [processedLines, setProcessedLines] = useState<ProcessedLyricLine[]>([]);
   const [batchProgress, setBatchProgress] = useState<{ done: number; total: number } | null>(
     null
@@ -497,6 +512,9 @@ export function usePersistentKaraokePlayer({
   useEffect(() => {
     const cancelToken: BatchCancelToken = { cancelled: false };
 
+    // Demo song on a non-Karaoke page: stay idle (no engine work, no /dict/* download).
+    if (!shouldProcessLyrics) return;
+
     if (parsedLines.length === 0) {
       setProcessedLines([]);
       setBatchProgress(null);
@@ -533,7 +551,16 @@ export function usePersistentKaraokePlayer({
     return () => {
       cancelToken.cancelled = true;
     };
-  }, [parsedLines, selectedLang, protectEntities, readingStyle, convertEnglishInMixed, targetScript, engineEpoch]);
+  }, [
+    parsedLines,
+    shouldProcessLyrics,
+    selectedLang,
+    protectEntities,
+    readingStyle,
+    convertEnglishInMixed,
+    targetScript,
+    engineEpoch,
+  ]);
 
   // Timer RAF loop
   useEffect(() => {
