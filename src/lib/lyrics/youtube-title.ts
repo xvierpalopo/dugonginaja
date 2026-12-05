@@ -88,7 +88,10 @@ export function cleanYouTubeTitle(
   }
 
   const bilingualSplit = extractCleanArtistAndTitle(working, cleanedAuthor);
-  if (!artistGuess && bilingualSplit.cleanArtist) {
+  if (
+    bilingualSplit.cleanArtist &&
+    (!artistGuess || artistGuess.toLowerCase() === cleanedAuthor.toLowerCase())
+  ) {
     artistGuess = bilingualSplit.cleanArtist;
     titleGuess = bilingualSplit.cleanTitle || titleGuess;
   }

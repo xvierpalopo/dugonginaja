@@ -1460,6 +1460,11 @@ function InteractiveParticleFieldImpl({
   theme,
 }: InteractiveParticleFieldProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const pointerRef = useRef<{ x: number; y: number; moved: boolean }>({
+    x: 0,
+    y: 0,
+    moved: false,
+  });
   const [domTheme, setDomTheme] = useState<'light' | 'dark'>('dark');
   const [restoreTick, setRestoreTick] = useState(0);
 
@@ -1562,9 +1567,6 @@ function InteractiveParticleFieldImpl({
     let isDocHidden = document.hidden;
     let contextLost = false;
 
-    let pointerClientX = 0;
-    let pointerClientY = 0;
-    let pointerMoved = false;
     let pointerOver = false;
     let intersectionX = 0;
     let intersectionY = 0;
@@ -1646,30 +1648,31 @@ function InteractiveParticleFieldImpl({
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 
-    const onMouseMove = (e: MouseEvent) => {
-      pointerClientX = e.clientX;
-      pointerClientY = e.clientY;
-      pointerMoved = true;
+    const onPointerMove = (e: PointerEvent) => {
+      if (!isFinePointer && e.pointerType === 'touch') return;
+      pointerRef.current.x = e.clientX;
+      pointerRef.current.y = e.clientY;
+      pointerRef.current.moved = true;
     };
 
     // Touch drag drives the same wake as the mouse; passive so page scroll is never blocked.
     const onTouchMove = (e: TouchEvent) => {
       const t = e.touches[0];
       if (!t) return;
-      pointerClientX = t.clientX;
-      pointerClientY = t.clientY;
-      pointerMoved = true;
+      pointerRef.current.x = t.clientX;
+      pointerRef.current.y = t.clientY;
+      pointerRef.current.moved = true;
     };
     const onTouchEnd = () => {
-      pointerMoved = false;
+      pointerRef.current.moved = false;
     };
 
     const onPointerDown = (e: PointerEvent) => {
       if (!shouldRun()) return;
       if (!isFinePointer && e.pointerType !== 'mouse') {
-        pointerClientX = e.clientX;
-        pointerClientY = e.clientY;
-        pointerMoved = true;
+        pointerRef.current.x = e.clientX;
+        pointerRef.current.y = e.clientY;
+        pointerRef.current.moved = true;
       }
       const cfg = configRef.current;
       if (cfg.clickShockwaveEnabled) {
@@ -1706,7 +1709,7 @@ function InteractiveParticleFieldImpl({
     };
 
     if (isFinePointer) {
-      window.addEventListener('mousemove', onMouseMove, { passive: true });
+      window.addEventListener('pointermove', onPointerMove, { passive: true });
     }
     window.addEventListener('touchmove', onTouchMove, { passive: true });
     window.addEventListener('touchend', onTouchEnd, { passive: true });
@@ -1780,10 +1783,10 @@ function InteractiveParticleFieldImpl({
         engine.resize(cssWidth, cssHeight, dpr);
       }
 
-      if (pointerMoved) {
-        const hit = screenToLocalPoint(pointerClientX, pointerClientY);
+      if (pointerRef.current.moved) {
+        const hit = screenToLocalPoint(pointerRef.current.x, pointerRef.current.y);
         pointerOver = hit.inside;
-        if (hit.inside) {
+        if (hit.inside && Number.isFinite(hit.x) && Number.isFinite(hit.y)) {
           intersectionX = hit.x;
           intersectionY = hit.y;
         }
@@ -1891,7 +1894,7 @@ function InteractiveParticleFieldImpl({
       container.removeEventListener('antigravity:sync', syncLoopState);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       motionQuery?.removeEventListener('change', onMotionChange);
-      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('touchmove', onTouchMove);
       window.removeEventListener('touchend', onTouchEnd);
       window.removeEventListener('touchcancel', onTouchEnd);

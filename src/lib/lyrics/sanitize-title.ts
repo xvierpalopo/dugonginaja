@@ -39,6 +39,14 @@ export function sanitizeMusicTitle(rawTitle: string): string {
     .trim();
 }
 
+const LABEL_CHANNEL_RE =
+  /^(?:smtown|1thek|hybe\s*labels?|jyp(?:\s*entertainment)?|yg(?:\s*entertainment)?|theblacklabel|stone\s*music|starship|kq(?:\s*entertainment)?|cube|fantagio|warner\s*music|sony\s*music|universal\s*music|vevo|topic)$/i;
+
+/** True when the name is a label/agency/auto-generated channel rather than a real artist. */
+export function isLabelChannelName(name: string): boolean {
+  return LABEL_CHANNEL_RE.test(name.trim());
+}
+
 /**
  * Extracts primary artist name by stripping secondary aliases, labels, and co-artist suffixes.
  */
@@ -63,6 +71,9 @@ export function extractCleanArtistAndTitle(
   rawQueryOrTitle: string,
   explicitArtist = ''
 ): { cleanArtist: string; cleanTitle: string } {
+  const primaryExplicit = sanitizeArtistPrimary(explicitArtist);
+  const usableExplicitArtist =
+    primaryExplicit && !isLabelChannelName(primaryExplicit) ? primaryExplicit : '';
   const preCleaned = rawQueryOrTitle
     .replace(PAREN_FEAT_RE, ' ')
     .replace(BRACKET_FEAT_RE, ' ')
@@ -104,9 +115,7 @@ export function extractCleanArtistAndTitle(
   const quotedTitleMatch = preCleaned.match(/^(.+?)\s+['"“]([^'"”]+)['"”]\s*(.*)$/);
   if (quotedTitleMatch) {
     return {
-      cleanArtist: explicitArtist
-        ? sanitizeArtistPrimary(explicitArtist)
-        : sanitizeArtistPrimary(quotedTitleMatch[1]),
+      cleanArtist: usableExplicitArtist || sanitizeArtistPrimary(quotedTitleMatch[1]),
       cleanTitle: sanitizeMusicTitle(quotedTitleMatch[2]),
     };
   }
@@ -116,15 +125,13 @@ export function extractCleanArtistAndTitle(
   );
   if (bilingualAliasMatch) {
     return {
-      cleanArtist: explicitArtist
-        ? sanitizeArtistPrimary(explicitArtist)
-        : sanitizeArtistPrimary(bilingualAliasMatch[1]),
+      cleanArtist: usableExplicitArtist || sanitizeArtistPrimary(bilingualAliasMatch[1]),
       cleanTitle: sanitizeMusicTitle(bilingualAliasMatch[2]),
     };
   }
 
   return {
-    cleanArtist: explicitArtist ? sanitizeArtistPrimary(explicitArtist) : '',
+    cleanArtist: usableExplicitArtist,
     cleanTitle: sanitizeMusicTitle(preCleaned) || preCleaned,
   };
 }

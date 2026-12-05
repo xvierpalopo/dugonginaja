@@ -14,7 +14,7 @@ export interface TargetScriptOption {
   description: string;
 }
 
-export const TARGET_SCRIPT_STORAGE_KEY = 'dugongin-target-script';
+export const TARGET_SCRIPT_STORAGE_KEY = 'targetScript';
 
 export const DEFAULT_TARGET_SCRIPT: TargetScript = 'id';
 

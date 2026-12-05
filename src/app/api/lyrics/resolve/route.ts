@@ -3,6 +3,7 @@ import {
   computeTitleSimilarity,
   extractCleanArtistAndTitle,
   hasSyncedLrcTimestamps,
+  isLabelChannelName,
   normalizeComparableText,
   sanitizeArtistPrimary,
   sanitizeMusicTitle,
@@ -124,11 +125,13 @@ export async function GET(request: Request) {
     fallbackSplit.cleanTitle ||
     sanitizeMusicTitle(rawQuery) ||
     rawQuery;
+  const primaryParamArtist =
+    sanitizeArtistPrimary(rawArtistParam) || cleanAuthorName(rawArtistParam);
+  const extractedArtist = titleSplit?.cleanArtist || fallbackSplit.cleanArtist;
   const cleanedArtist =
-    sanitizeArtistPrimary(rawArtistParam) ||
-    titleSplit?.cleanArtist ||
-    fallbackSplit.cleanArtist ||
-    cleanAuthorName(rawArtistParam);
+    extractedArtist && (!primaryParamArtist || isLabelChannelName(primaryParamArtist))
+      ? extractedArtist
+      : primaryParamArtist || extractedArtist;
   const hasExplicitArtist = Boolean(cleanedArtist);
   const validVideoId = /^[A-Za-z0-9_-]{11}$/.test(rawVideoId) ? rawVideoId : '';
 
@@ -204,10 +207,18 @@ export async function GET(request: Request) {
   if (cleanedTitle && remainingMs() >= 200) {
     const t2Budget = Math.min(1000, remainingMs());
     const fuzzyUrls = [`https://lrclib.net/api/search?q=${encodeURIComponent(cleanedTitle)}`];
-    if (rawQuery && sanitizeMusicTitle(rawQuery).toLowerCase() !== cleanedTitle.toLowerCase()) {
-      fuzzyUrls.push(
-        `https://lrclib.net/api/search?q=${encodeURIComponent(sanitizeMusicTitle(rawQuery) || rawQuery)}`
-      );
+    const combinedArtistTitle = cleanedArtist ? `${cleanedArtist} ${cleanedTitle}`.trim() : '';
+    if (combinedArtistTitle && combinedArtistTitle.toLowerCase() !== cleanedTitle.toLowerCase()) {
+      fuzzyUrls.push(`https://lrclib.net/api/search?q=${encodeURIComponent(combinedArtistTitle)}`);
+    }
+    if (rawQuery) {
+      const sanRaw = sanitizeMusicTitle(rawQuery) || rawQuery;
+      if (
+        sanRaw.toLowerCase() !== cleanedTitle.toLowerCase() &&
+        sanRaw.toLowerCase() !== combinedArtistTitle.toLowerCase()
+      ) {
+        fuzzyUrls.push(`https://lrclib.net/api/search?q=${encodeURIComponent(sanRaw)}`);
+      }
     }
 
     const batchResults = await Promise.all(fuzzyUrls.map((u) => fetchLrclibJson(u, t2Budget)));
@@ -216,6 +227,7 @@ export async function GET(request: Request) {
       if (Array.isArray(res)) combinedRaw.push(...res);
     }
 
+    const normCleanArtist = cleanedArtist ? normalizeComparableText(cleanedArtist) : '';
     const candidates = dedupeTracks(combinedRaw.map(mapRawLrclib))
       .map((track) => {
         const titleSim = computeCombinedOrTitleSimilarity(
@@ -224,11 +236,19 @@ export async function GET(request: Request) {
           track.trackName,
           track.artistName
         );
+        const normTrackArtist = normalizeComparableText(cleanAuthorName(track.artistName));
+        const artistMatched = Boolean(
+          normCleanArtist &&
+            normTrackArtist &&
+            (normTrackArtist === normCleanArtist ||
+              normTrackArtist.includes(normCleanArtist) ||
+              normCleanArtist.includes(normTrackArtist))
+        );
         const durDiff =
           targetDuration > 0 && typeof track.duration === 'number' && track.duration > 0
             ? Math.abs(track.duration - targetDuration)
             : null;
-        return { track, titleSim, durDiff };
+        return { track, titleSim, artistMatched, durDiff };
       })
       .filter(({ titleSim, durDiff }) => {
         if (titleSim < 0.8) return false;
@@ -240,6 +260,10 @@ export async function GET(request: Request) {
       const aSynced = hasSyncedLrcTimestamps(a.track.syncedLyrics) ? 1 : 0;
       const bSynced = hasSyncedLrcTimestamps(b.track.syncedLyrics) ? 1 : 0;
       if (aSynced !== bSynced) return bSynced - aSynced;
+
+      if (a.artistMatched !== b.artistMatched) {
+        return a.artistMatched ? -1 : 1;
+      }
 
       if (Math.abs(b.titleSim - a.titleSim) > 0.03) {
         return b.titleSim - a.titleSim;
@@ -263,6 +287,7 @@ export async function GET(request: Request) {
         tier: 2,
         sourceLabel: 'LRCLIB',
         cleanedTitle,
+        cleanedArtist,
         tracks: tier2Synced,
       });
     }

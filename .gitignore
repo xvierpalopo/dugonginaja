@@ -28,3 +28,12 @@ public/dict/
 public/espeak/
 
 # Note: public/models/ is intentionally tracked in Git for zero-config Vercel deploys.
+
+# Local experiments (OCR / lyric scraping scratch files) and build info
+tsconfig.tsbuildinfo
+Reverse web\ /
+local_ocr.py
+yt_easy_lyric_ocr.py
+cek_area_crop.jpg
+hasil_lirik_lokal.txt
+*.part

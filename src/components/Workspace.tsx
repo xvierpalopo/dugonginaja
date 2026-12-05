@@ -122,7 +122,9 @@ export default function Workspace() {
     }
 
     try {
-      const savedScript = localStorage.getItem(TARGET_SCRIPT_STORAGE_KEY);
+      const savedScript =
+        localStorage.getItem(TARGET_SCRIPT_STORAGE_KEY) ??
+        localStorage.getItem('dugongin-target-script');
       if (isValidTargetScript(savedScript)) {
         setTargetScript(savedScript);
       }
