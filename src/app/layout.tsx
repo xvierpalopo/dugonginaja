@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -10,6 +10,17 @@ export const metadata: Metadata = {
     icon: { url: '/logo.jpeg', type: 'image/jpeg' },
     apple: '/logo.jpeg',
   },
+};
+
+// viewport-fit=cover is what makes env(safe-area-inset-*) non-zero on iPhone (notch / home indicator).
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#FFFDF9' },
+    { media: '(prefers-color-scheme: dark)', color: '#090A0F' },
+  ],
 };
 
 const THEME_INIT_SCRIPT = `
@@ -38,7 +49,6 @@ export default function RootLayout({
     >
       <head>
         <meta name="color-scheme" content="light dark" />
-        <meta name="theme-color" content="#090A0F" />
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="font-sans antialiased selection:bg-[var(--accent-tint)] selection:text-[var(--ink)]">

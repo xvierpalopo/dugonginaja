@@ -419,7 +419,7 @@ export default function Workspace() {
 
   return (
     <LayoutGroup id="dugongin-app">
-      <div className="relative flex min-h-dvh flex-col bg-[var(--bg)] text-[var(--ink)]">
+      <div className="relative flex min-h-dvh flex-col bg-[var(--bg)] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] text-[var(--ink)]">
         {/* Part 1 #6: Active point cloud on landing/home/results/teks (paused on teleprompter; Stage 3 renders its own ambient static halo) */}
         {!hideGlobalNav ? (
           <InteractiveParticleField
@@ -915,6 +915,7 @@ export default function Workspace() {
             player.setDurationSec(dur);
           }}
           onErrorMessage={(msg) => player.setYtError(msg)}
+          onPlayerError={player.handleYtPlayerError}
         />
 
         <HistoryDrawer

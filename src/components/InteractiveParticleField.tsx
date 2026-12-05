@@ -1644,46 +1644,97 @@ function InteractiveParticleFieldImpl({
       return { x: ndcX * halfW, y: ndcY * halfH, inside };
     };
 
-    const isFinePointer =
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+    // Mouse / pen: hover wake + immediate click shockwave (desktop behaviour, unchanged).
+    // Touch: a finger that starts scrolling the page must never wake or shock the particles,
+    // so a tap only counts when it is short, nearly stationary and not on an interactive element.
+    const TOUCH_SCROLL_THRESHOLD_PX = 10;
+    const TOUCH_TAP_MAX_MS = 300;
+    const INTERACTIVE_TARGET_SELECTOR =
+      'button, a, input, textarea, select, label, summary, [role="button"], [role="link"]';
+
+    let touchGesture: {
+      pointerId: number;
+      startX: number;
+      startY: number;
+      startTime: number;
+      isScrolling: boolean;
+    } | null = null;
+
+    const resetTouchGesture = () => {
+      touchGesture = null;
+      pointerRef.current.moved = false;
+    };
+
+    const markTouchScrolling = (x: number, y: number) => {
+      if (!touchGesture || touchGesture.isScrolling) return;
+      if (
+        Math.hypot(x - touchGesture.startX, y - touchGesture.startY) >
+        TOUCH_SCROLL_THRESHOLD_PX
+      ) {
+        touchGesture.isScrolling = true;
+        pointerRef.current.moved = false;
+      }
+    };
+
+    const triggerShockwave = (clientX: number, clientY: number) => {
+      if (!shouldRun()) return;
+      const cfg = configRef.current;
+      if (!cfg.clickShockwaveEnabled) return;
+      const hit = screenToLocalPoint(clientX, clientY);
+      if (hit.inside) {
+        shockX = hit.x * cfg.cursorWorldToLocal;
+        shockY = hit.y * cfg.cursorWorldToLocal;
+        shockRadius = 0.01;
+        shockStrength = cfg.clickShockwaveStrength;
+        shockActive = true;
+      }
+    };
 
     const onPointerMove = (e: PointerEvent) => {
-      if (!isFinePointer && e.pointerType === 'touch') return;
+      if (e.pointerType === 'touch') {
+        if (touchGesture && touchGesture.pointerId === e.pointerId) {
+          markTouchScrolling(e.clientX, e.clientY);
+        }
+        return;
+      }
       pointerRef.current.x = e.clientX;
       pointerRef.current.y = e.clientY;
       pointerRef.current.moved = true;
     };
 
-    // Touch drag drives the same wake as the mouse; passive so page scroll is never blocked.
+    // Fallback for engines that report touch movement only through Touch Events.
     const onTouchMove = (e: TouchEvent) => {
       const t = e.touches[0];
-      if (!t) return;
-      pointerRef.current.x = t.clientX;
-      pointerRef.current.y = t.clientY;
-      pointerRef.current.moved = true;
-    };
-    const onTouchEnd = () => {
-      pointerRef.current.moved = false;
+      if (t) markTouchScrolling(t.clientX, t.clientY);
     };
 
     const onPointerDown = (e: PointerEvent) => {
-      if (!shouldRun()) return;
-      if (!isFinePointer && e.pointerType !== 'mouse') {
-        pointerRef.current.x = e.clientX;
-        pointerRef.current.y = e.clientY;
-        pointerRef.current.moved = true;
+      if (e.pointerType === 'touch') {
+        touchGesture = {
+          pointerId: e.pointerId,
+          startX: e.clientX,
+          startY: e.clientY,
+          startTime: performance.now(),
+          isScrolling: false,
+        };
+        pointerRef.current.moved = false;
+        return;
       }
-      const cfg = configRef.current;
-      if (cfg.clickShockwaveEnabled) {
-        const hit = screenToLocalPoint(e.clientX, e.clientY);
-        if (hit.inside) {
-          shockX = hit.x * cfg.cursorWorldToLocal;
-          shockY = hit.y * cfg.cursorWorldToLocal;
-          shockRadius = 0.01;
-          shockStrength = cfg.clickShockwaveStrength;
-          shockActive = true;
-        }
+      triggerShockwave(e.clientX, e.clientY);
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch') return;
+      const gesture = touchGesture;
+      if (!gesture || gesture.pointerId !== e.pointerId) return;
+      markTouchScrolling(e.clientX, e.clientY);
+      const isTap =
+        !gesture.isScrolling && performance.now() - gesture.startTime < TOUCH_TAP_MAX_MS;
+      const target = e.target instanceof Element ? e.target : null;
+      const onInteractive = Boolean(target?.closest(INTERACTIVE_TARGET_SELECTOR));
+      resetTouchGesture();
+      if (isTap && !onInteractive) {
+        triggerShockwave(e.clientX, e.clientY);
       }
     };
 
@@ -1708,12 +1759,11 @@ function InteractiveParticleFieldImpl({
       }
     };
 
-    if (isFinePointer) {
-      window.addEventListener('pointermove', onPointerMove, { passive: true });
-    }
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
     window.addEventListener('touchmove', onTouchMove, { passive: true });
-    window.addEventListener('touchend', onTouchEnd, { passive: true });
-    window.addEventListener('touchcancel', onTouchEnd, { passive: true });
+    window.addEventListener('touchcancel', resetTouchGesture, { passive: true });
+    window.addEventListener('pointercancel', resetTouchGesture, { passive: true });
+    window.addEventListener('pointerup', onPointerUp, { passive: true, capture: true });
     window.addEventListener('pointerdown', onPointerDown, {
       passive: true,
       capture: true,
@@ -1896,8 +1946,9 @@ function InteractiveParticleFieldImpl({
       motionQuery?.removeEventListener('change', onMotionChange);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('touchmove', onTouchMove);
-      window.removeEventListener('touchend', onTouchEnd);
-      window.removeEventListener('touchcancel', onTouchEnd);
+      window.removeEventListener('touchcancel', resetTouchGesture);
+      window.removeEventListener('pointercancel', resetTouchGesture);
+      window.removeEventListener('pointerup', onPointerUp, true);
       window.removeEventListener('pointerdown', onPointerDown, true);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onResize);

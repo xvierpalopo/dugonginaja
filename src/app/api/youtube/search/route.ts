@@ -25,6 +25,15 @@ const ALT_VERSION_RE =
 
 // Section 2B: Studio & official boosts
 const TOPIC_AUTHOR_RE = /\s-\sTopic$/i;
+const VEVO_AUTHOR_RE = /vevo$/i;
+// Embed-friendliness weights: Topic / audio / lyric uploads embed reliably, VEVO and MVs often do not.
+const VEVO_PENALTY = 160;
+const TOPIC_BONUS = 140;
+const AUDIO_OR_LYRIC_BONUS = 100; // Topic / official (non-VEVO) artist channel
+const FAN_AUDIO_OR_LYRIC_BONUS = 45; // fan or generic upload
+const UNVERIFIED_ARTIST_NAME_BONUS = 50;
+
+const MV_PENALTY = 15;
 const VEVO_OR_OFFICIAL_RE = /(VEVO$|\bOfficial\b)/i;
 const LYRIC_OR_FAN_CHANNEL_RE = /\b(lyrics?|karaoke|nightcore|slowed|music\s*hub|vibes?)\b/i;
 const OFFICIAL_AUDIO_RE =
@@ -424,39 +433,60 @@ function rankAndFilter(
       score -= 80;
     }
 
-    // Section 2B: Studio & authentic track boosts
+    // Section 2B: Studio & authentic track boosts.
+    // VEVO is scored separately: its uploads are the most common source of embed-blocked
+    // errors (YouTube player codes 101/150), so it is penalised instead of boosted.
     const isTopicChannel = TOPIC_AUTHOR_RE.test(item.author);
-    const isArtistChannelOrVevo =
-      item.hasArtistBadge ||
-      /VEVO$/i.test(item.author) ||
-      (VEVO_OR_OFFICIAL_RE.test(item.author) && !LYRIC_OR_FAN_CHANNEL_RE.test(item.author)) ||
-      (matchedTermsCount > 0 &&
-        queryTerms.some(
-          (term) =>
-            term.length >= 3 &&
-            authorLower.includes(term) &&
-            !LYRIC_OR_FAN_CHANNEL_RE.test(item.author) &&
-            item.views >= 20_000
-        ));
+    const isVevoChannel = VEVO_AUTHOR_RE.test(item.author);
+    // Verified = artist badge or an "Official" channel name. A channel that merely contains the
+    // artist's name (e.g. "Playlist Bts") is only a weak hint and never counts as official.
+    const isVerifiedArtistChannel =
+      !isVevoChannel &&
+      (item.hasArtistBadge ||
+        (VEVO_OR_OFFICIAL_RE.test(item.author) && !LYRIC_OR_FAN_CHANNEL_RE.test(item.author)));
+    const isNamedLikeArtist =
+      !isVevoChannel &&
+      !isVerifiedArtistChannel &&
+      matchedTermsCount > 0 &&
+      queryTerms.some(
+        (term) =>
+          term.length >= 3 &&
+          authorLower.includes(term) &&
+          !LYRIC_OR_FAN_CHANNEL_RE.test(item.author) &&
+          item.views >= 20_000
+      );
 
-    if (isArtistChannelOrVevo && !isPenalized) {
+    if (isVevoChannel) {
+      score -= VEVO_PENALTY;
+    } else if (isVerifiedArtistChannel && !isPenalized) {
       score += 120;
+    } else if (isNamedLikeArtist && !isPenalized) {
+      score += UNVERIFIED_ARTIST_NAME_BONUS;
     } else if (item.hasVerifiedBadge && !isPenalized) {
       score += 15;
     }
-    if (isTopicChannel && !isPenalized) {
-      score += 100;
+
+    // Embed-friendly boosts only count when the result really is the searched song
+    // (otherwise "Artist - Other Song (Audio)" would beat the right video).
+    const matchesQuery = termCoverageRatio > 0.5;
+    if (isTopicChannel && !isPenalized && matchesQuery) {
+      score += TOPIC_BONUS;
     }
 
-    const isOfficialAudio = OFFICIAL_AUDIO_RE.test(item.title) || GENERIC_AUDIO_RE.test(item.title);
+    // Topic uploads are auto-generated studio audio even when the title has no "audio" keyword.
+    const isOfficialAudio =
+      isTopicChannel || OFFICIAL_AUDIO_RE.test(item.title) || GENERIC_AUDIO_RE.test(item.title);
     const isCleanLyricVideo =
       CLEAN_LYRIC_VIDEO_RE.test(item.title) && !isPenalized && !/reaction|parody/i.test(item.title);
     const isMv = OFFICIAL_MV_RE.test(item.title);
 
-    if (!isPenalized && (isOfficialAudio || isCleanLyricVideo)) {
-      score += 80;
+    if (!isPenalized && matchesQuery && (isOfficialAudio || isCleanLyricVideo)) {
+      score +=
+        isTopicChannel || isVerifiedArtistChannel
+          ? AUDIO_OR_LYRIC_BONUS
+          : FAN_AUDIO_OR_LYRIC_BONUS;
     } else if (!isPenalized && isMv) {
-      score += 30;
+      score -= MV_PENALTY;
     }
 
     if (

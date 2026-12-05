@@ -18,11 +18,21 @@ export function detectIsDesktopBrowser(): boolean {
   return !isMobileUa && !isIpadOs;
 }
 
+export interface YouTubeTrackMatch {
+  /** Best candidate (closest duration to target, official first). */
+  best: YouTubeSearchResult;
+  /** Ordered playback queue starting with `best`; used for auto-fallback when embedding fails. */
+  candidates: YouTubeSearchResult[];
+}
+
+/** How many ranked candidates are kept as embed-fallback queue. */
+export const YT_CANDIDATE_QUEUE_SIZE = 6;
+
 export async function findClosestYouTubeTrack(
   artist: string,
   title: string,
   targetDurationSec: number
-): Promise<YouTubeSearchResult | null> {
+): Promise<YouTubeTrackMatch | null> {
   const cleanQuery = `${artist} ${title}`.trim();
   if (!cleanQuery) return null;
 
@@ -39,21 +49,29 @@ export async function findClosestYouTubeTrack(
       const list = Array.isArray(data.results) ? data.results : [];
       if (list.length === 0) continue;
 
-      if (!targetDurationSec || targetDurationSec <= 0) {
-        return list[0];
+      let best = list[0];
+      if (targetDurationSec && targetDurationSec > 0) {
+        // Prefer results whose duration sits within ±3s of target. Inside that window keep the
+        // server ranking (Topic/audio before VEVO/MV) instead of re-sorting by duration.
+        const exactWindow = list.filter(
+          (item) => Math.abs(item.durationSeconds - targetDurationSec) <= 3
+        );
+        best =
+          exactWindow[0] ??
+          [...list].sort(
+            (a, b) =>
+              Math.abs(a.durationSeconds - targetDurationSec) -
+              Math.abs(b.durationSeconds - targetDurationSec)
+          )[0] ??
+          list[0];
       }
 
-      // Prefer official/top results whose duration sits within ±3s of target duration
-      const exactWindow = list.filter(
-        (item) => Math.abs(item.durationSeconds - targetDurationSec) <= 3
+      // Server order is already ranked (embed-friendly first); keep it after `best`.
+      const candidates = [best, ...list.filter((item) => item.videoId !== best.videoId)].slice(
+        0,
+        YT_CANDIDATE_QUEUE_SIZE
       );
-      const pool = exactWindow.length > 0 ? exactWindow : list;
-      const sorted = [...pool].sort(
-        (a, b) =>
-          Math.abs(a.durationSeconds - targetDurationSec) -
-          Math.abs(b.durationSeconds - targetDurationSec)
-      );
-      return sorted[0] ?? list[0];
+      return { best, candidates };
     } catch {
       // Try next query variant
     }

@@ -310,6 +310,10 @@ export default function KaraokeView({
     audioFileName,
     ytVideoId,
     ytError,
+    setYtError,
+    ytSourceFailed,
+    ytFallbackNotice,
+    handleTryOtherYtSource,
     ytStatus,
     resolvingLink,
     lyricsLoading,
@@ -596,6 +600,18 @@ export default function KaraokeView({
       el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
   }, [activeLineIdx]);
+
+  // All embed candidates failed: reopen the search list pre-filled with the current track.
+  const handleManualSourceSearch = useCallback(() => {
+    const q = `${trackMeta.artist} ${trackMeta.title}`.trim();
+    setYtError(null);
+    if (q.length >= 2) {
+      setSearchQuery(q);
+      runYouTubeSearch(q, ytFilter);
+    } else {
+      setViewState('home');
+    }
+  }, [trackMeta.artist, trackMeta.title, setYtError, runYouTubeSearch, ytFilter, setViewState]);
 
   const handleManualLyricsOnlySearch = useCallback(async () => {
     const trimmed = searchQuery.trim();
@@ -2033,6 +2049,7 @@ export default function KaraokeView({
                             handleSelectYouTubeResult(item, {
                               queueItems: youtubeQueueItems,
                               rawSearchQuery: searchQuery,
+                              candidates: ytResults,
                             })
                           }
                           className={`ocean-glass flex w-full cursor-pointer items-center gap-3 rounded-3xl p-2.5 text-left transition-colors sm:gap-4 sm:p-3 ${
@@ -2128,6 +2145,7 @@ export default function KaraokeView({
                         handleSelectYouTubeResult(previewResult, {
                           queueItems: youtubeQueueItems,
                           rawSearchQuery: searchQuery,
+                          candidates: ytResults,
                         })
                       }
                       className="ocean-pill-btn ocean-active-pill mt-5 flex w-full cursor-pointer items-center justify-center gap-2 py-3 text-xs font-bold"
@@ -2672,8 +2690,20 @@ export default function KaraokeView({
                 </div>
               ) : null}
 
-              {ytError || lyricsSelectError || batchProgress ? (
+              {ytError || lyricsSelectError || ytFallbackNotice || batchProgress ? (
                 <div className="mx-auto mt-2 flex max-w-2xl flex-wrap items-center justify-center gap-2 text-center">
+                  {ytFallbackNotice && !ytError ? (
+                    <span
+                      role="status"
+                      className={`rounded-full px-3 py-0.5 text-[11px] font-medium ${
+                        isLightStage
+                          ? 'bg-[#0E6370]/15 text-[#0E6370]'
+                          : 'bg-[#38BDF8]/15 text-[#38BDF8]'
+                      }`}
+                    >
+                      {ytFallbackNotice}
+                    </span>
+                  ) : null}
                   {ytError || lyricsSelectError ? (
                     <span
                       className={`rounded-full px-3 py-0.5 text-[11px] font-medium ${
@@ -2684,6 +2714,24 @@ export default function KaraokeView({
                     >
                       {ytError || lyricsSelectError}
                     </span>
+                  ) : null}
+                  {ytSourceFailed && ytError ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={handleTryOtherYtSource}
+                        className="ocean-pill-btn cursor-pointer border border-[var(--border)] bg-[var(--surface-low)] px-3 py-1 text-[11px] font-semibold text-[var(--ink)]"
+                      >
+                        Coba Sumber Lain
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleManualSourceSearch}
+                        className="ocean-pill-btn cursor-pointer border border-[var(--border)] bg-[var(--surface-low)] px-3 py-1 text-[11px] font-semibold text-[var(--ink)]"
+                      >
+                        Cari Manual
+                      </button>
+                    </>
                   ) : null}
                   {batchProgress ? (
                     <span

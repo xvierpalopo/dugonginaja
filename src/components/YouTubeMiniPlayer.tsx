@@ -17,6 +17,8 @@ export interface YouTubePlayerHandle {
   setVolume: (volume: number) => void;
   mute: () => void;
   unMute: () => void;
+  /** Next video swap (embed fallback) should start playing instead of staying cued. */
+  armAutoplay: () => void;
 }
 
 interface YouTubeMiniPlayerProps {
@@ -31,6 +33,11 @@ interface YouTubeMiniPlayerProps {
   onPlayingChange: (playing: boolean) => void;
   onDurationChange: (seconds: number) => void;
   onErrorMessage: (msg: string | null) => void;
+  /**
+   * Raw YT.PlayerError code (2, 5, 100, 101, 150). When set, it replaces the generic error message.
+   * `wasPlaying` is true when the user was playing (or had just pressed play) when it failed.
+   */
+  onPlayerError?: (code: number, wasPlaying: boolean) => void;
 }
 
 let ytApiPromise: Promise<typeof YT> | null = null;
@@ -77,6 +84,7 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
       onPlayingChange,
       onDurationChange,
       onErrorMessage,
+      onPlayerError,
     },
     ref
   ) {
@@ -84,6 +92,9 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
     const playerRef = useRef<YT.Player | null>(null);
     const isPlayingRef = useRef(false);
     const pendingPlayRef = useRef(false);
+    // User intent: play was requested and not paused/ended since. Survives the error that kills playback.
+    const playRequestedRef = useRef(false);
+    const resumeOnSwapRef = useRef(false);
     const [ready, setReady] = useState(false);
 
     const volumeRef = useRef(volume);
@@ -96,18 +107,21 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
       onPlayingChange,
       onDurationChange,
       onErrorMessage,
+      onPlayerError,
     });
     callbacksRef.current = {
       onTimeUpdate,
       onPlayingChange,
       onDurationChange,
       onErrorMessage,
+      onPlayerError,
     };
 
     useImperativeHandle(
       ref,
       () => ({
         play: () => {
+          playRequestedRef.current = true;
           if (playerRef.current && typeof playerRef.current.playVideo === 'function') {
             pendingPlayRef.current = false;
             playerRef.current.playVideo();
@@ -116,6 +130,7 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
           }
         },
         pause: () => {
+          playRequestedRef.current = false;
           pendingPlayRef.current = false;
           playerRef.current?.pauseVideo();
         },
@@ -132,6 +147,9 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
         unMute: () => {
           playerRef.current?.unMute();
         },
+        armAutoplay: () => {
+          resumeOnSwapRef.current = true;
+        },
       }),
       []
     );
@@ -143,6 +161,8 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
       if (!videoId) {
         isPlayingRef.current = false;
         pendingPlayRef.current = false;
+        playRequestedRef.current = false;
+        resumeOnSwapRef.current = false;
         setReady(false);
         if (playerRef.current) {
           try {
@@ -169,9 +189,18 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
             playerRef.current = null;
           }
 
+          // Consumed per swap; a blocked mobile autoplay simply leaves the video cued (no error event).
+          const resume = resumeOnSwapRef.current;
+          resumeOnSwapRef.current = false;
+          playRequestedRef.current = resume;
+
           if (playerRef.current) {
             callbacksRef.current.onErrorMessage(null);
-            playerRef.current.cueVideoById(videoId, 0);
+            if (resume) {
+              playerRef.current.loadVideoById(videoId, 0);
+            } else {
+              playerRef.current.cueVideoById(videoId, 0);
+            }
             playerRef.current.setVolume(Math.max(0, Math.min(100, Math.round(volumeRef.current))));
             if (mutedRef.current || volumeRef.current === 0) {
               playerRef.current.mute();
@@ -180,6 +209,8 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
             }
             return;
           }
+
+          if (resume) pendingPlayRef.current = true;
 
           const mountEl = document.createElement('div');
           containerRef.current.innerHTML = '';
@@ -219,6 +250,9 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
               onStateChange: (ev) => {
                 if (!active) return;
                 const playing = ev.data === YTNS.PlayerState.PLAYING;
+                if (ev.data === YTNS.PlayerState.PAUSED || ev.data === YTNS.PlayerState.ENDED) {
+                  playRequestedRef.current = false;
+                }
                 isPlayingRef.current = playing;
                 callbacksRef.current.onPlayingChange(playing);
                 const dur = ev.target.getDuration();
@@ -227,13 +261,20 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
                   callbacksRef.current.onTimeUpdate(ev.target.getCurrentTime());
                 }
               },
-              onError: () => {
+              onError: (ev) => {
                 if (!active) return;
+                const wasPlaying = isPlayingRef.current || playRequestedRef.current;
+                playRequestedRef.current = false;
                 isPlayingRef.current = false;
                 callbacksRef.current.onPlayingChange(false);
-                callbacksRef.current.onErrorMessage(
-                  'Video YouTube tidak dapat diputar atau disematkan.'
-                );
+                const handler = callbacksRef.current.onPlayerError;
+                if (handler) {
+                  handler(Number(ev.data), wasPlaying);
+                } else {
+                  callbacksRef.current.onErrorMessage(
+                    'Video YouTube tidak dapat diputar atau disematkan.'
+                  );
+                }
               },
             },
           });

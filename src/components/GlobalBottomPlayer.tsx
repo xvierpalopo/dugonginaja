@@ -131,7 +131,7 @@ export default function GlobalBottomPlayer({
         y: 0,
         transition: { duration: 0.22, ease: EASE_OUT },
       }}
-      className={`fixed inset-x-0 z-40 transition-[bottom] duration-200 md:bottom-0 ${
+      className={`fixed inset-x-0 z-40 pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] transition-[bottom] duration-200 md:bottom-0 ${
         isStage
           ? 'bottom-0 pb-[env(safe-area-inset-bottom,0px)] md:pb-0'
           : 'bottom-16'

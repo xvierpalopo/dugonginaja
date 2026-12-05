@@ -58,7 +58,7 @@ export default function MobileSheet({
               if (info.offset.y > 90 || info.velocity.y > 500) onClose();
             }}
             onClick={(e) => e.stopPropagation()}
-            className={`fixed inset-x-0 bottom-0 z-50 max-h-[75dvh] overflow-y-auto overscroll-contain rounded-t-3xl border-t p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl backdrop-blur-2xl md:hidden ${
+            className={`fixed inset-x-0 bottom-0 z-50 max-h-[75dvh] overflow-y-auto overscroll-contain rounded-t-3xl border-t p-6 pl-[max(1.5rem,env(safe-area-inset-left))] pr-[max(1.5rem,env(safe-area-inset-right))] pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl backdrop-blur-2xl md:hidden ${
               isLight
                 ? 'border-[var(--border)] bg-[#FFFDF9]/95 text-[#071B2B]'
                 : 'border-white/15 bg-[#090A0F]/95 text-[#F8FAFC]'

@@ -358,7 +358,7 @@ export function MobileBottomNav({ mode, onChangeMode }: MobileBottomNavProps) {
     <nav
       aria-label="Navigasi Bawah"
       data-testid="mobile-bottom-nav"
-      className="fixed inset-x-0 bottom-0 z-40 h-16 border-t border-[var(--border)] bg-[#FFFDF9]/92 px-3 pb-[env(safe-area-inset-bottom,0px)] backdrop-blur-2xl md:hidden dark:border-white/10 dark:bg-[#090A0F]/90"
+      className="fixed inset-x-0 bottom-0 z-40 h-16 border-t border-[var(--border)] bg-[#FFFDF9]/92 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pb-[env(safe-area-inset-bottom,0px)] backdrop-blur-2xl md:hidden dark:border-white/10 dark:bg-[#090A0F]/90"
     >
       <LayoutGroup id="mobile-nav-tabs">
         <div className="mx-auto grid h-full max-w-md grid-cols-3 items-center gap-1.5">

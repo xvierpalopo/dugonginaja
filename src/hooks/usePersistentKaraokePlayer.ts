@@ -296,6 +296,9 @@ interface UsePersistentKaraokePlayerOptions {
   onRequestKaraokeStage?: () => void;
 }
 
+/** Embed-blocked videos skipped automatically before asking the user (best + 4 alternatives). */
+const YT_MAX_AUTO_FALLBACKS = 4;
+
 export function usePersistentKaraokePlayer({
   selectedLang,
   onSelectLang,
@@ -407,6 +410,19 @@ export function usePersistentKaraokePlayer({
   const [ytVisible, setYtVisible] = useState(false);
   const [ytError, setYtError] = useState<string | null>(null);
   const [ytStatus, setYtStatus] = useState<string | null>(null);
+  // Embed-fallback queue: ranked alternatives for the active video, tried in order when
+  // YouTube refuses to embed it (player errors 100/101/150).
+  const ytCandidatesRef = useRef<YouTubeSearchResult[]>([]);
+  const ytFailedIdsRef = useRef<Set<string>>(new Set());
+  const ytAutoFallbackCountRef = useRef(0);
+  const ytLazySearchAllowedRef = useRef(true);
+  const ytFallbackSeqRef = useRef(0);
+  const ytVideoIdRef = useRef(ytVideoId);
+  ytVideoIdRef.current = ytVideoId;
+  const trackMetaRef = useRef(trackMeta);
+  trackMetaRef.current = trackMeta;
+  const [ytSourceFailed, setYtSourceFailed] = useState(false);
+  const [ytFallbackNotice, setYtFallbackNotice] = useState<string | null>(null);
   const [resolvingLink, setResolvingLink] = useState(false);
   const [lyricsLoading, setLyricsLoading] = useState(false);
   const [lyricsSelectError, setLyricsSelectError] = useState<string | null>(null);
@@ -558,6 +574,133 @@ export function usePersistentKaraokePlayer({
     return () => clearInterval(interval);
   }, [syncSource, isPlaying]);
 
+  const resetYtFallback = useCallback(
+    (candidates: YouTubeSearchResult[] = [], allowLazySearch = true) => {
+      ytFallbackSeqRef.current += 1;
+      ytCandidatesRef.current = candidates;
+      ytFailedIdsRef.current = new Set();
+      ytAutoFallbackCountRef.current = 0;
+      ytLazySearchAllowedRef.current = allowLazySearch;
+      setYtSourceFailed(false);
+      setYtFallbackNotice(null);
+    },
+    []
+  );
+
+  // Fade the lightweight fallback notice once playback resumes (or after a few seconds).
+  useEffect(() => {
+    if (!ytFallbackNotice) return;
+    const timer = setTimeout(() => setYtFallbackNotice(null), isPlaying ? 1500 : 6000);
+    return () => clearTimeout(timer);
+  }, [ytFallbackNotice, isPlaying]);
+
+  /** Swaps the iframe to the next untried candidate. 'stale' = user moved to another track meanwhile. */
+  const advanceYtCandidate = useCallback(
+    async (message: string, resumePlayback: boolean): Promise<'applied' | 'none' | 'stale'> => {
+      const seq = ytFallbackSeqRef.current;
+      const pickNext = () =>
+        ytCandidatesRef.current.find(
+          (c) => !ytFailedIdsRef.current.has(c.videoId) && c.videoId !== ytVideoIdRef.current
+        );
+
+      let next = pickNext();
+      if (!next && ytLazySearchAllowedRef.current) {
+        // Queue exhausted (or never filled, e.g. popular cards): search once more by track metadata.
+        ytLazySearchAllowedRef.current = false;
+        const info = activeResolvedRef.current;
+        const meta = trackMetaRef.current;
+        const title = info?.title || meta.title;
+        if (title) {
+          setYtFallbackNotice('Mencari sumber audio lain...');
+          const match = await findClosestYouTubeTrack(
+            info?.artist || meta.artist,
+            title,
+            info?.durationSeconds || meta.lrcDurationSec || 0
+          );
+          if (seq !== ytFallbackSeqRef.current) return 'stale';
+          if (match) {
+            const known = new Set(ytCandidatesRef.current.map((c) => c.videoId));
+            ytCandidatesRef.current = [
+              ...ytCandidatesRef.current,
+              ...match.candidates.filter((c) => !known.has(c.videoId)),
+            ];
+          }
+          next = pickNext();
+        }
+      }
+      if (!next) return 'none';
+
+      setYtError(null);
+      setYtSourceFailed(false);
+      setYtFallbackNotice(message);
+      // Keep playing if the user was; if the browser blocks autoplay the video just stays cued.
+      if (resumePlayback) ytPlayerRef.current?.armAutoplay();
+      setSyncSource('youtube');
+      setYtVideoId(next.videoId);
+      setYtSourceUrl(`https://www.youtube.com/watch?v=${next.videoId}`);
+      setActiveVideoTitle(next.title);
+      setPlaybackTime(0);
+      timerBaseSecRef.current = 0;
+      ytDurationRef.current = next.durationSeconds;
+      if (next.durationSeconds > 0) setDurationSec(next.durationSeconds);
+      return 'applied';
+    },
+    []
+  );
+
+  const failYtSource = useCallback((message: string) => {
+    setYtFallbackNotice(null);
+    setYtSourceFailed(true);
+    setYtError(message);
+  }, []);
+
+  /** Called by the iframe host with the raw YT.PlayerError code. */
+  const handleYtPlayerError = useCallback(
+    (code: number, wasPlaying = false) => {
+      const failedId = ytVideoIdRef.current;
+      if (!failedId || ytFailedIdsRef.current.has(failedId)) return;
+      ytFailedIdsRef.current.add(failedId);
+      setIsPlaying(false);
+
+      const embedBlocked = code === 100 || code === 101 || code === 150;
+      if (embedBlocked) {
+        if (ytAutoFallbackCountRef.current < YT_MAX_AUTO_FALLBACKS) {
+          ytAutoFallbackCountRef.current += 1;
+          void advanceYtCandidate(
+            'Video diblokir embed, mencoba sumber audio lain...',
+            wasPlaying
+          ).then((outcome) => {
+            if (outcome === 'none') {
+              failYtSource('Semua sumber audio yang dicoba tidak bisa disematkan.');
+            }
+          });
+        } else {
+          failYtSource('Beberapa sumber audio tidak bisa disematkan.');
+        }
+        return;
+      }
+
+      failYtSource(
+        code === 2
+          ? 'Tautan video YouTube tidak valid.'
+          : code === 5
+            ? 'Pemutar YouTube mengalami gangguan. Coba sumber lain.'
+            : 'Video YouTube tidak dapat diputar.'
+      );
+    },
+    [advanceYtCandidate, failYtSource]
+  );
+
+  /** "Coba Sumber Lain": manual retry with the next untried candidate. */
+  const handleTryOtherYtSource = useCallback(async () => {
+    ytAutoFallbackCountRef.current = 0;
+    // Triggered by a button press (user gesture), so autoplay is expected to be allowed.
+    const outcome = await advanceYtCandidate('Mencoba sumber audio lain...', true);
+    if (outcome === 'none') {
+      failYtSource('Tidak ada sumber audio lain. Coba cari manual.');
+    }
+  }, [advanceYtCandidate, failYtSource]);
+
   const handleSmartFallbackToYouTube = useCallback(async () => {
     const info = activeResolvedRef.current;
     if (!info) return;
@@ -568,20 +711,22 @@ export function usePersistentKaraokePlayer({
       info.durationSeconds
     );
     if (match) {
+      const { best } = match;
+      resetYtFallback(match.candidates);
       setSyncSource('youtube');
-      setYtVideoId(match.videoId);
-      setYtSourceUrl(`https://www.youtube.com/watch?v=${match.videoId}`);
+      setYtVideoId(best.videoId);
+      setYtSourceUrl(`https://www.youtube.com/watch?v=${best.videoId}`);
       setYtVisible(false);
-      ytDurationRef.current = match.durationSeconds;
-      if (!info.durationSeconds && match.durationSeconds > 0) {
-        setDurationSec(match.durationSeconds);
+      ytDurationRef.current = best.durationSeconds;
+      if (!info.durationSeconds && best.durationSeconds > 0) {
+        setDurationSec(best.durationSeconds);
       }
       setYtStatus(null);
     } else {
       setSyncSource('timer');
       setYtStatus('Audio otomatis belum ditemukan. Anda tetap bisa bernyanyi dengan timer.');
     }
-  }, []);
+  }, [resetYtFallback]);
 
   const smartPlayer = useSmartAudioPlayer({
     isSpotifyConnected,
@@ -725,6 +870,8 @@ export function usePersistentKaraokePlayer({
         queueItems?: QueueTrackItem[];
         rawSearchQuery?: string;
         lang?: SourceLanguageSelection;
+        /** Other ranked results (e.g. the search list); used as fallback if this video can't be embedded. */
+        candidates?: YouTubeSearchResult[];
       }
     ) => {
       stopAllPlayback();
@@ -742,6 +889,10 @@ export function usePersistentKaraokePlayer({
       }
       setSyncSource('youtube');
       setYtError(null);
+      resetYtFallback([
+        item,
+        ...(opts?.candidates ?? []).filter((c) => c.videoId !== item.videoId),
+      ]);
       setLyricsSelectError(null);
       setYtSourceUrl(`https://www.youtube.com/watch?v=${item.videoId}`);
       setYtVideoId(item.videoId);
@@ -875,7 +1026,14 @@ export function usePersistentKaraokePlayer({
         }
       }
     },
-    [stopAllPlayback, audioUrl, onSelectLang, onRequestKaraokeStage, handleSelectLrclibTrack]
+    [
+      stopAllPlayback,
+      audioUrl,
+      onSelectLang,
+      onRequestKaraokeStage,
+      handleSelectLrclibTrack,
+      resetYtFallback,
+    ]
   );
 
   const fetchAndApplyLyricsForMeta = useCallback(
@@ -1033,16 +1191,18 @@ export function usePersistentKaraokePlayer({
           );
           if (resolveSeqRef.current !== resolveSeq) return;
           if (ytMatch) {
+            const { best } = ytMatch;
             streamLocked = true;
-            resolvedYtVideoId = ytMatch.videoId;
+            resolvedYtVideoId = best.videoId;
+            resetYtFallback(ytMatch.candidates);
             setSyncSource('youtube');
-            setYtVideoId(ytMatch.videoId);
-            setYtSourceUrl(`https://www.youtube.com/watch?v=${ytMatch.videoId}`);
+            setYtVideoId(best.videoId);
+            setYtSourceUrl(`https://www.youtube.com/watch?v=${best.videoId}`);
             setYtVisible(false);
-            setActiveVideoTitle(ytMatch.title);
-            ytDurationRef.current = ytMatch.durationSeconds;
-            if (!resolved.durationSeconds && ytMatch.durationSeconds > 0) {
-              setDurationSec(ytMatch.durationSeconds);
+            setActiveVideoTitle(best.title);
+            ytDurationRef.current = best.durationSeconds;
+            if (!resolved.durationSeconds && best.durationSeconds > 0) {
+              setDurationSec(best.durationSeconds);
             }
           } else {
             setSyncSource('timer');
@@ -1083,6 +1243,7 @@ export function usePersistentKaraokePlayer({
       onRequestKaraokeStage,
       fetchAndApplyLyricsForMeta,
       smartPlayer,
+      resetYtFallback,
     ]
   );
 
@@ -1381,6 +1542,8 @@ export function usePersistentKaraokePlayer({
       setAudioFileName(null);
       setSyncSource('youtube');
       setYtError(null);
+      // Pasted link = the exact video the user wants; never substitute another song.
+      resetYtFallback([], false);
       setYtSourceUrl(rawInput.trim());
       setYtVideoId(id);
       setYtVisible(false);
@@ -1392,7 +1555,7 @@ export function usePersistentKaraokePlayer({
       ytDurationRef.current = 0;
       autoFetchLyricsForYouTube(id);
     },
-    [stopAllPlayback, audioUrl, autoFetchLyricsForYouTube]
+    [stopAllPlayback, audioUrl, autoFetchLyricsForYouTube, resetYtFallback]
   );
 
   const handleLoadDemo = useCallback(
@@ -1488,13 +1651,14 @@ export function usePersistentKaraokePlayer({
     if (restoredHistory.youtubeUrl) {
       const vid = extractYouTubeVideoId(restoredHistory.youtubeUrl);
       if (vid) {
+        resetYtFallback([], false);
         setSyncSource('youtube');
         setYtSourceUrl(restoredHistory.youtubeUrl);
         setYtVideoId(vid);
         setYtVisible(false);
       }
     }
-  }, [restoredHistory, loadRawLyrics]);
+  }, [restoredHistory, loadRawLyrics, resetYtFallback]);
 
   // Auto-save Karaoke track to Riwayat
   useEffect(() => {
@@ -1854,6 +2018,10 @@ export function usePersistentKaraokePlayer({
     setYtVisible,
     ytError,
     setYtError,
+    ytSourceFailed,
+    ytFallbackNotice,
+    handleYtPlayerError,
+    handleTryOtherYtSource,
     ytStatus,
     setYtStatus,
     resolvingLink,
