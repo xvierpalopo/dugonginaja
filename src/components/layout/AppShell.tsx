@@ -4,6 +4,8 @@ import { useCallback, useEffect, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { usePathname, useRouter } from 'next/navigation';
 import { LayoutGroup } from 'framer-motion';
+import { cleanupLegacyAssetStores } from '@/lib/asset-cache';
+import { getEngineState } from '@/lib/engine-state';
 import type { HistoryItem } from '@/lib/history';
 import { ACTIVE_TARGET_PROFILE } from '@/lib/languages';
 import {
@@ -14,13 +16,14 @@ import {
   modeFromPathname,
 } from '@/lib/routes';
 import { stopSpeech } from '@/lib/speech';
-import { warmPipelineViaWorker } from '@/lib/worker-client';
+import { resetEngine, warmPipelineViaWorker } from '@/lib/worker-client';
 import GlobalBottomPlayer from '../GlobalBottomPlayer';
 import { HistoryDrawer } from '../HistoryDrawer';
 import { useDocument } from '../providers/DocumentProvider';
 import { useKaraokePlayer } from '../providers/KaraokePlayerProvider';
 import { usePreferences } from '../providers/PreferencesProvider';
 import TopBar, { MobileBottomNav } from '../TopBar';
+import { StatusNotices } from './StatusNotices';
 
 // Always mounted (keeps its WebGL context) but never server-rendered.
 const InteractiveParticleField = dynamic(
@@ -76,6 +79,23 @@ export function AppShell({ children }: { children: ReactNode }) {
     if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
     }
+  }, []);
+
+  // Drop the storage of the old triple-cache design (the service worker does it too on activate; this covers dev / first load).
+  useEffect(() => {
+    cleanupLegacyAssetStores();
+  }, []);
+
+  // Back online after a network-caused engine failure: retry on our own instead of waiting for the button.
+  useEffect(() => {
+    const onOnline = () => {
+      const { phase, error } = getEngineState();
+      if (phase === 'error' && (error?.code === 'download' || error?.code === 'stalled')) {
+        resetEngine();
+      }
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
   }, []);
 
   // Moving to another page always silences text-to-speech.
@@ -141,6 +161,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         />
 
         {showTopBar ? <TopBar onFollowCurrentlyPlaying={handleFollowCurrentlyPlaying} /> : null}
+
+        {/* Offline notice + phonetic-engine download progress / recoverable error. Fixed, never grows the page. */}
+        <StatusNotices engineEnabled={inWorkArea} />
 
         {children}
 

@@ -1,6 +1,6 @@
 import type { InferenceSession } from 'onnxruntime-web';
 import { cachedFetchArrayBuffer } from '../asset-cache';
-import { resolveRuntimeUrl } from '../asset-url';
+import { loadOrt } from '../ml/ort-runtime';
 import { isAcronymCandidate } from '../ml/acronym-classifier';
 import entitiesJson from '../protected-entities.json';
 import type { SourceToken } from '../types';
@@ -51,11 +51,8 @@ async function getNerSession(): Promise<InferenceSession> {
     nerSessionPromise = (async () => {
       const [modelBuffer, ort] = await Promise.all([
         cachedFetchArrayBuffer('/models/entity_ner.onnx'),
-        import('onnxruntime-web'),
+        loadOrt(),
       ]);
-      ort.env.wasm.wasmPaths = resolveRuntimeUrl('/ort/');
-      ort.env.wasm.numThreads = 1;
-      ort.env.wasm.proxy = false;
       return ort.InferenceSession.create(new Uint8Array(modelBuffer), {
         executionProviders: ['wasm'],
       });
@@ -219,7 +216,7 @@ export async function detectProtectedWordIndices(
   }
 
   try {
-    const [session, ort] = await Promise.all([getNerSession(), import('onnxruntime-web')]);
+    const [session, ort] = await Promise.all([getNerSession(), loadOrt()]);
     const n = candidates.length;
     const flat = new Float32Array(n * 16);
     for (let i = 0; i < n; i++) {

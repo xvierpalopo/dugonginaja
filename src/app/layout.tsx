@@ -9,8 +9,12 @@ export const metadata: Metadata = {
     'Ubah lirik lagu dan teks bahasa asing menjadi panduan baca santai bahasa Indonesia langsung di peramban.',
   manifest: '/manifest.json',
   icons: {
-    icon: { url: '/logo.jpeg', type: 'image/jpeg' },
-    apple: '/logo.jpeg',
+    icon: [
+      { url: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/icon-512.png', sizes: '512x512', type: 'image/png' },
+    ],
+    // iOS fills transparency with black, so give it the opaque (padded) variant.
+    apple: { url: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png' },
   },
 };
 

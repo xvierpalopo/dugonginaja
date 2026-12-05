@@ -1,17 +1,50 @@
 {
+  "id": "/",
   "name": "DugonginAja",
   "short_name": "DugonginAja",
   "description": "Panduan baca lirik dan teks bahasa asing ke ejaan santai bahasa Indonesia langsung di peramban.",
+  "lang": "id",
+  "dir": "ltr",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#FFFDF9",
   "theme_color": "#090A0F",
+  "categories": ["music", "education", "utilities"],
   "icons": [
     {
-      "src": "/logo.jpeg",
-      "sizes": "512x512",
-      "type": "image/jpeg",
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Karaoke",
+      "short_name": "Karaoke",
+      "description": "Cari lagu dan nyanyi dengan lirik santai berbahasa Indonesia",
+      "url": "/karaoke",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Mode Teks",
+      "short_name": "Teks",
+      "description": "Tempel teks asing, dapatkan panduan baca santai",
+      "url": "/teks",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }

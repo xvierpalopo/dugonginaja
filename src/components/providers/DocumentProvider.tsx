@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { useEngineEpoch } from '@/hooks/useEngineState';
 import { applyCustomDictToParagraphs } from '@/lib/custom-dict';
 import { ACTIVE_TARGET_PROFILE } from '@/lib/languages';
 import type { ParagraphResult, PipelineResult } from '@/lib/types';
@@ -40,6 +41,9 @@ const DocumentContext = createContext<DocumentContextValue | null>(null);
 export function DocumentProvider({ children }: { children: ReactNode }) {
   const { selectedLang, protectEntities, readingStyle, convertEnglishInMixed, targetScript, customDict } =
     usePreferences();
+
+  // Bumps when the user resets a failed engine, so text typed while it was down is processed again.
+  const engineEpoch = useEngineEpoch();
 
   const [text, setText] = useState<string>('');
   const [result, setResult] = useState<PipelineResult>(EMPTY_RESULT);
@@ -76,7 +80,7 @@ export function DocumentProvider({ children }: { children: ReactNode }) {
     }, 100);
 
     return () => clearTimeout(timer);
-  }, [text, selectedLang, protectEntities, readingStyle, convertEnglishInMixed, targetScript]);
+  }, [text, selectedLang, protectEntities, readingStyle, convertEnglishInMixed, targetScript, engineEpoch]);
 
   const displayParagraphs = useMemo(
     () => applyCustomDictToParagraphs(result.paragraphs, customDict),

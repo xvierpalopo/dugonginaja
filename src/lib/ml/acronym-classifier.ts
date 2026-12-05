@@ -1,7 +1,7 @@
 import type { InferenceSession } from 'onnxruntime-web';
 import acronymDict from '../acronym-dict.json';
 import { cachedFetchArrayBuffer } from '../asset-cache';
-import { resolveRuntimeUrl } from '../asset-url';
+import { loadOrt } from './ort-runtime';
 import type { DetectedLanguageId } from '../types';
 
 const INITIALISM_SET = new Set<string>(acronymDict.initialisms);
@@ -247,11 +247,8 @@ async function getAcronymSession(): Promise<InferenceSession> {
     acronymSessionPromise = (async () => {
       const [modelBuffer, ort] = await Promise.all([
         cachedFetchArrayBuffer('/models/acronym_clf.onnx'),
-        import('onnxruntime-web'),
+        loadOrt(),
       ]);
-      ort.env.wasm.wasmPaths = resolveRuntimeUrl('/ort/');
-      ort.env.wasm.numThreads = 1;
-      ort.env.wasm.proxy = false;
       return ort.InferenceSession.create(new Uint8Array(modelBuffer), {
         executionProviders: ['wasm'],
       });
@@ -330,10 +327,7 @@ export async function classifyAcronymsBatch(
   }
 
   try {
-    const [session, ort] = await Promise.all([
-      getAcronymSession(),
-      import('onnxruntime-web'),
-    ]);
+    const [session, ort] = await Promise.all([getAcronymSession(), loadOrt()]);
     const n = mlQueue.length;
     const flat = new Float32Array(n * 32);
     for (let i = 0; i < n; i++) {

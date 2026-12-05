@@ -1,77 +1,50 @@
+import {
+  assetDisplayName,
+  beginAssetTransfer,
+  endAssetTransfer,
+  updateAssetTransfer,
+} from './asset-progress';
 import { resolveRuntimeUrl } from './asset-url';
 
-const ASSET_CACHE_NAME = 'dugonginaja-assets-v1';
-const IDB_NAME = 'dugonginaja-asset-db';
-const IDB_STORE = 'blobs';
-const IDB_VERSION = 1;
+/**
+ * The ONE Cache Storage bucket for heavy static assets (/models/, /ort/, /espeak/, /dict/).
+ * public/sw.js uses the very same name; keep both in sync when bumping the version.
+ */
+export const ASSET_CACHE_NAME = 'dugonginaja-assets-v2';
 
-let dbPromise: Promise<IDBDatabase | null> | null = null;
+/** Storage used by earlier releases. Removed on SW activate and again from the app (see below). */
+const LEGACY_CACHE_NAMES = ['dugonginaja-assets-v1', 'dugonginaja-v4'];
+const LEGACY_IDB_NAME = 'dugonginaja-asset-db';
 
-function openAssetDb(): Promise<IDBDatabase | null> {
-  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
-  if (!dbPromise) {
-    dbPromise = new Promise<IDBDatabase | null>((resolve) => {
-      try {
-        const req = indexedDB.open(IDB_NAME, IDB_VERSION);
-        req.onupgradeneeded = () => {
-          const db = req.result;
-          if (!db.objectStoreNames.contains(IDB_STORE)) {
-            db.createObjectStore(IDB_STORE);
-          }
-        };
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => resolve(null);
-        req.onblocked = () => resolve(null);
-      } catch {
-        resolve(null);
-      }
-    });
+/**
+ * Marks fetches made by this module. The service worker still serves them cache-first but leaves the
+ * write to us, so a 24 MB file is not stored twice on every first visit.
+ */
+export const ASSET_FETCH_HEADER = 'X-Dugongin-Asset';
+
+export class AssetDownloadError extends Error {
+  readonly asset: string;
+  readonly status: number | null;
+
+  constructor(url: string, status: number | null, cause?: unknown) {
+    const name = assetDisplayName(url);
+    super(
+      status !== null
+        ? `Gagal mengunduh ${name} (HTTP ${status}).`
+        : `Gagal mengunduh ${name}. Periksa koneksi internet.`
+    );
+    this.name = 'AssetDownloadError';
+    this.asset = name;
+    this.status = status;
+    if (cause !== undefined) this.cause = cause;
   }
-  return dbPromise;
-}
-
-async function readFromIdb(key: string): Promise<ArrayBuffer | null> {
-  const db = await openAssetDb();
-  if (!db) return null;
-  return new Promise<ArrayBuffer | null>((resolve) => {
-    try {
-      const tx = db.transaction(IDB_STORE, 'readonly');
-      const store = tx.objectStore(IDB_STORE);
-      const req = store.get(key);
-      req.onsuccess = () => {
-        const val = req.result;
-        resolve(val instanceof ArrayBuffer ? val : null);
-      };
-      req.onerror = () => resolve(null);
-    } catch {
-      resolve(null);
-    }
-  });
-}
-
-async function writeToIdb(key: string, buffer: ArrayBuffer): Promise<void> {
-  const db = await openAssetDb();
-  if (!db) return;
-  await new Promise<void>((resolve) => {
-    try {
-      const tx = db.transaction(IDB_STORE, 'readwrite');
-      const store = tx.objectStore(IDB_STORE);
-      store.put(buffer, key);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
-      tx.onabort = () => resolve();
-    } catch {
-      resolve();
-    }
-  });
 }
 
 async function readFromCacheStorage(url: string): Promise<Response | null> {
   if (typeof caches === 'undefined') return null;
   try {
     const cache = await caches.open(ASSET_CACHE_NAME);
-    const match = await cache.match(url);
-    return match ?? null;
+    return (await cache.match(url)) ?? null;
   } catch {
     return null;
   }
@@ -83,65 +56,106 @@ async function writeToCacheStorage(url: string, response: Response): Promise<voi
     const cache = await caches.open(ASSET_CACHE_NAME);
     await cache.put(url, response);
   } catch {
-    // Ignore quota or private-mode errors cleanly
+    // Quota exceeded or private mode: the asset just is not persisted.
   }
 }
 
+/** Reads a response body fully while reporting progress into the shared tracker. */
+async function readBodyWithProgress(res: Response, url: string): Promise<ArrayBuffer> {
+  const encoded = res.headers.get('content-encoding');
+  const lengthHeader = Number(res.headers.get('content-length') ?? 0);
+  // With content-encoding the header counts compressed bytes while the stream yields decoded ones,
+  // so the percentage would overshoot: report "unknown total" instead.
+  const total = !encoded || encoded === 'identity' ? lengthHeader : 0;
+  updateAssetTransfer(url, 0, total);
+
+  if (!res.body) {
+    const buf = await res.arrayBuffer();
+    updateAssetTransfer(url, buf.byteLength, buf.byteLength);
+    return buf;
+  }
+
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let received = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    received += value.byteLength;
+    updateAssetTransfer(url, received);
+  }
+
+  const out = new Uint8Array(received);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out.buffer;
+}
+
 /**
- * Fetches binary WASM/ONNX/G2P assets using Cache Storage first, then IndexedDB,
- * falling back to network fetch and persisting for zero-latency repeat visits.
+ * Fetches a binary asset: shared Cache Storage bucket first, network otherwise (then persisted there).
+ * Network transfers are reported through asset-progress from the moment the request starts, so waiting
+ * for a slow first byte also counts as "downloading" rather than "hung".
+ * Throws AssetDownloadError on any network or HTTP failure.
  */
 export async function cachedFetchArrayBuffer(pathOrUrl: string): Promise<ArrayBuffer> {
   const url = resolveRuntimeUrl(pathOrUrl);
 
   const cachedRes = await readFromCacheStorage(url);
-  if (cachedRes) {
-    return cachedRes.arrayBuffer();
-  }
+  if (cachedRes) return cachedRes.arrayBuffer();
 
-  const idbBuf = await readFromIdb(url);
-  if (idbBuf) {
-    return idbBuf;
+  beginAssetTransfer(url);
+  let buf: ArrayBuffer;
+  let persist: Promise<void> = Promise.resolve();
+  try {
+    const res = await fetch(url, { headers: { [ASSET_FETCH_HEADER]: '1' } });
+    if (!res.ok) throw new AssetDownloadError(url, res.status);
+    // Only complete 200s can be stored (Cache.put rejects 206 partials).
+    if (res.status === 200) persist = writeToCacheStorage(url, res.clone());
+    buf = await readBodyWithProgress(res, url);
+  } catch (err) {
+    throw err instanceof AssetDownloadError ? err : new AssetDownloadError(url, null, err);
+  } finally {
+    endAssetTransfer(url);
   }
-
-  const res = await fetch(url);
-  if (!res.ok) {
-    throw new Error(`Gagal memuat aset (${res.status}): ${url}`);
-  }
-
-  await writeToCacheStorage(url, res.clone());
-  const buf = await res.arrayBuffer();
-  void writeToIdb(url, buf.slice(0));
+  await persist;
   return buf;
 }
 
-/**
- * Fetches JSON dictionaries or model metadata using Cache Storage + IndexedDB persistence.
- */
+/** Fetches JSON dictionaries or model metadata through the same single cache bucket. */
 export async function cachedFetchJson<T>(pathOrUrl: string): Promise<T> {
   const buf = await cachedFetchArrayBuffer(pathOrUrl);
-  const text = new TextDecoder().decode(buf);
-  return JSON.parse(text) as T;
+  return JSON.parse(new TextDecoder().decode(buf)) as T;
 }
 
-/**
- * Silently warms small/immutable G2P assets into browser Cache Storage in background.
- */
-export async function prewarmAssetsInCache(urls: string[]): Promise<void> {
-  if (typeof fetch === 'undefined') return;
-  await Promise.all(
-    urls.map(async (u) => {
-      try {
-        const url = resolveRuntimeUrl(u);
-        const hit = await readFromCacheStorage(url);
-        if (hit) return;
-        const res = await fetch(url);
-        if (res.ok) {
-          await writeToCacheStorage(url, res);
-        }
-      } catch {
-        // Non-fatal background cache warm
-      }
-    })
-  );
+/** Deletes the IndexedDB database of the old triple-cache design. Never throws, never hangs. */
+function deleteLegacyIndexedDb(): Promise<void> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    try {
+      const req = indexedDB.deleteDatabase(LEGACY_IDB_NAME);
+      req.onsuccess = () => resolve();
+      req.onerror = () => resolve();
+      // Another tab still holds it open: it is deleted as soon as that tab lets go.
+      req.onblocked = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
+let legacyCleanupStarted = false;
+
+/** One-shot, fire-and-forget cleanup for contexts where the service worker has not activated (dev, first load). */
+export function cleanupLegacyAssetStores(): void {
+  if (legacyCleanupStarted) return;
+  legacyCleanupStarted = true;
+  void deleteLegacyIndexedDb();
+  if (typeof caches === 'undefined') return;
+  for (const name of LEGACY_CACHE_NAMES) {
+    caches.delete(name).catch(() => {});
+  }
 }

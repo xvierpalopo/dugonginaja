@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { FileText } from 'lucide-react';
 import { tokensToReadingLine } from '@/lib/export/subtitles';
+import { useEngineEpoch } from '@/hooks/useEngineState';
 import { runPhoneticPipelineViaWorker } from '@/lib/worker-client';
 import type { ReadingStyle, TargetScript } from '@/lib/types';
 
@@ -32,6 +33,7 @@ export function LyricsFallbackCard({
   onPaste,
 }: LyricsFallbackCardProps) {
   const [reading, setReading] = useState('');
+  const engineEpoch = useEngineEpoch();
 
   useEffect(() => {
     let cancelled = false;
@@ -52,7 +54,7 @@ export function LyricsFallbackCard({
     return () => {
       cancelled = true;
     };
-  }, [title, readingStyle, protectEntities, convertEnglishInMixed, targetScript]);
+  }, [title, readingStyle, protectEntities, convertEnglishInMixed, targetScript, engineEpoch]);
 
   return (
     <div

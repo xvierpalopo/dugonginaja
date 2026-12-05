@@ -1,3 +1,11 @@
+import { setAssetProgressListener } from './asset-progress';
+import {
+  EngineUnavailableError,
+  getEngineState,
+  patchEngineState,
+  type EngineErrorCode,
+  type EnginePhase,
+} from './engine-state';
 import { ACTIVE_TARGET_PROFILE } from './languages';
 import { runPhoneticPipeline, warmPipeline, type PipelineOptions } from './pipeline';
 import type {
@@ -6,7 +14,13 @@ import type {
   SourceLanguageSelection,
   TargetReaderProfile,
 } from './types';
-import type { PhoneticWorkerRequest, PhoneticWorkerResponse } from '../workers/phonetic.worker';
+import type {
+  PhoneticWorkerRequest,
+  PhoneticWorkerResponse,
+  WorkerPhase,
+} from '../workers/phonetic.worker';
+
+export { EngineUnavailableError } from './engine-state';
 
 interface PendingCall {
   resolve: (value: unknown) => void;
@@ -14,60 +28,257 @@ interface PendingCall {
   onStatus?: (patch: Partial<EngineStatus>) => void;
 }
 
+/*
+ * Watchdog. The main thread only trusts what the worker reports; the rules differ per phase:
+ *  - downloading: a *stall* rule. Every chunk that arrives is a progress event, so a 44 MB first download on a
+ *    slow phone is fine for as long as bytes keep coming. Only silence kills it, never total duration.
+ *  - inferring: a strict *hang* rule measured from the moment the run started. Each request is milliseconds
+ *    of work; if it is not answered within seconds the worker is stuck or was OOM-killed.
+ *  - initializing (compiling WASM, creating sessions): a looser hang rule, slow phones need seconds there.
+ * A request that waits in the worker's queue behind a download is never timed: the clock starts when the
+ * worker announces that phase.
+ */
+/** Download phase: no new bytes for this long = connection stalled. */
+const DOWNLOAD_STALL_MS = 25_000;
+/** Inference phase: strict. */
+const INFER_HANG_MS = 10_000;
+/** Model/WASM initialization phase. */
+const INIT_HANG_MS = 30_000;
+/** Before the worker's first message: its own script chunk may still be downloading. */
+const BOOT_STALL_MS = 30_000;
+const WATCHDOG_TICK_MS = 1000;
+
 let workerInstance: Worker | null = null;
-let workerFailed = false;
+let workerBooted = false;
+let reportedPhase: WorkerPhase = 'initializing';
+let reportedRequestId = 0;
+/** Last worker message of any kind (progress, status, answer). Drives the download stall rule. */
+let lastActivityAt = 0;
+/** When the current (phase, request) began. Drives the init/inference hang rules. */
+let phaseStartedAt = 0;
+let watchdogTimer: ReturnType<typeof setInterval> | null = null;
 let nextRequestId = 1;
+let lastWarm: { lang: SourceLanguageSelection; profile: TargetReaderProfile } | null = null;
 const pendingCalls = new Map<number, PendingCall>();
 
-function failWorker() {
-  workerFailed = true;
-  workerInstance?.terminate();
-  workerInstance = null;
-  for (const [, entry] of pendingCalls) {
-    entry.reject(new Error('Worker fallback'));
+let moduleWorkerSupport: boolean | null = null;
+
+/**
+ * Main-thread fallback exists ONLY for browsers that cannot run a module Worker at all.
+ * Network failures and hangs never end up here: running ONNX/eSpeak on the UI thread freezes phones.
+ */
+function supportsModuleWorker(): boolean {
+  if (moduleWorkerSupport !== null) return moduleWorkerSupport;
+  if (typeof window === 'undefined' || typeof Worker === 'undefined') {
+    moduleWorkerSupport = false;
+    return false;
   }
-  pendingCalls.clear();
+  // The `type` getter is only read by browsers that understand module workers; the invalid URL aborts
+  // construction right after option parsing, so no worker is ever spawned.
+  let supported = false;
+  const probe = {
+    get type() {
+      supported = true;
+      return 'module' as WorkerType;
+    },
+  } satisfies WorkerOptions;
+  try {
+    new Worker('blob://', probe).terminate();
+  } catch {
+    // expected: invalid URL
+  }
+  moduleWorkerSupport = supported;
+  return supported;
 }
 
-// A worker that is OOM-killed or stuck loading WASM on a low-end phone never replies; give up and use the main thread.
-// shortcut: fixed 20s ceiling (covers cold model load), tune if first-batch loads on slow phones need longer.
-const WORKER_HANG_MS = 20000;
+function markAlive(newPhase = false) {
+  const now = performance.now();
+  lastActivityAt = now;
+  if (newPhase) phaseStartedAt = now;
+}
 
-function getWorker(): Worker | null {
-  if (workerFailed || typeof window === 'undefined' || typeof Worker === 'undefined') {
-    return null;
+function terminateWorker() {
+  workerInstance?.terminate();
+  workerInstance = null;
+  workerBooted = false;
+  stopWatchdog();
+}
+
+function rejectAllPending(err: Error) {
+  const calls = [...pendingCalls.values()];
+  pendingCalls.clear();
+  for (const call of calls) call.reject(err);
+}
+
+/** Puts the engine in the recoverable error state. The user brings it back with `resetEngine()`. */
+function failEngine(code: EngineErrorCode, message: string, asset: string | null = null) {
+  if (getEngineState().phase === 'error') return;
+  terminateWorker();
+  patchEngineState({
+    phase: 'error',
+    error: { code, message, asset },
+    loadedBytes: 0,
+    totalBytes: 0,
+  });
+  rejectAllPending(new EngineUnavailableError(code, message, asset));
+}
+
+function stopWatchdog() {
+  if (watchdogTimer !== null) {
+    clearInterval(watchdogTimer);
+    watchdogTimer = null;
   }
-  if (!workerInstance) {
-    try {
-      workerInstance = new Worker(
-        new URL('../workers/phonetic.worker.ts', import.meta.url),
-        { type: 'module' }
-      );
-      workerInstance.onmessage = (event: MessageEvent<PhoneticWorkerResponse>) => {
-        const msg = event.data;
-        const entry = pendingCalls.get(msg.id);
-        if (!entry) return;
+}
 
-        if (msg.type === 'status') {
-          entry.onStatus?.(msg.patch);
-          return;
-        }
-        pendingCalls.delete(msg.id);
-        if (msg.type === 'warm_done') {
-          entry.resolve(undefined);
-        } else if (msg.type === 'infer_done') {
-          entry.resolve(msg.result);
-        } else if (msg.type === 'error') {
-          entry.reject(new Error(msg.message));
-        }
-      };
-      workerInstance.onerror = failWorker;
-    } catch {
-      workerFailed = true;
-      return null;
+function startWatchdog() {
+  if (watchdogTimer !== null) return;
+  watchdogTimer = setInterval(checkWatchdog, WATCHDOG_TICK_MS);
+}
+
+function checkWatchdog() {
+  if (pendingCalls.size === 0) {
+    stopWatchdog();
+    return;
+  }
+  const now = performance.now();
+
+  if (!workerBooted) {
+    if (now - lastActivityAt > BOOT_STALL_MS) {
+      failEngine('stalled', 'Mesin fonetik terlalu lama dimuat. Periksa koneksi internet lalu coba lagi.');
     }
+    return;
   }
-  return workerInstance;
+
+  if (reportedPhase === 'downloading') {
+    if (now - lastActivityAt > DOWNLOAD_STALL_MS) {
+      const { assetName } = getEngineState();
+      failEngine(
+        'stalled',
+        `Unduhan ${assetName ?? 'aset mesin fonetik'} macet karena koneksi lambat atau terputus.`,
+        assetName
+      );
+    }
+    return;
+  }
+
+  const limit = reportedPhase === 'inferring' ? INFER_HANG_MS : INIT_HANG_MS;
+  if (now - phaseStartedAt > limit) {
+    failEngine('hang', 'Mesin fonetik berhenti merespons. Coba muat ulang engine.');
+  }
+}
+
+function handleWorkerMessage(event: MessageEvent<PhoneticWorkerResponse>) {
+  const msg = event.data;
+
+  switch (msg.type) {
+    case 'boot':
+      workerBooted = true;
+      markAlive(true);
+      return;
+    case 'progress': {
+      markAlive(msg.phase !== reportedPhase || msg.id !== reportedRequestId);
+      reportedPhase = msg.phase;
+      reportedRequestId = msg.id;
+      if (getEngineState().phase === 'error') return;
+      patchEngineState({
+        phase: msg.phase as EnginePhase,
+        assetName: msg.assetName,
+        loadedBytes: msg.phase === 'downloading' ? msg.loadedBytes : 0,
+        totalBytes: msg.phase === 'downloading' ? msg.totalBytes : 0,
+      });
+      return;
+    }
+    case 'status':
+      markAlive();
+      pendingCalls.get(msg.id)?.onStatus?.(msg.patch);
+      return;
+  }
+  markAlive();
+
+  const entry = pendingCalls.get(msg.id);
+  if (msg.type === 'error' && (msg.kind === 'download' || msg.kind === 'init')) {
+    // The engine itself is broken: surface the recoverable error state instead of failing quietly.
+    failEngine(msg.kind, msg.message, msg.asset ?? null);
+    return;
+  }
+  if (!entry) return;
+  pendingCalls.delete(msg.id);
+
+  if (msg.type === 'warm_done') entry.resolve(undefined);
+  else if (msg.type === 'infer_done') entry.resolve(msg.result);
+  else if (msg.type === 'error') entry.reject(new Error(msg.message));
+}
+
+function ensureWorker(): Worker {
+  if (workerInstance) return workerInstance;
+
+  const worker = new Worker(new URL('../workers/phonetic.worker.ts', import.meta.url), {
+    type: 'module',
+  });
+  worker.onmessage = handleWorkerMessage;
+  worker.onerror = (event) => {
+    event.preventDefault();
+    failEngine('crashed', 'Mesin fonetik berhenti tiba-tiba. Coba muat ulang engine.');
+  };
+  worker.onmessageerror = () => {
+    failEngine('crashed', 'Mesin fonetik mengirim data yang tidak terbaca. Coba muat ulang engine.');
+  };
+
+  workerInstance = worker;
+  workerBooted = false;
+  reportedPhase = 'initializing';
+  reportedRequestId = 0;
+  markAlive(true);
+  patchEngineState({ phase: 'initializing', assetName: null, loadedBytes: 0, totalBytes: 0 });
+  return worker;
+}
+
+function engineUnavailable(): EngineUnavailableError | null {
+  const { phase, error } = getEngineState();
+  return phase === 'error' && error
+    ? new EngineUnavailableError(error.code, error.message, error.asset)
+    : null;
+}
+
+/** Sends one request and settles with the worker's answer. Rejects with EngineUnavailableError if the engine fails. */
+function callWorker<T>(
+  build: (id: number) => PhoneticWorkerRequest,
+  onStatus?: (patch: Partial<EngineStatus>) => void
+): Promise<T> {
+  const blocked = engineUnavailable();
+  if (blocked) return Promise.reject(blocked);
+
+  let worker: Worker;
+  try {
+    worker = ensureWorker();
+  } catch (err) {
+    failEngine('crashed', 'Mesin fonetik tidak bisa dijalankan di peramban ini.');
+    return Promise.reject(err instanceof Error ? err : new Error('Worker gagal dibuat.'));
+  }
+
+  const id = nextRequestId++;
+  return new Promise<T>((resolve, reject) => {
+    // An idle worker's old timestamps say nothing about this request: start both clocks fresh.
+    if (pendingCalls.size === 0) {
+      reportedPhase = 'initializing';
+      markAlive(true);
+    }
+    pendingCalls.set(id, { resolve: resolve as (value: unknown) => void, reject, onStatus });
+    startWatchdog();
+    worker.postMessage(build(id));
+  });
+}
+
+/** Main-thread path (browsers without module Workers): mirror download progress into the shared state. */
+function bindMainThreadProgress() {
+  setAssetProgressListener((snapshot) => {
+    patchEngineState({
+      phase: snapshot.active > 0 ? 'downloading' : 'initializing',
+      assetName: snapshot.assetName,
+      loadedBytes: snapshot.loadedBytes,
+      totalBytes: snapshot.totalBytes,
+    });
+  });
 }
 
 export async function warmPipelineViaWorker(
@@ -75,30 +286,23 @@ export async function warmPipelineViaWorker(
   onStatus: (patch: Partial<EngineStatus>) => void,
   profile: TargetReaderProfile = ACTIVE_TARGET_PROFILE
 ): Promise<void> {
-  const worker = getWorker();
-  if (!worker) {
-    return warmPipeline(lang, onStatus, profile);
+  lastWarm = { lang, profile };
+
+  if (!supportsModuleWorker()) {
+    bindMainThreadProgress();
+    patchEngineState({ phase: 'initializing' });
+    try {
+      await warmPipeline(lang, onStatus, profile);
+    } finally {
+      patchEngineState({ phase: 'ready', loadedBytes: 0, totalBytes: 0 });
+    }
+    return;
   }
 
-  const id = nextRequestId++;
-  try {
-    await new Promise<void>((resolve, reject) => {
-      pendingCalls.set(id, {
-        resolve: () => resolve(),
-        reject,
-        onStatus,
-      });
-      worker.postMessage({
-        id,
-        type: 'warm',
-        lang,
-        profile,
-      } satisfies PhoneticWorkerRequest);
-    });
-  } catch {
-    // Transparent main-thread fallback if worker bundle is blocked in an older environment
-    return warmPipeline(lang, onStatus, profile);
-  }
+  await callWorker<void>(
+    (id) => ({ id, type: 'warm', lang, profile }) satisfies PhoneticWorkerRequest,
+    onStatus
+  );
 }
 
 export async function runPhoneticPipelineViaWorker(
@@ -106,35 +310,39 @@ export async function runPhoneticPipelineViaWorker(
   lang: SourceLanguageSelection,
   options: PipelineOptions = {}
 ): Promise<PipelineResult> {
-  const worker = getWorker();
-  if (!worker) {
+  if (!supportsModuleWorker()) {
     return runPhoneticPipeline(text, lang, options);
   }
 
-  const id = nextRequestId++;
-  try {
-    return await new Promise<PipelineResult>((resolve, reject) => {
-      const hangTimer = setTimeout(failWorker, WORKER_HANG_MS);
-      pendingCalls.set(id, {
-        resolve: (val) => {
-          clearTimeout(hangTimer);
-          resolve(val as PipelineResult);
-        },
-        reject: (err) => {
-          clearTimeout(hangTimer);
-          reject(err);
-        },
-      });
-      worker.postMessage({
+  return callWorker<PipelineResult>(
+    (id) =>
+      ({
         id,
         type: 'infer',
         text,
         lang,
         ...(options.targetScript ? { targetScript: options.targetScript } : {}),
         options,
-      } satisfies PhoneticWorkerRequest);
-    });
-  } catch {
-    return runPhoneticPipeline(text, lang, options);
+      }) satisfies PhoneticWorkerRequest
+  );
+}
+
+/**
+ * "Coba Muat Ulang Engine": throws away the current worker (and everything it half-loaded),
+ * clears the error, bumps `epoch` so consumers re-run dropped work, and warms a fresh worker.
+ */
+export function resetEngine(): void {
+  terminateWorker();
+  rejectAllPending(new EngineUnavailableError('reset', 'Mesin fonetik dimuat ulang.'));
+  patchEngineState({
+    phase: 'idle',
+    error: null,
+    assetName: null,
+    loadedBytes: 0,
+    totalBytes: 0,
+    epoch: getEngineState().epoch + 1,
+  });
+  if (lastWarm) {
+    void warmPipelineViaWorker(lastWarm.lang, () => {}, lastWarm.profile).catch(() => {});
   }
 }

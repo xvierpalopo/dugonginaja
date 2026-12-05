@@ -1,6 +1,5 @@
 import type { InferenceSession } from 'onnxruntime-web';
 import { cachedFetchArrayBuffer, cachedFetchJson } from '../asset-cache';
-import { resolveRuntimeUrl } from '../asset-url';
 import { ACTIVE_TARGET_PROFILE } from '../languages';
 import type {
   DetectedLanguageId,
@@ -9,6 +8,7 @@ import type {
   TargetReaderProfile,
 } from '../types';
 import { parseIpaWord, type ParsedPhonemeToken } from './ipa-parser';
+import { loadOrt } from './ort-runtime';
 
 export interface PhonemeMeta {
   version: string;
@@ -44,13 +44,8 @@ export async function loadOnnxModel(
     const [meta, modelBuffer, ort] = await Promise.all([
       cachedFetchJson<PhonemeMeta>(profile.metaUrl),
       cachedFetchArrayBuffer(profile.modelUrl),
-      import('onnxruntime-web'),
+      loadOrt(),
     ]);
-
-    // Configure single-threaded WASM so Vercel deploys require zero COOP/COEP headers
-    ort.env.wasm.wasmPaths = resolveRuntimeUrl('/ort/');
-    ort.env.wasm.numThreads = 1;
-    ort.env.wasm.proxy = false;
 
     const session = await ort.InferenceSession.create(new Uint8Array(modelBuffer), {
       executionProviders: ['wasm'],
@@ -92,7 +87,7 @@ export async function inferPhonemesBatch(
   profile: TargetReaderProfile = ACTIVE_TARGET_PROFILE
 ): Promise<PhonemePrediction[][]> {
   const { meta, session, sortedPhonemeKeys, vowelSet, langToId } = await loadOnnxModel(profile);
-  const ort = await import('onnxruntime-web');
+  const ort = await loadOrt();
 
   const parsedPerWord: { tokens: ParsedPhonemeToken[]; langIdx: bigint }[] = ipaItems.map(
     (item) => {

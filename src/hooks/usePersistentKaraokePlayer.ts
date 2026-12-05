@@ -6,6 +6,7 @@ import {
   findClosestYouTubeTrack,
   useSmartAudioPlayer,
 } from '@/hooks/useSmartAudioPlayer';
+import { useEngineEpoch } from '@/hooks/useEngineState';
 import { applyCustomDictToTokens, type CustomDictMap } from '@/lib/custom-dict';
 import {
   buildFavoriteTrackKey,
@@ -31,6 +32,7 @@ import {
 } from '@/lib/lyrics/samples';
 import { cleanYouTubeTitle } from '@/lib/lyrics/youtube-title';
 import { isMobileClient, lyricWaitMs } from '@/lib/mobile';
+import { describeNetworkError } from '@/lib/network-errors';
 import type {
   KaraokeSyncSource,
   LrclibTrack,
@@ -224,9 +226,7 @@ export async function fetchLyricsResilient(
     }
     serverErrorMsg = timedOut
       ? 'Koneksi lambat'
-      : err instanceof Error
-        ? err.message
-        : 'Koneksi ke proksi server gagal';
+      : describeNetworkError(err, 'Koneksi ke proksi server gagal');
   } finally {
     clearTimeout(timeoutId);
     opts?.signal?.removeEventListener('abort', forwardCallerAbort);
@@ -428,6 +428,8 @@ export function usePersistentKaraokePlayer({
   const [resolvingLink, setResolvingLink] = useState(false);
   const [lyricsLoading, setLyricsLoading] = useState(false);
   const [lyricsSelectError, setLyricsSelectError] = useState<string | null>(null);
+  /** Set when a lyrics lookup failed because of the network; `run` repeats just that lookup (no playback reset). */
+  const [lyricsRetry, setLyricsRetry] = useState<{ message: string; run: () => void } | null>(null);
 
   const ytDurationRef = useRef<number>(initialDemo.durationSec);
   const resolveSeqRef = useRef<number>(0);
@@ -488,6 +490,9 @@ export function usePersistentKaraokePlayer({
     };
   }, [audioUrl]);
 
+  // Bumps when the user resets a failed phonetic engine: lyrics that could not be processed run again.
+  const engineEpoch = useEngineEpoch();
+
   // Process phonetic batches
   useEffect(() => {
     const cancelToken: BatchCancelToken = { cancelled: false };
@@ -528,7 +533,7 @@ export function usePersistentKaraokePlayer({
     return () => {
       cancelToken.cancelled = true;
     };
-  }, [parsedLines, selectedLang, protectEntities, readingStyle, convertEnglishInMixed, targetScript]);
+  }, [parsedLines, selectedLang, protectEntities, readingStyle, convertEnglishInMixed, targetScript, engineEpoch]);
 
   // Timer RAF loop
   useEffect(() => {
@@ -945,79 +950,86 @@ export function usePersistentKaraokePlayer({
         });
       }
 
-      setYtStatus(`Mencari lirik "${primaryQuery}"...`);
-      setLyricsLoading(true);
-      setVersionMatches([]);
-      setParsedLines([]);
-      setRawLyricsText('');
-      const resolveSeq = ++resolveSeqRef.current;
-      const fallbackTimer = setTimeout(() => {
-        if (resolveSeqRef.current !== resolveSeq) return;
-        setLyricsLoading(false);
-      }, lyricWaitMs() + 500);
+      const lookupLyrics = async () => {
+        setLyricsRetry(null);
+        setYtStatus(`Mencari lirik "${primaryQuery}"...`);
+        setLyricsLoading(true);
+        setVersionMatches([]);
+        setParsedLines([]);
+        setRawLyricsText('');
+        const resolveSeq = ++resolveSeqRef.current;
+        const fallbackTimer = setTimeout(() => {
+          if (resolveSeqRef.current !== resolveSeq) return;
+          setLyricsLoading(false);
+        }, lyricWaitMs() + 500);
 
-      try {
-        let outcome = await fetchLyricsResilient(primaryQuery, {
-          artistGuess: targetArtist,
-          titleGuess: targetTitle,
-          durationSec: item.durationSeconds || undefined,
-          videoId: item.videoId,
-        });
-        if (resolveSeqRef.current !== resolveSeq) return;
-
-        const rawQ = (opts?.rawSearchQuery ?? '').trim();
-        if (
-          outcome.tracks.length === 0 &&
-          rawQ &&
-          rawQ.toLowerCase() !== primaryQuery.toLowerCase()
-        ) {
-          outcome = await fetchLyricsResilient(rawQ, {
+        try {
+          let outcome = await fetchLyricsResilient(primaryQuery, {
             artistGuess: targetArtist,
             titleGuess: targetTitle,
             durationSec: item.durationSeconds || undefined,
             videoId: item.videoId,
           });
           if (resolveSeqRef.current !== resolveSeq) return;
-        }
 
-        if (outcome.tracks.length === 0) {
-          setVersionMatches([]);
-          setParsedLines([]);
-          setRawLyricsText('');
-          setYtStatus(
-            outcome.error ??
-              `Lirik untuk "${targetTitle}" belum ditemukan. Anda tetap bisa memutar audio atau tempel lirik manual.`
+          const rawQ = (opts?.rawSearchQuery ?? '').trim();
+          if (
+            outcome.tracks.length === 0 &&
+            rawQ &&
+            rawQ.toLowerCase() !== primaryQuery.toLowerCase()
+          ) {
+            outcome = await fetchLyricsResilient(rawQ, {
+              artistGuess: targetArtist,
+              titleGuess: targetTitle,
+              durationSec: item.durationSeconds || undefined,
+              videoId: item.videoId,
+            });
+            if (resolveSeqRef.current !== resolveSeq) return;
+          }
+
+          if (outcome.tracks.length === 0) {
+            setVersionMatches([]);
+            setParsedLines([]);
+            setRawLyricsText('');
+            setYtStatus(
+              outcome.error ??
+                `Lirik untuk "${targetTitle}" belum ditemukan. Anda tetap bisa memutar audio atau tempel lirik manual.`
+            );
+            if (outcome.error) setLyricsRetry({ message: outcome.error, run: lookupLyrics });
+            return;
+          }
+
+          const sorted = [...outcome.tracks].sort(
+            (a, b) =>
+              scoreTrackMatch(
+                b,
+                targetTitle,
+                targetArtist,
+                item.durationSeconds || undefined
+              ) -
+              scoreTrackMatch(
+                a,
+                targetTitle,
+                targetArtist,
+                item.durationSeconds || undefined
+              )
           );
-          return;
+          handleSelectLrclibTrack(sorted[0], sorted, true);
+          setYtStatus(null);
+        } catch {
+          if (resolveSeqRef.current === resolveSeq) {
+            const message = 'Gagal mencari lirik untuk video ini. Coba tempel lirik manual.';
+            setYtStatus(message);
+            setLyricsRetry({ message, run: lookupLyrics });
+          }
+        } finally {
+          clearTimeout(fallbackTimer);
+          if (resolveSeqRef.current === resolveSeq) {
+            setLyricsLoading(false);
+          }
         }
-
-        const sorted = [...outcome.tracks].sort(
-          (a, b) =>
-            scoreTrackMatch(
-              b,
-              targetTitle,
-              targetArtist,
-              item.durationSeconds || undefined
-            ) -
-            scoreTrackMatch(
-              a,
-              targetTitle,
-              targetArtist,
-              item.durationSeconds || undefined
-            )
-        );
-        handleSelectLrclibTrack(sorted[0], sorted, true);
-        setYtStatus(null);
-      } catch {
-        if (resolveSeqRef.current === resolveSeq) {
-          setYtStatus('Gagal mencari lirik untuk video ini. Coba tempel lirik manual.');
-        }
-      } finally {
-        clearTimeout(fallbackTimer);
-        if (resolveSeqRef.current === resolveSeq) {
-          setLyricsLoading(false);
-        }
-      }
+      };
+      await lookupLyrics();
     },
     [
       stopAllPlayback,
@@ -1239,7 +1251,14 @@ export function usePersistentKaraokePlayer({
     ]
   );
 
-  const handleResolveMusicUrl = useCallback(
+  const handleRetryLyrics = useCallback(() => {
+    if (!lyricsRetry) return;
+    const { run } = lyricsRetry;
+    setLyricsRetry(null);
+    run();
+  }, [lyricsRetry]);
+
+  const handleResolveMusicUrl: (rawUrl: string) => Promise<void> = useCallback(
     async (rawUrl: string) => {
       const detected = detectMusicPlatformUrl(rawUrl);
       if (!detected) return;
@@ -1248,6 +1267,7 @@ export function usePersistentKaraokePlayer({
       onRequestKaraokeStage?.();
       setYtError(null);
       setLyricsSelectError(null);
+      setLyricsRetry(null);
       setYtStatus(
         detected.provider === 'spotify'
           ? 'Membaca tautan Spotify...'
@@ -1273,7 +1293,9 @@ export function usePersistentKaraokePlayer({
           spotifyUri: data.spotifyUri,
         });
       } catch {
-        setYtStatus('Gagal membaca tautan lagu. Periksa koneksi lalu coba lagi.');
+        const message = 'Gagal membaca tautan lagu. Periksa koneksi lalu coba lagi.';
+        setYtStatus(message);
+        setLyricsRetry({ message, run: () => void handleResolveMusicUrl(rawUrl) });
       } finally {
         setResolvingLink(false);
       }
@@ -1437,83 +1459,91 @@ export function usePersistentKaraokePlayer({
 
   const autoFetchLyricsForYouTube = useCallback(
     async (videoId: string) => {
+      const attempt = async () => {
+        setLyricsRetry(null);
       setYtStatus('Mengambil info lagu...');
-      setLyricsLoading(true);
-      setVersionMatches([]);
-      setParsedLines([]);
-      setRawLyricsText('');
-      try {
-        const metaRes = await fetch(
-          `/api/youtube/meta?videoId=${encodeURIComponent(videoId)}`
-        );
-        if (!metaRes.ok) {
-          setYtStatus('Video siap. Cari judul lagu di atas jika lirik belum muncul.');
-          return;
-        }
-        const meta = (await metaRes.json()) as {
-          title?: string;
-          cleanedQuery: string;
-          cleanedTitle: string;
-          artistGuess: string;
-          titleGuess: string;
-        };
-
-        const query = meta.cleanedQuery || meta.cleanedTitle;
-        if (meta.title) {
-          setActiveVideoTitle(meta.title);
-        }
-        if (!query && !videoId) {
-          setYtStatus('Video siap. Cari judul lagu di atas.');
-          return;
-        }
-
-        setTrackMeta((prev) => ({
-          ...prev,
-          title: meta.titleGuess || meta.cleanedTitle || prev.title,
-          artist: meta.artistGuess || 'YouTube',
-          artworkUrl:
-            prev.artworkUrl ?? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
-        }));
-        setYtStatus(`Mencari lirik "${query || videoId}"...`);
-
-        const outcome = await fetchLyricsResilient(query, {
-          artistGuess: meta.artistGuess,
-          titleGuess: meta.titleGuess || meta.cleanedTitle,
-          durationSec: ytDurationRef.current || undefined,
-          videoId,
-        });
-
-        if (outcome.tracks.length === 0) {
-          setYtStatus(
-            outcome.error ??
-              `Lirik untuk "${query}" belum ditemukan. Coba tempel lirik di Pengaturan.`
+        setLyricsLoading(true);
+        setVersionMatches([]);
+        setParsedLines([]);
+        setRawLyricsText('');
+        try {
+          const metaRes = await fetch(
+            `/api/youtube/meta?videoId=${encodeURIComponent(videoId)}`
           );
-          return;
+          if (!metaRes.ok) {
+            setYtStatus('Video siap. Cari judul lagu di atas jika lirik belum muncul.');
+            return;
+          }
+          const meta = (await metaRes.json()) as {
+            title?: string;
+            cleanedQuery: string;
+            cleanedTitle: string;
+            artistGuess: string;
+            titleGuess: string;
+          };
+
+          const query = meta.cleanedQuery || meta.cleanedTitle;
+          if (meta.title) {
+            setActiveVideoTitle(meta.title);
+          }
+          if (!query && !videoId) {
+            setYtStatus('Video siap. Cari judul lagu di atas.');
+            return;
+          }
+
+          setTrackMeta((prev) => ({
+            ...prev,
+            title: meta.titleGuess || meta.cleanedTitle || prev.title,
+            artist: meta.artistGuess || 'YouTube',
+            artworkUrl:
+              prev.artworkUrl ?? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+          }));
+          setYtStatus(`Mencari lirik "${query || videoId}"...`);
+
+          const outcome = await fetchLyricsResilient(query, {
+            artistGuess: meta.artistGuess,
+            titleGuess: meta.titleGuess || meta.cleanedTitle,
+            durationSec: ytDurationRef.current || undefined,
+            videoId,
+          });
+
+          if (outcome.tracks.length === 0) {
+            setYtStatus(
+              outcome.error ??
+                `Lirik untuk "${query}" belum ditemukan. Coba tempel lirik di Pengaturan.`
+            );
+            if (outcome.error) setLyricsRetry({ message: outcome.error, run: attempt });
+            return;
+          }
+
+          const sorted = [...outcome.tracks].sort(
+            (a, b) =>
+              scoreTrackMatch(
+                b,
+                meta.titleGuess || meta.cleanedTitle,
+                meta.artistGuess,
+                ytDurationRef.current || undefined
+              ) -
+              scoreTrackMatch(
+                a,
+                meta.titleGuess || meta.cleanedTitle,
+                meta.artistGuess,
+                ytDurationRef.current || undefined
+              )
+          );
+
+          handleSelectLrclibTrack(sorted[0], sorted, true);
+          setYtStatus(null);
+        } catch {
+          const message = 'Gagal mengambil lirik otomatis dari tautan YouTube.';
+        setYtStatus(message);
+        setLyricsRetry({ message, run: attempt });
+        } finally {
+          setLyricsLoading(false);
         }
-
-        const sorted = [...outcome.tracks].sort(
-          (a, b) =>
-            scoreTrackMatch(
-              b,
-              meta.titleGuess || meta.cleanedTitle,
-              meta.artistGuess,
-              ytDurationRef.current || undefined
-            ) -
-            scoreTrackMatch(
-              a,
-              meta.titleGuess || meta.cleanedTitle,
-              meta.artistGuess,
-              ytDurationRef.current || undefined
-            )
-        );
-
-        handleSelectLrclibTrack(sorted[0], sorted, true);
-        setYtStatus(null);
-      } catch {
-        setYtStatus('Gagal mengambil lirik otomatis dari tautan YouTube.');
-      } finally {
-        setLyricsLoading(false);
-      }
+    
+      };
+      await attempt();
     },
     [handleSelectLrclibTrack]
   );
@@ -2019,6 +2049,8 @@ export function usePersistentKaraokePlayer({
     lyricsLoading,
     lyricsSelectError,
     setLyricsSelectError,
+    lyricsRetry,
+    handleRetryLyrics,
     ytDurationRef,
     queue,
     setQueue,

@@ -1,3 +1,5 @@
+import { AssetDownloadError } from '../lib/asset-cache';
+import { getAssetProgressSnapshot, setAssetProgressListener } from '../lib/asset-progress';
 import { runPhoneticPipeline, warmPipeline, type PipelineOptions } from '../lib/pipeline';
 import type {
   EngineStatus,
@@ -24,7 +26,29 @@ export type PhoneticWorkerRequest =
       options?: PipelineOptions;
     };
 
+/** What the worker is busy with. `ready` = nothing queued. */
+export type WorkerPhase = 'downloading' | 'initializing' | 'inferring' | 'ready';
+
+/**
+ * - `download`: a static asset could not be fetched (offline / HTTP error / dropped connection).
+ * - `init`:     the engine failed to start for any other reason.
+ * - `pipeline`: one request failed on its own input; the engine itself is fine.
+ */
+export type WorkerErrorKind = 'download' | 'init' | 'pipeline';
+
 export type PhoneticWorkerResponse =
+  | {
+      id: number;
+      type: 'boot';
+    }
+  | {
+      id: number;
+      type: 'progress';
+      phase: WorkerPhase;
+      assetName: string | null;
+      loadedBytes: number;
+      totalBytes: number;
+    }
   | {
       id: number;
       type: 'status';
@@ -43,31 +67,57 @@ export type PhoneticWorkerResponse =
       id: number;
       type: 'error';
       message: string;
+      kind: WorkerErrorKind;
+      asset?: string;
     };
+
+function post(msg: PhoneticWorkerResponse) {
+  self.postMessage(msg);
+}
+
+let activeRequest: { id: number; type: PhoneticWorkerRequest['type'] } | null = null;
+let queuedCount = 0;
+
+/** Downloads in flight win; otherwise the phase is whatever the active request is doing. */
+function currentPhase(): WorkerPhase {
+  if (getAssetProgressSnapshot().active > 0) return 'downloading';
+  if (!activeRequest) return 'ready';
+  return activeRequest.type === 'warm' ? 'initializing' : 'inferring';
+}
+
+function reportProgress() {
+  const snapshot = getAssetProgressSnapshot();
+  post({
+    id: activeRequest?.id ?? 0,
+    type: 'progress',
+    phase: currentPhase(),
+    assetName: snapshot.assetName,
+    loadedBytes: snapshot.loadedBytes,
+    totalBytes: snapshot.totalBytes,
+  });
+}
+
+setAssetProgressListener(reportProgress);
 
 // Queue requests inside the worker so heavy WASM initialization never races
 let queue: Promise<void> = Promise.resolve();
 
 self.onmessage = (event: MessageEvent<PhoneticWorkerRequest>) => {
   const msg = event.data;
+  queuedCount += 1;
   queue = queue.then(async () => {
+    activeRequest = { id: msg.id, type: msg.type };
+    reportProgress();
     try {
       if (msg.type === 'warm') {
         await warmPipeline(
           msg.lang,
           (patch) => {
-            self.postMessage({
-              id: msg.id,
-              type: 'status',
-              patch,
-            } satisfies PhoneticWorkerResponse);
+            post({ id: msg.id, type: 'status', patch });
           },
           msg.profile
         );
-        self.postMessage({
-          id: msg.id,
-          type: 'warm_done',
-        } satisfies PhoneticWorkerResponse);
+        post({ id: msg.id, type: 'warm_done' });
         return;
       }
 
@@ -80,18 +130,25 @@ self.onmessage = (event: MessageEvent<PhoneticWorkerRequest>) => {
             : {}),
         };
         const result = await runPhoneticPipeline(msg.text, msg.lang, mergedOptions);
-        self.postMessage({
-          id: msg.id,
-          type: 'infer_done',
-          result,
-        } satisfies PhoneticWorkerResponse);
+        post({ id: msg.id, type: 'infer_done', result });
       }
     } catch (err) {
-      self.postMessage({
+      const isDownload = err instanceof AssetDownloadError;
+      post({
         id: msg.id,
         type: 'error',
         message: err instanceof Error ? err.message : 'Gagal memproses fonetik di worker.',
-      } satisfies PhoneticWorkerResponse);
+        kind: isDownload ? 'download' : msg.type === 'warm' ? 'init' : 'pipeline',
+        ...(isDownload ? { asset: err.asset } : {}),
+      });
+    } finally {
+      activeRequest = null;
+      queuedCount -= 1;
+      // Stay quiet while more work is queued: the next request announces its own phase.
+      if (queuedCount === 0) reportProgress();
     }
   });
 };
+
+// Lets the main thread tell "script still loading" apart from "script is up but busy".
+post({ id: 0, type: 'boot' });

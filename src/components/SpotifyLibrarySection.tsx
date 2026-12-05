@@ -28,7 +28,15 @@ import {
   startSpotifyLogin,
 } from '@/lib/spotify-auth';
 import type { SpotifyPlaylistItem, SpotifyTrackItem } from '@/lib/types';
+import { describeNetworkError, isNetworkFailure } from '@/lib/network-errors';
 import { LAYOUT_MORPH_TRANSITION } from './MotionPrimitives';
+
+/** Raw fetch failures ("Failed to fetch") become a readable Indonesian message; Spotify API errors already are. */
+function describeSpotifyError(err: unknown, fallback: string): string {
+  if (err instanceof SpotifyApiError) return err.message;
+  if (isNetworkFailure(err)) return describeNetworkError(err, fallback);
+  return err instanceof Error && err.message ? err.message : fallback;
+}
 
 type SpotifyLibTab = 'recent' | 'liked' | 'playlists';
 
@@ -67,11 +75,16 @@ export default function SpotifyLibrarySection({
   const [loadingMore, setLoadingMore] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [errorStatus, setErrorStatus] = useState<number | null>(null);
+  /** True when the failed request was "Muat lebih banyak", so Coba Lagi repeats that instead of reloading the tab. */
+  const [loadMoreFailed, setLoadMoreFailed] = useState(false);
+  /** Bumped by Coba Lagi to re-run the tab's initial load effect. */
+  const [reloadKey, setReloadKey] = useState(0);
   const openSeqRef = useRef(0);
 
   useEffect(() => {
     let active = true;
     setErrorMsg(null);
+    setLoadMoreFailed(false);
 
     const load = async () => {
       if (activeTab === 'recent' && recentTracks.length === 0) {
@@ -85,7 +98,7 @@ export default function SpotifyLibrarySection({
         } catch (err) {
           if (active) {
             setErrorMsg(
-              err instanceof Error ? err.message : 'Gagal memuat riwayat Spotify.'
+              describeSpotifyError(err, 'Gagal memuat riwayat Spotify.')
             );
           }
         } finally {
@@ -102,7 +115,7 @@ export default function SpotifyLibrarySection({
         } catch (err) {
           if (active) {
             setErrorMsg(
-              err instanceof Error ? err.message : 'Gagal memuat lagu disukai.'
+              describeSpotifyError(err, 'Gagal memuat lagu disukai.')
             );
           }
         } finally {
@@ -119,7 +132,7 @@ export default function SpotifyLibrarySection({
         } catch (err) {
           if (active) {
             setErrorMsg(
-              err instanceof Error ? err.message : 'Gagal memuat daftar playlist.'
+              describeSpotifyError(err, 'Gagal memuat daftar playlist.')
             );
           }
         } finally {
@@ -132,7 +145,7 @@ export default function SpotifyLibrarySection({
     return () => {
       active = false;
     };
-  }, [activeTab, recentTracks.length, likedTracks.length, playlists.length]);
+  }, [activeTab, recentTracks.length, likedTracks.length, playlists.length, reloadKey]);
 
   const handleOpenPlaylist = async (pl: SpotifyPlaylistItem) => {
     setSelectedPlaylist(pl);
@@ -149,7 +162,7 @@ export default function SpotifyLibrarySection({
       setPlaylistNextUrl(page.nextUrl);
     } catch (err) {
       if (seq !== openSeqRef.current) return;
-      setErrorMsg(err instanceof Error ? err.message : 'Gagal memuat isi playlist.');
+      setErrorMsg(describeSpotifyError(err, 'Gagal memuat isi playlist.'));
       setErrorStatus(err instanceof SpotifyApiError ? err.status : null);
     } finally {
       if (seq === openSeqRef.current) setLoading(false);
@@ -170,6 +183,7 @@ export default function SpotifyLibrarySection({
     if (loadingMore) return;
     setLoadingMore(true);
     setErrorMsg(null);
+    setLoadMoreFailed(false);
     try {
       if (activeTab === 'recent' && recentNextUrl) {
         const page = await fetchSpotifyRecentlyPlayed(recentNextUrl);
@@ -203,9 +217,8 @@ export default function SpotifyLibrarySection({
         }
       }
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Gagal memuat halaman berikutnya.'
-      );
+      setErrorMsg(describeSpotifyError(err, 'Gagal memuat halaman berikutnya.'));
+      setLoadMoreFailed(true);
     } finally {
       setLoadingMore(false);
     }
@@ -361,7 +374,19 @@ export default function SpotifyLibrarySection({
               </div>
             </div>
           ) : (
-            errorMsg
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p>{errorMsg}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  if (loadMoreFailed) void handleLoadMore();
+                  else setReloadKey((k) => k + 1);
+                }}
+                className="ocean-pill-btn ocean-active-pill min-h-11 cursor-pointer px-5 text-xs font-semibold"
+              >
+                Coba Lagi
+              </button>
+            </div>
           )}
         </div>
       ) : loading ? (

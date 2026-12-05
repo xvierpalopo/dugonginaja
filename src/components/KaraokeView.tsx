@@ -62,6 +62,7 @@ import {
   VIEW_ENTER,
   VIEW_EXIT,
 } from '@/lib/motion';
+import { describeNetworkError, isNetworkFailure } from '@/lib/network-errors';
 import { fetchSpotifyTopTracks } from '@/lib/spotify-auth';
 import type {
   AlignedWord,
@@ -297,6 +298,8 @@ export default function KaraokeView({
     adaptiveSyncInfo,
     audioFileName,
     ytVideoId,
+    lyricsRetry,
+    handleRetryLyrics,
     ytError,
     setYtError,
     ytSourceFailed,
@@ -579,9 +582,9 @@ export default function KaraokeView({
         setYtResults(Array.isArray(data.results) ? data.results : []);
       } catch (err) {
         if (err instanceof Error && err.name === 'AbortError') return;
-        const errMsg =
-          err instanceof Error ? err.message : 'Gagal menghubungi layanan pencarian YouTube.';
-        setYtSearchError(errMsg);
+        setYtSearchError(
+          describeNetworkError(err, 'Gagal menghubungi layanan pencarian YouTube.')
+        );
         setYtResults([]);
       } finally {
         if (!controller.signal.aborted) {
@@ -662,8 +665,12 @@ export default function KaraokeView({
       const outcome = await fetchLyricsResilient(trimmed);
       setLyricsOnlyTracks(outcome.tracks);
       setLyricsOnlyError(outcome.error);
-    } catch {
-      setLyricsOnlyError('Gagal mengambil lirik lagu ini.');
+    } catch (err) {
+      setLyricsOnlyError(
+        isNetworkFailure(err)
+          ? describeNetworkError(err, 'Gagal mengambil lirik lagu ini.')
+          : 'Gagal mengambil lirik lagu ini.'
+      );
       setLyricsOnlyTracks([]);
     } finally {
       setLyricsOnlyLoading(false);
@@ -2216,9 +2223,18 @@ export default function KaraokeView({
                       Mencari lirik lagu...
                     </p>
                   ) : lyricsOnlyError ? (
-                    <p className="px-4 py-3 text-xs font-medium text-[#0E6370] dark:text-[#94A3B8]">
-                      {lyricsOnlyError}
-                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+                      <p className="text-xs font-medium text-[#0E6370] dark:text-[#94A3B8]">
+                        {lyricsOnlyError}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleManualLyricsOnlySearch}
+                        className="ocean-pill-btn ocean-active-pill h-8 cursor-pointer px-3.5 text-[11px] font-semibold"
+                      >
+                        Coba Lagi
+                      </button>
+                    </div>
                   ) : lyricsOnlyTracks.length === 0 ? (
                     <p className="px-4 py-3 text-xs text-[var(--ink-muted)]">
                       Belum ada lirik yang cocok untuk &ldquo;{searchQuery.trim()}&rdquo;.
@@ -2729,7 +2745,7 @@ export default function KaraokeView({
                 </div>
               ) : null}
 
-              {ytError || lyricsSelectError || ytFallbackNotice || batchProgress ? (
+              {ytError || lyricsSelectError || lyricsRetry || ytFallbackNotice || batchProgress ? (
                 <div className="mx-auto mt-2 flex max-w-2xl flex-wrap items-center justify-center gap-2 text-center">
                   {ytFallbackNotice && !ytError ? (
                     <span
@@ -2753,6 +2769,29 @@ export default function KaraokeView({
                     >
                       {ytError || lyricsSelectError}
                     </span>
+                  ) : null}
+                  {lyricsRetry ? (
+                    <>
+                      {!ytError && !lyricsSelectError ? (
+                        <span
+                          role="status"
+                          className={`rounded-full px-3 py-0.5 text-[11px] font-medium ${
+                            isLightStage
+                              ? 'bg-amber-500/15 text-amber-800'
+                              : 'bg-amber-500/15 text-amber-200'
+                          }`}
+                        >
+                          {lyricsRetry.message}
+                        </span>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={handleRetryLyrics}
+                        className="ocean-pill-btn cursor-pointer border border-[var(--border)] bg-[var(--surface-low)] px-3 py-1 text-[11px] font-semibold text-[var(--ink)]"
+                      >
+                        Coba Lagi
+                      </button>
+                    </>
                   ) : null}
                   {ytSourceFailed && ytError ? (
                     <>
