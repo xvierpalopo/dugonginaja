@@ -412,12 +412,12 @@ export default function GlobalBottomPlayer({
             <span
               data-testid="dock-source-badge"
               className={`hidden xl:inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
-                sourceBadge === 'Spotify SDK'
+                sourceBadge === 'Spotify Premium'
                   ? 'border-[#1DB954]/35 bg-[#1DB954]/12 text-[#1DB954]'
                   : 'border-[var(--border)] bg-[var(--surface-low)] text-[var(--ink-muted)]'
               }`}
             >
-              {sourceBadge === 'Spotify SDK' ? (
+              {sourceBadge === 'Spotify Premium' ? (
                 <SpotifyIcon className="h-3.5 w-3.5" />
               ) : null}
               <span>{sourceBadge}</span>

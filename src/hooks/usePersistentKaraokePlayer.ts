@@ -286,6 +286,7 @@ interface UsePersistentKaraokePlayerOptions {
   isSpotifyPremium: boolean;
   spotifyCurrentlyPlaying: SpotifyCurrentlyPlaying | null;
   onRefreshSpotifyPlaying: () => Promise<SpotifyCurrentlyPlaying | null>;
+  onSpotifySdkFailed?: () => void;
   followSpotifyNonce: number;
   restoredHistory: HistoryItem | null;
   onRecordHistory?: (entry: {
@@ -318,6 +319,7 @@ export function usePersistentKaraokePlayer({
   isSpotifyPremium,
   spotifyCurrentlyPlaying,
   onRefreshSpotifyPlaying,
+  onSpotifySdkFailed,
   followSpotifyNonce,
   restoredHistory,
   onRecordHistory,
@@ -783,6 +785,7 @@ export function usePersistentKaraokePlayer({
       if (dur > 0) setDurationSec(dur);
     },
     onSilentFallbackToYouTube: handleSmartFallbackToYouTube,
+    onSdkFailed: onSpotifySdkFailed,
   });
 
   const stopAllPlayback = useCallback(() => {
@@ -2067,9 +2070,9 @@ export function usePersistentKaraokePlayer({
     [trackMeta.isSynced, displayLines, playbackTime, offsetSec]
   );
 
-  const dockSourceBadge: 'Spotify SDK' | 'YouTube Audio' | 'File Lokal' | 'Timer Lirik' =
+  const dockSourceBadge: 'Spotify Premium' | 'YouTube Audio' | 'File Lokal' | 'Timer Lirik' =
     syncSource === 'spotify' || syncSource === 'spotify_companion'
-      ? 'Spotify SDK'
+      ? 'Spotify Premium'
       : syncSource === 'youtube'
         ? 'YouTube Audio'
         : syncSource === 'audio'

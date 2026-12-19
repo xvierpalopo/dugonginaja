@@ -59,6 +59,13 @@ export interface SpotifyUserProfile {
   isPremium: boolean;
 }
 
+export interface SpotifyArtistItem {
+  id: string;
+  name: string;
+  genres?: string[];
+  artworkUrl?: string | null;
+}
+
 export interface SpotifyTrackItem {
   id: string;
   uri: string;

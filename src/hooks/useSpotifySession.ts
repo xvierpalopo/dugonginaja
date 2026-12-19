@@ -1,26 +1,40 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   disconnectSpotify,
   fetchSpotifyCurrentlyPlaying,
   fetchSpotifyProfile,
   getStoredSpotifyProfile,
+  getStoredSpotifyTokenExpiry,
   getValidSpotifyToken,
   isSpotifyConfigured,
   SPOTIFY_AUTH_EVENT,
   startSpotifyLogin,
 } from '@/lib/spotify-auth';
+import {
+  detectEmeSupport,
+  detectIsDesktopBrowser,
+  isSpotifyDevModeError,
+  resolveSpotifyCapability,
+  type SpotifyPlaybackCapability,
+} from '@/lib/spotify-capability';
 import type { SpotifyCurrentlyPlaying, SpotifyUserProfile } from '@/lib/types';
 
 export interface SpotifySessionState {
   isConfigured: boolean;
   isConnected: boolean;
   isPremium: boolean;
+  isDesktop: boolean;
+  sdkFailed: boolean;
+  devModeBlocked: boolean;
+  capability: SpotifyPlaybackCapability;
   profile: SpotifyUserProfile | null;
   currentlyPlaying: SpotifyCurrentlyPlaying | null;
   connectSpotify: () => Promise<void>;
   disconnect: () => void;
+  markSdkFailed: () => void;
+  markDevModeBlocked: () => void;
   refreshCurrentlyPlaying: () => Promise<SpotifyCurrentlyPlaying | null>;
 }
 
@@ -30,23 +44,44 @@ export function useSpotifySession(): SpotifySessionState {
   const [currentlyPlaying, setCurrentlyPlaying] = useState<SpotifyCurrentlyPlaying | null>(
     null
   );
+  const [isDesktop, setIsDesktop] = useState(false);
+  const [emeSupported, setEmeSupported] = useState(true);
+  const [sdkFailed, setSdkFailed] = useState(false);
+  const [devModeBlocked, setDevModeBlocked] = useState(false);
+
+  useEffect(() => {
+    setIsDesktop(detectIsDesktopBrowser());
+    setEmeSupported(detectEmeSupport());
+  }, []);
 
   const syncFromStorage = useCallback(async () => {
     const token = await getValidSpotifyToken();
     if (!token) {
       setProfile(null);
       setCurrentlyPlaying(null);
+      setSdkFailed(false);
       return;
     }
 
     const cached = getStoredSpotifyProfile();
     if (cached) {
       setProfile(cached);
+      setDevModeBlocked(false);
     } else {
       try {
         const fresh = await fetchSpotifyProfile(token);
         setProfile(fresh);
-      } catch {
+        setDevModeBlocked(false);
+      } catch (err) {
+        const status =
+          typeof err === 'object' && err !== null && 'status' in err
+            ? Number((err as { status?: unknown }).status)
+            : null;
+        const msg = err instanceof Error ? err.message : '';
+        if (isSpotifyDevModeError(status, msg)) {
+          setDevModeBlocked(true);
+          disconnectSpotify();
+        }
         setProfile(null);
       }
     }
@@ -66,6 +101,55 @@ export function useSpotifySession(): SpotifySessionState {
     };
   }, [syncFromStorage]);
 
+  const isConnected = Boolean(profile) && !devModeBlocked;
+
+  // Proactive background token refresh before expiry so sessions stay seamless across tabs/devices.
+  useEffect(() => {
+    if (!isConnected) return;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    let active = true;
+
+    const scheduleRefresh = () => {
+      if (!active) return;
+      if (timerId) clearTimeout(timerId);
+      const expiresAt = getStoredSpotifyTokenExpiry();
+      if (!expiresAt) return;
+      const delayMs = Math.max(5_000, expiresAt - Date.now() - 120_000);
+      timerId = setTimeout(async () => {
+        if (!active) return;
+        const token = await getValidSpotifyToken();
+        if (!active) return;
+        if (!token) {
+          setProfile(null);
+          setCurrentlyPlaying(null);
+          return;
+        }
+        scheduleRefresh();
+      }, Math.min(delayMs, 3_600_000));
+    };
+
+    const onVisible = () => {
+      if (!document.hidden && active) {
+        void getValidSpotifyToken().then((token) => {
+          if (active && !token) {
+            setProfile(null);
+            setCurrentlyPlaying(null);
+          } else {
+            scheduleRefresh();
+          }
+        });
+      }
+    };
+
+    scheduleRefresh();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      active = false;
+      if (timerId) clearTimeout(timerId);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [isConnected]);
+
   const refreshCurrentlyPlaying = useCallback(async () => {
     const token = await getValidSpotifyToken();
     if (!token) {
@@ -81,8 +165,6 @@ export function useSpotifySession(): SpotifySessionState {
     }
   }, []);
 
-  const isConnected = Boolean(profile);
-
   // Polite 4-second background presence polling paused while tab is hidden
   useEffect(() => {
     if (!isConnected) {
@@ -95,7 +177,7 @@ export function useSpotifySession(): SpotifySessionState {
 
     const poll = () => {
       if (!active || document.hidden) return;
-      refreshCurrentlyPlaying();
+      void refreshCurrentlyPlaying();
     };
 
     const handleVisibility = () => {
@@ -116,6 +198,8 @@ export function useSpotifySession(): SpotifySessionState {
   }, [isConnected, refreshCurrentlyPlaying]);
 
   const connectSpotify = useCallback(async () => {
+    setDevModeBlocked(false);
+    setSdkFailed(false);
     await startSpotifyLogin();
   }, []);
 
@@ -123,16 +207,49 @@ export function useSpotifySession(): SpotifySessionState {
     disconnectSpotify();
     setProfile(null);
     setCurrentlyPlaying(null);
+    setSdkFailed(false);
+    setDevModeBlocked(false);
   }, []);
+
+  const markSdkFailed = useCallback(() => {
+    setSdkFailed(true);
+  }, []);
+
+  const markDevModeBlocked = useCallback(() => {
+    setDevModeBlocked(true);
+    disconnectSpotify();
+    setProfile(null);
+    setCurrentlyPlaying(null);
+  }, []);
+
+  const capability = useMemo(
+    () =>
+      resolveSpotifyCapability({
+        isConnected,
+        product: profile?.product,
+        isPremium: profile?.isPremium,
+        isDesktop,
+        emeSupported,
+        sdkFailed,
+        devModeBlocked,
+      }),
+    [isConnected, profile?.product, profile?.isPremium, isDesktop, emeSupported, sdkFailed, devModeBlocked]
+  );
 
   return {
     isConfigured,
     isConnected,
-    isPremium: Boolean(profile?.isPremium),
-    profile,
+    isPremium: Boolean(profile?.isPremium) && !devModeBlocked,
+    isDesktop,
+    sdkFailed,
+    devModeBlocked,
+    capability,
+    profile: devModeBlocked ? null : profile,
     currentlyPlaying,
     connectSpotify,
     disconnect,
+    markSdkFailed,
+    markDevModeBlocked,
     refreshCurrentlyPlaying,
   };
 }

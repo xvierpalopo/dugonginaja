@@ -68,6 +68,10 @@ import {
   VIEW_EXIT,
 } from '@/lib/motion';
 import { describeNetworkError, isNetworkFailure } from '@/lib/network-errors';
+import {
+  KARAOKE_POPULAR_CARDS,
+  type CuratedTrackSeed,
+} from '@/lib/recommendations/catalog';
 import { fetchSpotifyTopTracks } from '@/lib/spotify-auth';
 import type {
   AlignedWord,
@@ -100,131 +104,12 @@ import { useSpotify } from './providers/SpotifyProvider';
 import { useTranslations } from '@/hooks/useTranslations';
 import { SoundwaveRibbon } from './SoundwaveRibbon';
 import SpotifyLibrarySection from './SpotifyLibrarySection';
+import { SpotifyCapabilityBadge } from './SpotifyCapabilityBadge';
 import { WordOverridePopover } from './WordOverridePopover';
 
-interface PopularSongCard {
-  id: string;
-  videoId: string;
-  thumbnailVideoId: string;
-  title: string;
-  artist: string;
-  category: 'K-Pop' | 'J-Pop' | 'T-Pop' | 'OPM' | 'Barat' | 'Latin';
-  durationText: string;
-  durationSec: number;
-  previewLine: string;
-  lang: SourceLanguageSelection;
-}
+type PopularSongCard = CuratedTrackSeed;
 
-const POPULAR_SONG_CARDS: PopularSongCard[] = [
-  {
-    id: 'h2h-rude',
-    videoId: 'EwaBTY3bWf4',
-    thumbnailVideoId: 'F7sGJVUrkjQ',
-    title: 'RUDE!',
-    artist: 'Hearts2Hearts',
-    category: 'K-Pop',
-    durationText: '03:20',
-    durationSec: 200,
-    previewLine: 'hul gyo bo ji ma i gon',
-    lang: 'ko',
-  },
-  {
-    id: 'rose-apt',
-    videoId: '8Ebqe2Dbzls',
-    thumbnailVideoId: 'ekr2nIex040',
-    title: 'APT.',
-    artist: 'Rosé & Bruno Mars',
-    category: 'K-Pop',
-    durationText: '02:50',
-    durationSec: 170,
-    previewLine: 'Apateu apateu, ye a ha',
-    lang: 'ko',
-  },
-  {
-    id: 'yoasobi-yoru',
-    videoId: 'by4SYYWlhEs',
-    thumbnailVideoId: 'x8VYWazR5mE',
-    title: 'Yoru ni Kakeru',
-    artist: 'YOASOBI',
-    category: 'J-Pop',
-    durationText: '04:22',
-    durationSec: 262,
-    previewLine: 'shi zu mu yo ni to ke te yu ku yo ni',
-    lang: 'ja',
-  },
-  {
-    id: 'nont-tohrim',
-    videoId: 'woBarc4RdWY',
-    thumbnailVideoId: 'XqQMisU5En8',
-    title: 'โต๊ะริม (melt)',
-    artist: 'NONT TANONT',
-    category: 'T-Pop',
-    durationText: '04:06',
-    durationSec: 246,
-    previewLine: 'ke pan ma piang sop ta, meuan wa jai loi lut pai',
-    lang: 'th',
-  },
-  {
-    id: 'lola-raining-manila',
-    videoId: 'dglBgJSMr-E',
-    thumbnailVideoId: 'dglBgJSMr-E',
-    title: 'Raining in Manila',
-    artist: 'Lola Amour',
-    category: 'OPM',
-    durationText: '04:53',
-    durationSec: 293,
-    previewLine: 'Its bin reining in Manila, hin di ka ba ni la la mig?',
-    lang: 'tl',
-  },
-  {
-    id: 'tj-palagi',
-    videoId: '908773h7OAM',
-    thumbnailVideoId: 'v82VtUUGFqk',
-    title: 'PALAGI',
-    artist: 'TJ Monterde',
-    category: 'OPM',
-    durationText: '03:41',
-    durationSec: 221,
-    previewLine: 'Hin di man a rao-a rao na na ka ngi ti',
-    lang: 'tl',
-  },
-  {
-    id: 'tmd-fontokmai',
-    videoId: 'm9h12tuUqGo',
-    thumbnailVideoId: 'ENnGPkhVu2g',
-    title: 'ฝนตกไหม',
-    artist: 'Three Man Down',
-    category: 'T-Pop',
-    durationText: '04:28',
-    durationSec: 268,
-    previewLine: 'fon tok ik leo, keun ni kong nao kwa keun nai nai',
-    lang: 'th',
-  },
-  {
-    id: 'fonsi-despacito',
-    videoId: '72UO0v5ESUo',
-    thumbnailVideoId: 'kJQP7kiw5Fk',
-    title: 'Despacito',
-    artist: 'Luis Fonsi',
-    category: 'Latin',
-    durationText: '03:49',
-    durationSec: 229,
-    previewLine: 'des pa si to, kye ro res pi rar',
-    lang: 'es',
-  },
-  {
-    id: '1975-about-you',
-    videoId: '8vvAGfT6Vc4',
-    thumbnailVideoId: 'tGv7CUutzqU',
-    title: 'About You',
-    artist: 'The 1975',
-    category: 'Barat',
-    durationText: '05:26',
-    durationSec: 326,
-    previewLine: 'du yu tingk ai hev fergoten ebaut yu',
-    lang: 'en-us',
-  },
-];
+const POPULAR_SONG_CARDS: readonly PopularSongCard[] = KARAOKE_POPULAR_CARDS;
 
 const CATEGORY_CHIPS = [
   'Semua',
@@ -233,6 +118,7 @@ const CATEGORY_CHIPS = [
   'T-Pop',
   'OPM',
   'Barat',
+  'Indo',
   'Latin',
 ] as const;
 
@@ -281,8 +167,11 @@ export default function KaraokeView({
     clearAllCustomDict: onClearAllCustomDict,
     exportCustomDict: onExportCustomDict,
   } = usePreferences();
-  const { isConnected: isSpotifyConnected, currentlyPlaying: spotifyCurrentlyPlaying } =
-    useSpotify();
+  const {
+    isConnected: isSpotifyConnected,
+    currentlyPlaying: spotifyCurrentlyPlaying,
+    capability: spotifyCapability,
+  } = useSpotify();
   const player = useKaraokePlayer();
   const playbackTime = useKaraokeTime();
   const {
@@ -1942,6 +1831,7 @@ export default function KaraokeView({
 
             {/* Primary Switcher + Morphing Category Chips (Rules 9, 19, 20) */}
             <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
               <LayoutGroup id="karaoke-home-tabs">
                 <div className="inline-flex gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-low)] p-1">
                   <button
@@ -1987,6 +1877,10 @@ export default function KaraokeView({
                   ) : null}
                 </div>
               </LayoutGroup>
+              {isSpotifyConnected ? (
+                <SpotifyCapabilityBadge capability={spotifyCapability} />
+              ) : null}
+              </div>
 
               {homeTab === 'popular' ? (
                 <RubberBandContainer

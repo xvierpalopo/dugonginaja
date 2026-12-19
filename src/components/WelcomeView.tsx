@@ -14,6 +14,8 @@ import type { AppMode } from '@/lib/types';
 import { GoogleLogoIcon } from './BrandIcons';
 import { SpotifyIcon } from './icons/SpotifyIcon';
 import { ArcModalDialog } from './MotionPrimitives';
+import { HomeRecommendations } from './HomeRecommendations';
+import { SpotifyCapabilityBadge, SpotifyPreLoginNotes } from './SpotifyCapabilityBadge';
 import { useSpotify } from './providers/SpotifyProvider';
 
 export function WelcomeView() {
@@ -21,11 +23,17 @@ export function WelcomeView() {
   const {
     profile: spotifyProfile,
     isConfigured: isSpotifyConfigured,
+    capability,
     connectSpotify: onConnectSpotify,
   } = useSpotify();
   const onEnterWorkspace = (targetMode: AppMode = 'karaoke') => router.push(MODE_PATHS[targetMode]);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
+
+  const openAuthModal = () => {
+    setAuthNotice(null);
+    setAuthModalOpen(true);
+  };
 
   const handleSpotifyClick = () => {
     if (isSpotifyConfigured) {
@@ -33,12 +41,13 @@ export function WelcomeView() {
       return;
     }
     setAuthNotice(
-      'Koneksi akun Spotify sedang disiapkan. Kamu tetap bisa mencari semua lagu dan memakai semua fitur sebagai Tamu sekarang.'
+      'Koneksi akun Spotify sedang disiapkan. Kamu tetap bisa mencari semua lagu dan memakai semua fitur lewat YouTube sekarang.'
     );
   };
 
   return (
-    <div className="relative z-10 flex min-h-dvh flex-col items-center justify-center px-6 py-16">
+    <div className="relative z-10 flex min-h-dvh flex-col overflow-x-clip px-4 sm:px-6">
+      <div className="flex min-h-[78svh] flex-col items-center justify-center py-14 sm:py-16">
       <motion.div
         initial={{ opacity: 0, y: 12 }}
         animate={{
@@ -127,10 +136,7 @@ export function WelcomeView() {
             <motion.button
               type="button"
               whileTap={{ scale: PRESS_SCALE }}
-              onClick={() => {
-                setAuthNotice(null);
-                setAuthModalOpen(true);
-              }}
+              onClick={openAuthModal}
               className="ocean-glass ocean-pill-btn flex w-full cursor-pointer items-center justify-center gap-2 px-7 py-3.5 text-sm font-semibold text-[var(--ink)] hover:border-[#0E6370]/45 dark:hover:border-[#38BDF8]/50 sm:w-auto"
             >
               <UserRound className="h-4 w-4 text-[#0E6370] dark:text-[#38BDF8]" />
@@ -138,7 +144,17 @@ export function WelcomeView() {
             </motion.button>
           )}
         </motion.div>
+
+        {spotifyProfile ? (
+          <div className="mt-5">
+            <SpotifyCapabilityBadge capability={capability} />
+          </div>
+        ) : null}
       </motion.div>
+      </div>
+
+      {/* Personalized (Spotify) or daily-rotated (Guest) recommendation shelves */}
+      <HomeRecommendations onRequestConnect={openAuthModal} />
 
       {/* Auth / Masuk Arc Modal (Rules 1, 7, 10, 13, 15) */}
       <ArcModalDialog
@@ -166,7 +182,9 @@ export function WelcomeView() {
           </motion.button>
         </div>
 
-        <div className="mt-5 space-y-2.5">
+        <div className="mt-4 space-y-2.5">
+          <SpotifyPreLoginNotes />
+
           <motion.button
             type="button"
             whileTap={{ scale: 0.97 }}

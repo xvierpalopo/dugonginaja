@@ -211,6 +211,7 @@ export function KaraokePlayerProvider({ children }: { children: ReactNode }) {
     isSpotifyPremium: spotify.isPremium,
     spotifyCurrentlyPlaying: spotify.currentlyPlaying,
     onRefreshSpotifyPlaying: spotify.refreshCurrentlyPlaying,
+    onSpotifySdkFailed: spotify.markSdkFailed,
     followSpotifyNonce,
     restoredHistory,
     onRecordHistory: handleRecordKaraokeHistory,

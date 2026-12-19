@@ -20,12 +20,13 @@ import { PRESS_SCALE } from '@/lib/motion';
 import { MODE_PATHS, modeFromPathname } from '@/lib/routes';
 import type { AppMode } from '@/lib/types';
 import { ArtworkImage } from './ArtworkImage';
-import { SpotifyIcon } from './icons/SpotifyIcon';
+import { SpotifyCapabilityBadge, SpotifyPreLoginNotes } from './SpotifyCapabilityBadge';
 import {
   ArcModalDialog,
   BlurSwapIcon,
   LAYOUT_MORPH_TRANSITION,
 } from './MotionPrimitives';
+import { SpotifyIcon } from './icons/SpotifyIcon';
 import { usePreferences } from './providers/PreferencesProvider';
 import { useSpotify } from './providers/SpotifyProvider';
 
@@ -49,6 +50,7 @@ export default function TopBar({ onFollowCurrentlyPlaying }: TopBarProps) {
   const {
     profile: spotifyProfile,
     isConfigured: isSpotifyConfigured,
+    capability,
     currentlyPlaying,
     connectSpotify: onConnectSpotify,
     disconnect: onDisconnectSpotify,
@@ -227,14 +229,9 @@ export default function TopBar({ onFollowCurrentlyPlaying }: TopBarProps) {
                   <p className="truncate text-sm font-bold text-[var(--ink)]">
                     {spotifyProfile.displayName}
                   </p>
-                  <span className="mt-1 inline-flex items-center gap-1.5 rounded-full border border-[#1DB954]/30 bg-[#1DB954]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#071B2B] dark:text-white">
-                    <SpotifyIcon className="h-3.5 w-3.5" />
-                    <span>
-                      {spotifyProfile.product === 'premium'
-                        ? 'Spotify Premium'
-                        : 'Spotify Gratis'}
-                    </span>
-                  </span>
+                  <div className="mt-1">
+                    <SpotifyCapabilityBadge capability={capability} />
+                  </div>
                 </div>
               </div>
 
@@ -248,6 +245,10 @@ export default function TopBar({ onFollowCurrentlyPlaying }: TopBarProps) {
                 <X className="h-4 w-4" />
               </motion.button>
             </div>
+
+            <p className="rounded-2xl border border-[var(--border)] bg-[var(--surface-low)] px-3 py-2 text-xs leading-relaxed text-[var(--ink-muted)]">
+              {capability.shortNote}
+            </p>
 
             {currentlyPlaying?.track ? (
               <motion.button
@@ -305,6 +306,8 @@ export default function TopBar({ onFollowCurrentlyPlaying }: TopBarProps) {
                 <X className="h-4 w-4" />
               </motion.button>
             </div>
+
+            <SpotifyPreLoginNotes />
 
             <motion.button
               type="button"

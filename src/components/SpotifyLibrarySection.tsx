@@ -31,6 +31,9 @@ import type { SpotifyPlaylistItem, SpotifyTrackItem } from '@/lib/types';
 import { describeNetworkError, isNetworkFailure } from '@/lib/network-errors';
 import { ArtworkImage } from './ArtworkImage';
 import { LAYOUT_MORPH_TRANSITION } from './MotionPrimitives';
+import { SpotifyCapabilityBadge } from './SpotifyCapabilityBadge';
+import { useSpotify } from './providers/SpotifyProvider';
+import { isSpotifyDevModeError } from '@/lib/spotify-capability';
 
 /** Raw fetch failures ("Failed to fetch") become a readable Indonesian message; Spotify API errors already are. */
 function describeSpotifyError(err: unknown, fallback: string): string {
@@ -55,6 +58,7 @@ function formatSecClock(sec: number): string {
 export default function SpotifyLibrarySection({
   onSelectTrack,
 }: SpotifyLibrarySectionProps) {
+  const { capability, disconnect, markDevModeBlocked } = useSpotify();
   const [activeTab, setActiveTab] = useState<SpotifyLibTab>('recent');
 
   const [recentTracks, setRecentTracks] = useState<SpotifyTrackItem[]>([]);
@@ -85,6 +89,7 @@ export default function SpotifyLibrarySection({
   useEffect(() => {
     let active = true;
     setErrorMsg(null);
+    setErrorStatus(null);
     setLoadMoreFailed(false);
 
     const load = async () => {
@@ -101,6 +106,7 @@ export default function SpotifyLibrarySection({
             setErrorMsg(
               describeSpotifyError(err, 'Gagal memuat riwayat Spotify.')
             );
+            setErrorStatus(err instanceof SpotifyApiError ? err.status : null);
           }
         } finally {
           if (active) setLoading(false);
@@ -118,6 +124,7 @@ export default function SpotifyLibrarySection({
             setErrorMsg(
               describeSpotifyError(err, 'Gagal memuat lagu disukai.')
             );
+            setErrorStatus(err instanceof SpotifyApiError ? err.status : null);
           }
         } finally {
           if (active) setLoading(false);
@@ -135,6 +142,7 @@ export default function SpotifyLibrarySection({
             setErrorMsg(
               describeSpotifyError(err, 'Gagal memuat daftar playlist.')
             );
+            setErrorStatus(err instanceof SpotifyApiError ? err.status : null);
           }
         } finally {
           if (active) setLoading(false);
@@ -296,6 +304,7 @@ export default function SpotifyLibrarySection({
           </div>
         </LayoutGroup>
 
+        <SpotifyCapabilityBadge capability={capability} className="max-w-full" />
       </div>
 
       {activeTab === 'playlists' && selectedPlaylist ? (
@@ -328,22 +337,35 @@ export default function SpotifyLibrarySection({
           {activeTab === 'playlists' && selectedPlaylist ? (
             <div className="space-y-3">
               <p className="text-sm font-semibold text-[var(--ink)]">
-                {errorStatus === 403
-                  ? 'Izin Playlist Belum Diperbarui'
-                  : 'Gagal memuat lagu di playlist ini'}
+                {errorStatus === 403 && isSpotifyDevModeError(errorStatus, errorMsg)
+                  ? 'Akun Belum Terdaftar di Akses Beta'
+                  : errorStatus === 403
+                    ? 'Izin Playlist Belum Diperbarui'
+                    : 'Gagal memuat lagu di playlist ini'}
               </p>
-              {errorStatus === 403 ? (
+              {errorStatus === 403 && isSpotifyDevModeError(errorStatus, errorMsg) ? (
+                <p className="text-[12.5px] leading-relaxed text-[var(--ink-muted)]">
+                  Akun Spotify ini belum masuk daftar akses beta DugonginAja. Kamu tetap bisa langsung karaoke penuh lewat YouTube tanpa perlu login.
+                </p>
+              ) : errorStatus === 403 ? (
                 <p className="text-[12.5px] text-[var(--ink-muted)]">
                   Token kamu belum memiliki izin baca playlist atau playlist ini dibatasi oleh
                   Spotify. Silakan masuk ulang untuk menyetujui izin baru.
                 </p>
               ) : null}
-              <p className="mt-1 max-w-md rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-1.5 font-mono text-xs break-all text-red-400">
-                {errorMsg || 'Network / Unknown Error'}{' '}
-                {errorStatus ? `[HTTP ${errorStatus}]` : ''}
-              </p>
               <div className="flex flex-wrap gap-2">
-                {errorStatus === 403 ? (
+                {errorStatus === 403 && isSpotifyDevModeError(errorStatus, errorMsg) ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      markDevModeBlocked();
+                      disconnect();
+                    }}
+                    className="ocean-pill-btn ocean-active-pill min-h-11 cursor-pointer px-5 text-xs font-bold"
+                  >
+                    Lanjut Karaoke via YouTube
+                  </button>
+                ) : errorStatus === 403 ? (
                   <button
                     type="button"
                     onClick={() => void disconnectAndReauthorizeSpotify()}
@@ -365,7 +387,7 @@ export default function SpotifyLibrarySection({
                   type="button"
                   onClick={() => handleOpenPlaylist(selectedPlaylist)}
                   className={`ocean-pill-btn min-h-11 cursor-pointer px-5 text-xs font-semibold ${
-                    needsReauth
+                    needsReauth || (errorStatus === 403 && isSpotifyDevModeError(errorStatus, errorMsg))
                       ? 'border border-[var(--border-strong)] text-[var(--ink)]'
                       : 'ocean-active-pill'
                   }`}
@@ -373,6 +395,25 @@ export default function SpotifyLibrarySection({
                   Coba Lagi
                 </button>
               </div>
+            </div>
+          ) : errorStatus === 403 && isSpotifyDevModeError(errorStatus, errorMsg) ? (
+            <div className="space-y-3">
+              <p className="text-sm font-semibold text-[var(--ink)]">
+                Akun Belum Terdaftar di Akses Beta
+              </p>
+              <p className="text-[12.5px] leading-relaxed text-[var(--ink-muted)]">
+                Akun Spotify ini belum masuk daftar akses beta DugonginAja. Tenang, semua lagu dan lirik tetap bisa diputar lewat YouTube.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  markDevModeBlocked();
+                  disconnect();
+                }}
+                className="ocean-pill-btn ocean-active-pill min-h-10 cursor-pointer px-4 text-xs font-bold"
+              >
+                Lanjut Karaoke via YouTube
+              </button>
             </div>
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-3">

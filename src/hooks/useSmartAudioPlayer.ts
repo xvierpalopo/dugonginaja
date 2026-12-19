@@ -2,20 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getValidSpotifyToken } from '@/lib/spotify-auth';
+import {
+  detectEmeSupport,
+  detectIsDesktopBrowser as detectDesktopCapability,
+} from '@/lib/spotify-capability';
 import type { YouTubeSearchResult } from '@/lib/types';
 import type { SpotifyWebPlaybackPlayer } from '@/types/spotify-player';
 
 export function detectIsDesktopBrowser(): boolean {
-  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
-  const ua = navigator.userAgent || '';
-  const isMobileUa = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(
-    ua
-  );
-  const isIpadOs =
-    navigator.platform === 'MacIntel' &&
-    typeof navigator.maxTouchPoints === 'number' &&
-    navigator.maxTouchPoints > 1;
-  return !isMobileUa && !isIpadOs;
+  return detectDesktopCapability();
 }
 
 export interface YouTubeTrackMatch {
@@ -129,6 +124,7 @@ interface UseSmartAudioPlayerOptions {
   onPlayingChange: (playing: boolean) => void;
   onDurationChange: (seconds: number) => void;
   onSilentFallbackToYouTube: () => void;
+  onSdkFailed?: () => void;
 }
 
 export function useSmartAudioPlayer({
@@ -141,8 +137,10 @@ export function useSmartAudioPlayer({
   onPlayingChange,
   onDurationChange,
   onSilentFallbackToYouTube,
+  onSdkFailed,
 }: UseSmartAudioPlayerOptions) {
   const [isDesktop, setIsDesktop] = useState(false);
+  const [emeSupported, setEmeSupported] = useState(true);
   const [spotifyFailed, setSpotifyFailed] = useState(false);
   const [playerReady, setPlayerReady] = useState(false);
 
@@ -160,16 +158,19 @@ export function useSmartAudioPlayer({
     onPlayingChange,
     onDurationChange,
     onSilentFallbackToYouTube,
+    onSdkFailed,
   });
   callbacksRef.current = {
     onTimeUpdate,
     onPlayingChange,
     onDurationChange,
     onSilentFallbackToYouTube,
+    onSdkFailed,
   };
 
   useEffect(() => {
     setIsDesktop(detectIsDesktopBrowser());
+    setEmeSupported(detectEmeSupport());
   }, []);
 
   useEffect(() => {
@@ -178,8 +179,14 @@ export function useSmartAudioPlayer({
     }
   }, [isSpotifyConnected]);
 
+  const markFailed = useCallback(() => {
+    setSpotifyFailed(true);
+    setPlayerReady(false);
+    callbacksRef.current.onSdkFailed?.();
+  }, []);
+
   const canUseSpotifyPlayback =
-    isSpotifyConnected && isPremium && isDesktop && !spotifyFailed;
+    isSpotifyConnected && isPremium && isDesktop && emeSupported && !spotifyFailed;
 
   const stopRaf = useCallback(() => {
     if (rafRef.current !== null) {
@@ -229,8 +236,7 @@ export function useSmartAudioPlayer({
 
           const failFast = () => {
             clearTimeout(timeout);
-            setSpotifyFailed(true);
-            setPlayerReady(false);
+            markFailed();
             reject(new Error('Spotify playback fallback'));
           };
 
@@ -250,7 +256,7 @@ export function useSmartAudioPlayer({
           player.addListener('authentication_error', failFast);
           player.addListener('account_error', failFast);
           player.addListener('playback_error', () => {
-            setSpotifyFailed(true);
+            markFailed();
             callbacksRef.current.onSilentFallbackToYouTube();
           });
 
@@ -279,7 +285,7 @@ export function useSmartAudioPlayer({
 
         return deviceId;
       } catch {
-        setSpotifyFailed(true);
+        markFailed();
         return null;
       } finally {
         initPromiseRef.current = null;
@@ -287,14 +293,14 @@ export function useSmartAudioPlayer({
     })();
 
     return initPromiseRef.current;
-  }, [canUseSpotifyPlayback, muted, volume, startRaf, stopRaf]);
+  }, [canUseSpotifyPlayback, muted, volume, startRaf, stopRaf, markFailed]);
 
   const playSpotifyUri = useCallback(
     async (spotifyUri: string): Promise<boolean> => {
       const deviceId = await ensureInitialized();
       const token = await getValidSpotifyToken();
       if (!deviceId || !token) {
-        setSpotifyFailed(true);
+        markFailed();
         return false;
       }
 
@@ -312,16 +318,16 @@ export function useSmartAudioPlayer({
         );
 
         if (!res.ok) {
-          setSpotifyFailed(true);
+          markFailed();
           return false;
         }
         return true;
       } catch {
-        setSpotifyFailed(true);
+        markFailed();
         return false;
       }
     },
-    [ensureInitialized]
+    [ensureInitialized, markFailed]
   );
 
   // Sync live volume & mute changes to Spotify Web Player
