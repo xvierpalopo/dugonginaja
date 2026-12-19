@@ -21,7 +21,7 @@ Papan skor evolusi komponen utama:
 
 | Komponen | Kondisi awal | Kondisi sekarang di Wave 4C | Target berikutnya |
 | --- | --- | --- | --- |
-| ipa_to_indo.onnx | Validasi sintetis 99,92%, probe unseen 62,3% atau 33/53 kata, en-gb 1/5 | Dipromosikan INT8 dynamic v2.1.0 berukuran 1,72 MB atau 1.801.947 bytes, latensi 300 kata WASM 527,8 ms (kandidat Wave 4B-2: 516,3 ms). Raw ONNX pada held-out 216 kata: Word EM 86,6% atau 187/216, CER 2,7%. Dengan post-pass en-us tanpa override: Word EM 88,0% atau 190/216, CER 2,3%, en-us naik dari 69,4% ke 77,8%. Full Runtime syllabifier.ts: Word EM 86,6% atau 187/216, CER 2,8% | Batasi EN_EASY_OVERRIDES ke en-us saja agar tidak menimpa 5 kata en-gb; tambah data silver untuk en-us dan fr-fr |
+| ipa_to_indo.onnx | Validasi sintetis 99,92%, probe unseen 62,3% atau 33/53 kata, en-gb 1/5 | Dipromosikan INT8 dynamic v2.1.0 berukuran 1,72 MB atau 1.801.947 bytes, latensi 300 kata WASM 513,3 ms sampai 527,8 ms. Raw ONNX held-out 216 kata: Word EM 86,6% atau 187/216, CER 2,7%. Dengan post-pass en-us tanpa override: Word EM 88,0% atau 190/216, CER 2,3%. Full Runtime syllabifier.ts: Word EM 88,9% atau 192/216, CER 2,2%, en-gb 30/36 atau 83,3%, en-us 30/36 atau 83,3% | Tambah data silver untuk en-us dan fr-fr; evaluasi kecenderungan Italian j menjadi i |
 | acronym_clf.onnx | Raw 70,0% atau 21/30, non-kamus 7/11 | Raw 90,6% atau 29/32, runtime 100,0% atau 32/32, ukuran 18,9 KB | Jaga akurasi di atas 95% pada token karaoke baru tanpa menambah ukuran di atas 40 KB |
 | entity_ner.onnx | Raw tanpa kamus 76,9% atau 20/26, runtime 20/26 | Raw tanpa kamus 96,7% atau 29/30, runtime 100,0% atau 30/30, ukuran 16,4 KB | Uji pada korpus lirik asli multibahasa agar kata langka awal baris tidak ikut membeku |
 | Voice en-gb eSpeak | Kode en-gb mengembalikan error 2 dan diam-diam jatuh ke voice en-us | Dipetakan ke en-gb-x-rp kode 0, IPA British RP aktif di runtime dan exporter | Pastikan akurasi en-gb ikut naik di model fonetik baru |
@@ -111,9 +111,10 @@ Wave 4 ditutup dengan promosi varian INT8 dan perbaikan umum pasca-ONNX untuk en
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Raw ONNX INT8 | 187/216 (86,6%) | 2,7% | 25/36 (69,4%, CER 5,8%) | 30/36 (83,3%, CER 3,7%) | 31/36 (86,1%, CER 3,1%) | 34/36 (94,4%, CER 0,9%) | 36/36 (100,0%, CER 0,0%) | 31/36 (86,1%, CER 2,6%) |
 | ONNX INT8 plus post-pass en-us tanpa override | 190/216 (88,0%) | 2,3% | 28/36 (77,8%, CER 4,0%) | 30/36 (83,3%, CER 3,7%) | 31/36 (86,1%, CER 3,1%) | 34/36 (94,4%, CER 0,9%) | 36/36 (100,0%, CER 0,0%) | 31/36 (86,1%, CER 2,6%) |
-| Full Runtime buildCasualReadingWord | 187/216 (86,6%) | 2,8% | 30/36 (83,3%, CER 3,1%) | 25/36 (69,4%, CER 8,0%) | 31/36 (86,1%, CER 3,1%) | 34/36 (94,4%, CER 0,9%) | 36/36 (100,0%, CER 0,0%) | 31/36 (86,1%, CER 2,6%) |
+| Full Runtime buildCasualReadingWord | 192/216 (88,9%) | 2,2% | 30/36 (83,3%, CER 3,1%) | 30/36 (83,3%, CER 3,7%) | 31/36 (86,1%, CER 3,1%) | 34/36 (94,4%, CER 0,9%) | 36/36 (100,0%, CER 0,0%) | 31/36 (86,1%, CER 2,6%) |
 
-- Temuan jujur pada Full Runtime: pemisahan skor membuka bug lama di src/lib/ml/syllabifier.ts. EN_EASY_OVERRIDES memakai kondisi isEnglish sehingga menimpa 5 kata British RP di eval_multilang_gold.json dengan ejaan Amerika, yaitu water menjadi woder, better menjadi beder, never menjadi never, mother menjadi mader, dan brother menjadi brader. Karena cakupan Wave 4C hanya menambah post-pass en-us, bug lama ini tidak diubah pada commit ini dan dicatat di roadmap.
+- Patch en-gb pasca-commit 24c7894: pembatasan EN_EASY_OVERRIDES dan dua regex rhotic ^bere$ serta ^neve$ di src/lib/ml/syllabifier.ts ke lang === 'en-us' menghentikan penimpaan aksen Amerika pada 5 kata British RP di eval_multilang_gold.json, yaitu water, better, never, mother, dan brother. Skor en-gb Full Runtime kembali ke 30/36 (83,3%, CER 3,7%), sedangkan skor total Full Runtime naik dari 187/216 (86,6%, CER 2,8%) menjadi 192/216 (88,9%, CER 2,2%). Tidak ada kata baru ditambahkan ke EN_EASY_OVERRIDES.
+- Latensi ulang setelah patch pada 300 kata WASM tercatat 513,3 ms rata-rata dan 515,2 ms maks di eval_wave4b2.mjs serta 516,7 ms di verify-wave4b2.mjs.
 - Pada uji regresi di luar benchmark dengan IPA asli espeak-ng.js en-us dan ONNX INT8 WASM, 35 dari 35 kata lolos tepat sasaran, termasuk 16 kata flap t (better, city, little, party, matter, water, pretty, letter, butter, bottle, hospital, computer, daughter, editor, saturday, creative), 6 kata kontrol d (daddy, ready, body, ladder, shadow, wedding), dan 13 kata kontrol rhotic (history, memory, favorite, factory, her, hurt, world, sorry, worry, mirror, tomorrow, generous, natural). Tiga uji sintetis urutan ɚ_ɹ dengan rr ganda (ferrever, memerriz, generres) juga lolos menjadi forever, memoriz, dan jeneres.
 
 ## 4. Galeri sebelum vs sesudah
@@ -192,7 +193,7 @@ Enam perubahan muncul pada jalur ONNX INT8 plus applyEnUsOrthographyPostPass tan
 | waiting | weiding | weiting | weiting | Tepat sasaran (+1 EM) |
 | butterflies | baderflaiz | baterflaiz | baderflais | Ejaan tt dipetakan t; target gold memakai d (+1 jarak karakter) |
 
-Pada jalur Full Runtime, dua kata en-us lain terbantu oleh EN_EASY_OVERRIDES lama (because menjadi bikoz, tonight menjadi tunait), sementara lima kata en-gb tertimpa oleh daftar yang sama karena cabang isEnglish belum dibatasi ke en-us.
+Pada jalur Full Runtime, dua kata en-us lain terbantu oleh EN_EASY_OVERRIDES lama (because menjadi bikoz, tonight menjadi tunait). Setelah cabang EN_EASY_OVERRIDES dan regex ^bere$ serta ^neve$ dibatasi ke en-us pada patch pasca-24c7894, tidak ada kata en-gb yang tertimpa.
 
 ## 5. Keputusan arsitektur dan pelajaran penting
 
@@ -214,9 +215,9 @@ Status Wave 4 telah selesai pada Wave 4C:
 - Training 2 tahap ipa_to_indo.onnx selesai (Stage 1 zero-skew espeak 72.000 kata plus Stage 2 silver x8 dan replay 20%), bobot loss foreignness_score diturunkan ke 0,05, dan retensi ko/ja terjaga 15/15.
 - Model INT8 dynamic v2.1.0 (1,72 MB, 1.801.947 bytes) telah dipromosikan ke public/models/ipa_to_indo.onnx dengan guard ukuran diperbarui di scripts/verify-wave2.mjs dan scripts/verify-wave4b2.mjs.
 - Post-pass ortografi en-us di src/lib/ml/syllabifier.ts menaikkan skor held-out tanpa override dari 86,6% ke 88,0% EM (CER 2,7% ke 2,3%) tanpa menyentuh lima bahasa lain.
+- Patch pasca-24c7894 membatasi EN_EASY_OVERRIDES dan regex ^bere$ serta ^neve$ ke lang === 'en-us', sehingga Full Runtime naik ke 192/216 (88,9% EM, 2,2% CER) dengan en-gb kembali utuh di 30/36 (83,3% EM, 3,7% CER).
 
 Langkah berikutnya yang masih terbuka:
-- Batasi kondisi EN_EASY_OVERRIDES di src/lib/ml/syllabifier.ts ke lang === 'en-us' agar tidak menimpa kata British RP en-gb seperti water, better, never, mother, dan brother. Perubahan satu baris ini diprediksi memulihkan 5/36 kata en-gb pada evaluasi Full Runtime.
 - Ekspansi aturan dan data silver untuk pola sisa en-us (because, rhythm, tonight, akhiran s/z dan vokal lemah pada memories dan beautiful) dan schwa Prancis (maintenant, ensemble), serta evaluasi ulang kecenderungan Italian j menjadi i (kasus fiamma).
 - Putuskan nasib dead head foreignness_score: sambungkan kembali ke ForeignHintPopover.tsx atau hapus dari arsitektur pada versi mayor model berikutnya.
 - Evaluasi lanjutan:

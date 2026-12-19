@@ -284,7 +284,7 @@ export function buildCasualReadingWord(
   const isEnglish = lang === 'en-us' || lang === 'en-gb';
 
   let smoothed = '';
-  if (isEnglish && readingStyle === 'santai' && EN_EASY_OVERRIDES[normalizedSource]) {
+  if (lang === 'en-us' && readingStyle === 'santai' && EN_EASY_OVERRIDES[normalizedSource]) {
     smoothed = EN_EASY_OVERRIDES[normalizedSource];
   } else {
     const rawGraphemes =
@@ -318,9 +318,12 @@ export function buildCasualReadingWord(
         .replace(/([ptkf])z$/, '$1s')
         .replace(/yeo/g, 'ya')
         .replace(/weo/g, 'wa')
-        .replace(/eo/g, 'a')
-        .replace(/^bere$/, 'beder')
-        .replace(/^neve$/, 'never');
+        .replace(/eo/g, 'a');
+      if (lang === 'en-us') {
+        smoothed = smoothed
+          .replace(/^bere$/, 'beder')
+          .replace(/^neve$/, 'never');
+      }
     }
   }
 

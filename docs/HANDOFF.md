@@ -1,17 +1,35 @@
 # DugonginAja Handoff
 
 ## Repo State
-- Wave 1 checkpoint commit: `b33e17e` (`fix(ui): polish animations, prevent karaoke lyric reflow, fix cross-tab artwork and mobile layout (Wave 1)`).
-- Wave 2 checkpoint commit: `58653a1` (`feat(phonetics,lyrics,translate): enable ID multi-script phonetics, 5-tier lyric waterfall, and optional translations (Wave 2)`).
-- Wave 3A checkpoint commit: `4635a4f` (`feat(spotify,home): multi-device PKCE capability routing and hybrid home recommendations (Wave 3A)`).
-- Working tree holds Wave 3B changes (Universal Offline Soramimi / Mode Plesetan) ready for review (not pushed).
-- Guardrails verified: `design/`, `MASKOT/`, and `MAKARA/` untouched; `AppShell` and `TopBar` do not call `useKaraokeTime()`; `src/lib/**` and `src/workers/**` have zero React/Next.js imports (57 files); zero `transition-all` and zero UI `ease-linear`; no "Sesuaikan Intro" button; `SpotifyIcon` keeps `viewBox="0 0 168 168"` and `shrink-0`; `/teks` stays Helvetica; `ipa_to_indo.onnx` untouched; zero soramimi files precached in `public/sw.js` or fetched at initial page load.
+- Wave 1 checkpoint commit: `b33e17e`.
+- Wave 2 checkpoint commit: `58653a1`.
+- Wave 3A checkpoint commit: `4635a4f`.
+- Wave 3B checkpoint commit: `d8aae03`.
+- Wave 4A checkpoint commit: `a6c42f3`.
+- Wave 4B-1 checkpoint commit: `248e81a`.
+- Gemini 3.5 Flash Lite switch commit: `ad980fd`.
+- Wave 4B-2 checkpoint commit: `e65da8d`.
+- Wave 4C checkpoint commit: `24c7894` (INT8 promotion + `en-us` orthography-aware post-pass), diikuti patch pembatasan `EN_EASY_OVERRIDES` serta regex `^bere$`/`^neve$` ke `en-us` saja (commit lokal terbaru di `main`, belum di-push).
+- Guardrails verified: `design/`, `MASKOT/`, dan `MAKARA/` tidak disentuh; `src/lib/**` dan `src/workers/**` bebas impor React/Next.js; zero `soramimi` precache di `public/sw.js`; tidak ada penambahan kata `eval_multilang_gold.json` ke `EN_EASY_OVERRIDES`.
 
 ## XERJ Note
 - Memory writes to namespace `dugonginaja` remain blocked by XERJ disk flood-stage watermark (`~23Gi` free / `95%` used on data volume). Do not force writes to XERJ; use `docs/HANDOFF.md` as tactical memory fallback until disk space is freed.
 
 ## Aturan Pembaruan Kronologi AI
 - Setiap wave yang mengubah model ONNX, dataset, kamus, prompt LLM, atau metrik akurasi wajib memperbarui `docs/AI_EVOLUTION.md` bagian 1, 3, dan 4 dengan angka terverifikasi.
+
+## Wave 4C Summary (Closed on main, post-`24c7894` patch)
+- `public/models/ipa_to_indo.onnx` dipromosikan ke `int8_dynamic` v2.1.0 (`1.801.947` bytes / `1,718 MiB`, hemat `2.333.489` bytes / `2,225 MiB` atau `56,4%` dari FP32 `4.135.436` bytes). `public/models/phoneme_meta.json` mencatat `quantization: "int8_dynamic"`.
+- Guard ukuran di `scripts/verify-wave2.mjs` dan `scripts/verify-wave4b2.mjs` diubah menjadi `1.200.000` sampai `5.000.000` bytes.
+- `src/lib/ml/syllabifier.ts` menambah `applyEnUsOrthographyPostPass` (collapse `rr` pada `ɚ_ɹ`, selaraskan `er -> or` saat sumber cocok pola `or`, dan disambiguasi flap `ɾ` ke `t` saat sumber memiliki `t` tanpa `d` intervokalik).
+- Patch pasca-`24c7894`: `EN_EASY_OVERRIDES` serta regex rhotic `/^bere$/` dan `/^neve$/` dibatasi ke `lang === 'en-us'` agar tidak menimpa kata British RP `en-gb`.
+- Held-out `ml-training/datasets/eval_multilang_gold.json` (216 kata):
+  - Raw ONNX INT8: `187/216` (`86,6%` EM, `2,7%` CER); `en-us`: `25/36` (`69,4%`), `en-gb`: `30/36` (`83,3%`).
+  - ONNX INT8 + `en-us` post-pass tanpa override: `190/216` (`88,0%` EM, `2,3%` CER); `en-us`: `28/36` (`77,8%`), `en-gb`: `30/36` (`83,3%`).
+  - Full Runtime `buildCasualReadingWord`: `192/216` (`88,9%` EM, `2,2%` CER); `en-us`: `30/36` (`83,3%`, CER `3,1%`), `en-gb`: `30/36` (`83,3%`, CER `3,7%`), `de`: `34/36` (`94,4%`), `es`: `36/36` (`100,0%`), `fr-fr`: `31/36` (`86,1%`), `it`: `31/36` (`86,1%`).
+- Latensi 300 kata WASM: `513,3 ms` rata-rata (`515,2 ms` maks) pada `eval_wave4b2.mjs`, `516,7 ms` pada `verify-wave4b2.mjs` (watchdog `10.000 ms`).
+- Uji regresi 35/35 kata `en-us` umum di luar benchmark plus 3 uji sintetis `ɚ_ɹ` ganda `rr` lolos di `verify-wave4b2.mjs`; `ko`/`ja` retention `15/15`, kebocoran held-out `0`.
+- Status smoke test live `/api/translate` Gemini `gemini-3.5-flash-lite`: belum dijalankan oleh agen (dijalankan manual oleh user dengan perintah `curl` ke `localhost:3000`).
 
 ## Wave 3B Summary (Soramimi / Mode Plesetan Universal)
 - **Offline lexicons (`public/models/soramimi/<lang>.json`)**:
