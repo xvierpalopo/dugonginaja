@@ -19,6 +19,7 @@ import {
 import { PRESS_SCALE } from '@/lib/motion';
 import { MODE_PATHS, modeFromPathname } from '@/lib/routes';
 import type { AppMode } from '@/lib/types';
+import { ArtworkImage } from './ArtworkImage';
 import { SpotifyIcon } from './icons/SpotifyIcon';
 import {
   ArcModalDialog,
@@ -168,17 +169,16 @@ export default function TopBar({ onFollowCurrentlyPlaying }: TopBarProps) {
                   onClick={() => setAccountOpen(true)}
                   className="ocean-pill-btn flex h-9 cursor-pointer items-center gap-2 border border-[#1DB954]/40 bg-[#1DB954]/15 py-1 pr-3 pl-1 text-xs font-semibold text-[#071B2B] hover:bg-[#1DB954]/25 dark:text-white"
                 >
-                  {spotifyProfile.avatarUrl ? (
-                    <img
-                      src={spotifyProfile.avatarUrl}
-                      alt={spotifyProfile.displayName}
-                      className="h-7 w-7 rounded-full object-cover"
-                    />
-                  ) : (
-                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#1DB954]/25 text-[11px] font-bold text-[#1DB954]">
-                      {spotifyProfile.displayName.slice(0, 1).toUpperCase()}
-                    </span>
-                  )}
+                  <ArtworkImage
+                    src={spotifyProfile.avatarUrl}
+                    alt={spotifyProfile.displayName}
+                    className="h-7 w-7 rounded-full object-cover"
+                    fallback={
+                      <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#1DB954]/25 text-[11px] font-bold text-[#1DB954]">
+                        {spotifyProfile.displayName.slice(0, 1).toUpperCase()}
+                      </span>
+                    }
+                  />
                   <span className="hidden max-w-[96px] truncate sm:inline">
                     {spotifyProfile.displayName}
                   </span>
@@ -213,17 +213,16 @@ export default function TopBar({ onFollowCurrentlyPlaying }: TopBarProps) {
           <div className="space-y-4">
             <div className="flex items-start justify-between gap-3 border-b border-[var(--border)] pb-3.5 dark:border-white/10">
               <div className="flex min-w-0 items-center gap-3">
-                {spotifyProfile.avatarUrl ? (
-                  <img
-                    src={spotifyProfile.avatarUrl}
-                    alt={spotifyProfile.displayName}
-                    className="h-11 w-11 shrink-0 rounded-full object-cover"
-                  />
-                ) : (
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#1DB954]/20 text-sm font-bold text-[#1DB954]">
-                    {spotifyProfile.displayName.slice(0, 1).toUpperCase()}
-                  </div>
-                )}
+                <ArtworkImage
+                  src={spotifyProfile.avatarUrl}
+                  alt={spotifyProfile.displayName}
+                  className="h-11 w-11 shrink-0 rounded-full object-cover"
+                  fallback={
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#1DB954]/20 text-sm font-bold text-[#1DB954]">
+                      {spotifyProfile.displayName.slice(0, 1).toUpperCase()}
+                    </div>
+                  }
+                />
                 <div className="min-w-0">
                   <p className="truncate text-sm font-bold text-[var(--ink)]">
                     {spotifyProfile.displayName}
@@ -338,10 +337,10 @@ export function MobileBottomNav() {
     <nav
       aria-label="Navigasi Bawah"
       data-testid="mobile-bottom-nav"
-      className="fixed inset-x-0 bottom-0 z-40 h-16 border-t border-[var(--border)] bg-[#FFFDF9]/92 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pb-[env(safe-area-inset-bottom,0px)] backdrop-blur-2xl md:hidden dark:border-white/10 dark:bg-[#090A0F]/90"
+      className="fixed inset-x-0 bottom-0 z-[44] h-[calc(4rem+env(safe-area-inset-bottom,0px))] border-t border-[var(--border)] bg-[#FFFDF9]/92 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pb-[env(safe-area-inset-bottom,0px)] backdrop-blur-2xl md:hidden dark:border-white/10 dark:bg-[#090A0F]/90"
     >
       <LayoutGroup id="mobile-nav-tabs">
-        <div className="mx-auto grid h-full max-w-md grid-cols-3 items-center gap-1.5">
+        <div className="mx-auto grid h-16 max-w-md grid-cols-3 items-center gap-1.5">
           {(
             [
               { id: 'karaoke', label: 'Karaoke', Icon: Mic2 },

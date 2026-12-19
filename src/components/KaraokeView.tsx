@@ -11,8 +11,10 @@ import {
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
 import {
+  ArrowDown,
   ArrowLeft,
   ArrowRight,
+  ArrowUp,
   Check,
   ChevronDown,
   Disc3,
@@ -20,6 +22,7 @@ import {
   FileAudio,
   FileText,
   Home,
+  LocateFixed,
   Moon,
   Play,
   Radio,
@@ -58,6 +61,8 @@ import {
   LIST_STAGGER_SEC,
   MODAL_ENTER,
   MODAL_EXIT,
+  POPOVER_ENTER,
+  POPOVER_EXIT,
   PRESS_SCALE,
   VIEW_ENTER,
   VIEW_EXIT,
@@ -76,6 +81,7 @@ import type {
   TargetScript,
   YouTubeSearchResult,
 } from '@/lib/types';
+import { ArtworkImage } from './ArtworkImage';
 import { SpotifyIcon } from './icons/SpotifyIcon';
 import { InteractiveParticleField } from './InteractiveParticleField';
 import { KaraokeWordSpan } from './KaraokeWordSpan';
@@ -274,6 +280,7 @@ export default function KaraokeView({
   const player = useKaraokePlayer();
   const playbackTime = useKaraokeTime();
   const {
+    currentTrackKey,
     isStage,
     openStage,
     stageBackground,
@@ -416,6 +423,11 @@ export default function KaraokeView({
 
   const lineRefs = useRef<(HTMLDivElement | null)[]>([]);
   const lastScrolledIdxRef = useRef<number>(-1);
+  const lyricScrollerRef = useRef<HTMLDivElement | null>(null);
+  const programmaticScrollUntilRef = useRef<number>(0);
+  const touchStartYRef = useRef<number | null>(null);
+  const [userScrollPaused, setUserScrollPaused] = useState(false);
+  const [activeOffscreenDir, setActiveOffscreenDir] = useState<'above' | 'below' | null>(null);
 
   const adjustLyricFontScale = useCallback((delta: number) => {
     setLyricFontScale((prev) => {
@@ -632,14 +644,118 @@ export default function KaraokeView({
     setPreviewResult(ytResults.length > 0 ? ytResults[0] : null);
   }, [ytResults]);
 
+  const scrollLineToCenter = useCallback((idx: number, smooth = true) => {
+    const el = lineRefs.current[idx];
+    if (!el) return;
+    programmaticScrollUntilRef.current = performance.now() + (smooth ? 850 : 120);
+    el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'center' });
+  }, []);
+
+  const updateActiveOffscreenDir = useCallback(
+    (idx: number) => {
+      const scroller = lyricScrollerRef.current;
+      const el = lineRefs.current[idx];
+      if (!scroller || !el || idx < 0) {
+        setActiveOffscreenDir(null);
+        return;
+      }
+      const sRect = scroller.getBoundingClientRect();
+      const lRect = el.getBoundingClientRect();
+      if (lRect.bottom < sRect.top + 16) setActiveOffscreenDir('above');
+      else if (lRect.top > sRect.bottom - 16) setActiveOffscreenDir('below');
+      else setActiveOffscreenDir(null);
+    },
+    []
+  );
+
+  // Reset manual scroll pause when changing song.
   useEffect(() => {
-    if (activeLineIdx < 0 || activeLineIdx === lastScrolledIdxRef.current) return;
-    lastScrolledIdxRef.current = activeLineIdx;
-    const el = lineRefs.current[activeLineIdx];
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setUserScrollPaused(false);
+    setActiveOffscreenDir(null);
+    lastScrolledIdxRef.current = -1;
+  }, [currentTrackKey]);
+
+  // Detect manual scrolling (wheel, touch drag, scrollbar drag, keyboard/momentum scroll) to pause auto-scroll.
+  useEffect(() => {
+    if (viewState !== 'stage') return;
+    const scroller = lyricScrollerRef.current;
+    if (!scroller) return;
+
+    const pauseAutoScroll = () => {
+      setUserScrollPaused(true);
+    };
+
+    const onWheel = () => {
+      pauseAutoScroll();
+    };
+    const onTouchStart = (e: globalThis.TouchEvent) => {
+      if (e.touches.length === 1) {
+        touchStartYRef.current = e.touches[0].clientY;
+      } else {
+        touchStartYRef.current = null;
+      }
+    };
+    const onTouchMove = (e: globalThis.TouchEvent) => {
+      if (e.touches.length !== 1 || touchStartYRef.current === null) return;
+      if (Math.abs(e.touches[0].clientY - touchStartYRef.current) > 6) {
+        pauseAutoScroll();
+      }
+    };
+    const onTouchEnd = () => {
+      touchStartYRef.current = null;
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.target === scroller) {
+        pauseAutoScroll();
+      }
+    };
+    const onScroll = () => {
+      if (performance.now() > programmaticScrollUntilRef.current) {
+        pauseAutoScroll();
+      }
+      updateActiveOffscreenDir(activeLineIdx);
+    };
+
+    scroller.addEventListener('wheel', onWheel, { passive: true });
+    scroller.addEventListener('touchstart', onTouchStart, { passive: true });
+    scroller.addEventListener('touchmove', onTouchMove, { passive: true });
+    scroller.addEventListener('touchend', onTouchEnd, { passive: true });
+    scroller.addEventListener('touchcancel', onTouchEnd, { passive: true });
+    scroller.addEventListener('pointerdown', onPointerDown, { passive: true });
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      scroller.removeEventListener('wheel', onWheel);
+      scroller.removeEventListener('touchstart', onTouchStart);
+      scroller.removeEventListener('touchmove', onTouchMove);
+      scroller.removeEventListener('touchend', onTouchEnd);
+      scroller.removeEventListener('touchcancel', onTouchEnd);
+      scroller.removeEventListener('pointerdown', onPointerDown);
+      scroller.removeEventListener('scroll', onScroll);
+    };
+  }, [viewState, activeLineIdx, updateActiveOffscreenDir]);
+
+  useEffect(() => {
+    if (activeLineIdx < 0) {
+      setActiveOffscreenDir(null);
+      return;
     }
-  }, [activeLineIdx]);
+    if (userScrollPaused) {
+      updateActiveOffscreenDir(activeLineIdx);
+      return;
+    }
+    if (activeLineIdx === lastScrolledIdxRef.current) return;
+    lastScrolledIdxRef.current = activeLineIdx;
+    scrollLineToCenter(activeLineIdx, true);
+  }, [activeLineIdx, userScrollPaused, scrollLineToCenter, updateActiveOffscreenDir]);
+
+  const handleResumeAutoScroll = useCallback(() => {
+    setUserScrollPaused(false);
+    setActiveOffscreenDir(null);
+    if (activeLineIdx >= 0) {
+      lastScrolledIdxRef.current = activeLineIdx;
+      scrollLineToCenter(activeLineIdx, true);
+    }
+  }, [activeLineIdx, scrollLineToCenter]);
 
   // All embed candidates failed: reopen the search list pre-filled with the current track.
   const handleManualSourceSearch = useCallback(() => {
@@ -737,12 +853,13 @@ export default function KaraokeView({
     setDownloadMenuOpen(false);
   };
 
-  const handleClickLine = (line: ProcessedLyricLine) => {
+  const handleClickLine = (line: ProcessedLyricLine, idx: number) => {
     const targetTime = Math.max(0, line.timeSec - offsetSec);
     handleSeekToTime(targetTime);
-    if (!isPlaying && syncSource === 'timer') {
-      lastScrolledIdxRef.current = line.id;
-    }
+    setUserScrollPaused(false);
+    setActiveOffscreenDir(null);
+    lastScrolledIdxRef.current = idx;
+    scrollLineToCenter(idx, true);
   };
 
   const popularQueueItems = useMemo<QueueTrackItem[]>(
@@ -1565,7 +1682,7 @@ export default function KaraokeView({
               </div>
             </form>
 
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
               {searchQuery.trim().length > 0 ? (
                 <motion.button
                   type="button"
@@ -1638,7 +1755,7 @@ export default function KaraokeView({
             initial={{ opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0, transition: VIEW_ENTER }}
             exit={{ opacity: 0, y: -4, transition: VIEW_EXIT }}
-            className="relative z-10 mx-auto w-full max-w-7xl flex-1 space-y-7 px-4 pt-5 pb-40 sm:px-6 md:pb-28"
+            className="relative z-10 mx-auto w-full max-w-7xl flex-1 space-y-7 px-4 pt-5 pb-[calc(10rem+env(safe-area-inset-bottom,0px))] sm:px-6 md:pb-28"
           >
             {/* Hero Editorial Header */}
             <div className="text-center sm:text-left">
@@ -1660,17 +1777,16 @@ export default function KaraokeView({
                 className="ocean-glass flex flex-wrap items-center justify-between gap-3 rounded-3xl border-[#1DB954]/35 px-4 py-3"
               >
                 <div className="flex min-w-0 flex-1 items-center gap-3">
-                  {spotifyCurrentlyPlaying.track.artworkUrl ? (
-                    <img
-                      src={spotifyCurrentlyPlaying.track.artworkUrl}
-                      alt={spotifyCurrentlyPlaying.track.title}
-                      className="h-11 w-11 shrink-0 rounded-2xl object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#1DB954]/15 text-[#1DB954]">
-                      <Radio size={18} strokeWidth={1.75} />
-                    </div>
-                  )}
+                  <ArtworkImage
+                    src={spotifyCurrentlyPlaying.track.artworkUrl}
+                    alt={spotifyCurrentlyPlaying.track.title}
+                    className="h-11 w-11 shrink-0 rounded-2xl object-cover"
+                    fallback={
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#1DB954]/15 text-[#1DB954]">
+                        <Radio size={18} strokeWidth={1.75} />
+                      </div>
+                    }
+                  />
                   <div className="min-w-0">
                     <p className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-[#1DB954] uppercase">
                       <SpotifyIcon className="h-3.5 w-3.5" />
@@ -1827,23 +1943,19 @@ export default function KaraokeView({
                           }}
                           className="ocean-glass group flex cursor-pointer flex-col overflow-hidden rounded-3xl text-left transition-colors hover:border-[#0E6370]/45 dark:hover:border-[#38BDF8]/50"
                         >
-                          <motion.div
-                            layoutId={`track-artwork-${item.trackKey}`}
-                            transition={LAYOUT_MORPH_TRANSITION}
-                            className="relative aspect-video w-full overflow-hidden bg-[#090A0F]"
-                          >
-                            {cardArt ? (
-                              <img
-                                src={cardArt}
-                                alt={`${cardTitle} oleh ${cardArtist}`}
-                                loading="lazy"
-                                className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                              />
-                            ) : (
-                              <div className="flex h-full w-full items-center justify-center bg-[#0B0D13] text-[#38BDF8]">
-                                <Disc3 size={36} />
-                              </div>
-                            )}
+                          <div className="relative aspect-video w-full overflow-hidden bg-[#090A0F]">
+                            <ArtworkImage
+                              src={cardArt}
+                              ytVideoId={isPopular ? item.card.thumbnailVideoId : undefined}
+                              alt={`${cardTitle} oleh ${cardArtist}`}
+                              loading="eager"
+                              className="h-full w-full object-cover transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105 motion-reduce:transition-none"
+                              fallback={
+                                <div className="flex h-full w-full items-center justify-center bg-[#0B0D13] text-[#38BDF8]">
+                                  <Disc3 size={36} />
+                                </div>
+                              }
+                            />
                             <div className="absolute inset-0 bg-gradient-to-t from-[#090A0F]/90 via-[#090A0F]/25 to-transparent" />
                             {item.kind === 'popular' ? (
                               <span className="absolute top-3 left-3 rounded-full border border-white/10 bg-[#090A0F]/75 px-2.5 py-0.5 text-[11px] font-semibold text-[#F59E0B] backdrop-blur-md">
@@ -1858,10 +1970,10 @@ export default function KaraokeView({
                             <span className="absolute right-3 bottom-3 rounded-full bg-[#090A0F]/80 px-2.5 py-0.5 text-[11px] tabular-nums text-[#F8FAFC] backdrop-blur-md">
                               {cardDur}
                             </span>
-                            <span className="ocean-active-pill absolute bottom-3 left-3 flex h-9 w-9 items-center justify-center rounded-full shadow-lg transition-transform group-hover:scale-110">
+                            <span className="ocean-active-pill absolute bottom-3 left-3 flex h-9 w-9 items-center justify-center rounded-full shadow-lg transition-transform duration-200 ease-[cubic-bezier(0,0,0.2,1)] group-hover:scale-110 motion-reduce:transition-none">
                               <Play size={15} className="ml-0.5 fill-current" />
                             </span>
-                          </motion.div>
+                          </div>
 
                           <div className="flex flex-1 flex-col justify-between p-4">
                             <div>
@@ -1956,7 +2068,7 @@ export default function KaraokeView({
             initial={{ opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0, transition: VIEW_ENTER }}
             exit={{ opacity: 0, y: -4, transition: VIEW_EXIT }}
-            className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col px-4 pt-3 pb-40 sm:px-6 md:pb-28"
+            className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col px-4 pt-3 pb-[calc(10rem+env(safe-area-inset-bottom,0px))] sm:px-6 md:pb-28"
           >
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-4">
               <div>
@@ -2022,7 +2134,7 @@ export default function KaraokeView({
                 {[0, 1, 2, 3].map((row) => (
                   <div
                     key={row}
-                    className="ocean-glass flex animate-pulse items-center gap-4 rounded-3xl p-3"
+                    className="ocean-glass flex motion-safe:animate-pulse items-center gap-4 rounded-3xl p-3"
                   >
                     <div className="h-4 w-6 shrink-0 rounded bg-[var(--surface-subtle)]" />
                     <div className="aspect-video w-[132px] shrink-0 rounded-2xl bg-[var(--surface-subtle)] sm:w-[164px]" />
@@ -2108,21 +2220,23 @@ export default function KaraokeView({
                             {String(idx + 1).padStart(2, '0')}
                           </span>
 
-                          <motion.div
-                            layoutId={`track-artwork-yt:${item.videoId}`}
-                            transition={LAYOUT_MORPH_TRANSITION}
-                            className="relative aspect-video w-[124px] shrink-0 overflow-hidden rounded-2xl bg-[#090A0F] sm:w-[158px]"
-                          >
-                            <img
+                          <div className="relative aspect-video w-[124px] shrink-0 overflow-hidden rounded-2xl bg-[#090A0F] sm:w-[158px]">
+                            <ArtworkImage
                               src={item.thumbnail}
+                              ytVideoId={item.videoId}
                               alt={item.title}
-                              loading="lazy"
+                              loading="eager"
                               className="h-full w-full object-cover"
+                              fallback={
+                                <div className="flex h-full w-full items-center justify-center bg-[#0B0D13] text-[#38BDF8]">
+                                  <Disc3 size={22} />
+                                </div>
+                              }
                             />
                             <span className="absolute right-1.5 bottom-1.5 rounded-full bg-[#090A0F]/85 px-2 py-0.5 text-[10px] font-medium text-[#F8FAFC] tabular-nums">
                               {item.durationText}
                             </span>
-                          </motion.div>
+                          </div>
 
                           <div className="min-w-0 flex-1 space-y-1">
                             <p className="line-clamp-2 text-sm font-bold leading-snug text-[var(--ink)]">
@@ -2162,10 +2276,16 @@ export default function KaraokeView({
                 {previewResult ? (
                   <aside className="ocean-glass-dark sticky top-24 hidden rounded-3xl p-4 text-[#F8FAFC] lg:block">
                     <div className="relative aspect-video w-full overflow-hidden rounded-2xl bg-[#090A0F]">
-                      <img
+                      <ArtworkImage
                         src={previewResult.hqThumbnail || previewResult.thumbnail}
+                        ytVideoId={previewResult.videoId}
                         alt={previewResult.title}
                         className="h-full w-full object-cover"
+                        fallback={
+                          <div className="flex h-full w-full items-center justify-center bg-[#0B0D13] text-[#38BDF8]">
+                            <Disc3 size={32} />
+                          </div>
+                        }
                       />
                       <span className="absolute right-2.5 bottom-2.5 rounded-full bg-[#090A0F]/85 px-2.5 py-0.5 text-[11px] tabular-nums text-[#F8FAFC]">
                         {previewResult.durationText}
@@ -2323,10 +2443,11 @@ export default function KaraokeView({
                 />
 
                 {stageBackdropArt ? (
-                  <img
+                  <ArtworkImage
                     src={stageBackdropArt}
+                    ytVideoId={ytVideoId}
                     alt=""
-                    className={`h-full w-full object-cover transition-all duration-700 ${
+                    className={`h-full w-full object-cover transition-[transform,opacity,filter] duration-700 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none ${
                       isLightStage
                         ? stageBackground === 'video_blur'
                           ? 'scale-125 blur-[72px] saturate-[1.4] brightness-[0.95] opacity-25'
@@ -2488,7 +2609,7 @@ export default function KaraokeView({
                       fallbackOrigin="top right"
                       role="menu"
                       ariaLabel="Opsi unduh subtitel"
-                      className={`absolute top-full right-0 z-50 mt-2 w-52 rounded-2xl border py-1.5 shadow-2xl backdrop-blur-2xl ${
+                      className={`absolute top-full right-0 z-50 mt-2 w-52 max-w-[calc(100vw-24px)] rounded-2xl border py-1.5 shadow-2xl backdrop-blur-2xl ${
                         isLightStage
                           ? 'border-[#167D8D]/25 bg-[#FFFDF9]/96 text-[#071B2B]'
                           : 'border-white/[0.08] bg-[#0B0D13]/95 text-[#F8FAFC]'
@@ -2631,7 +2752,7 @@ export default function KaraokeView({
                         triggerRef={settingsTriggerRef}
                         fallbackOrigin="top right"
                         ariaLabel="Pengaturan Karaoke"
-                        className={`absolute top-full right-0 z-50 mt-2 max-h-[75dvh] w-[325px] overflow-y-auto rounded-3xl border p-4 shadow-2xl backdrop-blur-2xl ${
+                        className={`absolute top-full right-0 z-50 mt-2 max-h-[75dvh] w-[325px] max-w-[calc(100vw-24px)] overflow-y-auto rounded-3xl border p-4 shadow-2xl backdrop-blur-2xl ${
                           isLightStage
                             ? 'border-[#167D8D]/25 bg-[#FFFDF9]/96 text-[#071B2B]'
                             : 'border-white/15 bg-[#0B0D13]/95 text-[#F8FAFC]'
@@ -2835,16 +2956,17 @@ export default function KaraokeView({
             >
               <RubberBandContainer
                 axis="y"
+                scrollerRef={lyricScrollerRef}
                 testId="karaoke-lyric-scroller"
-                className="mx-auto min-h-0 w-full max-w-4xl flex-1 overflow-y-auto px-4 pt-8 pb-20 max-md:py-[30dvh] sm:px-8 sm:py-10"
+                className="mx-auto min-h-0 w-full max-w-4xl flex-1 overflow-x-hidden overflow-y-auto px-5 py-[16dvh] sm:px-10 sm:py-[18dvh]"
                 style={{
                   maskImage:
-                    'linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%)',
+                    'linear-gradient(to bottom, transparent 0%, black 6%, black 94%, transparent 100%)',
                   WebkitMaskImage:
-                    'linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%)',
+                    'linear-gradient(to bottom, transparent 0%, black 6%, black 94%, transparent 100%)',
                 }}
               >
-                <div className="flex w-full flex-col items-center gap-y-6 text-center">
+                <div className="flex w-full flex-col items-center gap-y-2 text-center sm:gap-y-2">
                   {displayLines.length === 0 ? (
                     lyricsLoading || batchProgress ? (
                       <p
@@ -2873,17 +2995,27 @@ export default function KaraokeView({
                   ) : (
                     displayLines.map((line, idx) => {
                       const isActive = idx === activeLineIdx;
-                      const farFromActive = activeLineIdx >= 0 && Math.abs(idx - activeLineIdx) > 1;
+                      const dist = activeLineIdx >= 0 ? Math.abs(idx - activeLineIdx) : 0;
                       let wordOrdinal = -1;
                       const showCountdownHere =
                         interludeCountdown !== null && interludeCountdown.beforeIndex === idx;
+
+                      const lineOpacityClass = isActive
+                        ? 'opacity-100'
+                        : activeLineIdx === -1 && !isPlaying
+                          ? 'opacity-78 hover:opacity-100'
+                          : dist === 1
+                            ? 'opacity-72 hover:opacity-95'
+                            : dist === 2
+                              ? 'opacity-54 hover:opacity-90'
+                              : 'opacity-40 hover:opacity-85';
 
                       return (
                         <div key={`kl-wrap-${line.id}-${idx}`} className="w-full">
                           {showCountdownHere ? (
                             <div
                               data-testid="interlude-countdown"
-                              className={`mx-auto mb-4 inline-flex items-center justify-center gap-2.5 rounded-full border px-3.5 py-1.5 text-xs select-none backdrop-blur-md ${
+                              className={`mx-auto mb-3 inline-flex items-center justify-center gap-2.5 rounded-full border px-3.5 py-1.5 text-xs select-none backdrop-blur-md ${
                                 isLightStage
                                   ? 'border-[#0E6370]/25 bg-white/75 text-[#0E6370]'
                                   : 'border-white/[0.10] bg-[#0B0D13]/85 text-[#F8FAFC]'
@@ -2893,7 +3025,7 @@ export default function KaraokeView({
                                 {[1, 2, 3].map((dot) => (
                                   <span
                                     key={dot}
-                                    className={`h-2 w-2 rounded-full transition-all duration-300 ${
+                                    className={`h-2 w-2 rounded-full transition-[transform,opacity,background-color,box-shadow] duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none ${
                                         dot <= interludeCountdown.filledDots
                                           ? isLightStage
                                             ? 'scale-110 bg-[#0E6370]'
@@ -2915,68 +3047,60 @@ export default function KaraokeView({
                             ref={(el) => {
                               lineRefs.current[idx] = el;
                             }}
-                            onClick={() => handleClickLine(line)}
+                            data-lyric-line-idx={idx}
+                            data-lyric-active={isActive ? 'true' : 'false'}
+                            onClick={() => handleClickLine(line, idx)}
                             role="button"
                             tabIndex={0}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter' || e.key === ' ') {
                                 e.preventDefault();
-                                handleClickLine(line);
+                                handleClickLine(line, idx);
                               }
                             }}
-                            className={`group relative cursor-pointer rounded-3xl px-4 transition-all duration-300 max-md:ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:outline-2 focus-visible:outline-[#38BDF8] focus-visible:outline-offset-2 ${
-                              farFromActive ? 'max-md:pointer-events-none max-md:opacity-0' : ''
-                            } ${
+                            className={`group relative origin-center cursor-pointer rounded-3xl px-5 py-2.5 transition-[transform,opacity,background-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none motion-reduce:transform-none focus-visible:outline-2 focus-visible:outline-[#38BDF8] focus-visible:outline-offset-2 sm:px-7 sm:py-2.5 ${lineOpacityClass} ${
                               isActive
                                 ? isLightStage
-                                  ? 'my-2 bg-white/78 py-5 opacity-100 shadow-[0_12px_36px_-12px_rgba(7,27,43,0.16)] ring-1 ring-[#0E6370]/25 backdrop-blur-md'
-                                  : 'my-2 bg-white/[0.05] py-5 opacity-100 shadow-[0_14px_40px_-10px_rgba(0,0,0,0.72)] ring-1 ring-[#38BDF8]/40 backdrop-blur-xl'
-                                : activeLineIdx === -1 && !isPlaying
-                                  ? 'py-2.5 opacity-80 hover:opacity-100'
-                                  : `py-2.5 opacity-42 hover:opacity-80 ${
-                                      farFromActive ? '' : 'max-md:opacity-100'
-                                    }`
+                                  ? 'scale-[1.035] bg-white/78 shadow-[0_12px_36px_-12px_rgba(7,27,43,0.16)] ring-1 ring-[#0E6370]/25 backdrop-blur-md'
+                                  : 'scale-[1.035] bg-white/[0.06] shadow-[0_14px_40px_-10px_rgba(0,0,0,0.72)] ring-1 ring-[#38BDF8]/40 backdrop-blur-xl'
+                                : 'scale-100 bg-transparent'
                             }`}
                           >
                             {showOriginalAbove ? (
                               <p
                                 style={{
-                                  fontSize: `calc(clamp(0.76rem, 1.5vw, 0.96rem) * ${lyricFontScale})`,
+                                  fontSize: `calc(clamp(0.78rem, 1.35vw, 0.94rem) * ${lyricFontScale})`,
+                                  lineHeight: 1.4,
                                 }}
-                                className={`mb-1.5 tracking-tight transition-all ${
+                                className={`mb-0.5 font-medium tracking-tight transition-[color,opacity] duration-200 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none ${
                                   isActive
                                     ? isLightStage
-                                      ? 'font-semibold text-[#0E6370]'
-                                      : 'font-medium text-[#94A3B8]'
+                                      ? 'text-[#0E6370]'
+                                      : 'text-[#CBD5E1]'
                                     : isLightStage
                                       ? 'text-[#071B2B]/65'
-                                      : 'text-[#94A3B8]/80'
+                                      : 'text-[#94A3B8]/85'
                                 }`}
                               >
                                 {line.originalLine}
                               </p>
                             ) : null}
 
-                            {/* Interactive word reading line; the active line highlights word-by-word (KaraokeWordSpan) */}
-                            <div className="relative mx-auto max-w-3xl">
+                            {/* Interactive word reading line; locked font metrics prevent line-wrap reflow */}
+                            <div className="relative mx-auto max-w-2xl">
                               <p
-                                style={
+                                style={{
+                                  fontSize: `calc(clamp(1.08rem, 2.5vw, 1.56rem) * ${lyricFontScale})`,
+                                  lineHeight: 1.38,
+                                }}
+                                className={`font-display break-words font-semibold tracking-tight transition-[color,opacity] duration-200 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none ${
                                   isActive
-                                    ? {
-                                        fontSize: `calc(clamp(1.5rem, 3.8vw, 2.28rem) * ${lyricFontScale})`,
-                                        lineHeight: 1.28,
-                                      }
-                                    : {
-                                        fontSize: `calc(clamp(1rem, 2.2vw, 1.26rem) * ${lyricFontScale})`,
-                                        lineHeight: 1.45,
-                                      }
-                                }
-                                className={`break-words tracking-tight transition-all ${
-                                  isActive
-                                    ? 'font-display font-bold max-md:leading-relaxed!'
+                                    ? isLightStage
+                                      ? 'text-[#071B2B]'
+                                      : 'text-[#F8FAFC]'
                                     : isLightStage
-                                      ? 'font-medium text-[#071B2B]/88'
-                                      : 'font-medium text-[#FFFDF9]/90 max-md:text-slate-400/70'
+                                      ? 'text-[#071B2B]/85'
+                                      : 'text-[#E2E8F0]/90'
                                 }`}
                               >
                                 {line.tokens.map((tok, tIdx) => {
@@ -2999,41 +3123,71 @@ export default function KaraokeView({
                                   );
                                 })}
                               </p>
-                          </div>
+                            </div>
 
-                          <div className="mt-2 flex items-center justify-center gap-2 opacity-60 transition-opacity group-hover:opacity-100">
-                            <span
-                              className={`text-[10.5px] tabular-nums ${
-                                isLightStage ? 'text-[#071B2B]/65' : 'text-[#94A3B8]'
-                              }`}
-                            >
-                              {formatClock(line.timeSec)}
-                            </span>
-                            <motion.button
-                              type="button"
-                              whileTap={{ scale: PRESS_SCALE }}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onSpeakWord(line.originalLine);
-                              }}
-                              title="Dengar pelafalan baris ini"
-                              aria-label="Dengar pelafalan baris ini"
-                              className={`inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full focus:outline-none ${
-                                isLightStage
-                                  ? 'text-[#071B2B]/65 hover:bg-[#0E6370]/15 hover:text-[#0E6370]'
-                                  : 'text-[#94A3B8] hover:bg-white/[0.08] hover:text-[#F8FAFC]'
-                              }`}
-                            >
-                              <Volume2 size={13} strokeWidth={1.75} />
-                            </motion.button>
+                            <div className="mt-1 flex h-5 items-center justify-center gap-2 opacity-60 transition-opacity duration-200 ease-[cubic-bezier(0.4,0,0.2,1)] group-hover:opacity-100 motion-reduce:transition-none">
+                              <span
+                                className={`text-[10.5px] tabular-nums ${
+                                  isLightStage ? 'text-[#071B2B]/65' : 'text-[#94A3B8]'
+                                }`}
+                              >
+                                {formatClock(line.timeSec)}
+                              </span>
+                              <motion.button
+                                type="button"
+                                whileTap={{ scale: PRESS_SCALE }}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onSpeakWord(line.originalLine);
+                                }}
+                                title="Dengar pelafalan baris ini"
+                                aria-label="Dengar pelafalan baris ini"
+                                className={`inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full focus:outline-none ${
+                                  isLightStage
+                                    ? 'text-[#071B2B]/65 hover:bg-[#0E6370]/15 hover:text-[#0E6370]'
+                                    : 'text-[#94A3B8] hover:bg-white/[0.08] hover:text-[#F8FAFC]'
+                                }`}
+                              >
+                                <Volume2 size={13} strokeWidth={1.75} />
+                              </motion.button>
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
+                      );
+                    })
+                  )}
+                </div>
               </RubberBandContainer>
+
+              {/* Smart Manual Scroll Override resume pill */}
+              <AnimatePresence>
+                {userScrollPaused && activeLineIdx >= 0 && displayLines.length > 0 ? (
+                  <motion.button
+                    key="resume-auto-scroll-pill"
+                    type="button"
+                    data-testid="resume-auto-scroll"
+                    onClick={handleResumeAutoScroll}
+                    initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                    animate={{ opacity: 1, y: 0, scale: 1, transition: POPOVER_ENTER }}
+                    exit={{ opacity: 0, y: 8, scale: 0.95, transition: POPOVER_EXIT }}
+                    whileTap={{ scale: PRESS_SCALE }}
+                    className={`ocean-pill-btn absolute bottom-4 left-1/2 z-20 inline-flex -translate-x-1/2 cursor-pointer items-center gap-1.5 whitespace-nowrap border px-4 py-2 text-xs font-semibold shadow-xl backdrop-blur-xl ${
+                      isLightStage
+                        ? 'border-[#0E6370]/30 bg-[#FFFDF9]/94 text-[#0E6370] hover:bg-white'
+                        : 'border-[#38BDF8]/40 bg-[#0B0D13]/92 text-[#38BDF8] hover:bg-[#0B0D13]'
+                    }`}
+                  >
+                    {activeOffscreenDir === 'above' ? (
+                      <ArrowUp size={13} strokeWidth={2} />
+                    ) : activeOffscreenDir === 'below' ? (
+                      <ArrowDown size={13} strokeWidth={2} />
+                    ) : (
+                      <LocateFixed size={13} strokeWidth={2} />
+                    )}
+                    <span>Ikuti lirik aktif</span>
+                  </motion.button>
+                ) : null}
+              </AnimatePresence>
             </div>
 
             {/* Mobile slide-up bottom sheets (< 768px): Pengaturan + Versi Lirik */}

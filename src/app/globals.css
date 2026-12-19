@@ -128,6 +128,32 @@ button:not(:disabled):active,
   .reveal-on-scroll {
     animation: none;
   }
+
+  button:not(:disabled),
+  .ocean-pill-btn {
+    transition: none;
+  }
+
+  button:not(:disabled):active,
+  [role="button"]:not([aria-disabled="true"]):active,
+  .ocean-pill-btn:active {
+    transform: none;
+  }
+
+  .wave-bar {
+    transition: none;
+  }
+
+  .visualizer-active .wave-bar {
+    animation: none;
+    transform: scaleY(0.5);
+  }
+
+  .animate-dugong-in {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
 }
 
 /* Ocean Liquid Glass surfaces */
@@ -213,7 +239,9 @@ button:not(:disabled):active,
 
 .wave-bar {
   transform-origin: center bottom;
-  transition: transform 0.25s ease, opacity 0.25s ease;
+  transition:
+    transform 250ms cubic-bezier(0, 0, 0.2, 1),
+    opacity 250ms cubic-bezier(0, 0, 0.2, 1);
 }
 
 .visualizer-active .wave-bar {

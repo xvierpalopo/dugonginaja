@@ -377,7 +377,7 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
         }
         className={
           visible
-            ? 'fixed bottom-24 right-6 w-64 aspect-video rounded-2xl shadow-2xl z-40 border border-white/10 overflow-hidden bg-black transition-[opacity,transform] opacity-100 scale-100'
+            ? 'fixed right-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] z-[35] aspect-video w-48 max-w-[calc(100vw-24px)] overflow-hidden rounded-2xl border border-white/10 bg-black opacity-100 shadow-2xl scale-100 transition-[opacity,transform] sm:w-64 md:right-6 md:bottom-24 motion-reduce:transition-none'
             : 'fixed -bottom-96 -right-96 w-1 h-1 opacity-0 pointer-events-none overflow-hidden'
         }
       >

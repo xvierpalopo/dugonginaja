@@ -48,10 +48,10 @@ export default function ForeignHintPopover({
 
   if (!active) return null;
 
-  const width = 296;
   const margin = 12;
   const viewportW = typeof window !== 'undefined' ? window.innerWidth : 1024;
   const viewportH = typeof window !== 'undefined' ? window.innerHeight : 768;
+  const width = Math.min(296, Math.max(220, viewportW - margin * 2));
 
   const rawLeft = active.rect.left + active.rect.width / 2 - width / 2;
   const left = Math.max(margin, Math.min(rawLeft, viewportW - width - margin));
@@ -77,6 +77,7 @@ export default function ForeignHintPopover({
         left: `${left}px`,
         top: `${top}px`,
         width: `${width}px`,
+        maxWidth: 'calc(100vw - 24px)',
         transform: showAbove ? 'translateY(-100%)' : 'none',
         transformOrigin: origin,
         zIndex: 60,

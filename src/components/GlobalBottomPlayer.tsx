@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
   ChevronDown,
@@ -22,40 +22,15 @@ import {
 } from 'lucide-react';
 import { formatClock } from '@/lib/lyrics/lrc-parser';
 import { EASE_OUT, PRESS_SCALE, SUCCESS_PULSE_ANIMATE } from '@/lib/motion';
+import { ArtworkImage } from './ArtworkImage';
 import { SpotifyIcon } from './icons/SpotifyIcon';
 import {
   BlurSwapIcon,
   ElasticScrubber,
-  LAYOUT_MORPH_TRANSITION,
 } from './MotionPrimitives';
 import { useKaraokePlayer, useKaraokeTime } from './providers/KaraokePlayerProvider';
 import { usePreferences } from './providers/PreferencesProvider';
 
-const YT_THUMB_RE = /^https:\/\/i\.ytimg\.com\/vi(?:_webp)?\/([\w-]{11})\/(\w+)\.(?:jpg|webp)/;
-
-/**
- * Tiers to try, in order: the artwork itself; for a YouTube thumbnail that is not already `hqdefault`
- * (e.g. `maxresdefault`, which YouTube often 404s) its `hqdefault.jpg`; then the playing video's `hqdefault.jpg`.
- * After the last one fails the music icon takes over.
- */
-function thumbnailCandidates(artworkUrl: string | null, ytVideoId: string): string[] {
-  const list: string[] = [];
-  if (artworkUrl) {
-    list.push(artworkUrl);
-    const yt = YT_THUMB_RE.exec(artworkUrl);
-    if (yt && yt[2] !== 'hqdefault') list.push(`https://i.ytimg.com/vi/${yt[1]}/hqdefault.jpg`);
-  }
-  if (ytVideoId) {
-    const hq = `https://i.ytimg.com/vi/${ytVideoId}/hqdefault.jpg`;
-    if (!list.includes(hq)) list.push(hq);
-  }
-  return list;
-}
-
-/**
- * Artwork that never goes blank: walks the fallback tiers on `onError`, ends on the music icon.
- * Mount it with a `key` derived from the source so the tier resets whenever the song or video changes.
- */
 function Thumbnail({
   artworkUrl,
   ytVideoId,
@@ -67,31 +42,16 @@ function Thumbnail({
   alt: string;
   iconSize: number;
 }) {
-  const candidates = useMemo(() => thumbnailCandidates(artworkUrl, ytVideoId), [artworkUrl, ytVideoId]);
-  const [tier, setTier] = useState(0);
-  const src = candidates[tier];
-  const imgRef = useRef<HTMLImageElement>(null);
-
-  // The dock is server-rendered: an image that already failed before React hydrated never reaches `onError`.
-  useEffect(() => {
-    const img = imgRef.current;
-    if (img && img.complete && img.naturalWidth === 0) setTier((t) => t + 1);
-  }, [src]);
-
-  if (!src) {
-    return (
-      <div className="flex h-full w-full items-center justify-center text-[#0E6370] dark:text-[#38BDF8]">
-        <Disc3 size={iconSize} strokeWidth={1.75} />
-      </div>
-    );
-  }
   return (
-    <img
-      ref={imgRef}
-      src={src}
+    <ArtworkImage
+      src={artworkUrl}
+      ytVideoId={ytVideoId}
       alt={alt}
-      className="h-full w-full object-cover"
-      onError={() => setTier((t) => t + 1)}
+      fallback={
+        <div className="flex h-full w-full items-center justify-center text-[#0E6370] dark:text-[#38BDF8]">
+          <Disc3 size={iconSize} strokeWidth={1.75} />
+        </div>
+      }
     />
   );
 }
@@ -117,7 +77,6 @@ export default function GlobalBottomPlayer({
   const { theme } = usePreferences();
   const player = useKaraokePlayer();
   const playbackTime = useKaraokeTime();
-  const trackKey = player.currentTrackKey;
   const artworkUrl = player.trackMeta.artworkUrl || null;
   const ytVideoId = player.ytVideoId;
   // Changing song / video remounts <Thumbnail>, which resets its fallback tier.
@@ -186,23 +145,23 @@ export default function GlobalBottomPlayer({
       }}
       // Only transform-class properties animate (translate + opacity), so it stays on the compositor.
       // The old `transition-[bottom]` re-laid the dock out on every Stage <-> page switch.
-      className={`fixed inset-x-0 bottom-0 z-40 pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] transition-[translate] duration-200 ease-out motion-reduce:transition-none ${
+      className={`fixed inset-x-0 bottom-0 z-[42] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] transition-[translate] duration-200 ease-[cubic-bezier(0,0,0.2,1)] motion-reduce:transition-none ${
         collapsed
           ? 'pointer-events-none translate-y-[130%]'
           : isStage
             ? 'translate-y-0 pb-[env(safe-area-inset-bottom,0px)] md:pb-0'
-            : '-translate-y-16 md:translate-y-0'
+            : '-translate-y-[calc(4rem+env(safe-area-inset-bottom,0px))] md:translate-y-0'
       } ${
         isLight
           ? 'border-t border-[var(--border)] bg-[#FFFDF9]/92 text-[#071B2B] backdrop-blur-2xl shadow-[0_-10px_32px_-12px_rgba(7,27,43,0.12)]'
           : 'border-t border-white/10 bg-[#090A0F]/88 text-[#F8FAFC] backdrop-blur-2xl shadow-[0_-14px_40px_-14px_rgba(0,0,0,0.78)]'
       }`}
     >
-      {/* Mobile subtle top timeline hairline */}
+      {/* Mobile subtle top timeline hairline (GPU scaleX, instant exact sync) */}
       <div className="h-[2px] w-full overflow-hidden bg-black/10 md:hidden dark:bg-white/10">
         <div
-          className="h-full bg-[#0D9488] transition-[width] duration-150 ease-linear dark:bg-[#38BDF8]"
-          style={{ width: `${(progressRatio * 100).toFixed(2)}%` }}
+          className="h-full w-full origin-left bg-[#0D9488] dark:bg-[#38BDF8]"
+          style={{ transform: `scaleX(${progressRatio.toFixed(4)})` }}
         />
       </div>
 
@@ -309,8 +268,6 @@ export default function GlobalBottomPlayer({
         <div className="flex min-w-0 items-center gap-3 overflow-hidden">
           <motion.button
             type="button"
-            layoutId={`track-artwork-${trackKey}`}
-            transition={LAYOUT_MORPH_TRANSITION}
             whileTap={{ scale: PRESS_SCALE }}
             onClick={handlePrimaryAction}
             title={isStage ? 'Tutup Panggung' : 'Buka Lirik Penuh'}
@@ -574,10 +531,10 @@ export default function GlobalBottomPlayer({
 
     {/* Compact pill. Mounted at all times; shown by translate + opacity only. */}
     <div
-      className={`pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] transition-[translate] duration-200 ease-out motion-reduce:transition-none md:justify-end md:px-6 md:pb-4 ${
+      className={`pointer-events-none fixed inset-x-0 bottom-0 z-[42] flex justify-center pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] transition-[translate] duration-200 ease-[cubic-bezier(0,0,0.2,1)] motion-reduce:transition-none md:justify-end md:px-6 md:pb-4 ${
         isStage
           ? 'translate-y-0 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]'
-          : '-translate-y-16 pb-3 md:translate-y-0'
+          : '-translate-y-[calc(4rem+env(safe-area-inset-bottom,0px))] pb-3 md:translate-y-0'
       }`}
     >
       <div

@@ -105,10 +105,12 @@ function EngineNotice() {
           aria-valuenow={percent ?? undefined}
         >
           <div
-            className={`h-full rounded-full bg-[var(--accent)] transition-[width] duration-200 ${
-              percent === null ? 'w-1/3 animate-pulse' : ''
+            className={`h-full w-full origin-left rounded-full bg-[var(--accent)] transition-transform duration-200 ease-[cubic-bezier(0,0,0.2,1)] motion-reduce:transition-none ${
+              percent === null ? 'motion-safe:animate-pulse' : ''
             }`}
-            style={percent === null ? undefined : { width: `${percent}%` }}
+            style={{
+              transform: `scaleX(${percent === null ? 0.33 : Math.max(0, Math.min(1, percent / 100))})`,
+            }}
           />
         </div>
         <p className="truncate text-[11px] text-[var(--ink-muted)]">

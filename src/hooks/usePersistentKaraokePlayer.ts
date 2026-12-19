@@ -663,9 +663,22 @@ export function usePersistentKaraokePlayer({
       // Keep playing if the user was; if the browser blocks autoplay the video just stays cued.
       if (resumePlayback) ytPlayerRef.current?.armAutoplay();
       setSyncSource('youtube');
+      const prevYtId = ytVideoIdRef.current;
       setYtVideoId(next.videoId);
       setYtSourceUrl(`https://www.youtube.com/watch?v=${next.videoId}`);
       setActiveVideoTitle(next.title);
+      setTrackMeta((prev) => {
+        const isYtArt = !prev.artworkUrl || (prevYtId && prev.artworkUrl.includes(`/vi/${prevYtId}/`));
+        return isYtArt && !prev.spotifyUri
+          ? {
+              ...prev,
+              artworkUrl:
+                next.hqThumbnail ||
+                next.thumbnail ||
+                `https://i.ytimg.com/vi/${next.videoId}/hqdefault.jpg`,
+            }
+          : prev;
+      });
       setPlaybackTime(0);
       timerBaseSecRef.current = 0;
       ytDurationRef.current = next.durationSeconds;
@@ -1522,8 +1535,7 @@ export function usePersistentKaraokePlayer({
             ...prev,
             title: meta.titleGuess || meta.cleanedTitle || prev.title,
             artist: meta.artistGuess || 'YouTube',
-            artworkUrl:
-              prev.artworkUrl ?? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+            artworkUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
           }));
           setYtStatus(`Mencari lirik "${query || videoId}"...`);
 
@@ -1599,6 +1611,11 @@ export function usePersistentKaraokePlayer({
       setPlaybackTime(0);
       timerBaseSecRef.current = 0;
       ytDurationRef.current = 0;
+      setTrackMeta((prev) => ({
+        ...prev,
+        artworkUrl: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+        spotifyUri: null,
+      }));
       autoFetchLyricsForYouTube(id);
     },
     [stopAllPlayback, audioUrl, autoFetchLyricsForYouTube, resetYtFallback]
@@ -1619,7 +1636,10 @@ export function usePersistentKaraokePlayer({
       }
       setAudioFileName(null);
       setSyncSource('timer');
-      loadRawLyrics(demo.lrc, demo.title, demo.artist, demo.durationSec, null);
+      loadRawLyrics(demo.lrc, demo.title, demo.artist, demo.durationSec, null, false, {
+        artworkUrl: demo.artworkUrl ?? null,
+        sourceLabel: demo.youtubeVideoId ? 'LRCLIB · YouTube Audio' : 'Demo',
+      });
     },
     [audioUrl, loadRawLyrics, onRequestKaraokeStage, onSelectLang]
   );
@@ -1681,26 +1701,28 @@ export function usePersistentKaraokePlayer({
     if (restoredSeqRef.current === tokenKey) return;
     restoredSeqRef.current = tokenKey;
 
+    const historyVid = restoredHistory.youtubeUrl
+      ? extractYouTubeVideoId(restoredHistory.youtubeUrl)
+      : null;
     onRequestKaraokeStage?.();
     loadRawLyrics(
       restoredHistory.sourceText,
       restoredHistory.title,
       'Riwayat Tersimpan',
       null,
-      null
+      null,
+      false,
+      historyVid ? { artworkUrl: `https://i.ytimg.com/vi/${historyVid}/hqdefault.jpg` } : undefined
     );
     if (typeof restoredHistory.syncOffsetSec === 'number') {
       setOffsetSec(restoredHistory.syncOffsetSec);
     }
-    if (restoredHistory.youtubeUrl) {
-      const vid = extractYouTubeVideoId(restoredHistory.youtubeUrl);
-      if (vid) {
-        resetYtFallback([], false);
-        setSyncSource('youtube');
-        setYtSourceUrl(restoredHistory.youtubeUrl);
-        setYtVideoId(vid);
-        setYtVisible(false);
-      }
+    if (historyVid && restoredHistory.youtubeUrl) {
+      resetYtFallback([], false);
+      setSyncSource('youtube');
+      setYtSourceUrl(restoredHistory.youtubeUrl);
+      setYtVideoId(historyVid);
+      setYtVisible(false);
     }
   }, [restoredHistory, loadRawLyrics, resetYtFallback, onRequestKaraokeStage]);
 

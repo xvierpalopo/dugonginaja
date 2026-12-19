@@ -80,7 +80,7 @@ export default function TeksView() {
   }, [focusMode]);
 
   return (
-    <main className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col px-4 pt-6 pb-40 sm:px-6 md:pb-28">
+    <main className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col px-4 pt-6 pb-[calc(10rem+env(safe-area-inset-bottom,0px))] sm:px-6 md:pb-28">
           {/* Compact Ocean Glass Control Strip */}
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div className="ocean-glass flex max-w-full items-center gap-1.5 overflow-x-auto rounded-full px-2.5 py-1.5">
@@ -150,7 +150,7 @@ export default function TeksView() {
                 onClick={() => setTeksSettingsOpen((v) => !v)}
                 aria-expanded={teksSettingsOpen}
                 aria-haspopup="dialog"
-                className={`ocean-glass ocean-pill-btn inline-flex h-10 cursor-pointer items-center gap-2 px-4 text-xs font-semibold transition-all ${
+                className={`ocean-glass ocean-pill-btn inline-flex h-10 cursor-pointer items-center gap-2 px-4 text-xs font-semibold transition-[transform,opacity,color,background-color,border-color] duration-150 ease-[cubic-bezier(0,0,0.2,1)] motion-reduce:transition-none ${
                   teksSettingsOpen
                     ? 'border-[#0E6370] text-[#0E6370] dark:border-[#38BDF8] dark:text-[#38BDF8]'
                     : 'text-[var(--ink)] hover:border-[#0E6370]/45 dark:hover:border-[#38BDF8]/50'
@@ -171,7 +171,7 @@ export default function TeksView() {
                 triggerRef={teksSettingsTriggerRef}
                 fallbackOrigin="top right"
                 ariaLabel="Pengaturan Mode Teks"
-                className="absolute top-full right-0 z-30 mt-2 w-[304px] space-y-3 rounded-3xl border border-[var(--border)] bg-[#FFFDF9]/98 p-4 shadow-2xl backdrop-blur-2xl dark:border-white/15 dark:bg-[#0B0D13]/96"
+                className="fixed inset-x-3 top-auto z-40 mt-2 max-h-[min(70dvh,520px)] max-w-[calc(100vw-24px)] space-y-3 overflow-y-auto rounded-3xl border border-[var(--border)] bg-[#FFFDF9]/98 p-4 shadow-2xl backdrop-blur-2xl sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:w-[304px] dark:border-white/15 dark:bg-[#0B0D13]/96"
               >
                 <fieldset className="space-y-1.5">
                   <legend className="mb-1.5 text-[11px] font-bold tracking-wide text-[#0E6370] uppercase dark:text-[#F8FAFC]">

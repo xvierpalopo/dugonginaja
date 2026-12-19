@@ -338,7 +338,7 @@ export default function TeleprompterView() {
               type="button"
               aria-pressed={showOriginalRef}
               onClick={() => setShowOriginalRef((v) => !v)}
-              className={`cursor-pointer rounded-full px-3.5 py-1 text-xs font-semibold transition-all ${
+              className={`cursor-pointer rounded-full px-3.5 py-1 text-xs font-semibold transition-[color,background-color,box-shadow,transform] duration-200 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none ${
                 showOriginalRef
                   ? 'ocean-active-pill shadow-sm'
                   : isLight
@@ -536,9 +536,9 @@ export default function TeleprompterView() {
       {/* Floating Bottom Presenter Control Dock */}
       <aside
         aria-label="Kontrol Teleprompter"
-        className={`fixed left-1/2 z-30 hidden w-max max-w-[96vw] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 rounded-3xl px-3 py-2 transition-all duration-200 md:flex md:flex-nowrap md:gap-2 md:rounded-full md:px-4 ${
+        className={`fixed left-1/2 z-30 hidden w-max max-w-[96vw] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 rounded-3xl px-3 py-2 transition-[opacity,background-color,box-shadow,transform] duration-200 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none md:flex md:flex-nowrap md:gap-2 md:rounded-full md:px-4 ${
           bottomDockVisible
-            ? 'bottom-[138px] md:bottom-[90px]'
+            ? 'bottom-[calc(8.625rem+env(safe-area-inset-bottom,0px))] md:bottom-[90px]'
             : 'bottom-20 md:bottom-5'
         } ${
           isLight
@@ -795,7 +795,7 @@ export default function TeleprompterView() {
         onClick={() => setIsPlaying((p) => !p)}
         aria-label={isPlaying ? 'Jeda teleprompter' : 'Mulai teleprompter'}
         className={`ocean-active-pill fixed right-4 z-30 flex h-14 cursor-pointer items-center gap-2 rounded-full px-6 text-sm font-bold shadow-xl disabled:opacity-40 md:hidden ${
-          bottomDockVisible ? 'bottom-[138px]' : 'bottom-20'
+          bottomDockVisible ? 'bottom-[calc(8.625rem+env(safe-area-inset-bottom,0px))]' : 'bottom-20'
         }`}
       >
         {isPlaying ? (
@@ -813,7 +813,7 @@ export default function TeleprompterView() {
         aria-label="Buka kontrol kecepatan dan ukuran huruf"
         className={`fixed left-4 z-30 flex h-14 w-14 cursor-pointer items-center justify-center rounded-full md:hidden ${
           isLight ? 'ocean-glass text-[#071B2B]' : 'ocean-glass-dark text-[#F8FAFC]'
-        } ${bottomDockVisible ? 'bottom-[138px]' : 'bottom-20'}`}
+        } ${bottomDockVisible ? 'bottom-[calc(8.625rem+env(safe-area-inset-bottom,0px))]' : 'bottom-20'}`}
       >
         <SlidersHorizontal size={20} strokeWidth={1.75} />
       </motion.button>

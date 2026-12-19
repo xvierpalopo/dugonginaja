@@ -230,7 +230,7 @@ export function ElasticScrubber({
           left: `calc(${pct}% - 7px)`,
           transition: dragging
             ? 'none'
-            : 'left 180ms cubic-bezier(0.4, 0, 0.2, 1), transform 140ms cubic-bezier(0.4, 0, 0.2, 1), opacity 140ms ease',
+            : 'left 180ms cubic-bezier(0.4, 0, 0.2, 1), transform 140ms cubic-bezier(0.4, 0, 0.2, 1), opacity 140ms cubic-bezier(0.4, 0, 0.2, 1)',
           transform: dragging
             ? 'scaleX(1.12) scaleY(1.04)'
             : hovered
@@ -319,7 +319,7 @@ export function ArcModalDialog({
   onClose,
   ariaLabel,
   backdropClassName = 'fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4',
-  panelClassName = 'bg-[#FFFDF9]/95 dark:bg-[#0B0D13]/95 border border-[var(--border)] dark:border-white/15 shadow-2xl rounded-2xl p-6 max-w-md w-full mx-4',
+  panelClassName = 'bg-[#FFFDF9]/95 dark:bg-[#0B0D13]/95 border border-[var(--border)] dark:border-white/15 shadow-2xl rounded-2xl p-6 max-w-md w-full max-h-[calc(100dvh-2rem)] overflow-y-auto',
   children,
 }: {
   open: boolean;
@@ -398,6 +398,7 @@ export function RubberBandContainer({
   style,
   children,
   onScroll,
+  scrollerRef,
   testId,
 }: {
   axis?: 'x' | 'y';
@@ -405,9 +406,11 @@ export function RubberBandContainer({
   style?: React.CSSProperties;
   children: ReactNode;
   onScroll?: () => void;
+  scrollerRef?: React.RefObject<HTMLDivElement | null>;
   testId?: string;
 }) {
-  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const internalRef = useRef<HTMLDivElement | null>(null);
+  const scrollRef = scrollerRef ?? internalRef;
   const [pull, setPull] = useState(0);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -462,7 +465,7 @@ export function RubberBandContainer({
           transition:
             pull === 0
               ? 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)'
-              : 'transform 60ms linear',
+              : 'transform 60ms cubic-bezier(0, 0, 0.2, 1)',
         }}
       >
         {children}

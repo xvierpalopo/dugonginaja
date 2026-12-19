@@ -185,7 +185,7 @@ export default function OutputPane({
                           }
                         }}
                         title={`Asal: ${word.sourceText}`}
-                        className={`inline rounded px-0.5 -mx-0.5 py-0.5 cursor-pointer transition-all ${
+                        className={`inline rounded px-0.5 -mx-0.5 py-0.5 cursor-pointer transition-[color,background-color,box-shadow] duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none ${
                           word.isCustomOverride
                             ? 'underline decoration-dotted decoration-[var(--accent)] underline-offset-4'
                             : ''
@@ -253,7 +253,7 @@ export default function OutputPane({
             disabled={!hasContent || !speechSupported}
             whileTap={{ scale: PRESS_SCALE }}
             onClick={speechState === 'playing' ? onStopSpeech : onTogglePlay}
-            className={`ocean-pill-btn flex cursor-pointer items-center gap-2 px-4 py-1.5 text-xs font-semibold transition-all disabled:pointer-events-none disabled:opacity-40 ${
+            className={`ocean-pill-btn flex cursor-pointer items-center gap-2 px-4 py-1.5 text-xs font-semibold transition-[transform,opacity,color,background-color,border-color] duration-150 ease-[cubic-bezier(0,0,0.2,1)] motion-reduce:transition-none disabled:pointer-events-none disabled:opacity-40 ${
               speechState === 'playing'
                 ? 'ocean-active-pill'
                 : 'border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--ink)] hover:border-[#0E6370]/45 dark:hover:border-[#38BDF8]/50'

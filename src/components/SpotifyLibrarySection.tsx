@@ -29,6 +29,7 @@ import {
 } from '@/lib/spotify-auth';
 import type { SpotifyPlaylistItem, SpotifyTrackItem } from '@/lib/types';
 import { describeNetworkError, isNetworkFailure } from '@/lib/network-errors';
+import { ArtworkImage } from './ArtworkImage';
 import { LAYOUT_MORPH_TRANSITION } from './MotionPrimitives';
 
 /** Raw fetch failures ("Failed to fetch") become a readable Indonesian message; Spotify API errors already are. */
@@ -256,7 +257,7 @@ export default function SpotifyLibrarySection({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <LayoutGroup id="spotify-lib-tabs">
-          <div className="inline-flex gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-low)] p-1">
+          <div className="inline-flex max-w-full gap-1 overflow-x-auto rounded-full border border-[var(--border)] bg-[var(--surface-low)] p-1">
             {(
               [
                 { id: 'recent', label: 'Baru Diputar', Icon: History },
@@ -274,7 +275,7 @@ export default function SpotifyLibrarySection({
                     setActiveTab(id);
                     if (id !== 'playlists') handleBackToPlaylists();
                   }}
-                  className={`ocean-pill-btn relative inline-flex h-8 cursor-pointer items-center gap-1.5 px-3.5 text-[12px] font-semibold transition-colors ${
+                  className={`ocean-pill-btn relative inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap px-3.5 text-[12px] font-semibold transition-colors ${
                     active
                       ? 'text-[#F8FAFC]'
                       : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
@@ -401,7 +402,7 @@ export default function SpotifyLibrarySection({
           {[0, 1, 2].map((i) => (
             <div
               key={i}
-              className="flex animate-pulse items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2.5"
+              className="flex motion-safe:animate-pulse items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2.5"
             >
               <div className="h-11 w-11 shrink-0 rounded-lg bg-[var(--surface-subtle)]" />
               <div className="flex-1 space-y-1.5">
@@ -453,18 +454,17 @@ export default function SpotifyLibrarySection({
                       onClick={() => handleOpenPlaylist(pl)}
                       className="ocean-glass flex cursor-pointer touch-manipulation items-center gap-3 rounded-2xl p-2.5 text-left transition-[color,background-color,border-color,transform] hover:border-[#0E6370]/45 active:scale-[0.98] dark:hover:border-[#38BDF8]/50"
                     >
-                      {pl.artworkUrl ? (
-                        <img
-                          src={pl.artworkUrl}
-                          alt={pl.name}
-                          loading="lazy"
-                          className="h-12 w-12 shrink-0 rounded-lg bg-[var(--surface-low)] object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-low)] text-[var(--ink-muted)]">
-                          <Disc3 size={18} strokeWidth={1.75} />
-                        </div>
-                      )}
+                      <ArtworkImage
+                        src={pl.artworkUrl}
+                        alt={pl.name}
+                        loading="lazy"
+                        className="h-12 w-12 shrink-0 rounded-lg bg-[var(--surface-low)] object-cover"
+                        fallback={
+                          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-low)] text-[var(--ink-muted)]">
+                            <Disc3 size={18} strokeWidth={1.75} />
+                          </div>
+                        }
+                      />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-[13px] font-semibold text-[var(--ink)]">
                           {pl.name}
@@ -505,7 +505,7 @@ export default function SpotifyLibrarySection({
                     className="ocean-pill-btn inline-flex h-9 cursor-pointer items-center gap-2 border border-[var(--border-strong)] bg-[var(--surface-low)] px-5 text-xs font-semibold text-[var(--ink)] hover:border-[#0E6370]/50 dark:hover:border-[#38BDF8]/50 disabled:opacity-50"
                   >
                     {loadingMore ? (
-                      <Loader2 size={14} className="animate-spin" />
+                      <Loader2 size={14} className="motion-safe:animate-spin" />
                     ) : null}
                     <span>
                       {loadingMore ? 'Memuat...' : 'Tampilkan Lebih Banyak'}
@@ -554,18 +554,17 @@ export default function SpotifyLibrarySection({
                       onClick={() => onSelectTrack(track, shownTracks)}
                       className="ocean-glass flex cursor-pointer items-center gap-3 rounded-2xl p-2.5 text-left transition-colors hover:border-[#0E6370]/45 dark:hover:border-[#38BDF8]/50"
                     >
-                      {track.artworkUrl ? (
-                        <img
-                          src={track.artworkUrl}
-                          alt={track.title}
-                          loading="lazy"
-                          className="h-11 w-11 shrink-0 rounded-lg bg-[var(--surface-low)] object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-low)] text-[var(--ink-muted)]">
-                          <Disc3 size={17} strokeWidth={1.75} />
-                        </div>
-                      )}
+                      <ArtworkImage
+                        src={track.artworkUrl}
+                        alt={track.title}
+                        loading="lazy"
+                        className="h-11 w-11 shrink-0 rounded-lg bg-[var(--surface-low)] object-cover"
+                        fallback={
+                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-low)] text-[var(--ink-muted)]">
+                            <Disc3 size={17} strokeWidth={1.75} />
+                          </div>
+                        }
+                      />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-[13px] font-semibold text-[var(--ink)]">
                           {track.title}
@@ -605,7 +604,7 @@ export default function SpotifyLibrarySection({
                     className="ocean-pill-btn inline-flex h-9 cursor-pointer items-center gap-2 border border-[var(--border-strong)] bg-[var(--surface-low)] px-5 text-xs font-semibold text-[var(--ink)] hover:border-[#0E6370]/50 dark:hover:border-[#38BDF8]/50 disabled:opacity-50"
                   >
                     {loadingMore ? (
-                      <Loader2 size={14} className="animate-spin" />
+                      <Loader2 size={14} className="motion-safe:animate-spin" />
                     ) : null}
                     <span>
                       {loadingMore ? 'Memuat...' : 'Tampilkan Lebih Banyak'}

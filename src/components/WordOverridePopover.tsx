@@ -68,9 +68,9 @@ export function WordOverridePopover({
     };
   }, [onClose]);
 
-  const popoverWidth = 280;
-  const maxLeft =
-    typeof window !== 'undefined' ? Math.max(12, window.innerWidth - popoverWidth - 16) : 600;
+  const viewportW = typeof window !== 'undefined' ? window.innerWidth : 1024;
+  const popoverWidth = Math.min(280, Math.max(220, viewportW - 24));
+  const maxLeft = Math.max(12, viewportW - popoverWidth - 12);
   const left = Math.min(Math.max(12, anchorRect.left), maxLeft);
   const top = anchorRect.top + 8;
   const origin = resolveTransformOrigin(null, anchorRect, 'top left');
@@ -87,6 +87,7 @@ export function WordOverridePopover({
         top: `${top}px`,
         left: `${left}px`,
         width: `${popoverWidth}px`,
+        maxWidth: 'calc(100vw - 24px)',
         transformOrigin: origin,
       }}
       className="ocean-glass fixed z-50 rounded-2xl p-3.5 shadow-xl"

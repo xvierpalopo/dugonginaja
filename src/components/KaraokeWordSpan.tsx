@@ -21,7 +21,7 @@ const STATE_CLASS: Record<WordPlayState, { dark: string; light: string }> = {
 
 function KaraokeWordSpanImpl({ word, state, isLight, onEdit }: KaraokeWordSpanProps) {
   const isActive = state === 'active';
-  const colorClass = state === 'idle' ? '' : STATE_CLASS[state][isLight ? 'light' : 'dark'];
+  const colorClass = state === 'idle' ? 'font-semibold' : STATE_CLASS[state][isLight ? 'light' : 'dark'];
   const glow = isLight ? 'rgba(22,125,141,0.35)' : 'rgba(56,189,248,0.45)';
 
   return (
@@ -35,11 +35,12 @@ function KaraokeWordSpanImpl({ word, state, isLight, onEdit }: KaraokeWordSpanPr
       style={{
         display: 'inline-block',
         transformOrigin: '50% 80%',
-        transform: isActive ? 'scale(1.06)' : 'scale(1)',
+        transform: isActive ? 'scale(1.04)' : 'scale(1)',
         filter: isActive ? `drop-shadow(0 0 12px ${glow})` : 'none',
-        transition: 'all 0.12s cubic-bezier(0, 0, 0.2, 1)',
+        transition:
+          'transform 120ms cubic-bezier(0, 0, 0.2, 1), opacity 120ms cubic-bezier(0, 0, 0.2, 1), color 120ms cubic-bezier(0, 0, 0.2, 1), background-color 120ms cubic-bezier(0, 0, 0.2, 1), filter 120ms cubic-bezier(0, 0, 0.2, 1)',
       }}
-      className={`rounded-md px-0.5 -mx-0.5 ${colorClass} ${
+      className={`rounded-md px-0.5 -mx-0.5 motion-reduce:transition-none motion-reduce:transform-none ${colorClass} ${
         isLight ? 'hover:bg-[#0E6370]/15' : 'hover:bg-white/[0.08]'
       } ${
         word.isCustomOverride
