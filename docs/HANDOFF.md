@@ -10,6 +10,9 @@
 ## XERJ Note
 - Memory writes to namespace `dugonginaja` remain blocked by XERJ disk flood-stage watermark (`~23Gi` free / `95%` used on data volume). Do not force writes to XERJ; use `docs/HANDOFF.md` as tactical memory fallback until disk space is freed.
 
+## Aturan Pembaruan Kronologi AI
+- Setiap wave yang mengubah model ONNX, dataset, kamus, prompt LLM, atau metrik akurasi wajib memperbarui `docs/AI_EVOLUTION.md` bagian 1, 3, dan 4 dengan angka terverifikasi.
+
 ## Wave 3B Summary (Soramimi / Mode Plesetan Universal)
 - **Offline lexicons (`public/models/soramimi/<lang>.json`)**:
   - Built deterministically by `scripts/build-soramimi-lexicons.mjs` from curated wordlists in `scripts/soramimi-wordlists/` plus filtered entries from `public/models/ja_kanji_lexicon.json`.
