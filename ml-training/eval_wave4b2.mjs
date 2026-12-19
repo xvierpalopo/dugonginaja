@@ -3,16 +3,16 @@
  *
  * Tests 3 models directly through `onnxruntime-web/wasm` (single-thread CPU WASM,
  * identical to `src/lib/ml/ort-runtime.ts`):
- *   1. Baseline Lama: public/models/ipa_to_indo.onnx
- *   2. Candidate FP32: public/models/ipa_to_indo_fp32.onnx
- *   3. Candidate INT8: public/models/ipa_to_indo_int8.onnx
+ *   1. Promoted model: public/models/ipa_to_indo.onnx (INT8 dynamic, Wave 4C)
+ *   2. Optional candidate FP32: public/models/ipa_to_indo_fp32.onnx (if present)
+ *   3. Optional candidate INT8: public/models/ipa_to_indo_int8.onnx (if present)
  *
- * Evaluates:
- *   - Strict Held-Out `ml-training/datasets/eval_multilang_gold.json` (216 words)
- *     Word EM total & per language, CER total & per language
+ * Evaluates separately for full honesty:
+ *   - Raw ONNX on strict held-out `ml-training/datasets/eval_multilang_gold.json` (216 words)
+ *   - ONNX + `applyEnUsOrthographyPostPass` (general rules, no EN_EASY_OVERRIDES)
+ *   - Full Runtime Pipeline (`buildCasualReadingWord`, incl. pre-existing overrides)
  *   - Full-song latency (~50 lines / 300 words, warmup + 5 timed runs) vs 10s watchdog
- *   - File size (bytes and MB)
- *   - Before vs After word-level diffs
+ *   - File size (bytes and MB, Wave 4C INT8 budget 1.2–5.0 MB)
  *
  * Usage:
  *   node ml-training/eval_wave4b2.mjs
@@ -31,21 +31,28 @@ const REPORT_PATH = path.join(ROOT, 'ml-training', 'datasets', 'wave4b2_eval_rep
 const WASM_PATH = path.join(ROOT, 'public', 'ort', 'ort-wasm-simd-threaded.wasm');
 
 const CANDIDATES = [
-  { id: 'baseline', label: 'Baseline Lama', path: path.join(ROOT, 'public', 'models', 'ipa_to_indo.onnx') },
-  { id: 'fp32', label: 'Wave 4B-2 FP32', path: path.join(ROOT, 'public', 'models', 'ipa_to_indo_fp32.onnx') },
-  { id: 'int8', label: 'Wave 4B-2 INT8', path: path.join(ROOT, 'public', 'models', 'ipa_to_indo_int8.onnx') },
+  { id: 'promoted', label: 'Promoted INT8 (Wave 4C)', path: path.join(ROOT, 'public', 'models', 'ipa_to_indo.onnx') },
+  { id: 'fp32', label: 'Candidate FP32', path: path.join(ROOT, 'public', 'models', 'ipa_to_indo_fp32.onnx') },
+  { id: 'int8', label: 'Candidate INT8', path: path.join(ROOT, 'public', 'models', 'ipa_to_indo_int8.onnx') },
 ];
 
-async function loadParseIpaWord() {
-  const srcPath = path.join(ROOT, 'src', 'lib', 'ml', 'ipa-parser.ts');
+async function loadTsModule(relPath) {
+  const srcPath = path.join(ROOT, relPath);
   const code = fs.readFileSync(srcPath, 'utf8');
   const transpiled = ts.transpileModule(code, {
     fileName: srcPath,
     compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const dataUrl = `data:text/javascript;base64,${Buffer.from(transpiled, 'utf8').toString('base64')}`;
-  const mod = await import(dataUrl);
-  return mod.parseIpaWord;
+  return import(dataUrl);
+}
+
+async function loadParseIpaWord() {
+  return (await loadTsModule('src/lib/ml/ipa-parser.ts')).parseIpaWord;
+}
+
+async function loadSyllabifier() {
+  return loadTsModule('src/lib/ml/syllabifier.ts');
 }
 
 async function initOrtWasm() {
@@ -146,13 +153,15 @@ function buildBatchTensors(ort, items, meta, sortedKeys, langToId, parseIpaWord)
   };
 }
 
-function decodePredictions(outputs, parsed, meta) {
+function decodePredictionsDetailed(outputs, parsed, meta) {
   const logitsData = outputs.grapheme_logits.data;
+  const foreignData = outputs.foreignness_score?.data;
   const numClasses = meta.id_to_grapheme.length;
+  const vowelSet = new Set(meta.vowel_phonemes ?? []);
   const words = [];
   let cursor = 0;
   for (const { tokens } of parsed) {
-    let out = '';
+    const preds = [];
     for (let i = 0; i < tokens.length; i++) {
       const base = cursor * numClasses;
       let bestC = 0;
@@ -163,15 +172,67 @@ function decodePredictions(outputs, parsed, meta) {
           bestC = c;
         }
       }
-      out += meta.id_to_grapheme[bestC] ?? '';
+      const ipa = tokens[i].phoneme;
+      preds.push({
+        ipa,
+        grapheme: meta.id_to_grapheme[bestC] ?? '',
+        isVowel: vowelSet.has(ipa),
+        primaryStress: tokens[i].primaryStress,
+        secondaryStress: tokens[i].secondaryStress,
+        foreignScore: Number(foreignData?.[cursor] ?? 0),
+        hint: null,
+      });
       cursor += 1;
     }
-    words.push(out);
+    words.push(preds);
   }
   return words;
 }
 
-async function evaluateModel(ort, cand, gold, meta, sortedKeys, langToId, parseIpaWord, songItems) {
+function scorePredictions(gold, predWords) {
+  const perLang = {};
+  let totOk = 0;
+  let totErr = 0;
+  let totRef = 0;
+  const predMap = {};
+
+  for (let i = 0; i < gold.length; i++) {
+    const r = gold[i];
+    const pred = predWords[i];
+    const ok = pred === r.target;
+    const dist = levenshtein(pred, r.target);
+    predMap[`${r.lang}:${r.word}`] = pred;
+    if (!perLang[r.lang]) perLang[r.lang] = { n: 0, ok: 0, err: 0, ref: 0 };
+    perLang[r.lang].n += 1;
+    perLang[r.lang].ok += ok ? 1 : 0;
+    perLang[r.lang].err += dist;
+    perLang[r.lang].ref += r.target.length;
+    totOk += ok ? 1 : 0;
+    totErr += dist;
+    totRef += r.target.length;
+  }
+
+  const perLangFormatted = {};
+  for (const lang of Object.keys(perLang).sort()) {
+    const st = perLang[lang];
+    perLangFormatted[lang] = {
+      ok: st.ok,
+      n: st.n,
+      em_pct: Number(((st.ok / st.n) * 100).toFixed(1)),
+      cer_pct: Number(((st.err / st.ref) * 100).toFixed(1)),
+    };
+  }
+  return {
+    totalWords: gold.length,
+    wordEmOk: totOk,
+    wordEmPct: Number(((totOk / gold.length) * 100).toFixed(1)),
+    cerPct: Number(((totErr / totRef) * 100).toFixed(1)),
+    perLang: perLangFormatted,
+    predMap,
+  };
+}
+
+async function evaluateModel(ort, cand, gold, meta, sortedKeys, langToId, parseIpaWord, syllabifier, songItems) {
   const sizeBytes = fs.statSync(cand.path).size;
   const sizeMb = sizeBytes / (1024 * 1024);
   const modelBuf = new Uint8Array(fs.readFileSync(cand.path));
@@ -196,7 +257,7 @@ async function evaluateModel(ort, cand, gold, meta, sortedKeys, langToId, parseI
   try {
     const goldBatch = buildBatchTensors(ort, gold, meta, sortedKeys, langToId, parseIpaWord);
     const goldOutputs = await session.run(goldBatch.feeds);
-    const preds = decodePredictions(goldOutputs, goldBatch.parsed, meta);
+    const detailedPreds = decodePredictionsDetailed(goldOutputs, goldBatch.parsed, meta);
 
     // Check foreignness_score contract exists and has finite [0, 1] values
     const fData = goldOutputs.foreignness_score?.data;
@@ -204,38 +265,21 @@ async function evaluateModel(ort, cand, gold, meta, sortedKeys, langToId, parseI
       throw new Error(`foreignness_score contract mismatch: len=${fData?.length} expected=${goldBatch.totalPhonemes}`);
     }
 
-    const perLang = {};
-    let totOk = 0;
-    let totErr = 0;
-    let totRef = 0;
-    const predMap = {};
-
-    for (let i = 0; i < gold.length; i++) {
+    const rawWords = detailedPreds.map((ps) => ps.map((p) => p.grapheme).join(''));
+    const postPassWords = detailedPreds.map((ps, i) => {
       const r = gold[i];
-      const pred = preds[i];
-      const ok = pred === r.target;
-      const dist = levenshtein(pred, r.target);
-      predMap[`${r.lang}:${r.word}`] = pred;
-      if (!perLang[r.lang]) perLang[r.lang] = { n: 0, ok: 0, err: 0, ref: 0 };
-      perLang[r.lang].n += 1;
-      perLang[r.lang].ok += ok ? 1 : 0;
-      perLang[r.lang].err += dist;
-      perLang[r.lang].ref += r.target.length;
-      totOk += ok ? 1 : 0;
-      totErr += dist;
-      totRef += r.target.length;
-    }
+      return r.lang === 'en-us'
+        ? syllabifier.applyEnUsOrthographyPostPass(ps, r.word).join('')
+        : ps.map((p) => p.grapheme).join('');
+    });
+    const runtimeWords = detailedPreds.map((ps, i) => {
+      const r = gold[i];
+      return syllabifier.buildCasualReadingWord(ps, r.lang, r.word, 'santai');
+    });
 
-    const perLangFormatted = {};
-    for (const lang of Object.keys(perLang).sort()) {
-      const st = perLang[lang];
-      perLangFormatted[lang] = {
-        ok: st.ok,
-        n: st.n,
-        em_pct: Number(((st.ok / st.n) * 100).toFixed(1)),
-        cer_pct: Number(((st.err / st.ref) * 100).toFixed(1)),
-      };
-    }
+    const rawScore = scorePredictions(gold, rawWords);
+    const postScore = scorePredictions(gold, postPassWords);
+    const runtimeScore = scorePredictions(gold, runtimeWords);
 
     // Full-song WASM latency benchmark (~50 lines / 300 words, warmup + 5 timed runs)
     const songBatch = buildBatchTensors(ort, songItems, meta, sortedKeys, langToId, parseIpaWord);
@@ -261,12 +305,30 @@ async function evaluateModel(ort, cand, gold, meta, sortedKeys, langToId, parseI
       songPhonemes: songBatch.totalPhonemes,
       songAvgMs: Number(avgMs.toFixed(1)),
       songMaxMs: Number(maxMs.toFixed(1)),
-      totalWords: gold.length,
-      wordEmOk: totOk,
-      wordEmPct: Number(((totOk / gold.length) * 100).toFixed(1)),
-      cerPct: Number(((totErr / totRef) * 100).toFixed(1)),
-      perLang: perLangFormatted,
-      predMap,
+      totalWords: rawScore.totalWords,
+      wordEmOk: rawScore.wordEmOk,
+      wordEmPct: rawScore.wordEmPct,
+      cerPct: rawScore.cerPct,
+      perLang: rawScore.perLang,
+      predMap: rawScore.predMap,
+      postPassNoOverrides: {
+        wordEmOk: postScore.wordEmOk,
+        wordEmPct: postScore.wordEmPct,
+        cerPct: postScore.cerPct,
+        perLang: postScore.perLang,
+      },
+      fullRuntime: {
+        wordEmOk: runtimeScore.wordEmOk,
+        wordEmPct: runtimeScore.wordEmPct,
+        cerPct: runtimeScore.cerPct,
+        perLang: runtimeScore.perLang,
+      },
+      postPassChanges: gold
+        .map((r, i) => ({ lang: r.lang, word: r.word, ipa: r.ipa, raw: rawWords[i], post: postPassWords[i], runtime: runtimeWords[i], target: r.target }))
+        .filter((x) => x.raw !== x.post),
+      runtimeOnlyDiffsVsPost: gold
+        .map((r, i) => ({ lang: r.lang, word: r.word, post: postPassWords[i], runtime: runtimeWords[i], target: r.target }))
+        .filter((x) => x.post !== x.runtime),
     };
   } catch (err) {
     return {
@@ -295,6 +357,7 @@ async function main() {
   meta.languages.forEach((code, idx) => { langToId[code] = idx; });
 
   const parseIpaWord = await loadParseIpaWord();
+  const syllabifier = await loadSyllabifier();
   const ort = await initOrtWasm();
 
   // Synthetic 300-word song (~50 lines of 6 words each) from real gold IPA items
@@ -310,28 +373,46 @@ async function main() {
       continue;
     }
     console.log(`\n[eval_wave4b2] Evaluating ${cand.label} (${path.relative(ROOT, cand.path)}) in onnxruntime-web/wasm...`);
-    const res = await evaluateModel(ort, cand, gold, meta, sortedKeys, langToId, parseIpaWord, songItems);
+    const res = await evaluateModel(ort, cand, gold, meta, sortedKeys, langToId, parseIpaWord, syllabifier, songItems);
     results.push(res);
     if (!res.wasmOk) {
       console.log(`  WASM FAILED (${res.sizeMb} MB): ${res.wasmError}`);
     } else {
       console.log(
-        `  WASM OK | size=${res.sizeMb.toFixed(2)} MB | load=${res.wasmLoadMs}ms | ` +
+        `  WASM OK | size=${res.sizeMb.toFixed(3)} MB (${res.sizeBytes} bytes) | load=${res.wasmLoadMs}ms | ` +
         `300w avg=${res.songAvgMs}ms max=${res.songMaxMs}ms (${res.songPhonemes} phonemes)`
       );
-      console.log(`  Held-out (216w): Word EM=${res.wordEmOk}/${res.totalWords} (${res.wordEmPct}%) | CER=${res.cerPct}%`);
-      for (const [lang, st] of Object.entries(res.perLang)) {
-        console.log(`    [${lang.padEnd(5)}] EM=${st.ok}/${st.n} (${st.em_pct}%) CER=${st.cer_pct}%`);
+      console.log(`  [Raw ONNX]                   EM=${res.wordEmOk}/${res.totalWords} (${res.wordEmPct}%) | CER=${res.cerPct}%`);
+      console.log(`  [ONNX + en-us post-pass]     EM=${res.postPassNoOverrides.wordEmOk}/${res.totalWords} (${res.postPassNoOverrides.wordEmPct}%) | CER=${res.postPassNoOverrides.cerPct}%`);
+      console.log(`  [Full Runtime (syllabifier)] EM=${res.fullRuntime.wordEmOk}/${res.totalWords} (${res.fullRuntime.wordEmPct}%) | CER=${res.fullRuntime.cerPct}%`);
+      console.log('  Per-language breakdown (Raw ONNX / +Post-Pass / Full Runtime):');
+      for (const lang of Object.keys(res.perLang)) {
+        const rawSt = res.perLang[lang];
+        const postSt = res.postPassNoOverrides.perLang[lang];
+        const runSt = res.fullRuntime.perLang[lang];
+        console.log(
+          `    [${lang.padEnd(5)}] Raw=${rawSt.ok}/${rawSt.n} (${rawSt.em_pct}%, CER ${rawSt.cer_pct}%) | ` +
+          `Post=${postSt.ok}/${postSt.n} (${postSt.em_pct}%, CER ${postSt.cer_pct}%) | ` +
+          `Runtime=${runSt.ok}/${runSt.n} (${runSt.em_pct}%, CER ${runSt.cer_pct}%)`
+        );
+      }
+      console.log(`  en-us post-pass changes (${res.postPassChanges.length}):`);
+      for (const ch of res.postPassChanges) {
+        console.log(`    ${ch.word.padEnd(13)} ${ch.raw.padEnd(12)} -> ${ch.post.padEnd(12)} (target: ${ch.target})`);
+      }
+      console.log(`  Full Runtime vs Post-Pass diffs (pre-existing overrides/smoothing, ${res.runtimeOnlyDiffsVsPost.length}):`);
+      for (const ch of res.runtimeOnlyDiffsVsPost) {
+        console.log(`    [${ch.lang}] ${ch.word.padEnd(13)} post=${ch.post.padEnd(12)} -> runtime=${ch.runtime.padEnd(12)} (target: ${ch.target})`);
       }
     }
   }
 
-  // Compute before vs after diffs against baseline for every passing candidate
-  const baseRes = results.find((r) => r.id === 'baseline' && r.wasmOk);
+  // Compute before vs after diffs against promoted model if extra candidates are present
+  const baseRes = results.find((r) => (r.id === 'promoted' || r.id === 'baseline') && r.wasmOk);
   const diffs = {};
   if (baseRes) {
     for (const r of results) {
-      if (r.id === 'baseline' || !r.wasmOk) continue;
+      if (r.id === baseRes.id || !r.wasmOk) continue;
       const fixed = [];
       const regressed = [];
       const otherChanged = [];

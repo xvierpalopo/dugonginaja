@@ -120,6 +120,151 @@ const EN_EASY_OVERRIDES: Record<string, string> = {
   proud: 'praud',
 };
 
+const IPA_VOWEL_PREFIX_RE = /^[iɪeɛæyʏøœaɐəɚɜᵻɯʌɑuʊoɔɒ]/;
+
+interface VowelSpan {
+  start: number;
+  end: number;
+  text: string;
+}
+
+function extractOrthographicVowelSpans(cleanWord: string): VowelSpan[] {
+  const spans: VowelSpan[] = [];
+  let i = 0;
+  while (i < cleanWord.length) {
+    const ch = cleanWord[i];
+    // Treat 'u' in 'qu' before another vowel as consonantal /kw/
+    if (
+      ch === 'u' &&
+      i > 0 &&
+      cleanWord[i - 1] === 'q' &&
+      i + 1 < cleanWord.length &&
+      /[aeiouy]/.test(cleanWord[i + 1])
+    ) {
+      i += 1;
+      continue;
+    }
+    const isStdVowel = 'aeiou'.includes(ch);
+    const isYVowel =
+      ch === 'y' &&
+      i > 0 &&
+      !'aeiou'.includes(cleanWord[i - 1]) &&
+      !(i + 1 < cleanWord.length && 'aeiou'.includes(cleanWord[i + 1]));
+    if (isStdVowel || isYVowel) {
+      const start = i;
+      i += 1;
+      while (i < cleanWord.length) {
+        const c2 = cleanWord[i];
+        const std2 = 'aeiou'.includes(c2);
+        const y2 =
+          c2 === 'y' &&
+          !std2 &&
+          (i + 1 >= cleanWord.length || !'aeiou'.includes(cleanWord[i + 1]));
+        if (std2 || y2) i += 1;
+        else break;
+      }
+      spans.push({ start, end: i, text: cleanWord.slice(start, i) });
+    } else {
+      i += 1;
+    }
+  }
+  return spans;
+}
+
+/**
+ * Applies general orthography-aware post-processing for en-us IPA-only limitations:
+ * 1. Collapses artificial `rr` on `ɚ_ɹ` and aligns `er` -> `or` when the source word
+ *    has `or` at the matching rhotic vowel slot (e.g., memories, forever, history).
+ * 2. Disambiguates alveolar flap `ɾ` predicted as `d` back to `t` when the source
+ *    word has `t` (and not `d`) between the matching vowels (e.g., city, waiting).
+ */
+export function applyEnUsOrthographyPostPass(
+  rawPredictions: PhonemePrediction[],
+  sourceText: string
+): string[] {
+  const graphemes = rawPredictions.map((p) => p.grapheme);
+  const clean = sourceText
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z]/g, '');
+
+  if (!clean || rawPredictions.length === 0) {
+    return graphemes;
+  }
+
+  const vSpans = extractOrthographicVowelSpans(clean);
+  const vIndices: number[] = [];
+  for (let i = 0; i < rawPredictions.length; i += 1) {
+    if (IPA_VOWEL_PREFIX_RE.test(rawPredictions[i].ipa)) {
+      vIndices.push(i);
+    }
+  }
+
+  const vowelsBefore = (idx: number): number => {
+    let count = 0;
+    for (const vi of vIndices) {
+      if (vi < idx) count += 1;
+    }
+    return count;
+  };
+
+  const hiatusBefore = (idx: number): number => {
+    let pairs = 0;
+    for (let j = 1; j < vIndices.length; j += 1) {
+      if (vIndices[j] <= idx && vIndices[j] === vIndices[j - 1] + 1) {
+        pairs += 1;
+      }
+    }
+    return pairs;
+  };
+
+  for (let i = 0; i < rawPredictions.length; i += 1) {
+    const cur = rawPredictions[i];
+    const next = rawPredictions[i + 1];
+
+    if (cur.ipa === 'ɚ' && next?.ipa === 'ɹ') {
+      if (graphemes[i].endsWith('r') && graphemes[i + 1].startsWith('r')) {
+        graphemes[i + 1] = graphemes[i + 1].replace(/^r+/, '');
+      }
+      if (graphemes[i] === 'er') {
+        const k = vowelsBefore(i);
+        const h = hiatusBefore(i);
+        const span =
+          vSpans[k] && vSpans.length <= vIndices.length
+            ? (vSpans[k - h] ?? vSpans[k])
+            : vSpans[k];
+        if (span && span.text === 'o' && clean[span.end] === 'r') {
+          graphemes[i] = 'or';
+        }
+      }
+    }
+
+    if (cur.ipa === 'ɾ' && graphemes[i] === 'd') {
+      const k = vowelsBefore(i) - 1;
+      const h = hiatusBefore(i);
+      const trySlots = h > 0 && k - h >= 0 ? [k, k - h] : [k];
+
+      for (const slot of trySlots) {
+        const left = vSpans[slot];
+        const right = vSpans[slot + 1];
+        if (!left || !right) continue;
+        const between = clean.slice(left.end, right.start);
+        const hasT = between.includes('t');
+        const hasD = between.includes('d');
+        if (hasT || hasD) {
+          if (hasT && !hasD) {
+            graphemes[i] = 't';
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  return graphemes;
+}
+
 /**
  * Formats ONNX phoneme predictions into natural, hyphen-free, diacritic-free
  * casual Indonesian ('Dugong') reading text while preserving natural capitalization.
@@ -142,8 +287,11 @@ export function buildCasualReadingWord(
   if (isEnglish && readingStyle === 'santai' && EN_EASY_OVERRIDES[normalizedSource]) {
     smoothed = EN_EASY_OVERRIDES[normalizedSource];
   } else {
-    const joined = rawPredictions
-      .map((p) => p.grapheme)
+    const rawGraphemes =
+      lang === 'en-us'
+        ? applyEnUsOrthographyPostPass(rawPredictions, sourceText)
+        : rawPredictions.map((p) => p.grapheme);
+    const joined = rawGraphemes
       .join('')
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')

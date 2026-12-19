@@ -1,14 +1,15 @@
 # Kronologi evolusi AI dan ML DugonginAja
 
-Catatan ini merekam perjalanan sistem AI, fonetik, dan pemrosesan bahasa DugonginAja dari commit awal 1 Desember 2026 sampai Wave 4B-2 pada 19 Desember 2026. Semua angka, contoh output, dan hash commit ditarik langsung dari riwayat git, kode sumber, serta hasil evaluasi lokal.
+Catatan ini merekam perjalanan sistem AI, fonetik, dan pemrosesan bahasa DugonginAja dari commit awal 1 Desember 2026 sampai penutupan Wave 4C pada 19 Desember 2026. Semua angka, contoh output, dan hash commit ditarik langsung dari riwayat git, kode sumber, serta hasil evaluasi lokal.
 
 ## 1. Ringkasan eksekutif dan peta komponen AI
 
 DugonginAja memproses teks dan lirik secara offline di browser lewat Web Worker agar tetap cepat di perangkat seluler dan aman tanpa biaya inferensi per klik. Layanan cloud hanya aktif di satu jalur opsional untuk terjemahan kontekstual server-side dan skrip panen label silver offline.
 
-Daftar komponen aktif yang membentuk otak aplikasi ini:
+Komponen aktif aplikasi ini:
 
-- Model fonetik utama: public/models/ipa_to_indo.onnx v2.1.0 berukuran 3,94 MB atau 4.135.436 bytes, arsitektur residual 1D-CNN dan BiGRU berjumlah 1.031.351 parameter. Model ini dilatih 2 tahap pada Wave 4B-2 memakai korpus browser espeak-ng.js dan label silver Gemini terverifikasi. Kontrak 8 bahasa tetap utuh dengan 95,41% porsi Stage 1 di enam bahasa Latin yaitu en-us, en-gb, fr-fr, de, es, dan it serta retensi ringan ko dan ja.
+- Model fonetik utama: public/models/ipa_to_indo.onnx v2.1.0 terkuantisasi int8_dynamic berukuran 1,72 MB atau 1.801.947 bytes, turun 2.333.489 bytes atau 56,4% dari FP32 4.135.436 bytes. Arsitektur residual 1D-CNN dan BiGRU berjumlah 1.031.351 parameter, dilatih 2 tahap pada Wave 4B-2 memakai korpus browser espeak-ng.js dan label silver Gemini terverifikasi. Kontrak 8 bahasa tetap utuh dengan 95,41% porsi Stage 1 di enam bahasa Latin yaitu en-us, en-gb, fr-fr, de, es, dan it serta retensi ringan ko dan ja.
+- Post-pass ortografi en-us: applyEnUsOrthographyPostPass di src/lib/ml/syllabifier.ts, bebas React dan Next.js. Aturan ini meringkas rr artifisial pada urutan ɚ diikuti ɹ, menyelaraskan er ke or bila ortografi sumber memuat or pada slot vokal yang cocok, dan memetakan flap ɾ kembali ke t bila sumber memakai t tanpa d di antara vokal yang bersesuaian.
 - Klasifikator akronim dan inisialisme: public/models/acronym_clf.onnx berukuran 18,9 KB, bekerja bersama kamus pengecualian src/lib/acronym-dict.json dan kode src/lib/ml/acronym-classifier.ts.
 - Pelindung entitas dan nama diri: public/models/entity_ner.onnx berukuran 16,4 KB, bekerja bersama src/lib/protected-entities.json dan 5.990 kata sehari-hari di src/lib/ner/entity-protector.ts.
 - Detektor bahasa otomatis campuran: src/lib/g2p/detector.ts berbasis skrip Unicode, kata fungsi, pola diakritik, dan prior dokumen.
@@ -18,9 +19,9 @@ Daftar komponen aktif yang membentuk otak aplikasi ini:
 
 Papan skor evolusi komponen utama:
 
-| Komponen | Kondisi awal | Kondisi sekarang di Wave 4B-2 | Target berikutnya |
+| Komponen | Kondisi awal | Kondisi sekarang di Wave 4C | Target berikutnya |
 | --- | --- | --- | --- |
-| ipa_to_indo.onnx | Validasi sintetis 99,92%, probe unseen 62,3% atau 33/53 kata, en-gb 1/5 | Dipromosikan FP32 v2.1.0 (3,94 MB, 459,3 ms per 300 kata WASM). Held-out 216 kata: Word EM 86,6% atau 187/216 (+9,3 poin dari 77,3%), CER 2,7% (turun dari 5,1%), es 36/36, de 34/36. INT8 1,72 MB mencapai skor identik 86,6% dan 2,7% di WASM (516,3 ms) | Naikkan en-us (69,4%) dan fr-fr (86,1%) lewat silver tahap lanjut; ubah batas 4 MB di scripts/verify-wave2.mjs jika ingin promosi INT8 1,72 MB |
+| ipa_to_indo.onnx | Validasi sintetis 99,92%, probe unseen 62,3% atau 33/53 kata, en-gb 1/5 | Dipromosikan INT8 dynamic v2.1.0 berukuran 1,72 MB atau 1.801.947 bytes, latensi 300 kata WASM 527,8 ms (kandidat Wave 4B-2: 516,3 ms). Raw ONNX pada held-out 216 kata: Word EM 86,6% atau 187/216, CER 2,7%. Dengan post-pass en-us tanpa override: Word EM 88,0% atau 190/216, CER 2,3%, en-us naik dari 69,4% ke 77,8%. Full Runtime syllabifier.ts: Word EM 86,6% atau 187/216, CER 2,8% | Batasi EN_EASY_OVERRIDES ke en-us saja agar tidak menimpa 5 kata en-gb; tambah data silver untuk en-us dan fr-fr |
 | acronym_clf.onnx | Raw 70,0% atau 21/30, non-kamus 7/11 | Raw 90,6% atau 29/32, runtime 100,0% atau 32/32, ukuran 18,9 KB | Jaga akurasi di atas 95% pada token karaoke baru tanpa menambah ukuran di atas 40 KB |
 | entity_ner.onnx | Raw tanpa kamus 76,9% atau 20/26, runtime 20/26 | Raw tanpa kamus 96,7% atau 29/30, runtime 100,0% atau 30/30, ukuran 16,4 KB | Uji pada korpus lirik asli multibahasa agar kata langka awal baris tidak ikut membeku |
 | Voice en-gb eSpeak | Kode en-gb mengembalikan error 2 dan diam-diam jatuh ke voice en-us | Dipetakan ke en-gb-x-rp kode 0, IPA British RP aktif di runtime dan exporter | Pastikan akurasi en-gb ikut naik di model fonetik baru |
@@ -96,6 +97,25 @@ Google API mengembalikan HTTP 404 untuk gemini-2.5-flash-lite bagi akun baru dan
 - Keputusan promosi: FP32 dipromosikan ke public/models/ipa_to_indo.onnx dan kandidat temporer dihapus. INT8 lolos 100% di onnxruntime-web/wasm dengan akurasi identik dan ukuran 56,4% lebih kecil (1.801.947 bytes vs 4.135.436 bytes), walau 57 ms lebih lambat pada 300 kata. INT8 belum dipromosikan di Wave 4B-2 karena scripts/verify-wave2.mjs baris 203 mewajibkan ukuran file di atas 4.000.000 bytes dan file itu berada di luar ruang lingkup edit Wave 4B-2.
 - Suite scripts/verify-wave4b2.mjs ditambahkan dan seluruh verifikasi offline lulus dengan nol impor React atau Next.js di src/lib dan src/workers.
 
+### Wave 4C pasca-commit e65da8d pada 19 Desember 2026
+Wave 4 ditutup dengan promosi varian INT8 dan perbaikan umum pasca-ONNX untuk en-us tanpa melatih ulang jaringan dan tanpa menambahkan kata benchmark ke EN_EASY_OVERRIDES.
+
+- Promosi INT8 dynamic: public/models/ipa_to_indo.onnx FP32 v2.1.0 dikuantisasi via onnxruntime.quantization.quantize_dynamic dengan QuantType.QInt8 lalu langsung menggantikan model produksi. Ukuran turun dari 4.135.436 bytes (3,944 MiB) menjadi 1.801.947 bytes (1,718 MiB), hemat 2.333.489 bytes atau 2,225 MiB (56,4% lebih kecil). Latensi 300 kata di onnxruntime-web/wasm tercatat 527,8 ms rata-rata dan 549,1 ms maks pada evaluasi ulang Wave 4C (516,3 ms pada run kandidat Wave 4B-2), jauh di bawah watchdog 10.000 ms.
+- Metadata dan guard ukuran: public/models/phoneme_meta.json mencatat quantization int8_dynamic di level atas dan di objek metrics beserta ukuran serta metrik aktual. Guard ukuran file di scripts/verify-wave2.mjs baris 203 diubah dari di atas 4.000.000 bytes menjadi rentang 1.200.000 sampai 5.000.000 bytes. Rentang yang sama dipakai di scripts/verify-wave4b2.mjs bersama uji regresi end-to-end en-us.
+- Post-pass ortografi en-us di src/lib/ml/syllabifier.ts: fungsi murni applyEnUsOrthographyPostPass dijalankan sebelum join hanya untuk en-us, tanpa mutasi input dan tanpa impor React atau Next.js.
+  - Urutan ɚ diikuti ɹ meringkas rr ganda bila grafem berurutan menghasilkan r ganda, lalu mengubah er menjadi or hanya jika ortografi sumber memuat huruf o tepat sebelum r pada slot vokal yang sejajar. Kata dengan er, ur, atau tanpa ɚ_ɹ seperti generous, natural, her, hurt, dan world tidak berubah.
+  - Fonem alveolar flap ɾ yang diprediksi d diubah menjadi t hanya jika ortografi sumber memuat t tanpa d di antara pasangan vokal yang cocok, dengan penyesuaian indeks untuk hiatus seperti creative dan reality. Kata berhuruf d asli seperti daddy, ready, body, ladder, shadow, dan wedding tetap memakai d.
+- Skor terpisah pada eval_multilang_gold.json (216 kata) untuk membedakan kontribusi model mentah, aturan umum Wave 4C, dan override lama:
+
+| Jalur evaluasi | Word EM total | CER total | en-us | en-gb | fr-fr | de | es | it |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Raw ONNX INT8 | 187/216 (86,6%) | 2,7% | 25/36 (69,4%, CER 5,8%) | 30/36 (83,3%, CER 3,7%) | 31/36 (86,1%, CER 3,1%) | 34/36 (94,4%, CER 0,9%) | 36/36 (100,0%, CER 0,0%) | 31/36 (86,1%, CER 2,6%) |
+| ONNX INT8 plus post-pass en-us tanpa override | 190/216 (88,0%) | 2,3% | 28/36 (77,8%, CER 4,0%) | 30/36 (83,3%, CER 3,7%) | 31/36 (86,1%, CER 3,1%) | 34/36 (94,4%, CER 0,9%) | 36/36 (100,0%, CER 0,0%) | 31/36 (86,1%, CER 2,6%) |
+| Full Runtime buildCasualReadingWord | 187/216 (86,6%) | 2,8% | 30/36 (83,3%, CER 3,1%) | 25/36 (69,4%, CER 8,0%) | 31/36 (86,1%, CER 3,1%) | 34/36 (94,4%, CER 0,9%) | 36/36 (100,0%, CER 0,0%) | 31/36 (86,1%, CER 2,6%) |
+
+- Temuan jujur pada Full Runtime: pemisahan skor membuka bug lama di src/lib/ml/syllabifier.ts. EN_EASY_OVERRIDES memakai kondisi isEnglish sehingga menimpa 5 kata British RP di eval_multilang_gold.json dengan ejaan Amerika, yaitu water menjadi woder, better menjadi beder, never menjadi never, mother menjadi mader, dan brother menjadi brader. Karena cakupan Wave 4C hanya menambah post-pass en-us, bug lama ini tidak diubah pada commit ini dan dicatat di roadmap.
+- Pada uji regresi di luar benchmark dengan IPA asli espeak-ng.js en-us dan ONNX INT8 WASM, 35 dari 35 kata lolos tepat sasaran, termasuk 16 kata flap t (better, city, little, party, matter, water, pretty, letter, butter, bottle, hospital, computer, daughter, editor, saturday, creative), 6 kata kontrol d (daddy, ready, body, ladder, shadow, wedding), dan 13 kata kontrol rhotic (history, memory, favorite, factory, her, hurt, world, sorry, worry, mirror, tomorrow, generous, natural). Tiga uji sintetis urutan ɚ_ɹ dengan rr ganda (ferrever, memerriz, generres) juga lolos menjadi forever, memoriz, dan jeneres.
+
 ## 4. Galeri sebelum vs sesudah
 
 ### Deteksi bahasa otomatis
@@ -159,9 +179,24 @@ Dengan voice en-gb-x-rp aktif, water Inggris UK berubah dari wore menjadi wote, 
 | en-us | rhythm | ɹ_ˈɪ_ð_ə_m | ridem | ridem | ritem |
 | fr-fr | maintenant | m_ɛ̃_t_n_ˈɑ̃ | mengtnang | mengtnang | mengtenang |
 
+### Hasil post-pass en-us Wave 4C pada eval_multilang_gold.json
+
+Enam perubahan muncul pada jalur ONNX INT8 plus applyEnUsOrthographyPostPass tanpa menyentuh EN_EASY_OVERRIDES atau lima bahasa lain:
+
+| Kata | Raw ONNX INT8 | Plus post-pass en-us | Target gold | Catatan |
+| --- | --- | --- | --- | --- |
+| memories | memeriz | memoriz | memoris | Pola or cocok; sisa beda akhir z vs s |
+| beautiful | byudifel | byutifel | byutiful | Flap t diperbaiki; sisa beda e vs u |
+| forever | ferever | forever | forever | Tepat sasaran (+1 EM) |
+| attitude | editud | etitud | etitud | Tepat sasaran tanpa override (+1 EM) |
+| waiting | weiding | weiting | weiting | Tepat sasaran (+1 EM) |
+| butterflies | baderflaiz | baterflaiz | baderflais | Ejaan tt dipetakan t; target gold memakai d (+1 jarak karakter) |
+
+Pada jalur Full Runtime, dua kata en-us lain terbantu oleh EN_EASY_OVERRIDES lama (because menjadi bikoz, tonight menjadi tunait), sementara lima kata en-gb tertimpa oleh daftar yang sama karena cabang isEnglish belum dibatasi ke en-us.
+
 ## 5. Keputusan arsitektur dan pelajaran penting
 
-- Tetap offline-first di Web Worker dengan watchdog 10 detik. Inferensi fonetik terjadi per baris dan per ketukan lagu. Memanggil LLM untuk transliterasi langsung akan menambah latensi, biaya token, serta risiko gagal saat koneksi lemah. Model ONNX lokal 3,9 MB ditambah 35 KB model pendukung memberi respons instan setelah sekali diunduh ke cache dugonginaja-assets-v2.
+- Tetap offline-first di Web Worker dengan watchdog 10 detik. Inferensi fonetik terjadi per baris dan per ketukan lagu. Memanggil LLM untuk transliterasi langsung akan menambah latensi, biaya token, serta risiko gagal saat koneksi lemah. Model ONNX lokal 1,72 MB ditambah 35 KB model pendukung memberi respons instan setelah sekali diunduh ke cache dugonginaja-assets-v2.
 - Jalankan public/espeak/espeak-ng.js langsung di Node sebagai sumber IPA tunggal. Sistem pengembangan macOS ini tidak memiliki binary espeak-ng CLI, dan library Python phonemizer belum terpasang. Memakai file JS dan data WASM yang sama dengan browser menghilangkan selisih simbol fonem antara training dan inferensi.
 - Pisahkan held-out set eval_multilang_gold.json secara ketat. Pengalaman angka palsu 99,92% membuktikan bahwa validasi pada split kata acak yang dilabeli fungsi aturan yang sama tidak mengukur kualitas dunia nyata. Pemblokiran otomatis di lexicon_builder.py dan phonology_data.py menjaga skor benchmark tetap jujur.
 - Gunakan Gemini hanya pada dua titik bernilai tinggi: terjemahan lirik kontekstual di server route /api/translate dengan fallback gratis, dan skrip panen label silver offline ml-training/harvest_gemini_silver.py. Pengguna tetap bebas memakai aplikasi tanpa API key, dan kualitas ejaan santai dapat terus membaik tanpa biaya runtime fonetik.
@@ -169,18 +204,20 @@ Dengan voice en-gb-x-rp aktif, water Inggris UK berubah dari wore menjadi wote, 
 - Simpan daftar kata umum bersama di satu tempat. entity_ner.onnx tidak akan pernah menggeneralisasi nama artis baru di awal baris dari fitur posisi kalimat saja, sehingga pembacaan COMMON_WORDS_RAW langsung dari file TypeScript oleh script Python menjaga paritas fitur 1:1.
 - Saring label silver LLM dengan forced aligner berbasis fonologi sebelum fine-tuning. Audit gemini_silver_corpus.jsonl menemukan salinan ejaan Jerman/Italia (sagen, musik, ancora, cosa), kehilangan konsonan Prancis (ligne), dan salah bunyi (uh menjadi av, puede menjadi puedeh). DP monotonik membuang 262 entri anomali sekaligus menjaga homofon held-out tidak masuk ke data latih.
 - Profilkan bottleneck PyTorch sebelum menyalahkan jumlah thread. Pada macOS CPU, backward Conv1d panjang 5 memakan 85,7% waktu epoch (311,5 ms vs 37,8 ms GRU). Penggantian unfold dan F.linear saat training memangkas durasi total dari sekitar 40 menit menjadi 6,8 menit tanpa mengubah graf ONNX hasil ekspor.
-- Selaraskan batas ukuran pada skrip verifikasi lama saat kuantisasi INT8 siap. INT8 1,72 MB sudah terbukti identik di WASM (86,6% EM, 2,7% CER), namun terganjal assert statis 4.000.000 bytes di scripts/verify-wave2.mjs.
+- Selaraskan batas ukuran skrip verifikasi lama dengan rentang sehat model terkuantisasi. Rentang 1,2 MB sampai 5,0 MB di scripts/verify-wave2.mjs dan scripts/verify-wave4b2.mjs tetap menolak file kosong atau korup sambil menerima INT8 1,72 MB.
+- Laporkan skor Raw ONNX, post-pass aturan umum, dan Full Runtime secara terpisah. Pengukuran terpisah di Wave 4C langsung menyingkap override lama en-us yang diam-diam menimpa lima kata British RP en-gb.
 
 ## 6. Roadmap evolusi berikutnya
 
-Status Wave 4B-2 telah selesai:
+Status Wave 4 telah selesai pada Wave 4C:
 - Panen 2.424 label silver Gemini selesai di ml-training/datasets/gemini_silver_corpus.jsonl (2.162 lolos forced alignment atau 89,2%).
 - Training 2 tahap ipa_to_indo.onnx selesai (Stage 1 zero-skew espeak 72.000 kata plus Stage 2 silver x8 dan replay 20%), bobot loss foreignness_score diturunkan ke 0,05, dan retensi ko/ja terjaga 15/15.
-- Evaluasi FP32 vs INT8 di onnxruntime-web/wasm selesai: FP32 dipromosikan (86,6% Word EM, 2,7% CER, 3,94 MB, 459,3 ms per 300 kata). INT8 (1,72 MB, 516,3 ms, skor identik) siap dipakai bila batas ukuran scripts/verify-wave2.mjs diturunkan.
+- Model INT8 dynamic v2.1.0 (1,72 MB, 1.801.947 bytes) telah dipromosikan ke public/models/ipa_to_indo.onnx dengan guard ukuran diperbarui di scripts/verify-wave2.mjs dan scripts/verify-wave4b2.mjs.
+- Post-pass ortografi en-us di src/lib/ml/syllabifier.ts menaikkan skor held-out tanpa override dari 86,6% ke 88,0% EM (CER 2,7% ke 2,3%) tanpa menyentuh lima bahasa lain.
 
 Langkah berikutnya yang masih terbuka:
-- Pertimbangkan pembaruan 1 baris pada scripts/verify-wave2.mjs jika ingin mempromosikan varian INT8 1,72 MB guna memangkas 2,22 MB unduhan awal.
-- Ekspansi aturan dan data silver untuk pola sisa en-us (memoris, forever, bikoz, byutiful, ritem) dan schwa Prancis (maintenant, ensemble), serta evaluasi ulang kecenderungan Italian j menjadi i (kasus fiamma).
+- Batasi kondisi EN_EASY_OVERRIDES di src/lib/ml/syllabifier.ts ke lang === 'en-us' agar tidak menimpa kata British RP en-gb seperti water, better, never, mother, dan brother. Perubahan satu baris ini diprediksi memulihkan 5/36 kata en-gb pada evaluasi Full Runtime.
+- Ekspansi aturan dan data silver untuk pola sisa en-us (because, rhythm, tonight, akhiran s/z dan vokal lemah pada memories dan beautiful) dan schwa Prancis (maintenant, ensemble), serta evaluasi ulang kecenderungan Italian j menjadi i (kasus fiamma).
 - Putuskan nasib dead head foreignness_score: sambungkan kembali ke ForeignHintPopover.tsx atau hapus dari arsitektur pada versi mayor model berikutnya.
 - Evaluasi lanjutan:
   - Tambah pengujian perangkat asli iPhone Safari iOS untuk redirect OAuth Spotify, audio routing, safe area, dan performa Web Worker Soramimi.

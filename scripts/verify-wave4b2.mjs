@@ -3,13 +3,14 @@
  *
  * Checks:
  *  1. Zero React/Next.js imports in src/lib/** and src/workers/**
- *  2. No leftover temporary candidate ONNX files in public/models/
+ *  2. No leftover temporary candidate ONNX files in public/models/ (INT8 budget 1.2–5.0 MB)
  *  3. public/models/ipa_to_indo.onnx loads cleanly in onnxruntime-web/wasm with intact tensor contract
  *  4. Full-song latency (~50 lines / 300 words) is far below the 10,000 ms watchdog
  *  5. Held-out eval_multilang_gold.json (216 words) beats baseline (77.3% EM, 5.1% CER)
  *  6. Benchmark words print actual promoted ONNX predictions directly from WASM
- *  7. phoneme_meta.json retains all 8 language IDs, 145 phonemes, 70 graphemes, and honest Wave 4B-2 metrics
+ *  7. phoneme_meta.json retains all 8 language IDs, 145 phonemes, 70 graphemes, quantization=int8_dynamic
  *  8. Zero overlap between silver_train/silver_val/espeak filtered set and eval_multilang_gold.json
+ *  9. End-to-end en-us orthography-aware post-pass (no overrides + full runtime) passes 20+ regression words
  */
 
 import assert from 'node:assert/strict';
@@ -50,7 +51,7 @@ function checkNoReactOrNextImports() {
     }
   }
   assert.deepEqual(bad, [], `Forbidden React/Next.js imports found: ${bad.join(', ')}`);
-  console.log('[1/7] Pure TS check PASSED (0 React/Next.js imports in src/lib/** & src/workers/**)');
+  console.log('[1/8] Pure TS check PASSED (0 React/Next.js imports in src/lib/** & src/workers/**)');
 }
 
 function checkArtifactsAndMeta() {
@@ -59,7 +60,10 @@ function checkArtifactsAndMeta() {
   assert.ok(fs.existsSync(ONNX_PATH), 'ipa_to_indo.onnx missing');
   const bytes = fs.statSync(ONNX_PATH).size;
   const mb = bytes / (1024 * 1024);
-  assert.ok(mb > 1.0 && mb < 6.0, `Unexpected ipa_to_indo.onnx size: ${mb.toFixed(2)} MB`);
+  assert.ok(
+    bytes >= 1_200_000 && bytes <= 5_000_000,
+    `Unexpected ipa_to_indo.onnx size: ${bytes} bytes (${mb.toFixed(2)} MB), expected 1.2–5.0 MB`
+  );
 
   const meta = JSON.parse(fs.readFileSync(META_PATH, 'utf8'));
   assert.deepEqual(meta.languages, ['es', 'en-us', 'en-gb', 'fr-fr', 'de', 'it', 'ko', 'ja']);
@@ -67,21 +71,30 @@ function checkArtifactsAndMeta() {
   assert.equal(meta.id_to_grapheme.length, 70);
   assert.equal(meta.window_size, 5);
   assert.equal(meta.feature_dim, 25);
+  assert.equal(meta.quantization, 'int8_dynamic');
   assert.equal(meta.metrics?.pipeline, 'wave4b2_two_stage_zero_skew_silver');
-  console.log(`[2/7] Model artifact & metadata PASSED (${mb.toFixed(2)} MB / ${bytes} bytes, v${meta.version}, 8 langs, 145->25->70)`);
+  assert.equal(meta.metrics?.quantization, 'int8_dynamic');
+  console.log(`[2/8] Model artifact & metadata PASSED (${mb.toFixed(2)} MB / ${bytes} bytes, v${meta.version} int8_dynamic, 8 langs, 145->25->70)`);
   return { meta, bytes, mb };
 }
 
-async function loadParseIpaWord() {
-  const srcPath = path.join(ROOT, 'src', 'lib', 'ml', 'ipa-parser.ts');
+async function loadTsModule(relPath) {
+  const srcPath = path.join(ROOT, relPath);
   const code = fs.readFileSync(srcPath, 'utf8');
   const transpiled = ts.transpileModule(code, {
     fileName: srcPath,
     compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const dataUrl = `data:text/javascript;base64,${Buffer.from(transpiled, 'utf8').toString('base64')}`;
-  const mod = await import(dataUrl);
-  return mod.parseIpaWord;
+  return import(dataUrl);
+}
+
+async function loadParseIpaWord() {
+  return (await loadTsModule('src/lib/ml/ipa-parser.ts')).parseIpaWord;
+}
+
+async function loadSyllabifier() {
+  return loadTsModule('src/lib/ml/syllabifier.ts');
 }
 
 function levenshtein(a, b) {
@@ -167,13 +180,15 @@ function buildFeeds(ort, items, meta, sortedKeys, langToId, parseIpaWord) {
   };
 }
 
-function decodeWords(outputs, parsed, meta) {
+function decodeWordPreds(outputs, parsed, meta) {
   const logitsData = outputs.grapheme_logits.data;
+  const foreignData = outputs.foreignness_score?.data;
   const numClasses = meta.id_to_grapheme.length;
-  const words = [];
+  const vowelSet = new Set(meta.vowel_phonemes ?? []);
+  const all = [];
   let cursor = 0;
   for (const { tokens } of parsed) {
-    let s = '';
+    const preds = [];
     for (let i = 0; i < tokens.length; i++) {
       const base = cursor * numClasses;
       let bestC = 0;
@@ -184,12 +199,21 @@ function decodeWords(outputs, parsed, meta) {
           bestC = c;
         }
       }
-      s += meta.id_to_grapheme[bestC] ?? '';
+      const ipa = tokens[i].phoneme;
+      preds.push({
+        ipa,
+        grapheme: meta.id_to_grapheme[bestC] ?? '',
+        isVowel: vowelSet.has(ipa),
+        primaryStress: tokens[i].primaryStress,
+        secondaryStress: tokens[i].secondaryStress,
+        foreignScore: Number(foreignData?.[cursor] ?? 0),
+        hint: null,
+      });
       cursor += 1;
     }
-    words.push(s);
+    all.push(preds);
   }
-  return words;
+  return all;
 }
 
 async function checkWasmInference(meta) {
@@ -200,6 +224,7 @@ async function checkWasmInference(meta) {
   ort.env.wasm.proxy = false;
 
   const parseIpaWord = await loadParseIpaWord();
+  const syllabifier = await loadSyllabifier();
   const sortedKeys = Object.keys(meta.phoneme_to_id)
     .filter((k) => !k.startsWith('<'))
     .sort((a, b) => b.length - a.length);
@@ -210,42 +235,82 @@ async function checkWasmInference(meta) {
     executionProviders: ['wasm'],
   });
   try {
-    // 3. Tensor contract & held-out eval
+    // 3. Tensor contract & held-out eval (Raw ONNX + Post-Pass + Full Runtime)
     const gold = JSON.parse(fs.readFileSync(GOLD_PATH, 'utf8'));
     const goldBatch = buildFeeds(ort, gold, meta, sortedKeys, langToId, parseIpaWord);
     const out = await session.run(goldBatch.feeds);
     assert.ok(out.grapheme_logits && out.foreignness_score, 'Both output tensors must exist');
     assert.equal(out.foreignness_score.data.length, goldBatch.totalPhonemes);
     assert.equal(out.grapheme_logits.data.length, goldBatch.totalPhonemes * 70);
-    const preds = decodeWords(out, goldBatch.parsed, meta);
+    const predDetails = decodeWordPreds(out, goldBatch.parsed, meta);
+    const preds = predDetails.map((ps) => ps.map((p) => p.grapheme).join(''));
+    const postPreds = predDetails.map((ps, i) =>
+      gold[i].lang === 'en-us'
+        ? syllabifier.applyEnUsOrthographyPostPass(ps, gold[i].word).join('')
+        : ps.map((p) => p.grapheme).join('')
+    );
+    const runtimePreds = predDetails.map((ps, i) =>
+      syllabifier.buildCasualReadingWord(ps, gold[i].lang, gold[i].word, 'santai')
+    );
 
     let ok = 0;
     let err = 0;
     let ref = 0;
+    let postOk = 0;
+    let postErr = 0;
+    let rtOk = 0;
+    let rtErr = 0;
     const byLang = {};
     const predByKey = {};
     for (let i = 0; i < gold.length; i++) {
       const r = gold[i];
       const p = preds[i];
+      const pp = postPreds[i];
+      const rp = runtimePreds[i];
       predByKey[`${r.lang}:${r.word}`] = p;
+      if (r.lang !== 'en-us') {
+        assert.equal(pp, p, `en-us post-pass must not modify ${r.lang}:${r.word}`);
+      }
       const d = levenshtein(p, r.target);
-      if (!byLang[r.lang]) byLang[r.lang] = { ok: 0, n: 0, err: 0, ref: 0 };
+      const pd = levenshtein(pp, r.target);
+      const rd = levenshtein(rp, r.target);
+      if (!byLang[r.lang]) byLang[r.lang] = { ok: 0, n: 0, err: 0, ref: 0, postOk: 0, rtOk: 0 };
       byLang[r.lang].n += 1;
       byLang[r.lang].ok += p === r.target ? 1 : 0;
+      byLang[r.lang].postOk += pp === r.target ? 1 : 0;
+      byLang[r.lang].rtOk += rp === r.target ? 1 : 0;
       byLang[r.lang].err += d;
       byLang[r.lang].ref += r.target.length;
       ok += p === r.target ? 1 : 0;
       err += d;
+      postOk += pp === r.target ? 1 : 0;
+      postErr += pd;
+      rtOk += rp === r.target ? 1 : 0;
+      rtErr += rd;
       ref += r.target.length;
     }
     const emPct = (ok / gold.length) * 100;
     const cerPct = (err / ref) * 100;
+    const postEmPct = (postOk / gold.length) * 100;
+    const postCerPct = (postErr / ref) * 100;
+    const rtEmPct = (rtOk / gold.length) * 100;
+    const rtCerPct = (rtErr / ref) * 100;
     assert.ok(emPct > 77.3, `Promoted model EM ${emPct.toFixed(1)}% did not beat baseline 77.3%`);
     assert.ok(cerPct < 5.1, `Promoted model CER ${cerPct.toFixed(1)}% did not beat baseline 5.1%`);
-    console.log(`[3/7] WASM tensor contract & held-out eval PASSED: Word EM=${ok}/${gold.length} (${emPct.toFixed(1)}%), CER=${cerPct.toFixed(1)}%`);
+    assert.ok(postOk >= ok, `en-us post-pass regressed EM: ${postOk} < ${ok}`);
+    assert.ok(postErr <= err, `en-us post-pass regressed CER: ${postErr} > ${err}`);
+    console.log(
+      `[3/8] WASM tensor contract & held-out eval PASSED:\n` +
+      `      Raw ONNX:        EM=${ok}/${gold.length} (${emPct.toFixed(1)}%), CER=${cerPct.toFixed(1)}%\n` +
+      `      +en-us PostPass: EM=${postOk}/${gold.length} (${postEmPct.toFixed(1)}%), CER=${postCerPct.toFixed(1)}%\n` +
+      `      Full Runtime:    EM=${rtOk}/${gold.length} (${rtEmPct.toFixed(1)}%), CER=${rtCerPct.toFixed(1)}%`
+    );
     for (const lang of Object.keys(byLang).sort()) {
       const st = byLang[lang];
-      console.log(`      [${lang.padEnd(5)}] EM=${st.ok}/${st.n} (${((st.ok / st.n) * 100).toFixed(1)}%) CER=${((st.err / st.ref) * 100).toFixed(1)}%`);
+      console.log(
+        `      [${lang.padEnd(5)}] Raw=${st.ok}/${st.n} (${((st.ok / st.n) * 100).toFixed(1)}%) CER=${((st.err / st.ref) * 100).toFixed(1)}%` +
+        (lang === 'en-us' ? ` | Post=${st.postOk}/${st.n} | Runtime=${st.rtOk}/${st.n}` : '')
+      );
     }
 
     // 4. Full-song latency (~50 lines / 300 words) vs 10s watchdog
@@ -257,7 +322,7 @@ async function checkWasmInference(meta) {
     await session.run(songBatch.feeds);
     const ms = performance.now() - t0;
     assert.ok(ms < 2500, `Full-song WASM inference too slow: ${ms.toFixed(1)} ms (limit 2500 ms, watchdog 10000 ms)`);
-    console.log(`[4/7] Full-song WASM latency PASSED: ${ms.toFixed(1)} ms for 300 words (${songBatch.totalPhonemes} phonemes, watchdog 10000 ms)`);
+    console.log(`[4/8] Full-song WASM latency PASSED: ${ms.toFixed(1)} ms for 300 words (${songBatch.totalPhonemes} phonemes, watchdog 10000 ms)`);
 
     // 5. Key benchmark word sanity outputs
     const keyWords = [
@@ -277,7 +342,7 @@ async function checkWasmInference(meta) {
       ['es', 'playa'],
       ['it', 'sogno'],
     ];
-    console.log('[5/7] Key benchmark word outputs (raw ONNX WASM):');
+    console.log('[5/8] Key benchmark word outputs (raw ONNX WASM):');
     for (const [lang, word] of keyWords) {
       const target = gold.find((r) => r.lang === lang && r.word === word)?.target ?? '?';
       console.log(`      [${lang.padEnd(5)}] ${word.padEnd(12)} -> ${String(predByKey[`${lang}:${word}`]).padEnd(12)} (target: ${target})`);
@@ -290,6 +355,105 @@ async function checkWasmInference(meta) {
     assert.equal(predByKey['it:sogno'], 'sonyo');
     assert.equal(predByKey['fr-fr:monde'], 'mongd');
     assert.equal(predByKey['fr-fr:demain'], 'demeng');
+
+    // 8. End-to-end en-us orthography-aware post-pass regression suite (20+ words outside benchmark)
+    const espeakMod = await import(
+      pathToFileURL(path.join(ROOT, 'node_modules/@echogarden/espeak-ng-emscripten/espeak-ng.js')).href
+    );
+    const dataBuf = fs.readFileSync(path.join(ROOT, 'public/espeak/espeak-ng.data')).buffer;
+    const emMod = await espeakMod.default({ getPreloadedPackage: () => dataBuf, print: () => {}, printErr: () => {} });
+    const espeak = new emMod.eSpeakNGWorker();
+    assert.equal(espeak.set_voice('en-us', 0), 0, 'en-us eSpeak voice failed');
+
+    const regressionExpectations = [
+      // Flap t words (verified via applyEnUsOrthographyPostPass, bypassing EN_EASY_OVERRIDES)
+      ['better', 'beter'],
+      ['city', 'siti'],
+      ['little', 'litel'],
+      ['party', 'parti'],
+      ['matter', 'meter'],
+      ['water', 'woter'],
+      ['pretty', 'priti'],
+      ['letter', 'leter'],
+      ['butter', 'bater'],
+      ['bottle', 'batel'],
+      ['hospital', 'hospitel'],
+      ['computer', 'kempyuter'],
+      ['daughter', 'doter'],
+      ['editor', 'editer'],
+      ['saturday', 'seterdei'],
+      ['creative', 'krieitiv'],
+      // Authentic d words (must remain d!)
+      ['daddy', 'dedi'],
+      ['ready', 'redi'],
+      ['body', 'bodi'],
+      ['ladder', 'leder'],
+      ['shadow', 'syedow'],
+      ['wedding', 'weding'],
+      // Rhotic or vs non-or controls
+      ['history', 'histori'],
+      ['memory', 'memori'],
+      ['favorite', 'feivorit'],
+      ['factory', 'fektori'],
+      ['her', 'her'],
+      ['hurt', 'hert'],
+      ['world', 'werld'],
+      ['sorry', 'sari'],
+      ['worry', 'wari'],
+      ['mirror', 'mirer'],
+      ['tomorrow', 'temarow'],
+      ['generous', 'jeneres'],
+      ['natural', 'necerel'],
+    ];
+    const regItems = regressionExpectations.map(([word]) => ({
+      lang: 'en-us',
+      word,
+      ipa: espeak.synthesize_ipa(word).ipa.replace(/\([a-zA-Z0-9_-]{1,12}\)/g, '').trim().replace(/\s+/g, '_'),
+    }));
+    const regBatch = buildFeeds(ort, regItems, meta, sortedKeys, langToId, parseIpaWord);
+    const regOut = await session.run(regBatch.feeds);
+    const regPredDetails = decodeWordPreds(regOut, regBatch.parsed, meta);
+
+    for (let i = 0; i < regressionExpectations.length; i++) {
+      const [word, expected] = regressionExpectations[i];
+      const post = syllabifier.applyEnUsOrthographyPostPass(regPredDetails[i], word).join('');
+      assert.equal(post, expected, `en-us post-pass mismatch for "${word}": got "${post}", expected "${expected}"`);
+    }
+
+    // Synthetic double-r collapse check for ɚ + ɹ producing "rr" (e.g. legacy "ferrever" / "memerriz")
+    const dummyForever = [
+      { ipa: 'f', grapheme: 'f', isVowel: false, primaryStress: false, secondaryStress: false, foreignScore: 0, hint: null },
+      { ipa: 'ɚ', grapheme: 'er', isVowel: true, primaryStress: false, secondaryStress: false, foreignScore: 0, hint: null },
+      { ipa: 'ɹ', grapheme: 'r', isVowel: false, primaryStress: false, secondaryStress: false, foreignScore: 0, hint: null },
+      { ipa: 'ɛ', grapheme: 'e', isVowel: true, primaryStress: true, secondaryStress: false, foreignScore: 0, hint: null },
+      { ipa: 'v', grapheme: 'v', isVowel: false, primaryStress: false, secondaryStress: false, foreignScore: 0, hint: null },
+      { ipa: 'ɚ', grapheme: 'er', isVowel: true, primaryStress: false, secondaryStress: false, foreignScore: 0, hint: null },
+    ];
+    assert.equal(syllabifier.buildCasualReadingWord(dummyForever, 'en-us', 'forever'), 'forever');
+
+    const dummyMemories = [
+      { ipa: 'm', grapheme: 'm', isVowel: false, primaryStress: false, secondaryStress: false, foreignScore: 0, hint: null },
+      { ipa: 'ɛ', grapheme: 'e', isVowel: true, primaryStress: true, secondaryStress: false, foreignScore: 0, hint: null },
+      { ipa: 'm', grapheme: 'm', isVowel: false, primaryStress: false, secondaryStress: false, foreignScore: 0, hint: null },
+      { ipa: 'ɚ', grapheme: 'er', isVowel: true, primaryStress: false, secondaryStress: false, foreignScore: 0, hint: null },
+      { ipa: 'ɹ', grapheme: 'r', isVowel: false, primaryStress: false, secondaryStress: false, foreignScore: 0, hint: null },
+      { ipa: 'i', grapheme: 'i', isVowel: true, primaryStress: false, secondaryStress: false, foreignScore: 0, hint: null },
+      { ipa: 'z', grapheme: 'z', isVowel: false, primaryStress: false, secondaryStress: false, foreignScore: 0, hint: null },
+    ];
+    assert.equal(syllabifier.buildCasualReadingWord(dummyMemories, 'en-us', 'memories'), 'memoriz');
+
+    const dummyGenerousRr = [
+      { ipa: 'dʒ', grapheme: 'j', isVowel: false, primaryStress: false, secondaryStress: false, foreignScore: 0, hint: null },
+      { ipa: 'ɛ', grapheme: 'e', isVowel: true, primaryStress: true, secondaryStress: false, foreignScore: 0, hint: null },
+      { ipa: 'n', grapheme: 'n', isVowel: false, primaryStress: false, secondaryStress: false, foreignScore: 0, hint: null },
+      { ipa: 'ɚ', grapheme: 'er', isVowel: true, primaryStress: false, secondaryStress: false, foreignScore: 0, hint: null },
+      { ipa: 'ɹ', grapheme: 'r', isVowel: false, primaryStress: false, secondaryStress: false, foreignScore: 0, hint: null },
+      { ipa: 'ə', grapheme: 'e', isVowel: true, primaryStress: false, secondaryStress: false, foreignScore: 0, hint: null },
+      { ipa: 's', grapheme: 's', isVowel: false, primaryStress: false, secondaryStress: false, foreignScore: 0, hint: null },
+    ];
+    assert.equal(syllabifier.buildCasualReadingWord(dummyGenerousRr, 'en-us', 'generous'), 'jeneres');
+
+    console.log(`[8/8] en-us orthography-aware post-pass PASSED: ${regressionExpectations.length}/${regressionExpectations.length} general words + 3 synthetic ɚ_ɹ rr-collapse checks`);
   } finally {
     if (typeof session.release === 'function') await session.release();
   }
@@ -320,7 +484,7 @@ print(json.dumps({
 `;
   const proc = spawnSync(PY_BIN, ['-c', py], { cwd: ROOT, encoding: 'utf8' });
   assert.equal(proc.status, 0, `Leakage check failed: ${proc.stderr || proc.stdout}`);
-  console.log(`[6/7] Zero held-out leakage PASSED: ${proc.stdout.trim()}`);
+  console.log(`[6/8] Zero held-out leakage PASSED: ${proc.stdout.trim()}`);
 }
 
 function checkKoJaRetentionInOnnx() {
@@ -355,7 +519,7 @@ print(f'{ok}/{tot}')
 `;
   const proc = spawnSync(PY_BIN, ['-c', py], { cwd: ROOT, encoding: 'utf8' });
   assert.equal(proc.status, 0, `ko/ja retention failed: ${proc.stderr || proc.stdout}`);
-  console.log(`[7/7] ko/ja retention PASSED: ${proc.stdout.trim()}`);
+  console.log(`[7/8] ko/ja retention PASSED: ${proc.stdout.trim()}`);
 }
 
 async function main() {
@@ -364,7 +528,7 @@ async function main() {
   await checkWasmInference(meta);
   checkZeroHeldOutLeakage();
   checkKoJaRetentionInOnnx();
-  console.log('\nALL WAVE 4B-2 CHECKS PASSED.');
+  console.log('\nALL WAVE 4B-2 / 4C CHECKS PASSED.');
 }
 
 main().catch((err) => {

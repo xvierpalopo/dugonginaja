@@ -200,7 +200,7 @@ try {
   console.log('\n=== 2. 6-LANGUAGE -> ID NON-REGRESSION CHECK ===');
   const onnxPath = path.join(ROOT, 'public/models/ipa_to_indo.onnx');
   const onnxStat = fs.statSync(onnxPath);
-  assert.ok(onnxStat.size > 4_000_000, 'ipa_to_indo.onnx missing or truncated');
+  assert.ok(onnxStat.size >= 1_200_000 && onnxStat.size <= 5_000_000, `ipa_to_indo.onnx size out of range: ${onnxStat.size} bytes`);
   const metaJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/models/phoneme_meta.json'), 'utf8'));
   const sixSamples = [
     { voice: 'en-us', lang: 'en-us', text: 'treat you better' },
