@@ -315,7 +315,9 @@ Mastered by: Studio X
   assert.equal(normalizeTranslateSourceLang('en-us'), 'en');
   assert.equal(normalizeTranslateSourceLang('fr-fr'), 'fr');
   assert.equal(normalizeTranslateSourceLang('zh'), 'zh-CN');
-  assert.equal(createGeminiProvider('dummy-key').isAvailable(), false);
+  assert.equal(createGeminiProvider(undefined).isAvailable(), false);
+  assert.equal(createGeminiProvider('').isAvailable(), false);
+  assert.equal(createGeminiProvider('dummy-key').isAvailable(), true);
   assert.equal(extractGoogleGtxText([[['Halo dunia', 'Hello world']]]), 'Halo dunia');
 
   let gtxCalls = 0;

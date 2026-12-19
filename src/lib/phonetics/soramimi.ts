@@ -24,6 +24,8 @@ export interface SoramimiLexiconFile {
   v: number;
   n: number;
   w: SoramimiWordTuple[];
+  /** Optional compact frequency string: one digit ('0'-'9') per entry in `w` */
+  f?: string;
 }
 
 export interface IndexedSoramimiEntry {
@@ -31,6 +33,8 @@ export interface IndexedSoramimiEntry {
   phonemes: string;
   reading?: string;
   ids: Uint8Array;
+  /** Frequency bucket 0 (rarest) to 9 (most common everyday word); defaults to 5 if absent */
+  freq: number;
 }
 
 export interface IndexedSoramimiLexicon {
@@ -345,9 +349,12 @@ function encodeCoreIds(phonemes: string): Uint8Array {
 // Lexicon indexing & lazy Cache Storage loader
 // ---------------------------------------------------------------------------
 
+const DEFAULT_FREQ_BUCKET = 5;
+
 export function indexSoramimiLexicon(data: SoramimiLexiconFile): IndexedSoramimiLexicon {
   const entries: IndexedSoramimiEntry[] = [];
   const byFirstId: number[][] = Array.from({ length: NUM_PHONEMES }, () => []);
+  const freqStr = typeof data.f === 'string' ? data.f : '';
   let maxWordLen = 1;
 
   for (let i = 0; i < data.w.length; i++) {
@@ -359,8 +366,14 @@ export function indexSoramimiLexicon(data: SoramimiLexiconFile): IndexedSoramimi
     const ids = encodeCoreIds(phonemes);
     if (ids.length === 0) continue;
     if (ids.length > maxWordLen) maxWordLen = ids.length;
+    const rawCode = i < freqStr.length ? freqStr.charCodeAt(i) - 48 : -1;
+    const freq = rawCode >= 0 && rawCode <= 9 ? rawCode : DEFAULT_FREQ_BUCKET;
     const idx = entries.length;
-    entries.push(reading ? { surface, phonemes, reading, ids } : { surface, phonemes, ids });
+    entries.push(
+      reading
+        ? { surface, phonemes, reading, ids, freq }
+        : { surface, phonemes, ids, freq }
+    );
     byFirstId[ids[0]].push(idx);
   }
 
@@ -409,6 +422,7 @@ export async function loadSoramimiLexicon(
 
 interface BeamState {
   cost: number;
+  freqSum: number;
   wordIndices: number[];
   phonemeSig: string;
   lastLen: number;
@@ -420,8 +434,18 @@ const SINGLE_PHONE_PENALTY = 0.42;
 const CONSECUTIVE_SINGLE_PHONE_PENALTY = 1.25;
 const REPEAT_WORD_PENALTY = 0.95;
 const BOUNDARY_DUP_MERGE_COST = 0.08;
+// Calibrated rarity penalty indexed by frequency bucket 0..9 (lower bucket = rarer word).
+// Everyday words (6-9) pay minimal cost so acoustic similarity stays dominant.
+export const RARITY_PENALTY: readonly number[] = [
+  0.62, 0.50, 0.38, 0.26, 0.17, 0.11, 0.07, 0.04, 0.02, 0.0,
+];
 const MAX_CHUNK_PHONEMES = 28;
 const MAX_WORD_DP_LEN = 16;
+
+function wordRarityPenalty(freq: number): number {
+  const clamped = Math.max(0, Math.min(9, freq | 0));
+  return RARITY_PENALTY[clamped];
+}
 
 // Reusable DP scratch buffers to avoid allocations inside the inner search loop
 const DP_STRIDE = MAX_WORD_DP_LEN + 4;
@@ -484,9 +508,26 @@ function buildCandidateFromState(
   return reading ? { text, reading, words, score } : { text, words, score };
 }
 
+function compareBeamStates(
+  a: BeamState,
+  b: BeamState,
+  lexicon?: IndexedSoramimiLexicon
+): number {
+  const diff = a.cost - b.cost;
+  if (Math.abs(diff) > 1e-4) return diff;
+  // Tie-break by higher combined word frequency BEFORE alphabetical order
+  if (b.freqSum !== a.freqSum) return b.freqSum - a.freqSum;
+  if (lexicon) {
+    const ta = a.wordIndices.map((idx) => lexicon.entries[idx].surface).join(' ');
+    const tb = b.wordIndices.map((idx) => lexicon.entries[idx].surface).join(' ');
+    return ta.localeCompare(tb);
+  }
+  return a.lastWordIdx - b.lastWordIdx;
+}
+
 function pruneBeam(states: BeamState[], width: number): BeamState[] {
   if (states.length === 0) return states;
-  states.sort((a, b) => a.cost - b.cost);
+  states.sort((a, b) => compareBeamStates(a, b));
   const out: BeamState[] = [];
   const seenText = new Set<string>();
   const sigCount = new Map<string, number>();
@@ -512,7 +553,7 @@ function selectDiverseTopCandidates(
   inputLen: number,
   maxCandidates: number
 ): SoramimiCandidate[] {
-  states.sort((a, b) => a.cost - b.cost);
+  states.sort((a, b) => compareBeamStates(a, b, lexicon));
   const picked: SoramimiCandidate[] = [];
   const seenTexts = new Set<string>();
   const sigCounts = new Map<string, number>();
@@ -523,7 +564,7 @@ function selectDiverseTopCandidates(
     const text = st.wordIndices.map((idx) => lexicon.entries[idx].surface).join(' ');
     if (seenTexts.has(text)) continue;
     const sc = sigCounts.get(st.phonemeSig) ?? 0;
-    // Prefer distinct phonetic segmentations first; defer exact homophone swaps (e.g. I/eye)
+    // Prefer distinct phonetic segmentations first; defer exact homophone swaps (e.g. eye/I)
     if (sc >= 1) {
       deferred.push(st);
       continue;
@@ -558,7 +599,7 @@ function runBeamChunk(
   // Precompute neighbor buckets sorted once per phoneme id
   const beams: BeamState[][] = Array.from({ length: L + 1 }, () => []);
   beams[0] = [
-    { cost: 0, wordIndices: [], phonemeSig: '', lastLen: 0, lastWordIdx: -1 },
+    { cost: 0, freqSum: 0, wordIndices: [], phonemeSig: '', lastLen: 0, lastWordIdx: -1 },
   ];
 
   // Collect candidate first-phoneme IDs close to inputIds[pos]
@@ -599,6 +640,7 @@ function runBeamChunk(
         const entry = lexicon.entries[entryIdx];
         const m = entry.ids.length;
         if (m === 0 || m > MAX_WORD_DP_LEN) continue;
+        const rarity = wordRarityPenalty(entry.freq);
 
         const maxSpan = Math.min(rem, m + 2);
         const minSpan = Math.max(1, m - 2);
@@ -626,11 +668,11 @@ function runBeamChunk(
               ? nextBeam[nextBeam.length - 1].cost
               : bestBaseCost + span * 1.15 + 2.6;
 
-          if (bestBaseCost + localCost > worstAllowed) continue;
+          if (bestBaseCost + localCost + rarity > worstAllowed) continue;
 
           for (let s = 0; s < curBeam.length; s++) {
             const st = curBeam[s];
-            let penalty = WORD_BOUNDARY_COST;
+            let penalty = WORD_BOUNDARY_COST + rarity;
             if (m === 1) {
               penalty += SINGLE_PHONE_PENALTY;
               if (st.lastLen === 1) penalty += CONSECUTIVE_SINGLE_PHONE_PENALTY;
@@ -644,6 +686,7 @@ function runBeamChunk(
 
             nextBeam.push({
               cost: newCost,
+              freqSum: st.freqSum + entry.freq,
               wordIndices: [...st.wordIndices, entryIdx],
               phonemeSig: st.phonemeSig ? `${st.phonemeSig}|${entry.phonemes}` : entry.phonemes,
               lastLen: m,
@@ -679,10 +722,11 @@ function runBeamChunk(
                 if (st.lastWordIdx < 0) continue;
                 const prevIds = lexicon.entries[st.lastWordIdx].ids;
                 if (prevIds[prevIds.length - 1] !== w0) continue;
-                let penalty = WORD_BOUNDARY_COST;
+                let penalty = WORD_BOUNDARY_COST + rarity;
                 if (st.lastWordIdx === entryIdx) penalty += REPEAT_WORD_PENALTY;
                 nextBeam.push({
                   cost: st.cost + localCost + penalty,
+                  freqSum: st.freqSum + entry.freq,
                   wordIndices: [...st.wordIndices, entryIdx],
                   phonemeSig: st.phonemeSig ? `${st.phonemeSig}|${entry.phonemes}` : entry.phonemes,
                   lastLen: m,

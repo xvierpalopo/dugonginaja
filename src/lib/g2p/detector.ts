@@ -4,21 +4,29 @@ export type LatinLangCode = 'id' | 'en-us' | 'es' | 'fr-fr' | 'de' | 'it' | 'tl'
 
 const LATIN_LANGS: LatinLangCode[] = ['id', 'en-us', 'es', 'fr-fr', 'de', 'it', 'tl'];
 
-// Strong Indonesian lexical anchors (strictly unambiguous vs English/Spanish/French/German/Italian)
+// Cross-language short/ambiguous tokens that must not dominate on their own
+// without co-occurring strong evidence from the same language.
+const AMBIGUOUS_WORDS = new Set([
+  'es', 'di', 'in', 'an', 'dan', 'a', 'al', 'si', 'no', 'la', 'de',
+  'mi', 'me', 'te', 'se', 'en', 'lo', 'un', 'tu', 'e', 'o',
+  'air', 'mahal', 'kita', 'sayang', 'nya', 'sana', 'para',
+]);
+
+// Strong Indonesian lexical anchors (strictly unambiguous vs EN/ES/FR/DE/IT/TL)
 const ID_STRONG_WORDS = new Set([
-  'gue', 'gua', 'aku', 'saya', 'kamu', 'kalian', 'kita', 'mereka', 'lo', 'lu',
-  'kau', 'engkau', 'ku', 'mu', 'nya', 'tak', 'takkan', 'tiada', 'tanpa',
-  'di', 'ke', 'dalam', 'atas', 'bawah', 'luar', 'antara', 'tentang', 'oleh', 'demi',
+  'gue', 'gua', 'aku', 'saya', 'kamu', 'kalian', 'mereka', 'lo', 'lu',
+  'kau', 'engkau', 'ku', 'mu', 'tak', 'takkan', 'tiada', 'tanpa',
+  'ke', 'dalam', 'atas', 'bawah', 'luar', 'antara', 'tentang', 'oleh', 'demi',
   'mau', 'ingin', 'pengen', 'bilang', 'ngomong', 'banget', 'sangat', 'sekali',
   'gak', 'nggak', 'ga', 'tidak', 'ngga', 'bukan', 'belum', 'sudah', 'udah', 'telah',
-  'lagi', 'sedang', 'akan', 'pernah', 'sama', 'dengan', 'yang', 'dan', 'atau',
+  'lagi', 'sedang', 'akan', 'pernah', 'sama', 'dengan', 'yang', 'atau',
   'tapi', 'tetapi', 'namun', 'kalau', 'kalo', 'jika', 'bila', 'saat', 'ketika',
   'untuk', 'buat', 'dari', 'kepada', 'hingga', 'sampai', 'agar', 'supaya',
   'ini', 'itu', 'bisa', 'dapat', 'harus', 'wajib', 'perlu', 'aja', 'saja', 'hanya',
   'dong', 'sih', 'kok', 'deh', 'nih', 'tuh', 'kan', 'ya', 'yah', 'yuk',
-  'cinta', 'cintaku', 'sayang', 'sayangku', 'rindu', 'rinduku', 'kangen', 'kasih',
+  'cinta', 'cintaku', 'sayangku', 'rindu', 'rinduku', 'kangen', 'kasih',
   'terima', 'makasih', 'maaf', 'maafkan', 'tolong', 'halo', 'selamat', 'semua',
-  'semuanya', 'segalanya', 'orang', 'para', 'sebuah', 'sebab', 'terlalu', 'indah',
+  'semuanya', 'segalanya', 'orang', 'sebuah', 'sebab', 'terlalu', 'indah',
   'malam', 'pagi', 'siang', 'sore', 'hari', 'waktu', 'senja', 'fajar', 'esok',
   'kemarin', 'nanti', 'kini', 'sekarang', 'dulu', 'selamanya', 'akhir', 'awal',
   'hati', 'hatiku', 'hatimu', 'jiwa', 'jiwaku', 'raga', 'diri', 'diriku', 'dirimu',
@@ -33,13 +41,40 @@ const ID_STRONG_WORDS = new Set([
   'pun', 'juga', 'masih', 'punya', 'ada', 'jadi', 'karena', 'karna', 'biar',
   'walau', 'walaupun', 'meski', 'meskipun', 'semoga', 'andaikan', 'padahal',
   'kenangan', 'mimpi', 'nyata', 'luka', 'duka', 'bahagia', 'sedih', 'senyum',
-  'tawa', 'tangis', 'air', 'mata', 'peluk', 'genggam', 'doa', 'harap', 'harapan',
+  'tawa', 'tangis', 'mata', 'peluk', 'genggam', 'doa', 'harap', 'harapan',
   'percaya', 'setia', 'janji', 'suara', 'lagu', 'kata', 'bertemu', 'berpisah',
   'hangat', 'dingin', 'satu', 'dua', 'tiga', 'empat', 'lima', 'seribu', 'sejuta',
+  // Everyday food, drink, verbs, adjectives, and nouns
+  'ayam', 'sayur', 'goreng', 'nasi', 'padang', 'kopi', 'susu', 'bakso', 'urat',
+  'teh', 'manis', 'pedas', 'asin', 'asam', 'pahit', 'makan', 'makanan', 'minum',
+  'minuman', 'roti', 'ikan', 'daging', 'telur', 'mie', 'sate', 'soto', 'rendang',
+  'rawon', 'tempe', 'sambal', 'kecap', 'gula', 'garam', 'panas', 'segar', 'kuah',
+  'tidur', 'bangun', 'mandi', 'duduk', 'berdiri', 'lari', 'rumah', 'kamar', 'pintu',
+  'uang', 'duit', 'beli', 'jual', 'bayar', 'harga', 'kerja', 'kantor', 'kuliah',
+  'sekolah', 'kelas', 'buku', 'guru', 'dosen', 'teman', 'kawan', 'sahabat',
+  'keluarga', 'ayah', 'ibu', 'adik', 'kakak', 'anak', 'enak', 'lezat', 'nikmat',
+  'bagus', 'jelek', 'keren', 'mantap', 'murah', 'cepat', 'lambat', 'besar', 'kecil',
+  'panjang', 'pendek', 'tinggi', 'rendah', 'baru', 'lama', 'dekat', 'jauh',
+  'mudah', 'susah', 'sulit', 'ramai', 'bersih', 'kotor', 'capek', 'lelah', 'lapar',
+  'haus', 'sehat', 'sakit', 'senang', 'marah', 'takut', 'bingung', 'lupa', 'ingat',
+  'tanya', 'jawab', 'baca', 'tulis', 'belajar', 'bantu', 'cari', 'ambil', 'bawa',
+  'pakai', 'pake', 'buka', 'tutup', 'masuk', 'keluar', 'naik', 'turun', 'nyanyi',
+  'nonton', 'belanja', 'masak', 'cuci', 'siap', 'boleh', 'mungkin', 'pasti', 'tentu',
+  'jarang', 'sering', 'biasa', 'beda', 'mirip', 'cocok', 'kurang', 'lebih', 'cukup',
+  'habis', 'penuh', 'kosong', 'banyak', 'sedikit', 'dikit', 'paling', 'beneran',
+  'sebentar', 'bentar', 'besok', 'lusa', 'tadi', 'sini', 'situ', 'mana', 'berapa',
+  'kota', 'desa', 'warung', 'toko', 'pasar', 'pantai', 'gunung', 'sungai', 'taman',
+  'bunga', 'pohon', 'kucing', 'anjing', 'burung',
+]);
+
+// Full Indonesian lexicon includes shared short/ambiguous tokens scored contextually
+const ID_LEXICON = new Set([
+  ...ID_STRONG_WORDS,
+  'di', 'dan', 'es', 'air', 'mahal', 'kita', 'sayang', 'nya', 'mi', 'sana', 'para',
 ]);
 
 const LEXICON: Record<LatinLangCode, Set<string>> = {
-  id: ID_STRONG_WORDS,
+  id: ID_LEXICON,
   'en-us': new Set([
     'the', 'be', 'to', 'of', 'and', 'in', 'that', 'have', 'i', 'it', 'for',
     'not', 'on', 'with', 'he', 'as', 'you', 'do', 'at', 'this', 'but', 'his',
@@ -63,6 +98,11 @@ const LEXICON: Record<LatinLangCode, Set<string>> = {
     'twenty', 'called', 'stand', 'turn', 'noise', 'ready', 'hands',
     'everybody', 'hero', 'back', 'count', 'gonna', 'show', 'real', 'proud',
     'fade', 'wait', 'waiting', 'raining', 'manila', 'been', 'yes',
+    'ice', 'tea', 'coffee', 'fried', 'chicken', 'rice', 'soup', 'water', 'sweet',
+    'spicy', 'hot', 'cold', 'milk', 'sugar', 'food', 'eat', 'drink', 'sleep',
+    'walk', 'run', 'home', 'house', 'friend', 'happy', 'sad', 'money', 'school',
+    'book', 'music', 'bad', 'big', 'small', 'old', 'fast', 'slow', 'cheap',
+    'expensive', 'delicious', 'tasty', 'air',
   ]),
   es: new Set([
     'el', 'la', 'los', 'las', 'un', 'una', 'de', 'del', 'y', 'o', 'que',
@@ -75,6 +115,8 @@ const LEXICON: Record<LatinLangCode, Set<string>> = {
     'tranquila', 'corazón', 'corazon', 'ciudad', 'amor', 'vida', 'cielo',
     'luna', 'mar', 'sol', 'gracias', 'hola', 'amigo', 'mucho', 'muy',
     'siempre', 'nunca', 'todo', 'nada', 'cada', 'juntos', 'bajo', 'suena',
+    'bien', 'mal', 'agua', 'casa', 'noche', 'feliz', 'dulce', 'beso',
+    'bailar', 'cantar', 'loco', 'loca',
   ]),
   'fr-fr': new Set([
     'le', 'la', 'les', 'un', 'une', 'des', 'du', 'de', 'et', 'ou', 'mais',
@@ -87,6 +129,8 @@ const LEXICON: Record<LatinLangCode, Set<string>> = {
     'bon', 'vin', 'blanc', 'pain', 'chaud', 'dîner', 'rue', 'paisible',
     'chaque', 'mot', 'résonne', 'douceur', 'rythme', 'coeur', 'cœur', 'soir',
     'regarde', 'nuit', 'vent', 'chante', 't\'aime', 'j\'aime', 'c\'est', 'oui',
+    'vie', 'que', 'aime', 'aimes', 'm\'aimes', 't\'aimes', 'aimons', 'rien',
+    'jamais', 'toujours', 'beau', 'belle', 'jour', 'monde', 'est-ce',
   ]),
   de: new Set([
     'der', 'die', 'das', 'den', 'dem', 'des', 'ein', 'eine', 'einen', 'einem',
@@ -98,6 +142,8 @@ const LEXICON: Record<LatinLangCode, Set<string>> = {
     'physik', 'kaltes', 'wasser', 'bestellen', 'abend', 'fährt', 'letzte',
     'zug', 'pünktlich', 'stille', 'nacht', 'guten', 'tag', 'morgen', 'danke',
     'bitte', 'nicht', 'ist', 'sind', 'war', 'haben', 'bin', 'bist',
+    'gut', 'schön', 'schon', 'liebe', 'welt', 'haus', 'herz', 'mehr', 'sehr',
+    'nein', 'immer', 'nie', 'hier', 'dort', 'kann', 'will', 'muss', 'alle',
   ]),
   it: new Set([
     'il', 'lo', 'la', 'i', 'gli', 'le', 'un', 'uno', 'una', 'di', 'del',
@@ -108,6 +154,8 @@ const LEXICON: Record<LatinLangCode, Set<string>> = {
     'facciamo', 'passeggiata', 'piazza', 'sotto', 'cielo', 'azzurro', 'cena',
     'italiana', 'buon', 'cibo', 'musica', 'cuore', 'amore', 'vita', 'sono',
     'siamo', 'sei', 'è', 'ho', 'hai', 'ha', 'abbiamo', 'mio', 'mia', 'tuo',
+    'notte', 'ti', 'amo', 'bella', 'bello', 'giorno', 'stella', 'sole', 'luna',
+    'mare', 'dolce', 'sera', 'casa', 'acqua', 'pane', 'vino', 'mi',
   ]),
   tl: new Set([
     'ako', 'ikaw', 'ka', 'mo', 'ko', 'siya', 'sya', 'niya', 'nya', 'kami',
@@ -125,6 +173,8 @@ const LEXICON: Record<LatinLangCode, Set<string>> = {
     'manhid', 'marupok', 'naririnig', 'umuulan', 'humihindi', 'kalakip',
     'tamis', 'ibabaon', 'lilisan', 'lahat', 'pagmamahal', 'mabuting', 'tagalog',
     'filipino', 'pilipino', 'pilipinas',
+    'kita', 'sayang', 'ay', 'masaya', 'maganda', 'pangit', 'tubig', 'kain',
+    'tulog', 'bahay', 'kaibigan', 'ganda', 'talaga', 'po', 'opo', 'ni', 'kay',
   ]),
 };
 
@@ -140,12 +190,22 @@ const TL_STRONG_ANCHORS = new Set([
 
 const ORTHO_MARKERS: { lang: LatinLangCode; regex: RegExp; weight: number }[] = [
   { lang: 'es', regex: /[ñ¿¡áíóú]/i, weight: 3.5 },
-  { lang: 'fr-fr', regex: /[àâçèéêëîïôùûüœ]|(?:t'aime|j'ai|c'est|l'|d'|qu')/i, weight: 3.0 },
+  { lang: 'fr-fr', regex: /[àâçèéêëîïôùûüœ]|(?:t'aime|j'ai|c'est|\b(?:l'|d'|qu'|m'|s'|n'))/i, weight: 3.0 },
   { lang: 'de', regex: /[äöüß]|(?:sch|tsch)/i, weight: 3.0 },
   { lang: 'it', regex: /(?:gli|gn|zz|cchi|ggio|è\b|perché|più)/i, weight: 2.5 },
   { lang: 'en-us', regex: /(?:th|wh|sh|oo|ee|ight|tion|ing\b|(?:n't|'s|'ll|'re|'ve|'m|'d)\b)/i, weight: 2.4 },
-  { lang: 'id', regex: /(?:\b(?:meng|meny)[a-z]{3,}\b|(?:nya|lah|kah)\b|ngg)/i, weight: 2.2 },
+  { lang: 'id', regex: /(?:\b(?:meng|meny)[a-z]{3,}\b|(?:lah|kah)\b|ngg)/i, weight: 2.0 },
 ];
+
+const ID_PREFIX_RE = /^(?:ber|ter|men|mem|pen|pem|meng|meny)[a-z]{3,}$/;
+const ID_SUFFIX_RE = /(?:kan|nya|lah|kah)$/;
+const ID_CLUSTER_RE = /(?:ng|ny|sy|kh)/;
+const FOREIGN_LATIN_CHAR_RE = /[qvxàâçèéêëîïôùûüœñäöüß']|(?:th|sh|ch|wh|ph|ck|ee|oo|gh)/;
+
+const TIE_BREAK_ORDER: LatinLangCode[] = ['id', 'en-us', 'tl', 'fr-fr', 'de', 'it', 'es'];
+
+const AMBIGUOUS_WORD_WEIGHT = 0.45;
+const AMBIGUOUS_COOCCUR_BOOST = 0.75;
 
 export const DETECTED_LANG_LABELS: Record<DetectedLanguageId, string> = {
   id: 'Indonesia',
@@ -178,7 +238,7 @@ function normalizeWord(w: string): string {
 }
 
 /**
- * Classifies a Latin-script clause across `id`, `en-us`, `es`, `fr-fr`, `de`, `it`.
+ * Classifies a Latin-script clause across `id`, `en-us`, `es`, `fr-fr`, `de`, `it`, and `tl`.
  */
 export function detectLatinClauseLang(
   clauseText: string,
@@ -190,13 +250,23 @@ export function detectLatinClauseLang(
 
   const scores: Record<LatinLangCode, number> = {
     id: 0,
-    'en-us': 0.25, // gentle prior for untagged English loan phrases
+    'en-us': 0,
     es: 0,
     'fr-fr': 0,
     de: 0,
     it: 0,
     tl: 0,
   };
+  const strongHits: Record<LatinLangCode, number> = {
+    id: 0, 'en-us': 0, es: 0, 'fr-fr': 0, de: 0, it: 0, tl: 0,
+  };
+  const ambiguousHits: Record<LatinLangCode, number> = {
+    id: 0, 'en-us': 0, es: 0, 'fr-fr': 0, de: 0, it: 0, tl: 0,
+  };
+  const orthoScores: Record<LatinLangCode, number> = {
+    id: 0, 'en-us': 0, es: 0, 'fr-fr': 0, de: 0, it: 0, tl: 0,
+  };
+
   if (docLatinPrior) {
     scores[docLatinPrior] += 1.2;
   }
@@ -204,30 +274,107 @@ export function detectLatinClauseLang(
   for (const w of words) {
     const root = w.replace(/'s$/, '');
     const stemY = w.replace(/'[yt]$/, '');
+    const matches: LatinLangCode[] = [];
     for (const code of LATIN_LANGS) {
       if (
         LEXICON[code].has(w) ||
         (root !== w && LEXICON[code].has(root)) ||
         (code === 'tl' && stemY !== w && LEXICON.tl.has(stemY))
       ) {
-        scores[code] += code === 'id' ? 2.6 : 2.2;
+        matches.push(code);
       }
+    }
+    if (matches.length === 0) continue;
+
+    const isAmbiguous = matches.length > 1 || AMBIGUOUS_WORDS.has(w);
+    for (const code of matches) {
+      if (isAmbiguous) {
+        ambiguousHits[code] += 1;
+        scores[code] += AMBIGUOUS_WORD_WEIGHT;
+      } else {
+        strongHits[code] += 1;
+        scores[code] += code === 'id' ? 2.4 : 2.2;
+      }
+    }
+  }
+
+  // Contextual co-occurrence boost: ambiguous short tokens only reinforce a language
+  // that already has strong lexical anchors in the same clause.
+  for (const code of LATIN_LANGS) {
+    if (strongHits[code] > 0 && ambiguousHits[code] > 0) {
+      scores[code] += ambiguousHits[code] * AMBIGUOUS_COOCCUR_BOOST;
+    }
+  }
+
+  // Disambiguate iconic Tagalog phrase "mahal kita / ko / ka / mo" vs Indonesian "mahal"
+  for (let i = 0; i < words.length - 1; i++) {
+    if (words[i] === 'mahal' && (words[i + 1] === 'kita' || words[i + 1] === 'ko' || words[i + 1] === 'ka' || words[i + 1] === 'mo')) {
+      scores.tl += 1.8;
+      strongHits.tl += 1;
     }
   }
 
   for (const marker of ORTHO_MARKERS) {
     const matches = normClause.match(new RegExp(marker.regex.source, 'gi'));
     if (matches) {
-      scores[marker.lang] += matches.length * marker.weight;
+      const add = matches.length * marker.weight;
+      scores[marker.lang] += add;
+      orthoScores[marker.lang] += add;
     }
   }
 
-  let best: LatinLangCode = 'en-us';
+  // Moderate Indonesian phonotactic & morphology cues only when no other language
+  // has strong lexical or orthographic evidence.
+  const hasStrongForeignEvidence = LATIN_LANGS.some(
+    (code) => code !== 'id' && (strongHits[code] > 0 || orthoScores[code] > 0)
+  );
+  if (!hasStrongForeignEvidence) {
+    for (const w of words) {
+      if (w.length < 4 || FOREIGN_LATIN_CHAR_RE.test(w)) continue;
+      if (ID_PREFIX_RE.test(w)) {
+        scores.id += 0.75;
+      }
+      if (w.length >= 5 && ID_SUFFIX_RE.test(w)) {
+        scores.id += 0.7;
+      } else if (w.length >= 5 && w.endsWith('an') && !LEXICON['en-us'].has(w)) {
+        scores.id += 0.35;
+      }
+      if (ID_CLUSTER_RE.test(w) && !w.endsWith('ing')) {
+        scores.id += 0.45;
+      }
+      // Gentle open-syllable signal (CV/CVC balance without foreign graphemes)
+      const vowels = (w.match(/[aiueo]/g) ?? []).length;
+      const ratio = vowels / w.length;
+      if (ratio >= 0.35 && ratio <= 0.65 && /^[bcdfghjklmnpqrstvwxyz]?[aiueo](?:[bcdfghjklmnpqrstvwxyz]{1,2}[aiueo])+[bcdfghjklmnprstwyz]?$/.test(w)) {
+        scores.id += 0.2;
+      }
+    }
+  }
+
+  const hasAnySignal = LATIN_LANGS.some((code) => scores[code] > 0);
+  if (!hasAnySignal) {
+    return docLatinPrior ?? 'en-us';
+  }
+
+  let best: LatinLangCode = TIE_BREAK_ORDER[0];
   let bestScore = -1;
-  for (const code of LATIN_LANGS) {
-    if (scores[code] > bestScore) {
-      bestScore = scores[code];
+  for (const code of TIE_BREAK_ORDER) {
+    const s = scores[code];
+    if (s > bestScore + 1e-9) {
+      bestScore = s;
       best = code;
+      continue;
+    }
+    if (Math.abs(s - bestScore) <= 1e-9) {
+      if (docLatinPrior && code === docLatinPrior) {
+        best = code;
+      } else if (docLatinPrior && best === docLatinPrior) {
+        continue;
+      } else if (strongHits[code] > strongHits[best]) {
+        best = code;
+      } else if (strongHits[code] === strongHits[best] && orthoScores[code] > orthoScores[best]) {
+        best = code;
+      }
     }
   }
   return best;
@@ -265,6 +412,7 @@ function splitMixedIndonesianLatin(
     };
     const isForeign =
       !isId &&
+      !ID_LEXICON.has(clean) &&
       clean.length > 0 &&
       (matchesLatinLexicon(clean) ||
         subTokens.some((sub) => matchesLatinLexicon(sub)) ||

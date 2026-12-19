@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import zlib from 'node:zlib';
@@ -88,7 +89,51 @@ const EN_SKIP_JARGON = new Set([
   'await', 'enum', 'struct', 'tuple', 'auth', 'logout', 'signup', 'unfollow',
   'tarte', 'hihat', 'tablas', 'stache', 'dj', 'mc', 'tv', 'ai', 'brb', 'col',
   'min', 'sec', 'sub', 'pub', 'log', 'mid', 'lo', 'fi', 'hi', 'eta', 'xi',
+  'psi', 'od',
 ]);
+
+// Literary/archaic short words that beat common words in pun matching despite low everyday use
+const LANG_SKIP_SHORT = {
+  it: new Set(['od']),
+  fr: new Set(['xlr', 'wav', 'mms', 'pvc', 'vtc', 'irm', 'suv']),
+};
+
+const LATIN_SHORT_FILTER_LANGS = new Set(['en', 'id', 'es', 'fr', 'de', 'it', 'tl']);
+const SHORT_WORD_MIN_ZIPF = 3.6;
+const EN_KEEP_COMMON_SHORT = new Set([
+  'i', 'a', 'am', 'my', 'no', 'go', 'do', 'oh', 'saw', 'say', 'eye', 'our',
+  'you', 'are', 'the', 'all', 'or', 'yes', 'hey', 'hi', 'ok', 'shy', 'sigh',
+]);
+
+function scoreFrequencies(langWordsMap) {
+  const pythonBin = path.join(ROOT, 'ml-training', '.venv', 'bin', 'python');
+  const scorerPath = path.join(ROOT, 'scripts', 'score-soramimi-freq.py');
+
+  if (fs.existsSync(pythonBin) && fs.existsSync(scorerPath)) {
+    const res = spawnSync(pythonBin, [scorerPath], {
+      input: JSON.stringify({ languages: langWordsMap }),
+      encoding: 'utf8',
+      maxBuffer: 32 * 1024 * 1024,
+    });
+    if (res.status === 0 && res.stdout) {
+      return JSON.parse(res.stdout);
+    }
+    console.warn(`[freq] scorer exited ${res.status}: ${(res.stderr || '').trim()}; falling back to wordlist order`);
+  } else {
+    console.warn('[freq] ml-training/.venv/bin/python not found; falling back to wordlist order');
+  }
+
+  const fallback = {};
+  for (const [lang, words] of Object.entries(langWordsMap)) {
+    const denom = Math.max(1, words.length - 1);
+    const zipf = words.map((_, i) => Number((6.5 - (i / denom) * 2.8).toFixed(3)));
+    const buckets = zipf
+      .map((z) => Math.max(0, Math.min(9, Math.round((z - 2.0) * 1.8))))
+      .join('');
+    fallback[lang] = { source: 'wordlist-fallback', zipf, buckets };
+  }
+  return fallback;
+}
 
 function loadSystemEnglishDict() {
   const dictPath = '/usr/share/dict/words';
@@ -149,19 +194,25 @@ function finalizeEntries(rawEntries, maxEntries = 3500) {
     if (sylls < 1 || sylls > 4) continue;
     if (seenSurface.has(surface.toLowerCase())) continue;
     seenSurface.add(surface.toLowerCase());
-    if (item.reading) {
-      valid.push([surface, phonemes, item.reading.trim()]);
-    } else {
-      valid.push([surface, phonemes]);
-    }
+    const bucket = Math.max(0, Math.min(9, Number.isFinite(item.bucket) ? item.bucket : 5));
+    const tuple = item.reading
+      ? [surface, phonemes, item.reading.trim()]
+      : [surface, phonemes];
+    valid.push({ tuple, bucket, len: phonemes.length, surface });
   }
 
+  // Prefer higher-frequency words when trimming to maxEntries so everyday words survive.
   valid.sort((a, b) => {
-    if (a[1].length !== b[1].length) return a[1].length - b[1].length;
-    return a[0].localeCompare(b[0]);
+    if (b.bucket !== a.bucket) return b.bucket - a.bucket;
+    if (a.len !== b.len) return a.len - b.len;
+    return a.surface.localeCompare(b.surface);
   });
 
-  return valid.slice(0, maxEntries);
+  const kept = valid.slice(0, maxEntries);
+  return {
+    w: kept.map((x) => x.tuple),
+    f: kept.map((x) => String(x.bucket)).join(''),
+  };
 }
 
 try {
@@ -194,37 +245,11 @@ try {
   const systemEn = loadSystemEnglishDict();
   const report = [];
 
-  // Helper for eSpeak-backed Latin languages
-  const buildEspeakLang = (langId, voice, fileName, extraFilter) => {
-    const rawWords = readWordlist(fileName);
-    const filtered = extraFilter ? rawWords.filter(extraFilter) : rawWords;
-    if (filtered.length === 0) {
-      throw new Error(`Missing or empty wordlist: ${fileName}`);
-    }
-    espeak.set_voice(voice, 0);
-    const ipas = espeakBatchIpa(espeak, filtered);
-    const items = [];
-    for (let i = 0; i < filtered.length; i++) {
-      const surface = filtered[i];
-      const rawIpa = ipas[i];
-      if (!rawIpa || VOICE_TAG_RE.test(rawIpa)) {
-        VOICE_TAG_RE.lastIndex = 0;
-      }
-      const core = normalizeIpaToCorePhonemes(rawIpa);
-      if (!core) continue;
-      items.push({ surface, phonemes: core });
-    }
-    return finalizeEntries(items);
-  };
-
-  // 1. Indonesian (id)
-  const idEntries = buildEspeakLang('id', 'id', 'id.txt', (w) => /^[a-zA-Z]{1,18}$/.test(w));
-
-  // 2. English (en, using eSpeak en-us; skip tech jargon/abbreviations while keeping real inflections)
+  // Pre-load candidate word lists for all 11 languages so we can batch-score frequencies once
+  const idCandidates = readWordlist('id.txt').filter((w) => /^[a-zA-Z]{1,18}$/.test(w));
   const skippedEn = [];
-  const enEntries = buildEspeakLang('en', 'en-us', 'en.txt', (w) => {
+  const enCandidates = readWordlist('en.txt').filter((w) => {
     if (!/^[a-zA-Z]{1,16}$/.test(w)) return false;
-    // Only allow single-letter real words "I" and "a"
     if (w.length === 1 && w !== 'I' && w !== 'a' && w !== 'A') return false;
     const lower = w.toLowerCase();
     if (EN_SKIP_JARGON.has(lower)) {
@@ -233,44 +258,22 @@ try {
     }
     return true;
   });
-  // Sanity-check against system dictionary only for reporting (web2 omits plurals/common words like "box", "has", "says")
-  if (skippedEn.length > 0) {
-    console.log(`[en] skipped ${skippedEn.length} jargon/abbr tokens`);
-  }
-  if (systemEn) {
-    const inWeb2 = enEntries.filter(([s]) => systemEn.has(s.toLowerCase())).length;
-    console.log(`[en] ${inWeb2}/${enEntries.length} entries present in macOS web2 (+ common inflections/modern words)`);
-  }
-
-  // 3. Spanish (es)
-  const esEntries = buildEspeakLang('es', 'es', 'es.txt', (w) => /^[\p{L}]{1,18}$/u.test(w));
-
-  // 4. French (fr)
-  const frEntries = buildEspeakLang('fr', 'fr', 'fr.txt', (w) => /^[\p{L}]{1,18}$/u.test(w));
-
-  // 5. German (de)
-  const deEntries = buildEspeakLang('de', 'de', 'de.txt', (w) => /^[\p{L}]{1,18}$/u.test(w));
-
-  // 6. Italian (it)
-  const itEntries = buildEspeakLang('it', 'it', 'it.txt', (w) => /^[\p{L}]{1,18}$/u.test(w));
-
-  // 7. Korean (ko) — exact runtime phonemizeKoreanWord + Revised Romanization reading
-  const koWords = readWordlist('ko.txt').filter((w) => hasHangul(w) && /^[\uAC00-\uD7A3]{1,4}$/.test(w));
-  const koEntries = finalizeEntries(
-    koWords.map((surface) => {
-      const rawIpa = phonemizeKoreanWord(surface);
-      const core = normalizeIpaToCorePhonemes(rawIpa);
-      const reading = buildCompactReadingFallback(renderToRomaji(rawIpa, 'ko', surface).readingText);
-      return { surface, phonemes: core, reading };
-    })
+  const esCandidates = readWordlist('es.txt').filter((w) => /^[\p{L}]{1,18}$/u.test(w));
+  const frCandidates = readWordlist('fr.txt').filter(
+    (w) => /^[\p{L}]{1,18}$/u.test(w) && !LANG_SKIP_SHORT.fr.has(w.toLowerCase())
   );
-
-  // 8. Japanese (ja) — ja_kanji_lexicon.json (filtered cleanly) + ja.txt curated everyday words
-  const jaKanjiRaw = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/models/ja_kanji_lexicon.json'), 'utf8'));
+  const deCandidates = readWordlist('de.txt').filter((w) => /^[\p{L}]{1,18}$/u.test(w));
+  const itCandidates = readWordlist('it.txt').filter(
+    (w) => /^[\p{L}]{1,18}$/u.test(w) && !LANG_SKIP_SHORT.it.has(w.toLowerCase())
+  );
+  const koCandidates = readWordlist('ko.txt').filter(
+    (w) => hasHangul(w) && /^[\uAC00-\uD7A3]{1,4}$/.test(w)
+  );
+  const jaKanjiRaw = JSON.parse(
+    fs.readFileSync(path.join(ROOT, 'public/models/ja_kanji_lexicon.json'), 'utf8')
+  );
   const jaCandidates = [];
   const seenJa = new Set();
-
-  // Prioritize curated everyday kana/kanji words first
   for (const line of readWordlist('ja.txt')) {
     const [surface, kanaRaw] = line.split('\t').map((s) => s.trim());
     if (!surface || !kanaRaw || seenJa.has(surface)) continue;
@@ -279,67 +282,186 @@ try {
     seenJa.add(surface);
     jaCandidates.push({ surface, kata });
   }
-
-  // Supplement from repo's ja_kanji_lexicon.json (exclude truncated stems ending in っ/ッ or double ッッ)
   for (const [surface, reading] of Object.entries(jaKanjiRaw)) {
     if (seenJa.has(surface)) continue;
     if (typeof reading !== 'string') continue;
     if (surface.length < 1 || surface.length > 4) continue;
     if (surface.endsWith('っ') || reading.endsWith('ッ') || reading.includes('ッッ')) continue;
-    // Skip partial inflected verb fragments like 示さ/開け/飼わ where last char is plain a-row hiragana after kanji
     if (/[\u4E00-\u9FFF][ぁ-ん]$/.test(surface) && /[さかきがちになばまらわ]$/.test(surface)) continue;
     const kata = toKatakana(reading);
     if (!/^[ァ-ヴー]{2,6}$/.test(kata)) continue;
     seenJa.add(surface);
     jaCandidates.push({ surface, kata });
   }
+  const zhCandidates = readWordlist('zh.txt').filter(
+    (w) => /^[\u4E00-\u9FFF]{1,3}$/.test(w) && !hasUnknownHanzi(w)
+  );
+  const thCandidates = readWordlist('th.txt').filter(
+    (w) => hasThai(w) && /^[\u0E00-\u0E7F]{1,12}$/.test(w)
+  );
+  const tlCandidates = readWordlist('tl.txt').filter((w) => /^[a-zA-ZñÑ]{1,16}$/.test(w));
 
+  const freqMap = scoreFrequencies({
+    id: idCandidates,
+    en: enCandidates,
+    es: esCandidates,
+    fr: frCandidates,
+    de: deCandidates,
+    it: itCandidates,
+    ko: koCandidates,
+    ja: jaCandidates.map((x) => x.surface),
+    zh: zhCandidates,
+    th: thCandidates,
+    tl: tlCandidates,
+  });
+
+  console.log('\n=== Frequency Scorer Sources ===');
+  for (const [lang, info] of Object.entries(freqMap)) {
+    console.log(`  [${lang}] ${info.source} (${info.zipf.length} words)`);
+  }
+
+  const filterRareShort = (langId, surface, zipf) => {
+    if (!LATIN_SHORT_FILTER_LANGS.has(langId)) return true;
+    const len = surface.length;
+    if (len < 2 || len > 3) return true;
+    if (langId === 'en' && EN_KEEP_COMMON_SHORT.has(surface.toLowerCase())) return true;
+    return zipf >= SHORT_WORD_MIN_ZIPF;
+  };
+
+  // Helper for eSpeak-backed Latin languages
+  const buildEspeakLang = (langId, voice, candidates) => {
+    const fInfo = freqMap[langId];
+    const kept = [];
+    const keptBuckets = [];
+    let droppedShort = 0;
+
+    for (let i = 0; i < candidates.length; i++) {
+      const surface = candidates[i];
+      const zipf = fInfo?.zipf?.[i] ?? 4.5;
+      const bucket = Number(fInfo?.buckets?.[i] ?? '5');
+      if (!filterRareShort(langId, surface, zipf)) {
+        droppedShort += 1;
+        continue;
+      }
+      kept.push(surface);
+      keptBuckets.push(bucket);
+    }
+
+    if (droppedShort > 0) {
+      console.log(`[${langId}] dropped ${droppedShort} rare 2-3 char words (zipf < ${SHORT_WORD_MIN_ZIPF})`);
+    }
+    if (kept.length === 0) {
+      throw new Error(`Empty filtered candidate list for ${langId}`);
+    }
+
+    espeak.set_voice(voice, 0);
+    const ipas = espeakBatchIpa(espeak, kept);
+    const items = [];
+    for (let i = 0; i < kept.length; i++) {
+      const surface = kept[i];
+      const rawIpa = ipas[i];
+      if (!rawIpa || VOICE_TAG_RE.test(rawIpa)) {
+        VOICE_TAG_RE.lastIndex = 0;
+      }
+      const core = normalizeIpaToCorePhonemes(rawIpa);
+      if (!core) continue;
+      items.push({ surface, phonemes: core, bucket: keptBuckets[i] });
+    }
+    return finalizeEntries(items);
+  };
+
+  // 1. Indonesian (id)
+  const idEntries = buildEspeakLang('id', 'id', idCandidates);
+
+  // 2. English (en)
+  const enEntries = buildEspeakLang('en', 'en-us', enCandidates);
+  if (skippedEn.length > 0) {
+    console.log(`[en] skipped ${skippedEn.length} jargon/abbr tokens`);
+  }
+  if (systemEn) {
+    const inWeb2 = enEntries.w.filter(([s]) => systemEn.has(s.toLowerCase())).length;
+    console.log(`[en] ${inWeb2}/${enEntries.w.length} entries present in macOS web2 (+ common inflections/modern words)`);
+  }
+
+  // 3. Spanish (es)
+  const esEntries = buildEspeakLang('es', 'es', esCandidates);
+
+  // 4. French (fr)
+  const frEntries = buildEspeakLang('fr', 'fr', frCandidates);
+
+  // 5. German (de)
+  const deEntries = buildEspeakLang('de', 'de', deCandidates);
+
+  // 6. Italian (it)
+  const itEntries = buildEspeakLang('it', 'it', itCandidates);
+
+  // 7. Korean (ko) — exact runtime phonemizeKoreanWord + Revised Romanization reading
+  const koEntries = finalizeEntries(
+    koCandidates.map((surface, i) => {
+      const rawIpa = phonemizeKoreanWord(surface);
+      const core = normalizeIpaToCorePhonemes(rawIpa);
+      const reading = buildCompactReadingFallback(renderToRomaji(rawIpa, 'ko', surface).readingText);
+      const bucket = Number(freqMap.ko?.buckets?.[i] ?? '5');
+      return { surface, phonemes: core, reading, bucket };
+    })
+  );
+
+  // 8. Japanese (ja) — ja_kanji_lexicon.json + ja.txt curated everyday words
   const jaEntries = finalizeEntries(
-    jaCandidates.map(({ surface, kata }) => {
+    jaCandidates.map(({ surface, kata }, i) => {
       const rawIpa = katakanaToIpa(kata);
       const core = normalizeIpaToCorePhonemes(rawIpa);
       const reading = buildCompactReadingFallback(
         renderToRomaji(rawIpa, 'ja', surface, kata).readingText
       );
-      return { surface, phonemes: core, reading };
+      const bucket = Number(freqMap.ja?.buckets?.[i] ?? '5');
+      return { surface, phonemes: core, reading, bucket };
     }),
     3200
   );
 
   // 9. Mandarin Chinese (zh) — exact runtime chineseWordToIpa + unaccented Pinyin reading
-  const zhWords = readWordlist('zh.txt').filter(
-    (w) => /^[\u4E00-\u9FFF]{1,3}$/.test(w) && !hasUnknownHanzi(w)
-  );
   const zhEntries = finalizeEntries(
-    zhWords.map((surface) => {
+    zhCandidates.map((surface, i) => {
       const rawIpa = chineseWordToIpa(surface);
       const core = normalizeIpaToCorePhonemes(rawIpa);
       const py = extractMandarinPinyinSyllables(surface);
       const reading = py && py.length > 0 ? py.join('') : surface;
-      return { surface, phonemes: core, reading };
+      const bucket = Number(freqMap.zh?.buckets?.[i] ?? '5');
+      return { surface, phonemes: core, reading, bucket };
     })
   );
 
-  // 10. Thai (th) — exact runtime thaiWordToIpa + casual Latin reading
-  const thWords = readWordlist('th.txt').filter((w) => hasThai(w) && /^[\u0E00-\u0E7F]{1,12}$/.test(w));
+  // 10. Thai (th) — exact runtime thaiWordToIpa + casual Latin reading (wordlist fallback)
   const thEntries = finalizeEntries(
-    thWords.map((surface) => {
+    thCandidates.map((surface, i) => {
       const rawIpa = thaiWordToIpa(surface);
       const core = normalizeIpaToCorePhonemes(rawIpa);
       const reading = thaiWordToEasyLyrics(surface, 'santai').replace(/\s+/g, '');
-      return { surface, phonemes: core, reading };
+      const bucket = Number(freqMap.th?.buckets?.[i] ?? '5');
+      return { surface, phonemes: core, reading, bucket };
     })
   );
 
   // 11. Filipino / Tagalog (tl) — exact runtime filipinoWordToIpa
-  const tlWords = readWordlist('tl.txt').filter((w) => /^[a-zA-ZñÑ]{1,16}$/.test(w));
-  const tlEntries = finalizeEntries(
-    tlWords.map((surface) => {
-      const rawIpa = filipinoWordToIpa(surface);
-      const core = normalizeIpaToCorePhonemes(rawIpa);
-      return { surface, phonemes: core };
-    })
-  );
+  const tlItems = [];
+  let droppedTlShort = 0;
+  for (let i = 0; i < tlCandidates.length; i++) {
+    const surface = tlCandidates[i];
+    const zipf = freqMap.tl?.zipf?.[i] ?? 4.5;
+    if (!filterRareShort('tl', surface, zipf)) {
+      droppedTlShort += 1;
+      continue;
+    }
+    const rawIpa = filipinoWordToIpa(surface);
+    const core = normalizeIpaToCorePhonemes(rawIpa);
+    const bucket = Number(freqMap.tl?.buckets?.[i] ?? '5');
+    tlItems.push({ surface, phonemes: core, bucket });
+  }
+  if (droppedTlShort > 0) {
+    console.log(`[tl] dropped ${droppedTlShort} rare 2-3 char words (zipf < ${SHORT_WORD_MIN_ZIPF})`);
+  }
+  const tlEntries = finalizeEntries(tlItems);
 
   const outputs = [
     ['id', idEntries],
@@ -355,17 +477,18 @@ try {
     ['tl', tlEntries],
   ];
 
-  for (const [lang, w] of outputs) {
+  for (const [lang, { w, f }] of outputs) {
     if (w.length < 1000) {
       console.warn(`WARNING: [${lang}] has only ${w.length} entries (target 1500-3500)`);
     }
-    const payload = { l: lang, v: 1, n: w.length, w };
+    const payload = { l: lang, v: 2, n: w.length, w, f };
     const json = JSON.stringify(payload);
     const outPath = path.join(OUT_DIR, `${lang}.json`);
     fs.writeFileSync(outPath, json, 'utf8');
     const gzipped = zlib.gzipSync(Buffer.from(json, 'utf8'));
     report.push({
       lang,
+      source: freqMap[lang]?.source ?? 'unknown',
       count: w.length,
       rawKB: (Buffer.byteLength(json, 'utf8') / 1024).toFixed(1),
       gzipKB: (gzipped.byteLength / 1024).toFixed(1),

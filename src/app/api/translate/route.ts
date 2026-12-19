@@ -1,13 +1,39 @@
 import { NextResponse } from 'next/server';
 import {
+  DEFAULT_GEMINI_MODEL,
+  LruCache,
+  createGeminiProvider,
+  createGoogleGtxProvider,
+  createMyMemoryProvider,
+  createTranslationService,
   normalizeTranslateSourceLang,
-  translateWithDefaultService,
   type TranslateResponse,
 } from '@/lib/translate/provider';
 import type { TranslateTargetLang } from '@/lib/types';
 
 const MAX_LINES = 80;
 const MAX_LINE_CHARS = 4000;
+const SERVER_CACHE_MAX_ENTRIES = 500;
+
+const serverCache = new LruCache<string>(SERVER_CACHE_MAX_ENTRIES);
+let cachedServiceKey = '';
+let cachedService: ReturnType<typeof createTranslationService> | null = null;
+
+function getServerTranslationService(apiKey: string, model: string) {
+  const key = `${apiKey}\0${model}`;
+  if (!cachedService || cachedServiceKey !== key) {
+    cachedServiceKey = key;
+    cachedService = createTranslationService({
+      cache: serverCache,
+      providers: [
+        createGeminiProvider(apiKey || undefined, { model }),
+        createGoogleGtxProvider(),
+        createMyMemoryProvider(),
+      ],
+    });
+  }
+  return cachedService;
+}
 
 export async function POST(request: Request) {
   let body: unknown;
@@ -58,11 +84,19 @@ export async function POST(request: Request) {
     return NextResponse.json(empty, { status: 200 });
   }
 
-  const result = await translateWithDefaultService({
+  const apiKey = (process.env.GEMINI_API_KEY ?? '').trim();
+  const model = (process.env.GEMINI_TRANSLATE_MODEL ?? '').trim() || DEFAULT_GEMINI_MODEL;
+  const service = getServerTranslationService(apiKey, model);
+
+  const result = await service.translate({
     texts,
     sourceLang,
     targetLang,
   });
+
+  if (apiKey && result.error && result.error.includes(apiKey)) {
+    result.error = result.error.split(apiKey).join('[REDACTED]');
+  }
 
   // Always return 200 with `fallback: true` on upstream outage so UI degrades softly without console error spam
   return NextResponse.json(result, { status: 200 });
