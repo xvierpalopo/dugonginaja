@@ -19,6 +19,9 @@ ml-training/venv/
 ml-training/__pycache__/
 ml-training/.cache/
 ml-training/datasets/*.json
+!ml-training/datasets/eval_multilang_gold.json
+ml-training/datasets/espeak_ipa_corpus.jsonl
+ml-training/datasets/gemini_silver_corpus.jsonl
 __pycache__/
 *.pyc
 

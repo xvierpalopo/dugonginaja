@@ -366,13 +366,23 @@ def _default_grapheme(
     next_p: str,
     boundary_pos: int,
 ) -> str:
-    """Casual 'Dugong' Indonesian grapheme target using strictly 26 Latin letters (a-z)."""
-    # Language & context-specific casual smoothing
+    """Casual 'Dugong' Indonesian grapheme target using strictly 26 Latin letters (a-z).
+
+    Tuned for real browser `espeak-ng.js` IPA output across `en-us`, `en-gb-x-rp`,
+    `fr-fr`, `de`, `es`, `it`, plus `ko` and `ja`.
+    """
+    # Prevent duplicate 'r' when espeak-ng.js emits rhotic vowel followed by /ɹ/ or /r/ (e.g., memories: ɚ_ɹ -> er)
+    if phoneme in ("ɹ", "ɻ", "r", "ɾ") and prev_p in ("ɚ", "ɜː", "ɜ") and lang in ("en-us", "en-gb"):
+        return ""
     if phoneme == "ʌ":
         return "eo" if lang == "ko" else "a"
     if phoneme in ("ɯ", "ɯː"):
         return "eu" if lang == "ko" else "u"
     if phoneme in ("ɜː", "ɚ"):
+        if lang == "en-gb" and phoneme == "ɚ":
+            return "e"
+        if lang == "en-gb" and phoneme == "ɜː":
+            return "e"
         return "er" if lang == "en-us" else "e"
     if phoneme == "ɜ":
         return "er" if lang == "de" else "e"
@@ -393,16 +403,18 @@ def _default_grapheme(
     if phoneme in ("oʊ", "əʊ"):
         return "ow" if boundary_pos == 1 else "o"
     if phoneme == "eɪ":
-        return "ei" if boundary_pos == 1 else "e"
+        return "ei" if (boundary_pos == 1 or next_p in ("k", "t", "d", "p", "n", "m", "z", "s", "v")) else "e"
     if phoneme == "aʊ":
         return "aw" if next_p in ("n", "m", "ŋ") else "au"
     if phoneme in ("ɑː", "ɑ"):
+        if lang == "en-gb":
+            return "a"
         if lang == "en-us" and next_p in ("m", "p", "t", "k", "n", "d", "b", "ɡ", "s", "z"):
             return "o"
         return "a"
     if phoneme == "ɔ̃":
         return "on" if next_p in ("t", "d", "n") else "ong"
-    if phoneme == "ɛ̃":
+    if phoneme in ("ɛ̃", "œ̃"):
         return "en" if prev_p in ("p", "b", "m") else "eng"
     if phoneme == "x":
         return "h" if lang == "es" else "kh"
@@ -415,7 +427,18 @@ def _default_grapheme(
     if phoneme in ("y", "yː"):
         return "yu"
     if phoneme == "ʏ":
+        if lang == "de":
+            return "yu"
         return "yu" if prev_p in ("<BOS>", "f", "m", "b", "p") else "i"
+    # Spanish /s/+/j/ or /θ/+/j/ palatal smoothing (siempre -> siempre, gracias -> grasias)
+    if phoneme == "j" and prev_p in ("s", "θ", "z") and lang == "es":
+        return "i"
+    # German /s/+/j/ palatal or espeak /ɔø/ diphthong already maps to "oi"
+    if phoneme == "w" and prev_p in ("b", "s", "x") and lang == "es":
+        return "u"
+    # French nasal vowel /ɑ̃/ before labial stop (ensemble -> angsambl)
+    if phoneme == "ɑ̃" and next_p in ("b", "p", "m") and lang == "fr-fr":
+        return "ang"
 
     static_map: Dict[str, str] = {
         "<PAD>": "", "<BOS>": "", "<EOS>": "", "<UNK>": "",
@@ -596,11 +619,14 @@ def generate_dataset(seed: int = 42) -> Tuple[
                 enriched_syn.append((p, g, ps, ss, f))
             add_sequence(lang, enriched_syn, repeat=1)
 
-    # 3. Real high-frequency lexicon sequences from CMUdict + wordfreq
+    # 3. Real high-frequency lexicon sequences from CMUdict + wordfreq (strict held-out blocked)
+    held_out_keys = _load_held_out_eval_words()
     try:
         from lexicon_builder import build_open_lexicon_sequences
 
-        lexicon_seqs = build_open_lexicon_sequences(max_en_words=8000, max_other_words=1800)
+        lexicon_seqs = build_open_lexicon_sequences(
+            max_en_words=8000, max_other_words=1800, exclude_keys=held_out_keys
+        )
         for lang, word_seqs in lexicon_seqs.items():
             for raw_seq in word_seqs:
                 seq_len = len(raw_seq)
@@ -629,6 +655,21 @@ def generate_dataset(seed: int = 42) -> Tuple[
     )
 
 
+def _load_held_out_eval_words() -> set[Tuple[str, str]]:
+    """Load strictly held-out `(lang, word)` entries from eval_multilang_gold.json."""
+    import json
+    from pathlib import Path
+
+    eval_path = Path(__file__).resolve().parent / "datasets" / "eval_multilang_gold.json"
+    if not eval_path.exists():
+        return set()
+    try:
+        rows = json.loads(eval_path.read_text(encoding="utf-8"))
+        return {(str(r["lang"]).lower(), str(r["word"]).lower()) for r in rows}
+    except Exception:
+        return set()
+
+
 def _add_dual_source_sequences(add_sequence: Any) -> None:
     """Ingest gold_verified, approved review_queue, and cached LRCLIB seed words."""
     import json
@@ -639,6 +680,7 @@ def _add_dual_source_sequences(add_sequence: Any) -> None:
     datasets_dir = base_dir / "datasets"
     lrclib_dir = base_dir / ".cache" / "lrclib"
     seeds_path = base_dir / "seed_songs.json"
+    held_out = _load_held_out_eval_words()
 
     try:
         import cmudict as _cmu_mod
@@ -705,7 +747,7 @@ def _add_dual_source_sequences(add_sequence: Any) -> None:
             if len(clean) < 2:
                 continue
             key = (lat_lang, clean)
-            if key in seen_words:
+            if key in seen_words or key in held_out:
                 continue
             seen_words.add(key)
             raw_seq: List[Tuple[str, int, int]] = []

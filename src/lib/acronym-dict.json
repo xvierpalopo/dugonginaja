@@ -14,7 +14,11 @@
     "rag", "ps", "id", "am", "fm", "ac", "dc", "bmw", "vw", "bts", "jyp", "nct",
     "exo", "txt", "kfc", "hbo", "ibm", "amd", "nba", "nfl", "psg", "ps5", "ps4",
     "sm", "yg", "rm", "lv", "hm", "who", "gdp", "imf", "wto", "bbc", "cnn", "mtv",
-    "espn", "ufc", "f1", "ost", "mv", "ep", "lp", "cd", "dvd", "mp3", "mp4", "wav"
+    "espn", "ufc", "f1", "ost", "mv", "ep", "lp", "cd", "dvd", "mp3", "mp4", "wav",
+    "lol", "sos", "rip", "rofl", "edm", "tfw", "rnb", "bpm", "pv", "itb", "ugm",
+    "tmi", "icymi", "omw", "ikr", "tbt", "tgif", "gtg", "ttyl", "wyd", "hmu",
+    "jk", "nvm", "bff", "npc", "og", "gg", "vcr", "vfx", "sfx", "cgi", "seo",
+    "crm", "erp", "pos", "sop", "sku"
   ],
   "acronyms": [
     "nasa", "nato", "unesco", "unicef", "opec", "fomo", "yolo", "pin", "ram",

@@ -11,6 +11,16 @@ let espeakQueue: Promise<unknown> = Promise.resolve();
 const VOICE_SWITCH_TAG_RE = /\([a-zA-Z0-9_-]{1,12}\)/g;
 
 /**
+ * Maps app voice codes to verified identifiers present in espeak-ng.data.
+ * Note: 'en-gb' returns error code 2 in the bundled WASM data and silently
+ * keeps the previous voice (often en-us), so route it to 'en-gb-x-rp' (code 0).
+ */
+export function resolveEspeakVoice(voice: string): string {
+  if (voice === 'en-gb') return 'en-gb-x-rp';
+  return voice;
+}
+
+/**
  * Serializes access to the singleton eSpeak-NG WASM worker so concurrent or
  * mixed-language calls never interleave `set_voice` and `synthesize_ipa`.
  */
@@ -93,7 +103,7 @@ export async function phonemizeWithEspeak(
 ): Promise<G2PWord[]> {
   return enqueueEspeak(async () => {
     const worker = await getEspeakWorker();
-    worker.set_voice(espeakVoice, 0);
+    worker.set_voice(resolveEspeakVoice(espeakVoice), 0);
 
     const results: G2PWord[] = [];
     let clauseWords: SourceToken[] = [];
@@ -149,7 +159,7 @@ export async function phonemizeSingleEspeakWord(
 ): Promise<string> {
   return enqueueEspeak(async () => {
     const worker = await getEspeakWorker();
-    worker.set_voice(espeakVoice, 0);
+    worker.set_voice(resolveEspeakVoice(espeakVoice), 0);
     return synthesizeWordSync(worker, word);
   });
 }

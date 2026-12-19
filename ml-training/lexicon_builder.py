@@ -323,8 +323,10 @@ def _korean_to_ipa(word: str) -> List[Tuple[str, int, int]]:
 def build_open_lexicon_sequences(
     max_en_words: int = 9000,
     max_other_words: int = 2000,
+    exclude_keys: set[Tuple[str, str]] | None = None,
 ) -> Dict[str, List[List[Tuple[str, int, int]]]]:
     """Build real word IPA sequences from cmudict + wordfreq across languages."""
+    blocked = exclude_keys or set()
     sequences: Dict[str, List[List[Tuple[str, int, int]]]] = {lang: [] for lang in LANGUAGES}
 
     # 1. English (en-us & en-gb) from CMUdict filtered by wordfreq top English words
@@ -335,12 +337,14 @@ def build_open_lexicon_sequences(
         if not prons:
             continue
         phones = prons[0]
-        seq_us = arpa_to_ipa_seq(phones, uk_mode=False)
-        if seq_us:
-            sequences["en-us"].append(seq_us)
-        seq_gb = arpa_to_ipa_seq(phones, uk_mode=True)
-        if seq_gb:
-            sequences["en-gb"].append(seq_gb)
+        if ("en-us", w.lower()) not in blocked:
+            seq_us = arpa_to_ipa_seq(phones, uk_mode=False)
+            if seq_us:
+                sequences["en-us"].append(seq_us)
+        if ("en-gb", w.lower()) not in blocked:
+            seq_gb = arpa_to_ipa_seq(phones, uk_mode=True)
+            if seq_gb:
+                sequences["en-gb"].append(seq_gb)
 
     # 2. High-frequency Spanish, French, German, Italian, Korean from wordfreq
     builders = {
@@ -352,6 +356,8 @@ def build_open_lexicon_sequences(
     }
     for lang_code, (wf_code, fn) in builders.items():
         for w in top_n_list(wf_code, max_other_words):
+            if (lang_code, w.lower()) in blocked:
+                continue
             seq = fn(w)
             if len(seq) >= 2:
                 sequences[lang_code].append(seq)
