@@ -8,13 +8,22 @@ import {
   Maximize2,
   Minimize2,
   Play,
+  RefreshCw,
   SlidersHorizontal,
   Square,
 } from 'lucide-react';
 import { formatParagraphsForCopy } from '@/lib/ml/syllabifier';
+import { getSoramimiTargetOption } from '@/lib/phonetics/soramimi';
 import { PRESS_SCALE, SUCCESS_PULSE_ANIMATE } from '@/lib/motion';
-import type { AlignedWord, ParagraphResult } from '@/lib/types';
+import type {
+  AlignedWord,
+  OutputDisplayMode,
+  ParagraphResult,
+  SoramimiLineResult,
+  SoramimiTargetLang,
+} from '@/lib/types';
 import type { PlaybackSpeed, SpeechState } from '@/lib/speech';
+import type { SoramimiStatus } from '@/hooks/useSoramimi';
 import { BlurSwapIcon } from './MotionPrimitives';
 import { WordOverridePopover } from './WordOverridePopover';
 
@@ -41,6 +50,14 @@ interface OutputPaneProps {
   translations?: string[];
   translationStatus?: 'idle' | 'loading' | 'ready' | 'fallback';
   translationError?: string | null;
+  displayMode?: OutputDisplayMode;
+  soramimiTargetLang?: SoramimiTargetLang;
+  soramimiLines?: SoramimiLineResult[];
+  soramimiStatus?: SoramimiStatus;
+  soramimiError?: string | null;
+  soramimiVariantIndex?: number;
+  soramimiMaxVariants?: number;
+  onCycleSoramimiVariant?: () => void;
 }
 
 export default function OutputPane({
@@ -66,6 +83,14 @@ export default function OutputPane({
   translations = [],
   translationStatus = 'idle',
   translationError = null,
+  displayMode = 'reading',
+  soramimiTargetLang = 'en',
+  soramimiLines = [],
+  soramimiStatus = 'idle',
+  soramimiError = null,
+  soramimiVariantIndex = 0,
+  soramimiMaxVariants = 0,
+  onCycleSoramimiVariant,
 }: OutputPaneProps) {
   const [copied, setCopied] = useState(false);
   const [editingWord, setEditingWord] = useState<{
@@ -73,9 +98,19 @@ export default function OutputPane({
     rect: { top: number; left: number; width: number };
   } | null>(null);
 
-  const hasContent = paragraphs.some((p) => p.tokens.some((t) => t.kind === 'word'));
+  const isSoramimi = displayMode === 'soramimi';
+  const soramimiOpt = getSoramimiTargetOption(soramimiTargetLang);
+  const hasReadingContent = paragraphs.some((p) => p.tokens.some((t) => t.kind === 'word'));
+  const hasSoramimiContent = soramimiLines.some((l) => l.candidates.length > 0);
+  const hasContent = isSoramimi ? hasSoramimiContent : hasReadingContent;
+
+  const pickSoramimiCandidate = (line: SoramimiLineResult | undefined) => {
+    if (!line || line.candidates.length === 0) return null;
+    return line.candidates[soramimiVariantIndex % line.candidates.length];
+  };
 
   const inspectedWord = (() => {
+    if (isSoramimi) return null;
     if (editingWord) return editingWord.word;
     if (hoveredWordIdx === null) return null;
     for (const para of paragraphs) {
@@ -89,7 +124,11 @@ export default function OutputPane({
   })();
 
   const handleCopy = async () => {
-    const out = formatParagraphsForCopy(paragraphs);
+    const out = isSoramimi
+      ? soramimiLines
+          .map((line) => pickSoramimiCandidate(line)?.text ?? '')
+          .join('\n')
+      : formatParagraphsForCopy(paragraphs);
     if (!out.trim()) return;
     try {
       await navigator.clipboard.writeText(out);
@@ -102,7 +141,11 @@ export default function OutputPane({
 
   return (
     <section
-      aria-label="Panel Cara Baca Bahasa Indonesia"
+      aria-label={
+        isSoramimi
+          ? `Panel Plesetan Soramimi (${soramimiOpt.label})`
+          : 'Panel Cara Baca Bahasa Indonesia'
+      }
       className={`flex flex-col overflow-hidden bg-transparent ${
         focusMode
           ? 'editor-card min-h-[calc(100dvh-160px)] rounded-3xl'
@@ -110,22 +153,47 @@ export default function OutputPane({
       }`}
     >
       {/* Top meta bar */}
-      <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface-low)] px-5 py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface-low)] px-5 py-3.5">
         <div className="flex items-center gap-2">
           <span className="text-[11px] font-bold tracking-[0.06em] text-[#0E6370] uppercase dark:text-[#F8FAFC]">
-            Cara Baca
+            {isSoramimi ? `Plesetan · ${soramimiOpt.shortLabel}` : 'Cara Baca'}
           </span>
           <span
             className="h-2 w-2 rounded-full bg-[#0D9488] dark:bg-[#38BDF8]"
             aria-hidden="true"
           />
         </div>
-        <span className="text-xs italic text-[var(--ink-muted)]">
-          {isProcessing ? 'Memproses...' : 'Klik kata untuk ubah ejaan'}
-        </span>
+        {isSoramimi ? (
+          <div className="flex items-center gap-2">
+            {soramimiStatus === 'loading' ? (
+              <span className="text-xs italic text-[var(--ink-muted)]">Mencari plesetan...</span>
+            ) : soramimiMaxVariants > 1 && onCycleSoramimiVariant ? (
+              <motion.button
+                type="button"
+                data-testid="soramimi-cycle-btn"
+                whileTap={{ scale: PRESS_SCALE }}
+                onClick={onCycleSoramimiVariant}
+                className="ocean-pill-btn inline-flex cursor-pointer items-center gap-1.5 border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-1 text-[11px] font-semibold text-[#0E6370] transition-[transform,color,background-color,border-color] duration-150 ease-[cubic-bezier(0,0,0.2,1)] motion-reduce:transition-none hover:border-[#0E6370]/50 dark:text-[#38BDF8] dark:hover:border-[#38BDF8]/50"
+              >
+                <RefreshCw size={11} strokeWidth={2} />
+                <span>
+                  Variasi Lain ({(soramimiVariantIndex % soramimiMaxVariants) + 1}/{soramimiMaxVariants})
+                </span>
+              </motion.button>
+            ) : (
+              <span className="text-xs italic text-[var(--ink-muted)]">
+                100% offline di perangkat
+              </span>
+            )}
+          </div>
+        ) : (
+          <span className="text-xs italic text-[var(--ink-muted)]">
+            {isProcessing ? 'Memproses...' : 'Klik kata untuk ubah ejaan'}
+          </span>
+        )}
       </div>
 
-      {/* Body / Phonetic Output Display */}
+      {/* Body / Phonetic or Soramimi Output Display */}
       <div className="p-6 flex-1 flex flex-col justify-between overflow-y-auto">
         <div
           className={
@@ -134,7 +202,57 @@ export default function OutputPane({
               : 'text-[18px] sm:text-[19px] leading-[2.05] tracking-normal select-text'
           }
         >
-          {!hasContent ? (
+          {isSoramimi ? (
+            soramimiStatus === 'error' ? (
+              <p
+                data-testid="soramimi-error"
+                className="text-[14px] leading-[1.7] text-[var(--ink-muted)]"
+              >
+                {soramimiError || 'Kamus plesetan belum bisa dimuat.'} Coba ulangi atau pilih bahasa lain.
+              </p>
+            ) : !hasSoramimiContent ? (
+              <p className="text-[15px] leading-[1.7] text-[var(--ink-muted)]">
+                {soramimiStatus === 'loading'
+                  ? `Menyiapkan kamus plesetan ${soramimiOpt.label}...`
+                  : 'Ketik kata atau pilih contoh di atas untuk melihat plesetan bunyi ke bahasa pilihan.'}
+              </p>
+            ) : (
+              soramimiLines.map((line, lIdx) => {
+                const cand = pickSoramimiCandidate(line);
+                if (!cand) {
+                  return <div key={`sm-empty-${lIdx}`} className="mb-3 h-4" aria-hidden="true" />;
+                }
+                const translatedLine = showTranslation ? (translations[lIdx] ?? '') : '';
+                return (
+                  <div key={`sm-line-${lIdx}`} className="mb-4 last:mb-0">
+                    <p
+                      data-testid="soramimi-output-line"
+                      className="break-words font-medium text-[var(--ink)]"
+                    >
+                      {cand.text}
+                    </p>
+                    {cand.reading ? (
+                      <p
+                        data-testid="soramimi-reading-line"
+                        className="mt-0.5 text-[13.5px] leading-[1.5] text-[#0E6370] dark:text-[#38BDF8] break-words"
+                      >
+                        {cand.reading}
+                      </p>
+                    ) : null}
+                    {showTranslation ? (
+                      <p
+                        data-testid="teks-translation-line"
+                        className="mt-0.5 min-h-[1.5em] text-[13px] leading-[1.5] text-[var(--ink-muted)] opacity-85 break-words"
+                      >
+                        {translatedLine ||
+                          (translationStatus === 'loading' ? 'Menerjemahkan...' : '')}
+                      </p>
+                    ) : null}
+                  </div>
+                );
+              })
+            )
+          ) : !hasReadingContent ? (
             <p className="text-[15px] leading-[1.7] text-[var(--ink-muted)]">
               Cara baca bahasa Indonesia yang santai dan mudah diucapkan akan muncul di sini.
             </p>

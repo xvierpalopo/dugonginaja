@@ -26,6 +26,7 @@ import {
   Moon,
   Play,
   Radio,
+  RefreshCw,
   Search,
   Settings,
   SlidersHorizontal,
@@ -39,6 +40,7 @@ import {
   detectSmartYouTubeId,
   fetchLyricsResilient,
 } from '@/hooks/usePersistentKaraokePlayer';
+import { useSoramimi } from '@/hooks/useSoramimi';
 import type { CustomDictMap } from '@/lib/custom-dict';
 import {
   buildLrcSubtitle,
@@ -49,6 +51,12 @@ import {
 } from '@/lib/export/subtitles';
 import { buildFavoriteTrackKey } from '@/lib/favorites';
 import { TARGET_SCRIPT_CHOICES } from '@/lib/languages';
+import {
+  SORAMIMI_TARGET_CHOICES,
+  getSoramimiTargetOption,
+  isSoramimiNonLatin,
+  isValidSoramimiLang,
+} from '@/lib/phonetics/soramimi';
 import { formatClock, formatOffset } from '@/lib/lyrics/lrc-parser';
 import { detectMusicPlatformUrl } from '@/lib/lyrics/music-url';
 import { resolveWordSpans, wordPlayState, type WordPlayState } from '@/lib/lyrics/word-timing';
@@ -152,6 +160,10 @@ export default function KaraokeView({
     toggleReadingStyle: onToggleReadingStyle,
     targetScript,
     changeTargetScript: onChangeTargetScript,
+    displayMode,
+    setDisplayMode,
+    soramimiTargetLang,
+    setSoramimiTargetLang,
     protectEntities,
     toggleProtectEntities: onToggleProtectEntities,
     convertEnglishInMixed,
@@ -902,6 +914,17 @@ export default function KaraokeView({
     translationTargetLang
   );
 
+  const isSoramimi = displayMode === 'soramimi';
+  const soramimiOpt = getSoramimiTargetOption(soramimiTargetLang);
+  const soramimiIsNonLatin = isSoramimiNonLatin(soramimiTargetLang);
+  const soramimi = useSoramimi(
+    isSoramimi && viewState === 'stage',
+    lyricOriginalLines,
+    selectedLang,
+    soramimiTargetLang,
+    convertEnglishInMixed
+  );
+
   const lyricSourceBadgeText = useMemo(() => {
     if (trackMeta.source === 'youtube-asr' || trackMeta.sourceLabel === 'YouTube Auto-Captions') {
       return 'Dari transkrip otomatis YouTube — mungkin kurang akurat';
@@ -1393,43 +1416,148 @@ export default function KaraokeView({
           </div>
         ) : null}
 
-        <fieldset
-          className={`space-y-1.5 rounded-2xl px-3 py-2.5 ${
+        <div
+          className={`flex items-center justify-between gap-2 rounded-2xl px-3 py-2 ${
             isLightStage ? 'bg-[#EEF7F8]' : 'bg-white/[0.04]'
           }`}
         >
-          <legend
-            className={`text-[11px] font-bold tracking-wide uppercase ${
-              isLightStage ? 'text-[#0E6370]' : 'text-[#94A3B8]'
+          <span className="text-xs font-medium">Mode Teks</span>
+          <div
+            role="group"
+            aria-label="Mode tampilan lirik"
+            className={`inline-flex rounded-full border p-0.5 ${
+              isLightStage
+                ? 'border-[#071B2B]/12 bg-white'
+                : 'border-white/[0.08] bg-[#090A0F]'
             }`}
           >
-            Target Cara Baca
-          </legend>
-          <div className="space-y-1">
-            {TARGET_SCRIPT_CHOICES.map((opt) => {
-              const active = targetScript === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => onChangeTargetScript(opt.id)}
-                  className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-2.5 py-1.5 text-left text-xs font-semibold transition-colors ${
-                    active
-                      ? isLightStage
-                        ? 'bg-[#0E6370] text-white'
-                        : 'bg-[#38BDF8] text-[#04101B]'
-                      : isLightStage
-                        ? 'bg-white/80 text-[#071B2B] hover:bg-white'
-                        : 'bg-white/[0.05] text-[#F8FAFC] hover:bg-white/[0.1]'
-                  }`}
-                >
-                  <span>{opt.label}</span>
-                </button>
-              );
-            })}
+            <button
+              type="button"
+              data-testid="karaoke-settings-mode-reading"
+              aria-pressed={!isSoramimi}
+              onClick={() => setDisplayMode('reading')}
+              className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                !isSoramimi
+                  ? 'ocean-active-pill'
+                  : isLightStage
+                    ? 'text-[#071B2B]/65 hover:text-[#071B2B]'
+                    : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+              }`}
+            >
+              Cara Baca
+            </button>
+            <button
+              type="button"
+              data-testid="karaoke-settings-mode-soramimi"
+              aria-pressed={isSoramimi}
+              onClick={() => setDisplayMode('soramimi')}
+              className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                isSoramimi
+                  ? 'ocean-active-pill'
+                  : isLightStage
+                    ? 'text-[#071B2B]/65 hover:text-[#071B2B]'
+                    : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+              }`}
+            >
+              Plesetan
+            </button>
           </div>
-        </fieldset>
+        </div>
+
+        {isSoramimi ? (
+          <fieldset
+            className={`space-y-1.5 rounded-2xl px-3 py-2.5 ${
+              isLightStage ? 'bg-[#EEF7F8]' : 'bg-white/[0.04]'
+            }`}
+          >
+            <legend
+              className={`text-[11px] font-bold tracking-wide uppercase ${
+                isLightStage ? 'text-[#0E6370]' : 'text-[#94A3B8]'
+              }`}
+            >
+              Target Bahasa Plesetan
+            </legend>
+            <div className="grid grid-cols-2 gap-1">
+              {SORAMIMI_TARGET_CHOICES.map((opt) => {
+                const active = soramimiTargetLang === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setSoramimiTargetLang(opt.id)}
+                    className={`flex cursor-pointer items-center gap-1 rounded-xl px-2 py-1.5 text-left text-[11px] font-semibold transition-colors ${
+                      active
+                        ? isLightStage
+                          ? 'bg-[#0E6370] text-white'
+                          : 'bg-[#38BDF8] text-[#04101B]'
+                        : isLightStage
+                          ? 'bg-white/80 text-[#071B2B] hover:bg-white'
+                          : 'bg-white/[0.05] text-[#F8FAFC] hover:bg-white/[0.1]'
+                    }`}
+                  >
+                    <span aria-hidden="true">{opt.flag}</span>
+                    <span className="truncate">{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {soramimi.maxVariants > 1 ? (
+              <button
+                type="button"
+                onClick={soramimi.cycleVariant}
+                className={`mt-1.5 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
+                  isLightStage
+                    ? 'bg-white text-[#0E6370] hover:bg-white/90'
+                    : 'bg-white/[0.08] text-[#38BDF8] hover:bg-white/[0.12]'
+                }`}
+              >
+                <RefreshCw size={11} strokeWidth={2} />
+                <span>
+                  Variasi Lain ({(soramimi.variantIndex % soramimi.maxVariants) + 1}/{soramimi.maxVariants})
+                </span>
+              </button>
+            ) : null}
+          </fieldset>
+        ) : (
+          <fieldset
+            className={`space-y-1.5 rounded-2xl px-3 py-2.5 ${
+              isLightStage ? 'bg-[#EEF7F8]' : 'bg-white/[0.04]'
+            }`}
+          >
+            <legend
+              className={`text-[11px] font-bold tracking-wide uppercase ${
+                isLightStage ? 'text-[#0E6370]' : 'text-[#94A3B8]'
+              }`}
+            >
+              Target Cara Baca
+            </legend>
+            <div className="space-y-1">
+              {TARGET_SCRIPT_CHOICES.map((opt) => {
+                const active = targetScript === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onChangeTargetScript(opt.id)}
+                    className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-2.5 py-1.5 text-left text-xs font-semibold transition-colors ${
+                      active
+                        ? isLightStage
+                          ? 'bg-[#0E6370] text-white'
+                          : 'bg-[#38BDF8] text-[#04101B]'
+                        : isLightStage
+                          ? 'bg-white/80 text-[#071B2B] hover:bg-white'
+                          : 'bg-white/[0.05] text-[#F8FAFC] hover:bg-white/[0.1]'
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+        )}
 
         <div
           className={`flex items-center justify-between gap-2 rounded-2xl px-3 py-2 ${
@@ -2822,16 +2950,125 @@ export default function KaraokeView({
                 </div>
               </div>
 
-              {/* Adaptive Sync Bar: Source Badges, Tempo Scaling, Quick +/-0.5s */}
-              {(lyricSourceBadgeText ||
-                !trackMeta.isSynced ||
-                (showTranslation && lyricTranslationStatus === 'fallback') ||
-                syncSource === 'youtube' ||
-                syncSource === 'audio' ||
-                adaptiveSyncInfo.hasDurationMismatch ||
-                offsetSec !== 0) &&
-              displayLines.length > 0 ? (
+              {/* Adaptive Sync Bar: Mode Switch, Soramimi Controls, Source Badges, Tempo Scaling, Quick +/-0.5s */}
+              {displayLines.length > 0 ? (
                 <div className="mx-auto mt-2 flex max-w-4xl flex-wrap items-center justify-center gap-1.5 text-center">
+                  <div
+                    role="group"
+                    aria-label="Mode teks lirik karaoke"
+                    className={`inline-flex h-7 items-center rounded-full border p-0.5 backdrop-blur-md ${
+                      isLightStage
+                        ? 'border-[var(--border)] bg-white/80'
+                        : 'border-white/12 bg-[#0B0D13]/80'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      data-testid="karaoke-mode-reading"
+                      aria-pressed={!isSoramimi}
+                      onClick={() => setDisplayMode('reading')}
+                      className={`cursor-pointer rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold transition-colors ${
+                        !isSoramimi
+                          ? 'ocean-active-pill'
+                          : isLightStage
+                            ? 'text-[#071B2B]/65 hover:text-[#071B2B]'
+                            : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                      }`}
+                    >
+                      Cara Baca
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="karaoke-mode-soramimi"
+                      aria-pressed={isSoramimi}
+                      onClick={() => setDisplayMode('soramimi')}
+                      className={`cursor-pointer rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold transition-colors ${
+                        isSoramimi
+                          ? 'ocean-active-pill'
+                          : isLightStage
+                            ? 'text-[#071B2B]/65 hover:text-[#071B2B]'
+                            : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                      }`}
+                    >
+                      Plesetan
+                    </button>
+                  </div>
+
+                  {isSoramimi ? (
+                    <>
+                      <label className="relative inline-flex h-7 shrink-0 items-center">
+                        <span className="sr-only">Bahasa target plesetan karaoke</span>
+                        <select
+                          aria-label="Bahasa target plesetan karaoke"
+                          data-testid="karaoke-soramimi-target-select"
+                          value={soramimiTargetLang}
+                          onChange={(e) => {
+                            if (isValidSoramimiLang(e.target.value)) {
+                              setSoramimiTargetLang(e.target.value);
+                            }
+                          }}
+                          className={`h-7 cursor-pointer appearance-none rounded-full border py-0.5 pr-6 pl-2.5 text-[10.5px] font-semibold backdrop-blur-md focus:outline-none ${
+                            isLightStage
+                              ? 'border-[#0E6370]/30 bg-white/85 text-[#0E6370]'
+                              : 'border-[#38BDF8]/35 bg-[#0B0D13]/85 text-[#38BDF8]'
+                          }`}
+                        >
+                          {SORAMIMI_TARGET_CHOICES.map((opt) => (
+                            <option key={opt.id} value={opt.id}>
+                              {opt.flag} {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown
+                          size={11}
+                          strokeWidth={2}
+                          className={`pointer-events-none absolute right-2 ${
+                            isLightStage ? 'text-[#0E6370]' : 'text-[#38BDF8]'
+                          }`}
+                        />
+                      </label>
+                      {soramimi.status === 'loading' ? (
+                        <span
+                          className={`rounded-full border px-2.5 py-0.5 text-[10.5px] font-medium ${
+                            isLightStage
+                              ? 'border-[var(--border)] bg-white/75 text-[#071B2B]/70'
+                              : 'border-white/12 bg-white/[0.06] text-[#CBD5E1]'
+                          }`}
+                        >
+                          Menyiapkan plesetan {soramimiOpt.shortLabel}...
+                        </span>
+                      ) : soramimi.status === 'error' ? (
+                        <span
+                          data-testid="karaoke-soramimi-error"
+                          className={`rounded-full border px-2.5 py-0.5 text-[10.5px] font-medium ${
+                            isLightStage
+                              ? 'border-amber-500/45 bg-amber-500/12 text-amber-800'
+                              : 'border-amber-400/40 bg-amber-500/15 text-amber-200'
+                          }`}
+                        >
+                          Plesetan gagal dimuat
+                        </span>
+                      ) : soramimi.maxVariants > 1 ? (
+                        <motion.button
+                          type="button"
+                          data-testid="karaoke-soramimi-cycle-btn"
+                          whileTap={{ scale: PRESS_SCALE }}
+                          onClick={soramimi.cycleVariant}
+                          className={`ocean-pill-btn inline-flex h-7 cursor-pointer items-center gap-1 border px-2.5 text-[10.5px] font-semibold backdrop-blur-md transition-[transform,color,background-color,border-color] duration-150 ease-[cubic-bezier(0,0,0.2,1)] motion-reduce:transition-none ${
+                            isLightStage
+                              ? 'border-[#0E6370]/35 bg-white/85 text-[#0E6370] hover:border-[#0E6370]/55'
+                              : 'border-[#38BDF8]/40 bg-[#0B0D13]/85 text-[#38BDF8] hover:border-[#38BDF8]/60'
+                          }`}
+                        >
+                          <RefreshCw size={10} strokeWidth={2} />
+                          <span>
+                            Variasi Lain ({(soramimi.variantIndex % soramimi.maxVariants) + 1}/{soramimi.maxVariants})
+                          </span>
+                        </motion.button>
+                      ) : null}
+                    </>
+                  ) : null}
+
                   {lyricSourceBadgeText ? (
                     <span
                       data-testid="lyric-source-badge"
@@ -3161,44 +3398,83 @@ export default function KaraokeView({
                               </p>
                             ) : null}
 
-                            {/* Interactive word reading line; locked font metrics prevent line-wrap reflow */}
-                            <div className="relative mx-auto max-w-2xl">
-                              <p
-                                style={{
-                                  fontSize: `calc(clamp(1.08rem, 2.5vw, 1.56rem) * ${lyricFontScale})`,
-                                  lineHeight: 1.38,
-                                }}
-                                className={`font-display break-words font-semibold tracking-tight transition-[color,opacity] duration-200 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none ${
-                                  isActive
-                                    ? isLightStage
-                                      ? 'text-[#071B2B]'
-                                      : 'text-[#F8FAFC]'
-                                    : isLightStage
-                                      ? 'text-[#071B2B]/85'
-                                      : 'text-[#E2E8F0]/90'
-                                }`}
-                              >
-                                {line.tokens.map((tok, tIdx) => {
-                                  if (tok.kind !== 'word') {
-                                    return <span key={`k-nw-${idx}-${tIdx}`}>{tok.text}</span>;
-                                  }
-                                  wordOrdinal += 1;
-                                  const nextTok = line.tokens[tIdx + 1];
-                                  const needsVisualGap = nextTok?.kind === 'word';
-                                  return (
-                                    <span key={`k-w-${idx}-${tok.word.wordIndex}-${tIdx}`}>
-                                      <KaraokeWordSpan
-                                        word={tok.word}
-                                        state={isActive ? (activeWordStates[wordOrdinal] ?? 'future') : 'idle'}
-                                        isLight={isLightStage}
-                                        onEdit={handleEditWord}
-                                      />
-                                      {needsVisualGap ? ' ' : null}
-                                    </span>
-                                  );
-                                })}
-                              </p>
-                            </div>
+                            {/* Interactive word reading or soramimi line; locked font metrics prevent line-wrap reflow */}
+                            {(() => {
+                              const srLine = isSoramimi ? soramimi.lineResults[idx] : undefined;
+                              const srCand =
+                                srLine && srLine.candidates.length > 0
+                                  ? srLine.candidates[soramimi.variantIndex % srLine.candidates.length]
+                                  : null;
+                              return (
+                                <>
+                                  <div className="relative mx-auto max-w-2xl">
+                                    <p
+                                      data-testid={isSoramimi ? 'karaoke-soramimi-line' : undefined}
+                                      style={{
+                                        fontSize: `calc(clamp(1.08rem, 2.5vw, 1.56rem) * ${lyricFontScale})`,
+                                        lineHeight: 1.38,
+                                      }}
+                                      className={`font-display break-words font-semibold tracking-tight transition-[color,opacity] duration-200 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none ${
+                                        isActive
+                                          ? isLightStage
+                                            ? 'text-[#071B2B]'
+                                            : 'text-[#F8FAFC]'
+                                          : isLightStage
+                                            ? 'text-[#071B2B]/85'
+                                            : 'text-[#E2E8F0]/90'
+                                      }`}
+                                    >
+                                      {isSoramimi
+                                        ? srCand
+                                          ? srCand.text
+                                          : line.originalLine || '\u00A0'
+                                        : line.tokens.map((tok, tIdx) => {
+                                            if (tok.kind !== 'word') {
+                                              return <span key={`k-nw-${idx}-${tIdx}`}>{tok.text}</span>;
+                                            }
+                                            wordOrdinal += 1;
+                                            const nextTok = line.tokens[tIdx + 1];
+                                            const needsVisualGap = nextTok?.kind === 'word';
+                                            return (
+                                              <span key={`k-w-${idx}-${tok.word.wordIndex}-${tIdx}`}>
+                                                <KaraokeWordSpan
+                                                  word={tok.word}
+                                                  state={isActive ? (activeWordStates[wordOrdinal] ?? 'future') : 'idle'}
+                                                  isLight={isLightStage}
+                                                  onEdit={handleEditWord}
+                                                />
+                                                {needsVisualGap ? ' ' : null}
+                                              </span>
+                                            );
+                                          })}
+                                    </p>
+                                  </div>
+
+                                  {/* Fixed-metric non-Latin soramimi reading slot (zero reflow across idle/active/past & variations) */}
+                                  {isSoramimi && soramimiIsNonLatin ? (
+                                    <p
+                                      data-testid="karaoke-soramimi-reading-line"
+                                      style={{
+                                        fontSize: `calc(clamp(0.76rem, 1.2vw, 0.9rem) * ${lyricFontScale})`,
+                                        lineHeight: 1.4,
+                                        minHeight: `calc(clamp(0.76rem, 1.2vw, 0.9rem) * ${lyricFontScale} * 1.4)`,
+                                      }}
+                                      className={`mx-auto mt-0.5 max-w-2xl truncate font-medium tracking-tight transition-[color,opacity] duration-200 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none ${
+                                        isActive
+                                          ? isLightStage
+                                            ? 'text-[#0E6370]'
+                                            : 'text-[#38BDF8]'
+                                          : isLightStage
+                                            ? 'text-[#0E6370]/75'
+                                            : 'text-[#38BDF8]/80'
+                                      }`}
+                                    >
+                                      {srCand?.reading || '\u00A0'}
+                                    </p>
+                                  ) : null}
+                                </>
+                              );
+                            })()}
 
                             {/* Fixed-metric translation slot: identical height/wrap across idle, active, and past (zero reflow) */}
                             {showTranslation ? (

@@ -8,8 +8,13 @@ import {
   TARGET_SCRIPT_CHOICES,
   isValidTargetScript,
 } from '@/lib/languages';
+import {
+  SORAMIMI_TARGET_CHOICES,
+  isValidSoramimiLang,
+} from '@/lib/phonetics/soramimi';
 import { PRESS_SCALE } from '@/lib/motion';
-import type { SourceLanguageSelection } from '@/lib/types';
+import type { SoramimiTargetLang, SourceLanguageSelection } from '@/lib/types';
+import { useSoramimi } from '@/hooks/useSoramimi';
 import { useSpeechControls } from '@/hooks/useSpeechControls';
 import { useTranslations } from '@/hooks/useTranslations';
 import { TriggerPopover } from './MotionPrimitives';
@@ -17,6 +22,36 @@ import OutputPane from './OutputPane';
 import { useDocument } from './providers/DocumentProvider';
 import { usePreferences } from './providers/PreferencesProvider';
 import SourcePane from './SourcePane';
+
+const SORAMIMI_QUICK_EXAMPLES: Array<{
+  id: string;
+  label: string;
+  sourceLang: SourceLanguageSelection;
+  targetLang: SoramimiTargetLang;
+  text: string;
+}> = [
+  {
+    id: 'sm-ayam-en',
+    label: '“ayam sayur” → Inggris',
+    sourceLang: 'id',
+    targetLang: 'en',
+    text: 'ayam sayur',
+  },
+  {
+    id: 'sm-aku-ko',
+    label: '“aku sayang kamu” → Korea',
+    sourceLang: 'id',
+    targetLang: 'ko',
+    text: 'aku sayang kamu',
+  },
+  {
+    id: 'sm-aku-ja',
+    label: '“aku sayang kamu” → Jepang',
+    sourceLang: 'id',
+    targetLang: 'ja',
+    text: 'aku sayang kamu',
+  },
+];
 
 /** `/teks`: source / output panes (Mode Dokumen), extracted from the old Workspace. */
 export default function TeksView() {
@@ -33,6 +68,10 @@ export default function TeksView() {
     setReadingStyle,
     targetScript,
     changeTargetScript,
+    displayMode,
+    setDisplayMode,
+    soramimiTargetLang,
+    setSoramimiTargetLang,
     protectEntities,
     toggleProtectEntities,
     convertEnglishInMixed,
@@ -49,12 +88,24 @@ export default function TeksView() {
   } = usePreferences();
   const { text, setText, result, displayParagraphs, isProcessing } = useDocument();
 
+  const rawTextLines = useMemo(() => text.replace(/\r\n/g, '\n').split('\n'), [text]);
+  const isSoramimi = displayMode === 'soramimi';
+  const soramimi = useSoramimi(
+    isSoramimi,
+    rawTextLines,
+    selectedLang,
+    soramimiTargetLang,
+    convertEnglishInMixed
+  );
+
   const sourceBlockLines = useMemo(
     () =>
-      result.sourceParagraphs.map((tokens) =>
-        tokens.map((tok) => tok.text).join('').trim()
-      ),
-    [result.sourceParagraphs]
+      isSoramimi
+        ? rawTextLines
+        : result.sourceParagraphs.map((tokens) =>
+            tokens.map((tok) => tok.text).join('').trim()
+          ),
+    [isSoramimi, rawTextLines, result.sourceParagraphs]
   );
   const {
     translations,
@@ -105,64 +156,131 @@ export default function TeksView() {
   return (
     <main className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col px-4 pt-6 pb-[calc(10rem+env(safe-area-inset-bottom,0px))] sm:px-6 md:pb-28">
           {/* Compact Ocean Glass Control Strip */}
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="ocean-glass flex max-w-full items-center gap-1.5 overflow-x-auto rounded-full px-2.5 py-1.5">
-              <label className="relative inline-flex shrink-0 items-center">
-                <span className="sr-only">Bahasa sumber</span>
-                <select
-                  aria-label="Bahasa sumber"
-                  value={selectedLang}
-                  onChange={(e) => {
-                    setSelectedLang(e.target.value as SourceLanguageSelection);
-                    setHoveredWordIdx(null);
-                  }}
-                  className="cursor-pointer appearance-none rounded-full bg-[var(--surface-low)] py-1.5 pr-7 pl-3.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--surface-high)] focus:outline-none"
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex max-w-full flex-wrap items-center gap-2">
+              {/* Output mode switcher: Cara Baca vs Plesetan (Soramimi) */}
+              <div
+                role="group"
+                aria-label="Mode tampilan hasil"
+                className="ocean-glass inline-flex shrink-0 items-center rounded-full p-1"
+              >
+                <motion.button
+                  type="button"
+                  data-testid="teks-mode-reading"
+                  whileTap={{ scale: PRESS_SCALE }}
+                  aria-pressed={!isSoramimi}
+                  onClick={() => setDisplayMode('reading')}
+                  className={`ocean-pill-btn cursor-pointer px-3 py-1 text-xs font-semibold transition-[transform,color,background-color] duration-150 ease-[cubic-bezier(0,0,0.2,1)] motion-reduce:transition-none ${
+                    !isSoramimi
+                      ? 'ocean-active-pill'
+                      : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                  }`}
                 >
-                  {SOURCE_LANGUAGE_CHOICES.map((opt) => (
-                    <option key={opt.code} value={opt.code}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown
-                  size={14}
-                  strokeWidth={1.75}
-                  className="pointer-events-none absolute right-2 text-[var(--ink-muted)]"
-                />
-              </label>
-
-              <ArrowRight
-                size={13}
-                strokeWidth={1.75}
-                className="mx-0.5 shrink-0 text-[#0E6370] dark:text-[#94A3B8]"
-                aria-hidden="true"
-              />
-
-              <label className="relative inline-flex shrink-0 items-center">
-                <span className="sr-only">Target bahasa pembaca</span>
-                <select
-                  aria-label="Target bahasa pembaca"
-                  value={targetScript}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    if (isValidTargetScript(val)) {
-                      changeTargetScript(val);
-                    }
-                  }}
-                  className="cursor-pointer appearance-none rounded-full bg-[var(--surface-low)] py-1.5 pr-7 pl-3.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--surface-high)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0E6370] dark:focus-visible:outline-[#38BDF8]"
+                  Cara Baca
+                </motion.button>
+                <motion.button
+                  type="button"
+                  data-testid="teks-mode-soramimi"
+                  whileTap={{ scale: PRESS_SCALE }}
+                  aria-pressed={isSoramimi}
+                  onClick={() => setDisplayMode('soramimi')}
+                  className={`ocean-pill-btn cursor-pointer px-3 py-1 text-xs font-semibold transition-[transform,color,background-color] duration-150 ease-[cubic-bezier(0,0,0.2,1)] motion-reduce:transition-none ${
+                    isSoramimi
+                      ? 'ocean-active-pill'
+                      : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                  }`}
                 >
-                  {TARGET_SCRIPT_CHOICES.map((opt) => (
-                    <option key={opt.id} value={opt.id}>
-                      {opt.shortBadge}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown
-                  size={14}
+                  Plesetan
+                </motion.button>
+              </div>
+
+              <div className="ocean-glass flex max-w-full items-center gap-1.5 overflow-x-auto rounded-full px-2.5 py-1.5">
+                <label className="relative inline-flex shrink-0 items-center">
+                  <span className="sr-only">Bahasa sumber</span>
+                  <select
+                    aria-label="Bahasa sumber"
+                    value={selectedLang}
+                    onChange={(e) => {
+                      setSelectedLang(e.target.value as SourceLanguageSelection);
+                      setHoveredWordIdx(null);
+                    }}
+                    className="cursor-pointer appearance-none rounded-full bg-[var(--surface-low)] py-1.5 pr-7 pl-3.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--surface-high)] focus:outline-none"
+                  >
+                    {SOURCE_LANGUAGE_CHOICES.map((opt) => (
+                      <option key={opt.code} value={opt.code}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    size={14}
+                    strokeWidth={1.75}
+                    className="pointer-events-none absolute right-2 text-[var(--ink-muted)]"
+                  />
+                </label>
+
+                <ArrowRight
+                  size={13}
                   strokeWidth={1.75}
-                  className="pointer-events-none absolute right-2 text-[var(--ink-muted)]"
+                  className="mx-0.5 shrink-0 text-[#0E6370] dark:text-[#94A3B8]"
+                  aria-hidden="true"
                 />
-              </label>
+
+                {isSoramimi ? (
+                  <label className="relative inline-flex shrink-0 items-center">
+                    <span className="sr-only">Bahasa target plesetan</span>
+                    <select
+                      aria-label="Bahasa target plesetan"
+                      data-testid="teks-soramimi-target-select"
+                      value={soramimiTargetLang}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (isValidSoramimiLang(val)) {
+                          setSoramimiTargetLang(val);
+                        }
+                      }}
+                      className="cursor-pointer appearance-none rounded-full bg-[var(--surface-low)] py-1.5 pr-7 pl-3.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--surface-high)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0E6370] dark:focus-visible:outline-[#38BDF8]"
+                    >
+                      {SORAMIMI_TARGET_CHOICES.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.flag} {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown
+                      size={14}
+                      strokeWidth={1.75}
+                      className="pointer-events-none absolute right-2 text-[var(--ink-muted)]"
+                    />
+                  </label>
+                ) : (
+                  <label className="relative inline-flex shrink-0 items-center">
+                    <span className="sr-only">Target bahasa pembaca</span>
+                    <select
+                      aria-label="Target bahasa pembaca"
+                      value={targetScript}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (isValidTargetScript(val)) {
+                          changeTargetScript(val);
+                        }
+                      }}
+                      className="cursor-pointer appearance-none rounded-full bg-[var(--surface-low)] py-1.5 pr-7 pl-3.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--surface-high)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0E6370] dark:focus-visible:outline-[#38BDF8]"
+                    >
+                      {TARGET_SCRIPT_CHOICES.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.shortBadge}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown
+                      size={14}
+                      strokeWidth={1.75}
+                      className="pointer-events-none absolute right-2 text-[var(--ink-muted)]"
+                    />
+                  </label>
+                )}
+              </div>
             </div>
 
             <div ref={teksSettingsRef} className="relative">
@@ -345,6 +463,34 @@ export default function TeksView() {
             </div>
           </div>
 
+          {isSoramimi ? (
+            <div
+              data-testid="soramimi-quick-examples"
+              className="mb-3 flex flex-wrap items-center gap-1.5"
+            >
+              <span className="mr-1 text-[11px] font-medium text-[var(--ink-muted)]">
+                Coba cepat:
+              </span>
+              {SORAMIMI_QUICK_EXAMPLES.map((ex) => (
+                <motion.button
+                  key={ex.id}
+                  type="button"
+                  data-testid={ex.id}
+                  whileTap={{ scale: PRESS_SCALE }}
+                  onClick={() => {
+                    setSelectedLang(ex.sourceLang);
+                    setSoramimiTargetLang(ex.targetLang);
+                    setText(ex.text);
+                    setHoveredWordIdx(null);
+                  }}
+                  className="cursor-pointer rounded-full border border-[var(--border)] bg-[var(--surface-low)] px-3 py-1 text-[11px] font-medium text-[var(--ink)] transition-[transform,color,background-color,border-color] duration-150 ease-[cubic-bezier(0,0,0.2,1)] motion-reduce:transition-none hover:border-[#0E6370]/45 hover:bg-[var(--surface-high)] dark:hover:border-[#38BDF8]/50"
+                >
+                  {ex.label}
+                </motion.button>
+              ))}
+            </div>
+          ) : null}
+
           {focusMode ? (
             <OutputPane
               paragraphs={displayParagraphs}
@@ -369,6 +515,14 @@ export default function TeksView() {
               translations={translations}
               translationStatus={translationStatus}
               translationError={translationError}
+              displayMode={displayMode}
+              soramimiTargetLang={soramimiTargetLang}
+              soramimiLines={soramimi.lineResults}
+              soramimiStatus={soramimi.status}
+              soramimiError={soramimi.error}
+              soramimiVariantIndex={soramimi.variantIndex}
+              soramimiMaxVariants={soramimi.maxVariants}
+              onCycleSoramimiVariant={soramimi.cycleVariant}
             />
           ) : (
             <div className="editor-card grid grid-cols-1 divide-y divide-[var(--border)] overflow-hidden rounded-3xl md:min-h-[540px] md:grid-cols-2 md:divide-x md:divide-y-0">
@@ -406,6 +560,14 @@ export default function TeksView() {
                 translations={translations}
                 translationStatus={translationStatus}
                 translationError={translationError}
+                displayMode={displayMode}
+                soramimiTargetLang={soramimiTargetLang}
+                soramimiLines={soramimi.lineResults}
+                soramimiStatus={soramimi.status}
+                soramimiError={soramimi.error}
+                soramimiVariantIndex={soramimi.variantIndex}
+                soramimiMaxVariants={soramimi.maxVariants}
+                onCycleSoramimiVariant={soramimi.cycleVariant}
               />
             </div>
           )}

@@ -9,6 +9,10 @@ import { warmAcronymClassifier } from './ml/acronym-classifier';
 import { applyConnectedSpeech } from './ml/connected-speech';
 import { inferPhonemesBatch, loadOnnxModel } from './ml/onnx-engine';
 import { renderWordForTargetScript } from './phonetics/targets';
+import {
+  convertWordIpasToSoramimi,
+  loadSoramimiLexicon,
+} from './phonetics/soramimi';
 import type {
   AlignedWord,
   EngineStatus,
@@ -16,6 +20,9 @@ import type {
   ParagraphResult,
   PipelineResult,
   ReadingStyle,
+  SoramimiBatchResult,
+  SoramimiLineResult,
+  SoramimiTargetLang,
   SourceLanguageSelection,
   TargetReaderProfile,
   TargetScript,
@@ -325,5 +332,79 @@ export async function runPhoneticPipeline(
     detectedLanguages: stage1.detectedLanguages,
     detectedLabel: stage1.detectedLabel,
     primarySpeechLocale: stage1.primarySpeechLocale,
+  };
+}
+
+export interface SoramimiPipelineOptions {
+  protectEntities?: boolean;
+  convertEnglishInMixed?: boolean;
+  maxCandidates?: number;
+}
+
+/**
+ * Offline Soramimi (Plesetan) pipeline:
+ *   1. Lazy-loads the target language lexicon into Worker memory + Cache Storage (`dugonginaja-assets-v2`).
+ *   2. Runs Stage 1 G2P with `targetScript: 'romaji'` so Indonesian inputs also pass through eSpeak voice `id`.
+ *   3. Runs K-Best Beam Search per line/clause across word boundaries without loading `ipa_to_indo.onnx`.
+ */
+export async function runSoramimiPipeline(
+  lines: string[],
+  sourceLang: SourceLanguageSelection,
+  targetLang: SoramimiTargetLang,
+  options: SoramimiPipelineOptions = {}
+): Promise<SoramimiBatchResult> {
+  const t0 = performance.now();
+  const hasAnyText = lines.some((l) => l.trim().length > 0);
+  if (!hasAnyText) {
+    return {
+      targetLang,
+      lines: lines.map(() => ({
+        targetLang,
+        inputPhonemes: '',
+        candidates: [],
+      })),
+      detectedLanguages: [],
+      detectedLabel: '',
+      primarySpeechLocale: 'en-US',
+      durationMs: 0,
+    };
+  }
+
+  const protectEntities = options.protectEntities ?? false;
+  const convertEnglishInMixed = options.convertEnglishInMixed ?? true;
+  const maxCandidates = options.maxCandidates ?? 5;
+
+  // Fetch lexicon + run Stage 1 G2P in parallel (keeps first download fast and watchdog-friendly)
+  const joinedText = lines.map((l) => l.replace(/\r?\n/g, ' ')).join('\n');
+  const [lexicon, stage1] = await Promise.all([
+    loadSoramimiLexicon(targetLang),
+    runStage1G2P(
+      joinedText,
+      sourceLang,
+      protectEntities,
+      convertEnglishInMixed,
+      // Passing 'romaji' forces eSpeak `id` synthesis and prevents directReadingOverrides from skipping IPA
+      'romaji'
+    ),
+  ]);
+
+  const results: SoramimiLineResult[] = lines.map((_, idx) => {
+    const lineWords = stage1.wordsByParagraph[idx] ?? [];
+    const wordIpas = lineWords.map((w) => w.ipa).filter(Boolean);
+    if (wordIpas.length === 0) {
+      return { targetLang, inputPhonemes: '', candidates: [] };
+    }
+    return convertWordIpasToSoramimi(wordIpas, lexicon, { maxCandidates });
+  });
+
+  const durationMs = Math.max(1, Math.round(performance.now() - t0));
+
+  return {
+    targetLang,
+    lines: results,
+    detectedLanguages: stage1.detectedLanguages,
+    detectedLabel: stage1.detectedLabel,
+    primarySpeechLocale: stage1.primarySpeechLocale,
+    durationMs,
   };
 }

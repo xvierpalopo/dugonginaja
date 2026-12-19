@@ -3,13 +3,42 @@
 ## Repo State
 - Wave 1 checkpoint commit: `b33e17e` (`fix(ui): polish animations, prevent karaoke lyric reflow, fix cross-tab artwork and mobile layout (Wave 1)`).
 - Wave 2 checkpoint commit: `58653a1` (`feat(phonetics,lyrics,translate): enable ID multi-script phonetics, 5-tier lyric waterfall, and optional translations (Wave 2)`).
-- Working tree holds Wave 3A changes ready for review (not pushed).
-- Guardrails verified: `design/`, `MASKOT/`, and `MAKARA/` untouched; `AppShell` and `TopBar` do not call `useKaraokeTime()`; `src/lib/**` and `src/workers/**` have zero React/Next.js imports; zero `transition-all` and zero UI `ease-linear`; no "Sesuaikan Intro" button; `SpotifyIcon` keeps `viewBox="0 0 168 168"` and `shrink-0`; `/teks` stays Helvetica; `ipa_to_indo.onnx` untouched.
+- Wave 3A checkpoint commit: `4635a4f` (`feat(spotify,home): multi-device PKCE capability routing and hybrid home recommendations (Wave 3A)`).
+- Working tree holds Wave 3B changes (Universal Offline Soramimi / Mode Plesetan) ready for review (not pushed).
+- Guardrails verified: `design/`, `MASKOT/`, and `MAKARA/` untouched; `AppShell` and `TopBar` do not call `useKaraokeTime()`; `src/lib/**` and `src/workers/**` have zero React/Next.js imports (57 files); zero `transition-all` and zero UI `ease-linear`; no "Sesuaikan Intro" button; `SpotifyIcon` keeps `viewBox="0 0 168 168"` and `shrink-0`; `/teks` stays Helvetica; `ipa_to_indo.onnx` untouched; zero soramimi files precached in `public/sw.js` or fetched at initial page load.
 
 ## XERJ Note
 - Memory writes to namespace `dugonginaja` remain blocked by XERJ disk flood-stage watermark (`~23Gi` free / `95%` used on data volume). Do not force writes to XERJ; use `docs/HANDOFF.md` as tactical memory fallback until disk space is freed.
 
-## Wave 3A Summary
+## Wave 3B Summary (Soramimi / Mode Plesetan Universal)
+- **Offline lexicons (`public/models/soramimi/<lang>.json`)**:
+  - Built deterministically by `scripts/build-soramimi-lexicons.mjs` from curated wordlists in `scripts/soramimi-wordlists/` plus filtered entries from `public/models/ja_kanji_lexicon.json`.
+  - Uses the exact same runtime G2P backends and `normalizeIpaToCorePhonemes` from `src/lib/phonetics/soramimi.ts`: eSpeak-NG WASM (`public/espeak/espeak-ng.data`) for `id`, `en` (`en-us`, covering `en-us`/`en-gb`), `es`, `fr` (`fr-fr`), `de`, `it`; runtime G2P modules for `ko` (`phonemizeKoreanWord`), `ja` (`katakanaToIpa`), `zh` (`chineseWordToIpa`), `th` (`thaiWordToIpa`), and `tl` (`filipinoWordToIpa`).
+  - Compact tuple format `[surface, compactPhonemes]` (Latin) and `[surface, compactPhonemes, latinReading]` (non-Latin `ko`, `ja`, `zh`, `th`):
+    - `en`: 3,500 words (57.5 KB raw / 21.0 KB gzip)
+    - `id`: 3,235 words (58.1 KB raw / 19.1 KB gzip)
+    - `ko`: 1,651 words (47.0 KB raw / 19.4 KB gzip, non-Latin)
+    - `ja`: 3,200 words (81.6 KB raw / 30.3 KB gzip, non-Latin)
+    - `zh`: 1,870 words (44.8 KB raw / 16.1 KB gzip, non-Latin)
+    - `th`: 2,004 words (75.3 KB raw / 22.0 KB gzip, non-Latin)
+    - `tl`: 2,711 words (50.4 KB raw / 15.9 KB gzip)
+    - `es`: 2,272 words (42.4 KB raw / 14.9 KB gzip)
+    - `fr`: 3,383 words (62.7 KB raw / 23.1 KB gzip)
+    - `de`: 2,520 words (46.6 KB raw / 16.8 KB gzip)
+    - `it`: 1,785 words (33.5 KB raw / 11.2 KB gzip)
+  - Regenerate anytime with `node scripts/build-soramimi-lexicons.mjs`.
+- **Pure Beam Search engine (`src/lib/phonetics/soramimi.ts`)**:
+  - 32-symbol 1-char-per-phoneme core articulatory alphabet (`a, E, e, V, i, y, u, o` + 24 consonants), preserving diphthongs (`aɪ -> aj`, `eɪ -> ej`, `aʊ -> aw`, `oʊ -> ow`), French nasal vowels (`ɑ̃ -> aN`, etc.), palatalization, and US English rhotic NURSE vowel (`ɜː -> Vr`).
+  - Symmetric articulatory substitution cost matrix: voicing pairs (`p↔b = 0.28`, `t↔d = 0.28`, `k↔g = 0.28`, `s↔z = 0.25`, `f↔v = 0.25`), `l↔r = 0.24`, nasal neighborhood (`m↔n = 0.30`, `n↔ŋ = 0.30`), close vowel groups, and heavy vowel-vs-stop penalty (`2.2`).
+  - Banded semi-global K-Best Beam Search (width 12, chunked max 28 phonemes per clause) allowing cross-word boundary matches, adjacent boundary duplicate collapse (`say + your -> sejur`), single-phoneme word penalties, consecutive single-phoneme guard, consecutive repeat-word penalty, opening-phoneme preservation, and diversity ordering returning top 5 unique variations per line in ~2.4–37.8 ms.
+  - Lazy-loads `/models/soramimi/<targetLang>.json` through `cachedFetchJson` into Worker memory + single Cache Storage bucket `dugonginaja-assets-v2`. `public/sw.js` does not precache soramimi files, keeping initial page load at 0 soramimi bytes while enabling offline reuse after first activation.
+- **Worker & UI integration**:
+  - Added `runSoramimiPipeline` in `src/lib/pipeline.ts` (passes `targetScript: 'romaji'` to Stage 1 so Indonesian inputs also synthesize IPA via eSpeak voice `id`, never loads `ipa_to_indo.onnx`), `type: 'soramimi'` handler in `src/workers/phonetic.worker.ts` (reuses 3-stage watchdog and error recovery), and `runSoramimiPipelineViaWorker` in `src/lib/worker-client.ts`.
+  - Added `displayMode` (`'reading' | 'soramimi'`, default `'reading'`) and `soramimiTargetLang` (default `'en'`) to `src/components/providers/PreferencesProvider.tsx` (`localStorage`).
+  - Added shared hook `src/hooks/useSoramimi.ts` (16-line chunking, debounce, cancellation, `engineEpoch` recovery, instant candidate cycling without re-compute).
+  - Wired **Cara Baca | Plesetan** mode switch, 11-language target selector, quick example chips (`"ayam sayur" -> Inggris`, `"aku sayang kamu" -> Korea`, `"aku sayang kamu" -> Jepang`), non-Latin Latin readings, and **"Variasi Lain (1/N)"** button into `/teks` (`TeksView.tsx`, `OutputPane.tsx`, Helvetica preserved) and `/karaoke` (`KaraokeView.tsx`, fixed-metric `minHeight` + `truncate` reading slot keeping 0 reflow across idle/active/past).
+
+## Wave 3A Summary (committed at `4635a4f`)
 - **Spotify multi-device OAuth PKCE & transparent smart audio routing**:
   - Added pure module `src/lib/spotify-capability.ts` (0 React/Next.js) with `detectIsDesktopBrowser`, `detectEmeSupport`, `resolveSpotifyCapability`, `isSpotifyDevModeError`, `classifySpotifyAuthError`, and shared `SPOTIFY_PRE_LOGIN_NOTES`.
   - Modes resolved explicitly: `spotify-premium-desktop` (Web Playback SDK on desktop with automatic fallback to YouTube on EME absence or runtime failure), `spotify-free` (library + recommendations active, audio routed via YouTube), `spotify-mobile` (iOS/Android/iPadOS including Premium, library + recommendations active, audio routed via YouTube), and `guest-youtube` (full karaoke without login).
@@ -49,16 +78,19 @@
   - Added `showTranslation` (default `false`) and `translationTargetLang` (`'id' | 'en'`, default `'id'`) persisted in `PreferencesProvider.tsx` (`localStorage`).
   - Wired quiet dimmed translation subtext in `OutputPane.tsx` / `TeksView.tsx` and fixed-metric `minHeight` + `truncate` translation slot in `KaraokeView.tsx` (zero reflow across idle/active/past).
 
-## Roadmap Pengembangan Terkunci
-1. **Wave 3B — Mode Plesetan / Soramimi Universal:** 100% offline di Web Worker untuk semua bahasa yang tersedia (`id`, `en`, `ko`, `ja`, dll.) dua arah (mis. "ayam sayur" -> "I am say our") menggunakan IPA eSpeak + kamus kata kompak lazy-load + Beam Search fonem + tombol variasi.
-2. **Upgrade Terjemahan Kontekstual — Integrasi Gemini API (`GEMINI_API_KEY`):** Diparkir sementara atas permintaan user; akan menyambungkan Gemini API ke abstraksi `src/lib/translate/provider.ts` untuk terjemahan lirik yang lebih natural/puitis (dengan fallback otomatis ke translate gratis jika key kosong/limit).
-3. **Tes Perangkat Asli (iPhone Safari iOS) & Fase 4 Monorepo.**
+## Roadmap Pengembangan Tersisa
+1. **Tes Perangkat Asli (iPhone Safari iOS):** Verifikasi real-device OAuth redirect tab switch, audio playback routing, Safe Area, dan performa Web Worker Soramimi di Safari iOS.
+2. **Integrasi Gemini API (`GEMINI_API_KEY`):** Sambungkan slot `createGeminiProvider` yang sudah disiapkan di `src/lib/translate/provider.ts` untuk terjemahan lirik kontekstual (dengan fallback otomatis ke provider gratis bila key kosong atau limit).
+3. **Extended Quota Mode Spotify:** Ajukan aplikasi di Spotify Developer Dashboard untuk membuka login Spotify ke publik (di luar batas 25 akun allowlist Development Mode).
+4. **Desain Maskot FigCraft:** Siapkan desain maskot saat aset siap untuk menggantikan slot visual secara rapi tanpa menyentuh `design/`, `MASKOT/`, atau `MAKARA/` sebelum waktunya.
+5. **Fase 4 Monorepo:** Konsolidasi paket dan struktur monorepo setelah verifikasi lapangan selesai.
 
 ## Verification Status
-- `node scripts/verify-wave2.mjs`: exit 0 (ID -> KO/JA/EN/Romaji via real eSpeak-NG voice `id`, 6-language -> ID artifact/IPA non-regression, sanitizer/LRC/JSON3/XML/VTT/ASR-gate/description-heuristic/NetEase cleaner, translation LRU cache/fallback/outage/mismatch-retry/Gemini-slot).
+- `node scripts/verify-wave3b.mjs`: exit 0 (57 pure files verified zero React/Next.js imports, `public/sw.js` lazy-cache check, articulatory matrix sanity, all 11 lexicons validated for counts/schema/phonemes/readings, real eSpeak + G2P outputs across 13 language pairs in 2.4–37.8 ms).
+- `node scripts/verify-wave3a.mjs`: exit 0.
+- `node scripts/verify-wave2.mjs`: exit 0.
 - `npx tsc --noEmit`: exit 0.
-- `npm run build`: exit 0 (15/15 static pages including `/api/translate`).
-- Headless Chrome CDP QA (`1440x900` & `390x844`, Light & Dark):
-  - `/api/translate` live check: returned `google-gtx` (`["Halo dunia","Terima kasih"]`) and `cache` hit (`cachedCount: 2`) on second call; invalid payload returned `400`.
-  - `/teks`: Helvetica computed font verified; real browser WASM+ONNX EN -> ID returned `Gimi e sayn trit yu beder`; ID -> KO/JA/EN matched expected scripts with zero Latin leak for KO/JA; `Tampilkan Arti` defaulted OFF, toggled ON and persisted to `localStorage`; zero horizontal overflow on desktop & mobile.
-  - `/karaoke`: `Tempel Lirik Sendiri` visible on home & stage header; plain text paste displayed `Lirik Manual` + `Teks polos · gulir bebas` without fake timestamps or offset controls; synced LRC paste rendered fixed translation slots with zero reflow (`offsetHeight` invariant at `125px` desktop and `131px/107px` mobile across active/idle/past); switching ID -> Hangul inside mobile settings sheet worked end-to-end; zero horizontal overflow; `0` console errors and `0` page errors.
+- `npm run build`: exit 0 (15/15 static pages).
+- Headless Chrome CDP QA (`1440x900` & `390x844`, Light & Dark against production build):
+  - `/teks`: default Cara Baca made `0` requests and cached `0` `/models/soramimi/*` files; computed font stayed `"Helvetica Neue", Helvetica, Arial, sans-serif`; Plesetan ID -> EN returned `"eye am psi or"` -> `"eye am saw your"` on cycle with only `en.json` cached in `dugonginaja-assets-v2`; ID -> KO returned `"아 구 사 양 게 무"` with Latin reading `"a gu sa yang ge mu"`; EN -> ID (`treat you better`) returned `"teliti ubi rel"`; `0` horizontal overflow on desktop & mobile in Light & Dark.
+  - `/karaoke`: home & stage default Cara Baca made `0` requests and cached `0` `/models/soramimi/*` files; Plesetan KO rendered `"아이 안 사 열"` -> `"아이 안 사 유"` (`ai an sa yeol`) on cycle with fixed-height reading slot (`20px`) and invariant lyric card height (`124px` across idle/active/past, `0` reflow); `0` horizontal overflow on desktop & mobile in Light & Dark; `0` console errors and `0` page errors.

@@ -22,6 +22,49 @@ export type ReadingStyle = 'santai' | 'rapi';
 
 export type TargetScript = 'id' | 'ko' | 'ja' | 'en' | 'romaji';
 
+export type OutputDisplayMode = 'reading' | 'soramimi';
+
+export type SoramimiTargetLang =
+  | 'id'
+  | 'en'
+  | 'es'
+  | 'fr'
+  | 'de'
+  | 'it'
+  | 'ko'
+  | 'ja'
+  | 'zh'
+  | 'th'
+  | 'tl';
+
+export interface SoramimiWordMatch {
+  surface: string;
+  reading?: string;
+  phonemes: string;
+}
+
+export interface SoramimiCandidate {
+  text: string;
+  reading?: string;
+  words: SoramimiWordMatch[];
+  score: number;
+}
+
+export interface SoramimiLineResult {
+  targetLang: SoramimiTargetLang;
+  inputPhonemes: string;
+  candidates: SoramimiCandidate[];
+}
+
+export interface SoramimiBatchResult {
+  targetLang: SoramimiTargetLang;
+  lines: SoramimiLineResult[];
+  detectedLanguages: DetectedLanguageId[];
+  detectedLabel: string;
+  primarySpeechLocale: string;
+  durationMs: number;
+}
+
 export type TranslateTargetLang = 'id' | 'en';
 
 export type LyricSourceId =

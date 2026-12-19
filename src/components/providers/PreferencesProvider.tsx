@@ -30,8 +30,16 @@ import {
   TARGET_SCRIPT_STORAGE_KEY,
   isValidTargetScript,
 } from '@/lib/languages';
+import {
+  DEFAULT_SORAMIMI_TARGET_LANG,
+  SORAMIMI_STORAGE_KEY_MODE,
+  SORAMIMI_STORAGE_KEY_TARGET,
+  isValidSoramimiLang,
+} from '@/lib/phonetics/soramimi';
 import type {
+  OutputDisplayMode,
   ReadingStyle,
+  SoramimiTargetLang,
   SourceLanguageSelection,
   TargetScript,
   TranslateTargetLang,
@@ -51,6 +59,10 @@ export interface PreferencesContextValue {
 
   targetScript: TargetScript;
   changeTargetScript: (next: TargetScript) => void;
+  displayMode: OutputDisplayMode;
+  setDisplayMode: (next: OutputDisplayMode) => void;
+  soramimiTargetLang: SoramimiTargetLang;
+  setSoramimiTargetLang: (next: SoramimiTargetLang) => void;
   readingStyle: ReadingStyle;
   setReadingStyle: (next: ReadingStyle) => void;
   toggleReadingStyle: () => void;
@@ -97,6 +109,9 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const [selectedLang, setSelectedLang] = useState<SourceLanguageSelection>('auto');
   const [readingStyle, setReadingStyle] = useState<ReadingStyle>('santai');
   const [targetScript, setTargetScript] = useState<TargetScript>(DEFAULT_TARGET_SCRIPT);
+  const [displayMode, setDisplayModeState] = useState<OutputDisplayMode>('reading');
+  const [soramimiTargetLang, setSoramimiTargetLangState] =
+    useState<SoramimiTargetLang>(DEFAULT_SORAMIMI_TARGET_LANG);
   const [protectEntities, setProtectEntities] = useState<boolean>(true);
   const [convertEnglishInMixed, setConvertEnglishInMixed] = useState<boolean>(true);
   const [showTranslation, setShowTranslationState] = useState<boolean>(false);
@@ -140,6 +155,14 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       if (savedTransLang === 'id' || savedTransLang === 'en') {
         setTranslationTargetLangState(savedTransLang);
       }
+      const savedDisplayMode = localStorage.getItem(SORAMIMI_STORAGE_KEY_MODE);
+      if (savedDisplayMode === 'reading' || savedDisplayMode === 'soramimi') {
+        setDisplayModeState(savedDisplayMode);
+      }
+      const savedSoramimiLang = localStorage.getItem(SORAMIMI_STORAGE_KEY_TARGET);
+      if (isValidSoramimiLang(savedSoramimiLang)) {
+        setSoramimiTargetLangState(savedSoramimiLang);
+      }
     } catch {
       // Ignore storage errors
     }
@@ -175,6 +198,24 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     setTargetScript(nextScript);
     try {
       localStorage.setItem(TARGET_SCRIPT_STORAGE_KEY, nextScript);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const setDisplayMode = useCallback((next: OutputDisplayMode) => {
+    setDisplayModeState(next);
+    try {
+      localStorage.setItem(SORAMIMI_STORAGE_KEY_MODE, next);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const setSoramimiTargetLang = useCallback((next: SoramimiTargetLang) => {
+    setSoramimiTargetLangState(next);
+    try {
+      localStorage.setItem(SORAMIMI_STORAGE_KEY_TARGET, next);
     } catch {
       // Ignore storage errors
     }
@@ -250,6 +291,10 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       toggleTheme,
       targetScript,
       changeTargetScript,
+      displayMode,
+      setDisplayMode,
+      soramimiTargetLang,
+      setSoramimiTargetLang,
       readingStyle,
       setReadingStyle,
       toggleReadingStyle,
@@ -285,6 +330,10 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       toggleTheme,
       targetScript,
       changeTargetScript,
+      displayMode,
+      setDisplayMode,
+      soramimiTargetLang,
+      setSoramimiTargetLang,
       readingStyle,
       toggleReadingStyle,
       protectEntities,

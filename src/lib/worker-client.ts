@@ -7,10 +7,18 @@ import {
   type EnginePhase,
 } from './engine-state';
 import { ACTIVE_TARGET_PROFILE } from './languages';
-import { runPhoneticPipeline, warmPipeline, type PipelineOptions } from './pipeline';
+import {
+  runPhoneticPipeline,
+  runSoramimiPipeline,
+  warmPipeline,
+  type PipelineOptions,
+  type SoramimiPipelineOptions,
+} from './pipeline';
 import type {
   EngineStatus,
   PipelineResult,
+  SoramimiBatchResult,
+  SoramimiTargetLang,
   SourceLanguageSelection,
   TargetReaderProfile,
 } from './types';
@@ -206,6 +214,7 @@ function handleWorkerMessage(event: MessageEvent<PhoneticWorkerResponse>) {
 
   if (msg.type === 'warm_done') entry.resolve(undefined);
   else if (msg.type === 'infer_done') entry.resolve(msg.result);
+  else if (msg.type === 'soramimi_done') entry.resolve(msg.result);
   else if (msg.type === 'error') entry.reject(new Error(msg.message));
 }
 
@@ -322,6 +331,29 @@ export async function runPhoneticPipelineViaWorker(
         text,
         lang,
         ...(options.targetScript ? { targetScript: options.targetScript } : {}),
+        options,
+      }) satisfies PhoneticWorkerRequest
+  );
+}
+
+export async function runSoramimiPipelineViaWorker(
+  lines: string[],
+  sourceLang: SourceLanguageSelection,
+  targetLang: SoramimiTargetLang,
+  options: SoramimiPipelineOptions = {}
+): Promise<SoramimiBatchResult> {
+  if (!supportsModuleWorker()) {
+    return runSoramimiPipeline(lines, sourceLang, targetLang, options);
+  }
+
+  return callWorker<SoramimiBatchResult>(
+    (id) =>
+      ({
+        id,
+        type: 'soramimi',
+        lines,
+        sourceLang,
+        targetLang,
         options,
       }) satisfies PhoneticWorkerRequest
   );

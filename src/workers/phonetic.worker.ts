@@ -1,9 +1,17 @@
 import { AssetDownloadError } from '../lib/asset-cache';
 import { getAssetProgressSnapshot, setAssetProgressListener } from '../lib/asset-progress';
-import { runPhoneticPipeline, warmPipeline, type PipelineOptions } from '../lib/pipeline';
+import {
+  runPhoneticPipeline,
+  runSoramimiPipeline,
+  warmPipeline,
+  type PipelineOptions,
+  type SoramimiPipelineOptions,
+} from '../lib/pipeline';
 import type {
   EngineStatus,
   PipelineResult,
+  SoramimiBatchResult,
+  SoramimiTargetLang,
   SourceLanguageSelection,
   TargetReaderProfile,
   TargetScript,
@@ -24,6 +32,14 @@ export type PhoneticWorkerRequest =
       targetScript?: TargetScript;
       mode?: 'santai' | 'rapi' | 'presisi';
       options?: PipelineOptions;
+    }
+  | {
+      id: number;
+      type: 'soramimi';
+      lines: string[];
+      sourceLang: SourceLanguageSelection;
+      targetLang: SoramimiTargetLang;
+      options?: SoramimiPipelineOptions;
     };
 
 /** What the worker is busy with. `ready` = nothing queued. */
@@ -62,6 +78,11 @@ export type PhoneticWorkerResponse =
       id: number;
       type: 'infer_done';
       result: PipelineResult;
+    }
+  | {
+      id: number;
+      type: 'soramimi_done';
+      result: SoramimiBatchResult;
     }
   | {
       id: number;
@@ -131,6 +152,17 @@ self.onmessage = (event: MessageEvent<PhoneticWorkerRequest>) => {
         };
         const result = await runPhoneticPipeline(msg.text, msg.lang, mergedOptions);
         post({ id: msg.id, type: 'infer_done', result });
+        return;
+      }
+
+      if (msg.type === 'soramimi') {
+        const result = await runSoramimiPipeline(
+          msg.lines,
+          msg.sourceLang,
+          msg.targetLang,
+          msg.options
+        );
+        post({ id: msg.id, type: 'soramimi_done', result });
       }
     } catch (err) {
       const isDownload = err instanceof AssetDownloadError;
