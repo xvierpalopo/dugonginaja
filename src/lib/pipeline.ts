@@ -184,7 +184,13 @@ export async function runPhoneticPipeline(
     };
   }
 
-  const stage1 = await runStage1G2P(text, lang, protectEntities, convertEnglishInMixed);
+  const stage1 = await runStage1G2P(
+    text,
+    lang,
+    protectEntities,
+    convertEnglishInMixed,
+    targetScript
+  );
   const allWords = stage1.wordsByParagraph.flat();
   const isDirectEasyWord = (w: (typeof allWords)[number]): boolean =>
     (w.lang === 'ko' && hasHangul(w.surface)) ||

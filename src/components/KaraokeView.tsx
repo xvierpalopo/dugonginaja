@@ -97,6 +97,7 @@ import {
 import { useKaraokePlayer, useKaraokeTime } from './providers/KaraokePlayerProvider';
 import { usePreferences } from './providers/PreferencesProvider';
 import { useSpotify } from './providers/SpotifyProvider';
+import { useTranslations } from '@/hooks/useTranslations';
 import { SoundwaveRibbon } from './SoundwaveRibbon';
 import SpotifyLibrarySection from './SpotifyLibrarySection';
 import { WordOverridePopover } from './WordOverridePopover';
@@ -269,6 +270,11 @@ export default function KaraokeView({
     toggleProtectEntities: onToggleProtectEntities,
     convertEnglishInMixed,
     toggleConvertEnglishInMixed: onToggleConvertEnglishInMixed,
+    showTranslation,
+    toggleShowTranslation,
+    translationTargetLang,
+    setTranslationTargetLang,
+    selectedLang,
     customDict,
     saveCustomWord: onSaveCustomWord,
     resetCustomWord: onResetCustomWord,
@@ -288,6 +294,7 @@ export default function KaraokeView({
     setStageOverlayOpen,
     showOriginalAbove,
     setShowOriginalAbove,
+    rawLyricsText,
     trackMeta,
     versionMatches,
     processedLines,
@@ -854,8 +861,10 @@ export default function KaraokeView({
   };
 
   const handleClickLine = (line: ProcessedLyricLine, idx: number) => {
-    const targetTime = Math.max(0, line.timeSec - offsetSec);
-    handleSeekToTime(targetTime);
+    if (trackMeta.isSynced) {
+      const targetTime = Math.max(0, line.timeSec - offsetSec);
+      handleSeekToTime(targetTime);
+    }
     setUserScrollPaused(false);
     setActiveOffscreenDir(null);
     lastScrolledIdxRef.current = idx;
@@ -955,7 +964,7 @@ export default function KaraokeView({
   }, [popularCategory, isSpotifyConnected, spotifyTopTracks]);
 
   const interludeCountdown = useMemo(() => {
-    if (displayLines.length === 0) return null;
+    if (!trackMeta.isSynced || displayLines.length === 0) return null;
     const lyricClock = playbackTime + offsetSec;
 
     if (activeLineIdx === -1) {
@@ -988,7 +997,40 @@ export default function KaraokeView({
       }
     }
     return null;
-  }, [displayLines, activeLineIdx, playbackTime, offsetSec]);
+  }, [trackMeta.isSynced, displayLines, activeLineIdx, playbackTime, offsetSec]);
+
+  const lyricOriginalLines = useMemo(
+    () => displayLines.map((l) => l.originalLine),
+    [displayLines]
+  );
+  const {
+    translations: lyricTranslations,
+    status: lyricTranslationStatus,
+  } = useTranslations(
+    showTranslation && viewState === 'stage',
+    lyricOriginalLines,
+    selectedLang,
+    translationTargetLang
+  );
+
+  const lyricSourceBadgeText = useMemo(() => {
+    if (trackMeta.source === 'youtube-asr' || trackMeta.sourceLabel === 'YouTube Auto-Captions') {
+      return 'Dari transkrip otomatis YouTube — mungkin kurang akurat';
+    }
+    if (trackMeta.source === 'youtube-manual' || trackMeta.sourceLabel === 'YouTube Captions') {
+      return 'YouTube Captions';
+    }
+    if (trackMeta.source === 'netease' || trackMeta.sourceLabel === 'NetEase Cloud Music') {
+      return 'NetEase Cloud Music';
+    }
+    if (trackMeta.source === 'youtube-description' || trackMeta.sourceLabel === 'Deskripsi YouTube') {
+      return 'Deskripsi YouTube · Tanpa timestamp';
+    }
+    if (trackMeta.source === 'manual' || trackMeta.sourceLabel === 'Lirik Manual') {
+      return 'Lirik Manual';
+    }
+    return null;
+  }, [trackMeta.source, trackMeta.sourceLabel]);
 
   // Word-by-word highlight: real <mm:ss.xx> word timings when present, else proportional by word length
   const activeWordStates = useMemo<WordPlayState[]>(() => {
@@ -1385,6 +1427,83 @@ export default function KaraokeView({
           />
         </button>
 
+        <button
+          type="button"
+          aria-pressed={showTranslation}
+          onClick={toggleShowTranslation}
+          data-testid="karaoke-toggle-translation"
+          className={`flex w-full cursor-pointer items-center justify-between rounded-2xl px-3 py-2 text-xs ${
+            isLightStage
+              ? 'bg-[#EEF7F8] hover:bg-[#E2F1F3]'
+              : 'bg-white/[0.04] hover:bg-white/[0.08]'
+          }`}
+        >
+          <span>Tampilkan Arti</span>
+          <span
+            className={`h-2.5 w-2.5 rounded-full ${
+              showTranslation
+                ? isLightStage
+                  ? 'bg-[#0E6370]'
+                  : 'bg-[#38BDF8]'
+                : isLightStage
+                  ? 'bg-[#071B2B]/20'
+                  : 'bg-white/20'
+            }`}
+          />
+        </button>
+
+        {showTranslation ? (
+          <div
+            className={`rounded-2xl px-3 py-2 ${
+              isLightStage ? 'bg-[#EEF7F8]' : 'bg-white/[0.04]'
+            }`}
+          >
+            <p
+              className={`mb-1.5 text-[10.5px] font-semibold uppercase tracking-wide ${
+                isLightStage ? 'text-[#0E6370]' : 'text-[#94A3B8]'
+              }`}
+            >
+              Bahasa Arti
+            </p>
+            <div
+              className={`grid grid-cols-2 gap-1 rounded-full border p-0.5 ${
+                isLightStage
+                  ? 'border-[#071B2B]/12 bg-white'
+                  : 'border-white/[0.08] bg-[#090A0F]'
+              }`}
+            >
+              <button
+                type="button"
+                aria-pressed={translationTargetLang === 'id'}
+                onClick={() => setTranslationTargetLang('id')}
+                className={`cursor-pointer rounded-full py-1 text-[11px] font-semibold transition-colors ${
+                  translationTargetLang === 'id'
+                    ? 'ocean-active-pill'
+                    : isLightStage
+                      ? 'text-[#071B2B]/65 hover:text-[#071B2B]'
+                      : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                }`}
+              >
+                Indonesia
+              </button>
+              <button
+                type="button"
+                aria-pressed={translationTargetLang === 'en'}
+                onClick={() => setTranslationTargetLang('en')}
+                className={`cursor-pointer rounded-full py-1 text-[11px] font-semibold transition-colors ${
+                  translationTargetLang === 'en'
+                    ? 'ocean-active-pill'
+                    : isLightStage
+                      ? 'text-[#071B2B]/65 hover:text-[#071B2B]'
+                      : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                }`}
+              >
+                English
+              </button>
+            </div>
+          </div>
+        ) : null}
+
         <fieldset
           className={`space-y-1.5 rounded-2xl px-3 py-2.5 ${
             isLightStage ? 'bg-[#EEF7F8]' : 'bg-white/[0.04]'
@@ -1548,7 +1667,7 @@ export default function KaraokeView({
             size={14}
             className={isLightStage ? 'text-[#0E6370]' : 'text-[#94A3B8]'}
           />
-          <span>Tempel Lirik Manual</span>
+          <span>Tempel Lirik Sendiri</span>
         </button>
 
         <label
@@ -1715,6 +1834,17 @@ export default function KaraokeView({
                   <ArrowRight size={13} strokeWidth={1.75} />
                 </motion.button>
               ) : null}
+
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: PRESS_SCALE }}
+                  onClick={() => setPasteOpen(true)}
+                  data-testid="karaoke-home-paste-btn"
+                  className="ocean-pill-btn inline-flex h-9 cursor-pointer items-center gap-1.5 border border-[var(--border)] bg-[var(--surface-low)] px-3.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:border-[#0E6370]/45 dark:hover:border-[#38BDF8]/50"
+                >
+                  <FileText size={13} strokeWidth={1.75} className="text-[#0E6370] dark:text-[#38BDF8]" />
+                  <span>Tempel Lirik Sendiri</span>
+                </motion.button>
 
               <label className="relative inline-flex shrink-0 items-center">
                 <span className="sr-only">Pilih contoh lagu demo</span>
@@ -2521,9 +2651,7 @@ export default function KaraokeView({
                       }`}
                     >
                       {trackMeta.artist} · {processedLines.length} baris
-                      {trackMeta.sourceLabel === 'YouTube Captions'
-                        ? ' · YouTube Captions'
-                        : ''}
+                      {lyricSourceBadgeText ? ` · ${trackMeta.sourceLabel ?? lyricSourceBadgeText}` : ''}
                     </p>
                   </div>
                 </div>
@@ -2711,6 +2839,23 @@ export default function KaraokeView({
                     </BlurSwapIcon>
                   </motion.button>
 
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: PRESS_SCALE }}
+                    onClick={() => setPasteOpen(true)}
+                    data-testid="karaoke-stage-paste-btn"
+                    title="Tempel lirik sendiri (LRC atau teks polos)"
+                    aria-label="Tempel Lirik Sendiri"
+                    className={`ocean-pill-btn hidden h-8 cursor-pointer items-center gap-1.5 border px-2.5 text-xs font-semibold transition-colors md:inline-flex ${
+                      isLightStage
+                        ? 'border-[var(--border-strong)] bg-[var(--surface-low)] text-[#071B2B] hover:border-[#0E6370]/45'
+                        : 'border-white/[0.12] bg-[#0B0D13]/85 text-[#F8FAFC] hover:border-white/25'
+                    }`}
+                  >
+                    <FileText size={13} strokeWidth={1.75} className={isLightStage ? 'text-[#0E6370]' : 'text-[#38BDF8]'} />
+                    <span className="hidden lg:inline">Tempel Lirik Sendiri</span>
+                  </motion.button>
+
                   {/* Stage Settings Trigger + Desktop Top-Right Popover (never collides with bottom-right PiP) */}
                   <div ref={settingsMenuRef} className="relative">
                     <motion.button
@@ -2783,24 +2928,56 @@ export default function KaraokeView({
                 </div>
               </div>
 
-              {/* Adaptive Sync Bar: Tempo Scaling Badge, Source Chip, Quick +/-0.5s */}
-              {(syncSource === 'youtube' ||
+              {/* Adaptive Sync Bar: Source Badges, Tempo Scaling, Quick +/-0.5s */}
+              {(lyricSourceBadgeText ||
+                !trackMeta.isSynced ||
+                (showTranslation && lyricTranslationStatus === 'fallback') ||
+                syncSource === 'youtube' ||
                 syncSource === 'audio' ||
-                trackMeta.sourceLabel === 'YouTube Captions' ||
                 adaptiveSyncInfo.hasDurationMismatch ||
                 offsetSec !== 0) &&
               displayLines.length > 0 ? (
                 <div className="mx-auto mt-2 flex max-w-4xl flex-wrap items-center justify-center gap-1.5 text-center">
-                  {trackMeta.sourceLabel === 'YouTube Captions' ? (
+                  {lyricSourceBadgeText ? (
                     <span
                       data-testid="lyric-source-badge"
                       className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                        isLightStage
-                          ? 'border-[#0E6370]/30 bg-[#0E6370]/10 text-[#0E6370]'
-                          : 'border-[#38BDF8]/35 bg-[#38BDF8]/15 text-[#38BDF8]'
+                        trackMeta.source === 'youtube-asr'
+                          ? isLightStage
+                            ? 'border-amber-500/45 bg-amber-500/12 text-amber-800'
+                            : 'border-amber-400/40 bg-amber-500/15 text-amber-200'
+                          : isLightStage
+                            ? 'border-[#0E6370]/30 bg-[#0E6370]/10 text-[#0E6370]'
+                            : 'border-[#38BDF8]/35 bg-[#38BDF8]/15 text-[#38BDF8]'
                       }`}
                     >
-                      YouTube Captions
+                      {lyricSourceBadgeText}
+                    </span>
+                  ) : null}
+
+                  {!trackMeta.isSynced ? (
+                    <span
+                      data-testid="unsynced-lyric-badge"
+                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                        isLightStage
+                          ? 'border-[var(--border)] bg-white/75 text-[#071B2B]/75'
+                          : 'border-white/12 bg-white/[0.06] text-[#CBD5E1]'
+                      }`}
+                    >
+                      Teks polos · gulir bebas
+                    </span>
+                  ) : null}
+
+                  {showTranslation && lyricTranslationStatus === 'fallback' ? (
+                    <span
+                      data-testid="karaoke-translation-fallback"
+                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                        isLightStage
+                          ? 'border-[var(--border)] bg-white/75 text-[#071B2B]/70'
+                          : 'border-white/10 bg-white/[0.05] text-[#94A3B8]'
+                      }`}
+                    >
+                      Arti sementara tidak tersedia
                     </span>
                   ) : null}
 
@@ -2831,38 +3008,40 @@ export default function KaraokeView({
                     </motion.button>
                   ) : null}
 
-                  <div
-                    className={`inline-flex h-7 items-center gap-0.5 rounded-full border px-1 backdrop-blur-md ${
-                      isLightStage
-                        ? 'border-[var(--border)] bg-white/75 text-[#071B2B]'
-                        : 'border-white/10 bg-[#0B0D13]/75 text-[#F8FAFC]'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => shiftOffsetSec(-0.5)}
-                      aria-label="Geser lirik -0.5 detik"
-                      className="cursor-pointer rounded-full px-2 py-0.5 text-[10.5px] font-semibold tabular-nums hover:bg-black/5 dark:hover:bg-white/10"
+                  {trackMeta.isSynced && (syncSource === 'youtube' || syncSource === 'audio' || offsetSec !== 0) ? (
+                    <div
+                      className={`inline-flex h-7 items-center gap-0.5 rounded-full border px-1 backdrop-blur-md ${
+                        isLightStage
+                          ? 'border-[var(--border)] bg-white/75 text-[#071B2B]'
+                          : 'border-white/10 bg-[#0B0D13]/75 text-[#F8FAFC]'
+                      }`}
                     >
-                      -0.5s
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setOffsetSec(0)}
-                      title="Reset offset sinkronisasi ke +0.0s"
-                      className="cursor-pointer rounded-full px-1.5 py-0.5 text-[10.5px] font-bold tabular-nums text-[#0E6370] dark:text-[#38BDF8]"
-                    >
-                      {formatOffset(offsetSec)}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => shiftOffsetSec(0.5)}
-                      aria-label="Geser lirik +0.5 detik"
-                      className="cursor-pointer rounded-full px-2 py-0.5 text-[10.5px] font-semibold tabular-nums hover:bg-black/5 dark:hover:bg-white/10"
-                    >
-                      +0.5s
-                    </button>
-                  </div>
+                      <button
+                        type="button"
+                        onClick={() => shiftOffsetSec(-0.5)}
+                        aria-label="Geser lirik -0.5 detik"
+                        className="cursor-pointer rounded-full px-2 py-0.5 text-[10.5px] font-semibold tabular-nums hover:bg-black/5 dark:hover:bg-white/10"
+                      >
+                        -0.5s
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setOffsetSec(0)}
+                        title="Reset offset sinkronisasi ke +0.0s"
+                        className="cursor-pointer rounded-full px-1.5 py-0.5 text-[10.5px] font-bold tabular-nums text-[#0E6370] dark:text-[#38BDF8]"
+                      >
+                        {formatOffset(offsetSec)}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => shiftOffsetSec(0.5)}
+                        aria-label="Geser lirik +0.5 detik"
+                        className="cursor-pointer rounded-full px-2 py-0.5 text-[10.5px] font-semibold tabular-nums hover:bg-black/5 dark:hover:bg-white/10"
+                      >
+                        +0.5s
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
 
@@ -3000,15 +3179,17 @@ export default function KaraokeView({
                       const showCountdownHere =
                         interludeCountdown !== null && interludeCountdown.beforeIndex === idx;
 
-                      const lineOpacityClass = isActive
-                        ? 'opacity-100'
-                        : activeLineIdx === -1 && !isPlaying
-                          ? 'opacity-78 hover:opacity-100'
-                          : dist === 1
-                            ? 'opacity-72 hover:opacity-95'
-                            : dist === 2
-                              ? 'opacity-54 hover:opacity-90'
-                              : 'opacity-40 hover:opacity-85';
+                      const lineOpacityClass = !trackMeta.isSynced
+                        ? 'opacity-90 hover:opacity-100'
+                        : isActive
+                          ? 'opacity-100'
+                          : activeLineIdx === -1 && !isPlaying
+                            ? 'opacity-78 hover:opacity-100'
+                            : dist === 1
+                              ? 'opacity-72 hover:opacity-95'
+                              : dist === 2
+                                ? 'opacity-54 hover:opacity-90'
+                                : 'opacity-40 hover:opacity-85';
 
                       return (
                         <div key={`kl-wrap-${line.id}-${idx}`} className="w-full">
@@ -3125,14 +3306,40 @@ export default function KaraokeView({
                               </p>
                             </div>
 
-                            <div className="mt-1 flex h-5 items-center justify-center gap-2 opacity-60 transition-opacity duration-200 ease-[cubic-bezier(0.4,0,0.2,1)] group-hover:opacity-100 motion-reduce:transition-none">
-                              <span
-                                className={`text-[10.5px] tabular-nums ${
-                                  isLightStage ? 'text-[#071B2B]/65' : 'text-[#94A3B8]'
+                            {/* Fixed-metric translation slot: identical height/wrap across idle, active, and past (zero reflow) */}
+                            {showTranslation ? (
+                              <p
+                                data-testid="karaoke-translation-line"
+                                style={{
+                                  fontSize: `calc(clamp(0.72rem, 1.15vw, 0.85rem) * ${lyricFontScale})`,
+                                  lineHeight: 1.4,
+                                  minHeight: `calc(clamp(0.72rem, 1.15vw, 0.85rem) * ${lyricFontScale} * 1.4)`,
+                                }}
+                                className={`mx-auto mt-1 max-w-2xl truncate font-normal tracking-tight transition-[color,opacity] duration-200 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none ${
+                                  isActive
+                                    ? isLightStage
+                                      ? 'text-[#0E6370]/85'
+                                      : 'text-[#CBD5E1]/85'
+                                    : isLightStage
+                                      ? 'text-[#071B2B]/55'
+                                      : 'text-[#94A3B8]/80'
                                 }`}
                               >
-                                {formatClock(line.timeSec)}
-                              </span>
+                                {lyricTranslations[idx] ||
+                                  (lyricTranslationStatus === 'loading' ? '…' : '\u00A0')}
+                              </p>
+                            ) : null}
+
+                            <div className="mt-1 flex h-5 items-center justify-center gap-2 opacity-60 transition-opacity duration-200 ease-[cubic-bezier(0.4,0,0.2,1)] group-hover:opacity-100 motion-reduce:transition-none">
+                              {trackMeta.isSynced ? (
+                                <span
+                                  className={`text-[10.5px] tabular-nums ${
+                                    isLightStage ? 'text-[#071B2B]/65' : 'text-[#94A3B8]'
+                                  }`}
+                                >
+                                  {formatClock(line.timeSec)}
+                                </span>
+                              ) : null}
                               <motion.button
                                 type="button"
                                 whileTap={{ scale: PRESS_SCALE }}
@@ -3251,33 +3458,54 @@ export default function KaraokeView({
       <ArcModalDialog
         open={pasteOpen}
         onClose={() => setPasteOpen(false)}
-        ariaLabel="Tempel Lirik Manual"
+        ariaLabel="Tempel Lirik Sendiri"
         panelClassName="bg-[#FFFDF9]/95 dark:bg-[#0B0D13]/95 border border-[var(--border)] dark:border-white/15 shadow-2xl rounded-2xl p-6 max-w-lg w-full mx-4 space-y-3"
       >
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <div>
             <h2 className="font-display text-base font-bold text-[var(--ink)]">
-              Tempel Lirik Manual
+              Tempel Lirik Sendiri
             </h2>
             <p className="text-xs text-[var(--ink-muted)]">
-              Mendukung format bertimestamp maupun lirik teks polos.
+              Tempel format LRC bertimestamp maupun lirik teks polos, langsung diproses mesin fonetik.
             </p>
           </div>
           <motion.button
             type="button"
             whileTap={{ scale: PRESS_SCALE }}
             onClick={() => setPasteOpen(false)}
-            className="cursor-pointer text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
+            className="shrink-0 cursor-pointer text-xs font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
           >
             Tutup
           </motion.button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {rawLyricsText.trim() ? (
+            <button
+              type="button"
+              onClick={() => setPasteText(rawLyricsText)}
+              className="cursor-pointer rounded-full border border-[var(--border)] bg-[var(--surface-low)] px-3 py-1 text-[11px] font-semibold text-[var(--ink)] transition-colors hover:border-[#0E6370]/45 dark:hover:border-[#38BDF8]/50"
+            >
+              Muat lirik saat ini
+            </button>
+          ) : null}
+          {pasteText ? (
+            <button
+              type="button"
+              onClick={() => setPasteText('')}
+              className="cursor-pointer rounded-full border border-[var(--border)] bg-[var(--surface-low)] px-3 py-1 text-[11px] font-semibold text-[var(--ink-muted)] transition-colors hover:text-[var(--ink)]"
+            >
+              Kosongkan
+            </button>
+          ) : null}
         </div>
 
         <textarea
           value={pasteText}
           onChange={(e) => setPasteText(e.target.value)}
           rows={7}
-          placeholder="[00:12.35] Baris lirik pertama&#10;[00:16.80] Baris lirik kedua"
+          placeholder="[00:12.35] Baris lirik pertama&#10;[00:16.80] Baris lirik kedua&#10;&#10;Atau tempel teks polos baris per baris..."
           className="w-full rounded-2xl border border-[var(--border)] bg-[var(--surface-low)] p-3 text-xs text-[var(--ink)] focus:border-[#0E6370] dark:focus:border-[#38BDF8] focus:outline-none"
         />
 

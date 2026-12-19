@@ -1,11 +1,18 @@
 import { getTextIpv4, postJsonIpv4 } from './http-ipv4';
 
-interface CaptionTrackEntry {
+export interface CaptionTrackEntry {
   baseUrl?: string;
   languageCode?: string;
   kind?: string;
   vssId?: string;
   name?: { simpleText?: string; runs?: { text?: string }[] };
+}
+
+export interface YouTubePlayerPayload {
+  tracks: CaptionTrackEntry[];
+  title: string | null;
+  author: string | null;
+  shortDescription: string | null;
 }
 
 export interface YouTubeCaptionResult {
@@ -19,6 +26,27 @@ export interface YouTubeCaptionResult {
 
 const STAGE_NOISE_LINE_RE =
   /^(?:\[(?:music|musik|applause|tepuk\s*tangan|laughter|cheering|instrumental|singing|audio|♪+)\]|\((?:music|musik|applause|instrumental|♪+)\)|♪+|♫+|\s)+$/i;
+
+const DESC_EXPLICIT_LYRICS_HEADER_RE =
+  /^(?:[\[【(]?\s*(?:lyrics?|lirik(?:\s+lagu)?|full\s+lyrics?|official\s+lyrics?|letra|paroles|가사|歌詞)\s*[\]】):\-]*)$/i;
+
+const DESC_SECTION_TAG_RE =
+  /^[\[【(]\s*(?:intro|outro|verse|chorus|pre[-\s]?chorus|post[-\s]?chorus|bridge|reff?|hook|rap|interlude|part|bait|ending|drop|instrumental)(?:\s*\d+)?\s*[\]】)]$/i;
+
+const DESC_STOP_SECTION_RE =
+  /^(?:credits?|production\s*credits?|song\s*credits?|follow\s+(?:us|me)|connect\s+with|social\s*media|stream(?:ing)?(?:\s+now|\s+on)?|listen\s+(?:now|on|here)|download|available\s+on|find\s+us|subscribe|business\s+inquiries?|booking|management|licensing|contact|merch(?:andise)?|tour\s+dates?|about\s+the\s+(?:song|artist)|music\s+video\s+credits?|mv\s+credits?|staff)\s*[:\-]?$/i;
+
+const DESC_URL_RE = /(?:https?:\/\/|www\.|\b(?:bit\.ly|linktr\.ee|youtu\.be|spotify\.link|spoti\.fi|smarturl\.it|ffm\.to|lnk\.to)\b|[a-z0-9-]+\.(?:com|net|org|io|co|id|me)\/)/i;
+
+const DESC_CREDIT_LINE_RE =
+  /^(?:(?:lyrics?|lirik|composed|written|produced|co[-\s]?produced|arranged|mixed|mastered|recorded|engineered|directed|edited|vocal(?:s)?|guitar|bass|drums?|keys?|piano|synth|strings?|executive\s+producer|publisher|label|distributor|copyright|©|℗|music|vocals?|artwork|camera|lighting|colorist|stylist|hair|makeup|choreograph(?:y|er)|cast|starring|special\s+thanks|thanks\s+to|cinematograph(?:y|er)|dop|vfx|cgi|management|booking|contact|email|e-mail|ig|instagram|tiktok|twitter|facebook|fb|youtube|spotify|apple\s+music|itunes|deezer|tidal|joox|langit\s*musik|shazam|soundcloud|bandcamp)\s*(?:by|:|-|–|\/)\s*\S+)/i;
+
+const DESC_PROMO_LINE_RE =
+  /\b(?:subscribe|turn\s+on\s+notifications?|like\s+and\s+share|don'?t\s+forget\s+to\s+like|follow\s+(?:us|me|on)|stream\s+on|listen\s+on|download\s+(?:here|now|at)|all\s+rights\s+reserved|auto-generated\s+by\s+youtube|provided\s+to\s+youtube|released\s+on\s*[:\-]?\s*\d{4}|℗\s*\d{4}|©\s*\d{4}|cek\s+juga|dengarkan\s+di|unduh\s+di|jangan\s+lupa\s+subscribe|klik\s+tombol)\b/i;
+
+const DESC_CHAPTER_LINE_RE = /^\d{1,2}:\d{2}(?::\d{2})?\s+\S+/;
+
+const DESC_LETTER_RE = /[\p{L}\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF\u0E00-\u0E7F]/gu;
 
 function decodeEntities(raw: string): string {
   return raw
@@ -49,15 +77,14 @@ function cleanCaptionLine(raw: string): string {
 }
 
 function formatLrcTimestamp(timeSec: number): string {
-  const safe = Math.max(0, timeSec);
-  const mins = Math.floor(safe / 60);
-  const rem = safe - mins * 60;
-  const secs = Math.floor(rem);
-  const cs = Math.min(99, Math.floor((rem - secs) * 100));
+  const totalCs = Math.max(0, Math.round(timeSec * 100));
+  const mins = Math.floor(totalCs / 6000);
+  const secs = Math.floor((totalCs % 6000) / 100);
+  const cs = totalCs % 100;
   return `[${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${String(cs).padStart(2, '0')}]`;
 }
 
-function formatCueRowsToLrc(rows: Array<{ timeSec: number; text: string }>): {
+export function formatCueRowsToLrc(rows: Array<{ timeSec: number; text: string }>): {
   lrc: string;
   lineCount: number;
 } {
@@ -82,7 +109,7 @@ function formatCueRowsToLrc(rows: Array<{ timeSec: number; text: string }>): {
   };
 }
 
-function parseJson3Captions(body: string): Array<{ timeSec: number; text: string }> {
+export function parseJson3Captions(body: string): Array<{ timeSec: number; text: string }> {
   const parsed = JSON.parse(body) as {
     events?: Array<{ tStartMs?: number; segs?: Array<{ utf8?: string }> }>;
   };
@@ -105,7 +132,7 @@ function parseVttTimestamp(raw: string): number | null {
   return nums[0] * 60 + nums[1];
 }
 
-function parseVttOrSrtCaptions(body: string): Array<{ timeSec: number; text: string }> {
+export function parseVttOrSrtCaptions(body: string): Array<{ timeSec: number; text: string }> {
   const blocks = body.replace(/\r\n/g, '\n').split(/\n{2,}/);
   const rows: Array<{ timeSec: number; text: string }> = [];
 
@@ -125,7 +152,7 @@ function parseVttOrSrtCaptions(body: string): Array<{ timeSec: number; text: str
   return rows;
 }
 
-function parseXmlCaptions(body: string): Array<{ timeSec: number; text: string }> {
+export function parseXmlCaptions(body: string): Array<{ timeSec: number; text: string }> {
   const rows: Array<{ timeSec: number; text: string }> = [];
 
   const textTagRe = /<text\b[^>]*\bstart="([\d.]+)"[^>]*>([\s\S]*?)<\/text>/gi;
@@ -148,8 +175,143 @@ function parseXmlCaptions(body: string): Array<{ timeSec: number; text: string }
   return rows;
 }
 
-function pickBestCaptionTrack(tracks: CaptionTrackEntry[]): CaptionTrackEntry | null {
-  const valid = tracks.filter((t) => typeof t.baseUrl === 'string' && t.baseUrl.length > 0);
+function isDisallowedDescLine(line: string): boolean {
+  if (!line) return true;
+  if (DESC_URL_RE.test(line)) return true;
+  if (/\S+@\S+\.\S+/.test(line)) return true;
+  if (/^(?:#[^\s#]+\s*)+$/.test(line)) return true;
+  if ((line.match(/#[^\s#]+/g)?.length ?? 0) >= 2) return true;
+  if (/^(?:@[\w.-]+\s*)+$/.test(line)) return true;
+  if (DESC_CREDIT_LINE_RE.test(line)) return true;
+  if (DESC_PROMO_LINE_RE.test(line)) return true;
+  if (DESC_CHAPTER_LINE_RE.test(line)) return true;
+  if (/^[-_=*~•·|\\/]{3,}$/.test(line)) return true;
+  const letterCount = line.match(DESC_LETTER_RE)?.length ?? 0;
+  if (letterCount < 2) return true;
+  if (line.length > 140) return true;
+  return false;
+}
+
+function scoreLyricBlock(lines: string[], hasExplicitHeader: boolean): number {
+  const minLines = hasExplicitHeader ? 4 : 8;
+  if (lines.length < minLines) return -1;
+
+  const distinct = new Set(lines.map((l) => l.toLowerCase()));
+  if (distinct.size < Math.min(3, minLines)) return -1;
+
+  const totalLen = lines.reduce((sum, l) => sum + l.length, 0);
+  const avgLen = totalLen / lines.length;
+  if (avgLen < 6 || avgLen > 82) return -1;
+
+  const sentencePunctRatio =
+    lines.filter((l) => /[.!]\s*$/.test(l) && l.length > 55).length / lines.length;
+  if (!hasExplicitHeader && sentencePunctRatio > 0.5) return -1;
+
+  const duplicateRatio = 1 - distinct.size / lines.length;
+  if (duplicateRatio > 0.72) return -1;
+
+  let score = lines.length * 2 + (hasExplicitHeader ? 20 : 0);
+  if (avgLen >= 14 && avgLen <= 55) score += 8;
+  score += Math.min(12, distinct.size);
+  return score;
+}
+
+/**
+ * Heuristically extracts unsynced lyrics from a YouTube video description while
+ * rejecting promo links, credits, hashtags, chapters, and boilerplate prose.
+ */
+export function extractLyricsFromDescription(
+  description: string | null | undefined
+): string | null {
+  if (!description || description.trim().length < 40) return null;
+
+  const rawLines = description.replace(/\r\n/g, '\n').split('\n');
+
+  // Pass 1: Look for an explicit `Lyrics:` / `Lirik:` header and collect until credits/links stop it
+  const headerIdx = rawLines.findIndex((line) =>
+    DESC_EXPLICIT_LYRICS_HEADER_RE.test(line.trim())
+  );
+  if (headerIdx >= 0) {
+    const collected: string[] = [];
+    let consecutiveNoise = 0;
+    for (let i = headerIdx + 1; i < rawLines.length; i++) {
+      const trimmed = rawLines[i].trim();
+      if (!trimmed) {
+        consecutiveNoise = 0;
+        continue;
+      }
+      if (DESC_STOP_SECTION_RE.test(trimmed)) break;
+      if (DESC_SECTION_TAG_RE.test(trimmed)) continue;
+      if (isDisallowedDescLine(trimmed)) {
+        consecutiveNoise += 1;
+        if (consecutiveNoise >= 2 && collected.length >= 4) break;
+        if (DESC_URL_RE.test(trimmed) && collected.length >= 4) break;
+        continue;
+      }
+      consecutiveNoise = 0;
+      collected.push(trimmed);
+    }
+    if (scoreLyricBlock(collected, true) >= 0) {
+      return collected.join('\n');
+    }
+  }
+
+  // Pass 2: Find the highest-scoring contiguous non-promo block (tolerant of single blank stanza gaps)
+  let bestLines: string[] = [];
+  let bestScore = -1;
+  let current: string[] = [];
+  let sectionTagsSeen = 0;
+  let blankStreak = 0;
+
+  const flush = () => {
+    const score = scoreLyricBlock(current, sectionTagsSeen >= 2);
+    if (score > bestScore) {
+      bestScore = score;
+      bestLines = [...current];
+    }
+    current = [];
+    sectionTagsSeen = 0;
+  };
+
+  for (const raw of rawLines) {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      blankStreak += 1;
+      if (blankStreak >= 3) flush();
+      continue;
+    }
+    blankStreak = 0;
+
+    if (DESC_STOP_SECTION_RE.test(trimmed)) {
+      flush();
+      continue;
+    }
+    if (DESC_SECTION_TAG_RE.test(trimmed)) {
+      sectionTagsSeen += 1;
+      continue;
+    }
+    if (isDisallowedDescLine(trimmed)) {
+      flush();
+      continue;
+    }
+    current.push(trimmed);
+  }
+  flush();
+
+  return bestScore >= 0 && bestLines.length > 0 ? bestLines.join('\n') : null;
+}
+
+export function pickBestCaptionTrack(
+  tracks: CaptionTrackEntry[],
+  mode: 'all' | 'manual' | 'asr' = 'all'
+): CaptionTrackEntry | null {
+  const valid = tracks.filter((t) => {
+    if (typeof t.baseUrl !== 'string' || t.baseUrl.length === 0) return false;
+    const isAsr = t.kind === 'asr';
+    if (mode === 'manual' && isAsr) return false;
+    if (mode === 'asr' && !isAsr) return false;
+    return true;
+  });
   if (valid.length === 0) return null;
 
   const scored = valid.map((t, index) => {
@@ -203,47 +365,83 @@ function extractBalancedJsonArray(source: string, marker: string): string | null
   return null;
 }
 
-async function fetchPlayerCaptionTracks(
+function extractJsonStringField(source: string, fieldName: string): string | null {
+  const marker = `"${fieldName}":"`;
+  const idx = source.indexOf(marker);
+  if (idx < 0) return null;
+  let cursor = idx + marker.length;
+  let out = '"';
+  let escaped = false;
+  for (; cursor < source.length && cursor < idx + 25_000; cursor++) {
+    const ch = source[cursor];
+    out += ch;
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (ch === '\\') {
+      escaped = true;
+      continue;
+    }
+    if (ch === '"') {
+      try {
+        return JSON.parse(out) as string;
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Fetches YouTube watch metadata and InnerTube `/youtubei/v1/player` payload once
+ * so manual captions, description lyric extraction, and ASR fallback share one lookup.
+ */
+export async function fetchYouTubePlayerPayload(
   videoId: string,
-  deadlineMs: number
-): Promise<{
-  tracks: CaptionTrackEntry[];
-  title: string | null;
-  author: string | null;
-}> {
+  budgetMs = 3500
+): Promise<YouTubePlayerPayload> {
+  if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
+    return { tracks: [], title: null, author: null, shortDescription: null };
+  }
+
+  const deadlineMs = Date.now() + Math.max(400, budgetMs);
   let apiKey = '';
   let visitorData = '';
   let watchTracks: CaptionTrackEntry[] = [];
+  let watchDescription: string | null = null;
+  let watchTitle: string | null = null;
+  let watchAuthor: string | null = null;
 
-  const watchBudget = Math.max(250, Math.min(900, deadlineMs - Date.now()));
-  if (watchBudget <= 250) {
-    return { tracks: [], title: null, author: null };
-  }
-
-  // Step A: Fetch watch page HTML once to obtain live INNERTUBE_API_KEY and VISITOR_DATA
-  try {
-    const { status, body } = await getTextIpv4(
-      `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}&hl=en`,
-      {
-        timeoutMs: watchBudget,
-        headers: { 'Accept-Language': 'en-US,en;q=0.9' },
+  const watchBudget = Math.max(300, Math.min(1600, deadlineMs - Date.now()));
+  if (watchBudget > 250) {
+    try {
+      const { status, body } = await getTextIpv4(
+        `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}&hl=en`,
+        {
+          timeoutMs: watchBudget,
+          headers: { 'Accept-Language': 'en-US,en;q=0.9' },
+        }
+      );
+      if (status >= 200 && status < 300) {
+        apiKey = body.match(/"INNERTUBE_API_KEY":"([^"]+)"/)?.[1] ?? '';
+        visitorData = body.match(/"VISITOR_DATA":"([^"]+)"/)?.[1] ?? '';
+        const rawArr = extractBalancedJsonArray(body, '"captionTracks":');
+        if (rawArr) {
+          const parsed = JSON.parse(rawArr) as CaptionTrackEntry[];
+          if (Array.isArray(parsed)) watchTracks = parsed;
+        }
+        watchDescription = extractJsonStringField(body, 'shortDescription');
+        watchTitle = extractJsonStringField(body, 'title');
+        watchAuthor = extractJsonStringField(body, 'author');
       }
-    );
-    if (status >= 200 && status < 300) {
-      apiKey = body.match(/"INNERTUBE_API_KEY":"([^"]+)"/)?.[1] ?? '';
-      visitorData = body.match(/"VISITOR_DATA":"([^"]+)"/)?.[1] ?? '';
-      const rawArr = extractBalancedJsonArray(body, '"captionTracks":');
-      if (rawArr) {
-        const parsed = JSON.parse(rawArr) as CaptionTrackEntry[];
-        if (Array.isArray(parsed)) watchTracks = parsed;
-      }
+    } catch {
+      // Ignore watch page fetch failure
     }
-  } catch {
-    // Ignore watch page fetch failure
   }
 
-  // Step B: ANDROID / ANDROID_VR InnerTube player with apiKey + visitorData returns non-PoT timedtext URLs
-  if (apiKey && Date.now() < deadlineMs - 200) {
+  if (apiKey && Date.now() < deadlineMs - 250) {
     const mobileClients = [
       {
         clientName: 'ANDROID',
@@ -260,7 +458,7 @@ async function fetchPlayerCaptionTracks(
 
     for (const cfg of mobileClients) {
       const rem = deadlineMs - Date.now();
-      if (rem < 200) break;
+      if (rem < 250) break;
       try {
         const { status, body } = await postJsonIpv4(
           `https://www.youtube.com/youtubei/v1/player?key=${encodeURIComponent(
@@ -280,7 +478,7 @@ async function fetchPlayerCaptionTracks(
             },
           },
           {
-            timeoutMs: Math.min(800, rem),
+            timeoutMs: Math.min(1500, rem),
             headers: {
               'User-Agent': cfg.ua,
               ...(visitorData ? { 'X-Goog-Visitor-Id': visitorData } : {}),
@@ -290,7 +488,7 @@ async function fetchPlayerCaptionTracks(
 
         if (status >= 200 && status < 300) {
           const json = JSON.parse(body) as {
-            videoDetails?: { title?: string; author?: string };
+            videoDetails?: { title?: string; author?: string; shortDescription?: string };
             captions?: {
               playerCaptionsTracklistRenderer?: {
                 captionTracks?: CaptionTrackEntry[];
@@ -299,11 +497,15 @@ async function fetchPlayerCaptionTracks(
           };
           const tracks =
             json?.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? [];
-          if (tracks.length > 0) {
+          const shortDescription = json.videoDetails?.shortDescription ?? watchDescription;
+          const title = json.videoDetails?.title ?? watchTitle;
+          const author = json.videoDetails?.author ?? watchAuthor;
+          if (tracks.length > 0 || shortDescription) {
             return {
-              tracks,
-              title: json.videoDetails?.title ?? null,
-              author: json.videoDetails?.author ?? null,
+              tracks: tracks.length > 0 ? tracks : watchTracks,
+              title,
+              author,
+              shortDescription,
             };
           }
         }
@@ -313,24 +515,27 @@ async function fetchPlayerCaptionTracks(
     }
   }
 
-  return { tracks: watchTracks, title: null, author: null };
+  return {
+    tracks: watchTracks,
+    title: watchTitle,
+    author: watchAuthor,
+    shortDescription: watchDescription,
+  };
 }
 
 /**
- * Fetches public YouTube captions (manual subtitles or auto-generated ASR) and
- * formats them directly into timestamped `[mm:ss.xx]` LRC lines within a bounded timeout budget.
+ * Fetches cues from a selected YouTube caption track (`manual` strictly rejects `kind === 'asr'`;
+ * `asr` selects only auto-generated tracks) and converts them into timestamped `[mm:ss.xx]` LRC.
  */
-export async function fetchYouTubeCaptionsAsLrc(
-  videoId: string,
-  budgetMs = 1500
+export async function fetchCaptionTrackAsLrc(
+  payload: YouTubePlayerPayload,
+  mode: 'all' | 'manual' | 'asr',
+  budgetMs = 3000
 ): Promise<YouTubeCaptionResult | null> {
-  if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return null;
-
-  const deadlineMs = Date.now() + Math.max(400, budgetMs);
-  const { tracks, title, author } = await fetchPlayerCaptionTracks(videoId, deadlineMs);
-  const bestTrack = pickBestCaptionTrack(tracks);
+  const bestTrack = pickBestCaptionTrack(payload.tracks, mode);
   if (!bestTrack?.baseUrl) return null;
 
+  const deadlineMs = Date.now() + Math.max(400, budgetMs);
   const base = bestTrack.baseUrl.replace(/\\u0026/g, '&');
   const candidateUrls: Array<{ url: string; format: 'json3' | 'vtt' | 'xml' }> = [];
 
@@ -351,10 +556,10 @@ export async function fetchYouTubeCaptionsAsLrc(
 
   for (const target of candidateUrls) {
     const rem = deadlineMs - Date.now();
-    if (rem < 150) break;
+    if (rem < 200) break;
     try {
       const { status, body } = await getTextIpv4(target.url, {
-        timeoutMs: Math.min(750, rem),
+        timeoutMs: Math.min(1400, rem),
       });
       if (status < 200 || status >= 300 || !body.trim()) continue;
 
@@ -372,8 +577,8 @@ export async function fetchYouTubeCaptionsAsLrc(
         return {
           lrc: formatted.lrc,
           languageCode: bestTrack.languageCode ?? 'unknown',
-          title,
-          author,
+          title: payload.title,
+          author: payload.author,
           isAutoGenerated: bestTrack.kind === 'asr',
           lineCount: formatted.lineCount,
         };
@@ -384,4 +589,17 @@ export async function fetchYouTubeCaptionsAsLrc(
   }
 
   return null;
+}
+
+/**
+ * Convenience wrapper fetching any public YouTube caption track (manual preferred, ASR fallback).
+ */
+export async function fetchYouTubeCaptionsAsLrc(
+  videoId: string,
+  budgetMs = 3500
+): Promise<YouTubeCaptionResult | null> {
+  const payload = await fetchYouTubePlayerPayload(videoId, Math.round(budgetMs * 0.6));
+  const manual = await fetchCaptionTrackAsLrc(payload, 'manual', Math.round(budgetMs * 0.4));
+  if (manual) return manual;
+  return fetchCaptionTrackAsLrc(payload, 'asr', Math.round(budgetMs * 0.4));
 }

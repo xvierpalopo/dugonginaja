@@ -22,6 +22,18 @@ export type ReadingStyle = 'santai' | 'rapi';
 
 export type TargetScript = 'id' | 'ko' | 'ja' | 'en' | 'romaji';
 
+export type TranslateTargetLang = 'id' | 'en';
+
+export type LyricSourceId =
+  | 'lrclib'
+  | 'youtube-manual'
+  | 'netease'
+  | 'youtube-description'
+  | 'youtube-asr'
+  | 'lyrics-ovh'
+  | 'manual'
+  | 'demo';
+
 export type AppMode = 'dokumen' | 'teleprompter' | 'karaoke';
 
 export type KaraokeSyncSource = 'timer' | 'audio' | 'youtube' | 'spotify' | 'spotify_companion';
@@ -104,8 +116,9 @@ export interface LrclibTrack {
   instrumental: boolean;
   syncedLyrics: string | null;
   plainLyrics: string | null;
+  source?: LyricSourceId;
   sourceLabel?: string;
-  sourceTier?: 1 | 2 | 3;
+  sourceTier?: 1 | 2 | 3 | 4 | 5;
   titleSimilarity?: number;
 }
 

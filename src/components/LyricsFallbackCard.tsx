@@ -91,7 +91,7 @@ export function LyricsFallbackCard({
         }`}
       >
         <FileText size={14} />
-        <span>Tempel Lirik Manual</span>
+        <span>Tempel Lirik Sendiri</span>
       </button>
     </div>
   );

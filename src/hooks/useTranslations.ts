@@ -1,0 +1,164 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useOnlineStatus } from '@/hooks/useOnlineStatus';
+import type { TranslateResponse } from '@/lib/translate/provider';
+import type { TranslateTargetLang } from '@/lib/types';
+
+export interface TranslationsState {
+  translations: string[];
+  status: 'idle' | 'loading' | 'ready' | 'fallback';
+  error: string | null;
+}
+
+const CLIENT_CACHE_LIMIT = 500;
+const CHUNK_SIZE = 40;
+const clientCache = new Map<string, string>();
+
+function cacheKey(sourceLang: string, targetLang: TranslateTargetLang, text: string): string {
+  return `${sourceLang}:${targetLang}:${text.trim()}`;
+}
+
+function cacheSet(key: string, value: string): void {
+  if (clientCache.has(key)) clientCache.delete(key);
+  else if (clientCache.size >= CLIENT_CACHE_LIMIT) {
+    const first = clientCache.keys().next().value;
+    if (first !== undefined) clientCache.delete(first);
+  }
+  clientCache.set(key, value);
+}
+
+/**
+ * Fetches line-by-line translations via `/api/translate` when enabled, with client LRU caching,
+ * abort safety, and quiet offline/error fallback so phonetics always stay unobstructed.
+ */
+export function useTranslations(
+  enabled: boolean,
+  lines: string[],
+  sourceLang: string,
+  targetLang: TranslateTargetLang
+): TranslationsState {
+  const isOnline = useOnlineStatus();
+  const [state, setState] = useState<TranslationsState>({
+    translations: [],
+    status: 'idle',
+    error: null,
+  });
+  const reqSeqRef = useRef(0);
+
+  // Content key prevents spurious re-fetches when parent creates new arrays with identical lines
+  const contentKey = useMemo(() => lines.join('\u0001'), [lines]);
+
+  useEffect(() => {
+    const seq = ++reqSeqRef.current;
+    if (!enabled) {
+      setState({ translations: [], status: 'idle', error: null });
+      return;
+    }
+
+    const currentLines = contentKey ? contentKey.split('\u0001') : [];
+    if (currentLines.length === 0 || currentLines.every((l) => !l.trim())) {
+      setState({ translations: [], status: 'idle', error: null });
+      return;
+    }
+
+    const out = new Array<string>(currentLines.length).fill('');
+    const missingIdx: number[] = [];
+    const missingTexts: string[] = [];
+
+    for (let i = 0; i < currentLines.length; i++) {
+      const trimmed = currentLines[i].trim();
+      if (!trimmed) continue;
+      const hit = clientCache.get(cacheKey(sourceLang, targetLang, trimmed));
+      if (hit !== undefined) {
+        out[i] = hit;
+      } else {
+        missingIdx.push(i);
+        missingTexts.push(trimmed);
+      }
+    }
+
+    if (missingTexts.length === 0) {
+      setState({ translations: out, status: 'ready', error: null });
+      return;
+    }
+
+    if (!isOnline) {
+      setState({
+        translations: out,
+        status: 'fallback',
+        error: 'Sedang offline — arti belum dapat dimuat.',
+      });
+      return;
+    }
+
+    const controller = new AbortController();
+    setState({ translations: out, status: 'loading', error: null });
+
+    const run = async () => {
+      let hadFallback = false;
+      let fallbackMessage: string | null = null;
+      const updated = [...out];
+
+      for (let start = 0; start < missingTexts.length; start += CHUNK_SIZE) {
+        if (controller.signal.aborted || seq !== reqSeqRef.current) return;
+        const sliceTexts = missingTexts.slice(start, start + CHUNK_SIZE);
+        const sliceIdx = missingIdx.slice(start, start + CHUNK_SIZE);
+
+        try {
+          const res = await fetch('/api/translate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              texts: sliceTexts,
+              sourceLang,
+              targetLang,
+            }),
+            signal: controller.signal,
+          });
+          if (!res.ok) {
+            hadFallback = true;
+            fallbackMessage = 'Layanan arti sedang sibuk.';
+            continue;
+          }
+          const data = (await res.json()) as TranslateResponse;
+          if (data.fallback) {
+            hadFallback = true;
+            fallbackMessage = 'Arti belum tersedia sementara.';
+          }
+          if (Array.isArray(data.translations)) {
+            for (let j = 0; j < sliceIdx.length; j++) {
+              const val = typeof data.translations[j] === 'string' ? data.translations[j] : '';
+              if (val) {
+                updated[sliceIdx[j]] = val;
+                cacheSet(cacheKey(sourceLang, targetLang, sliceTexts[j]), val);
+              }
+            }
+          }
+        } catch (err) {
+          if (err instanceof Error && err.name === 'AbortError') return;
+          hadFallback = true;
+          fallbackMessage = 'Arti belum tersedia sementara.';
+        }
+      }
+
+      if (seq !== reqSeqRef.current) return;
+      setState({
+        translations: updated,
+        status: hadFallback ? 'fallback' : 'ready',
+        error: fallbackMessage,
+      });
+    };
+
+    const timer = setTimeout(() => {
+      void run();
+    }, 220);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [enabled, contentKey, sourceLang, targetLang, isOnline]);
+
+  return state;
+}

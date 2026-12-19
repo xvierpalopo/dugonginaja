@@ -30,10 +30,17 @@ import {
   TARGET_SCRIPT_STORAGE_KEY,
   isValidTargetScript,
 } from '@/lib/languages';
-import type { ReadingStyle, SourceLanguageSelection, TargetScript } from '@/lib/types';
+import type {
+  ReadingStyle,
+  SourceLanguageSelection,
+  TargetScript,
+  TranslateTargetLang,
+} from '@/lib/types';
 
 const THEME_STORAGE_KEY = 'dugongin-theme';
 const PARTICLES_STORAGE_KEY = 'dugongin-particles-enabled';
+const SHOW_TRANSLATION_STORAGE_KEY = 'dugongin-show-translation';
+const TRANSLATION_LANG_STORAGE_KEY = 'dugongin-translation-lang';
 
 type Theme = 'light' | 'dark';
 type HistoryEntryInput = Parameters<typeof saveHistoryEntry>[0];
@@ -53,6 +60,11 @@ export interface PreferencesContextValue {
   convertEnglishInMixed: boolean;
   setConvertEnglishInMixed: (next: boolean) => void;
   toggleConvertEnglishInMixed: () => void;
+  showTranslation: boolean;
+  setShowTranslation: (next: boolean) => void;
+  toggleShowTranslation: () => void;
+  translationTargetLang: TranslateTargetLang;
+  setTranslationTargetLang: (next: TranslateTargetLang) => void;
   selectedLang: SourceLanguageSelection;
   setSelectedLang: (next: SourceLanguageSelection) => void;
 
@@ -87,6 +99,9 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const [targetScript, setTargetScript] = useState<TargetScript>(DEFAULT_TARGET_SCRIPT);
   const [protectEntities, setProtectEntities] = useState<boolean>(true);
   const [convertEnglishInMixed, setConvertEnglishInMixed] = useState<boolean>(true);
+  const [showTranslation, setShowTranslationState] = useState<boolean>(false);
+  const [translationTargetLang, setTranslationTargetLangState] =
+    useState<TranslateTargetLang>('id');
   const [particlesEnabled, setParticlesEnabled] = useState<boolean>(true);
   const [customDict, setCustomDict] = useState<CustomDictMap>({});
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
@@ -112,6 +127,18 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
         localStorage.getItem('dugongin-target-script');
       if (isValidTargetScript(savedScript)) {
         setTargetScript(savedScript);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+
+    try {
+      if (localStorage.getItem(SHOW_TRANSLATION_STORAGE_KEY) === '1') {
+        setShowTranslationState(true);
+      }
+      const savedTransLang = localStorage.getItem(TRANSLATION_LANG_STORAGE_KEY);
+      if (savedTransLang === 'id' || savedTransLang === 'en') {
+        setTranslationTargetLangState(savedTransLang);
       }
     } catch {
       // Ignore storage errors
@@ -163,6 +190,36 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     []
   );
 
+  const setShowTranslation = useCallback((next: boolean) => {
+    setShowTranslationState(next);
+    try {
+      localStorage.setItem(SHOW_TRANSLATION_STORAGE_KEY, next ? '1' : '0');
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const toggleShowTranslation = useCallback(() => {
+    setShowTranslationState((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SHOW_TRANSLATION_STORAGE_KEY, next ? '1' : '0');
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  const setTranslationTargetLang = useCallback((next: TranslateTargetLang) => {
+    setTranslationTargetLangState(next);
+    try {
+      localStorage.setItem(TRANSLATION_LANG_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
   const saveCustomWord = useCallback((sourceText: string, customReading: string) => {
     setCustomDict(saveCustomDictEntry(sourceText, customReading));
   }, []);
@@ -202,6 +259,11 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       convertEnglishInMixed,
       setConvertEnglishInMixed,
       toggleConvertEnglishInMixed,
+      showTranslation,
+      setShowTranslation,
+      toggleShowTranslation,
+      translationTargetLang,
+      setTranslationTargetLang,
       selectedLang,
       setSelectedLang,
       customDict,
@@ -229,6 +291,11 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       toggleProtectEntities,
       convertEnglishInMixed,
       toggleConvertEnglishInMixed,
+      showTranslation,
+      setShowTranslation,
+      toggleShowTranslation,
+      translationTargetLang,
+      setTranslationTargetLang,
       selectedLang,
       customDict,
       saveCustomWord,

@@ -10,7 +10,13 @@ import {
 } from '@/lib/lyrics/sanitize-title';
 import { cleanAuthorName } from '@/lib/lyrics/youtube-title';
 import { getTextIpv4 } from '@/lib/server/http-ipv4';
-import { fetchYouTubeCaptionsAsLrc } from '@/lib/server/youtube-captions';
+import { fetchNetEaseLyrics } from '@/lib/server/netease-lyrics';
+import {
+  extractLyricsFromDescription,
+  fetchCaptionTrackAsLrc,
+  fetchYouTubePlayerPayload,
+  type YouTubePlayerPayload,
+} from '@/lib/server/youtube-captions';
 import type { LrclibTrack } from '@/lib/types';
 
 interface RawLrclibRecord {
@@ -30,6 +36,8 @@ const LRCLIB_HEADERS = {
   Accept: 'application/json',
 };
 
+const TIER_TIMEOUT_MS = 3500;
+
 function mapRawLrclib(item: RawLrclibRecord): LrclibTrack {
   return {
     id: Number(item.id),
@@ -40,11 +48,13 @@ function mapRawLrclib(item: RawLrclibRecord): LrclibTrack {
     instrumental: Boolean(item.instrumental),
     syncedLyrics: item.syncedLyrics ?? null,
     plainLyrics: item.plainLyrics ?? null,
+    source: 'lrclib',
+    sourceLabel: 'LRCLIB',
   };
 }
 
-function hashVideoIdToNegativeId(videoId: string): number {
-  let h = 2166136261;
+function hashVideoIdToNegativeId(videoId: string, salt = 0): number {
+  let h = 2166136261 ^ salt;
   for (let i = 0; i < videoId.length; i++) {
     h ^= videoId.charCodeAt(i);
     h = Math.imul(h, 16777619);
@@ -54,9 +64,9 @@ function hashVideoIdToNegativeId(videoId: string): number {
 
 async function fetchLrclibJson(
   url: string,
-  timeoutMs = 1100
+  timeoutMs = TIER_TIMEOUT_MS
 ): Promise<RawLrclibRecord[] | RawLrclibRecord | null> {
-  if (timeoutMs < 150) return null;
+  if (timeoutMs < 200) return null;
   try {
     const { status, body } = await getTextIpv4(url, {
       timeoutMs,
@@ -93,8 +103,6 @@ function computeCombinedOrTitleSimilarity(
     return direct;
   }
 
-  // If the caller passed an unsplit string (e.g. "Why Don't We 8 Letters"),
-  // strip a matching candidate artist token before scoring title similarity.
   const normQuery = normalizeComparableText(cleanedTitle);
   const normArtist = normalizeComparableText(cleanAuthorName(candidateArtistName));
   if (normArtist && normQuery.includes(normArtist)) {
@@ -117,8 +125,12 @@ export async function GET(request: Request) {
     ? targetDurationRaw
     : 0;
 
-  const fallbackSplit = rawQuery ? extractCleanArtistAndTitle(rawQuery, rawArtistParam) : { cleanArtist: '', cleanTitle: '' };
-  const titleSplit = rawTitleParam ? extractCleanArtistAndTitle(rawTitleParam, rawArtistParam) : null;
+  const fallbackSplit = rawQuery
+    ? extractCleanArtistAndTitle(rawQuery, rawArtistParam)
+    : { cleanArtist: '', cleanTitle: '' };
+  const titleSplit = rawTitleParam
+    ? extractCleanArtistAndTitle(rawTitleParam, rawArtistParam)
+    : null;
   const cleanedTitle =
     titleSplit?.cleanTitle ||
     sanitizeMusicTitle(rawTitleParam) ||
@@ -142,17 +154,16 @@ export async function GET(request: Request) {
     );
   }
 
-  // Phones get a longer budget (client waits longer too, see lyricWaitMs); desktop stays at 2.45s total
   const isMobile =
     searchParams.get('mobile') === '1' ||
     /Android|iPhone|iPad|iPod|Mobile/i.test(request.headers.get('user-agent') ?? '');
-  const deadlineMs = Date.now() + (isMobile ? 6200 : 2450);
+  const deadlineMs = Date.now() + (isMobile ? 13000 : 10500);
   const remainingMs = () => Math.max(0, deadlineMs - Date.now());
   const plainBackups: LrclibTrack[] = [];
 
-  // TIER 1: Strict LRCLIB Lookup (sanitized artist + sanitized title, max 1200ms; 3500ms on mobile)
-  if (cleanedArtist && cleanedTitle && remainingMs() >= 250) {
-    const t1Budget = Math.min(isMobile ? 3500 : 1200, remainingMs());
+  // TIER 1A: Strict LRCLIB Lookup (sanitized artist + title, synced LRC)
+  if (cleanedArtist && cleanedTitle && remainingMs() >= 300) {
+    const t1Budget = Math.min(TIER_TIMEOUT_MS, remainingMs());
     const strictGetUrl = `https://lrclib.net/api/get?artist_name=${encodeURIComponent(
       cleanedArtist
     )}&track_name=${encodeURIComponent(cleanedTitle)}`;
@@ -178,6 +189,7 @@ export async function GET(request: Request) {
       })
       .map((t) => ({
         ...t,
+        source: 'lrclib' as const,
         sourceLabel: 'LRCLIB',
         sourceTier: 1 as const,
         titleSimilarity: computeTitleSimilarity(cleanedTitle, t.trackName),
@@ -193,6 +205,7 @@ export async function GET(request: Request) {
       });
       return NextResponse.json({
         tier: 1,
+        source: 'lrclib',
         sourceLabel: 'LRCLIB',
         cleanedTitle,
         cleanedArtist,
@@ -203,9 +216,9 @@ export async function GET(request: Request) {
     plainBackups.push(...tier1Tracks);
   }
 
-  // TIER 2: Title-Dominant Fuzzy Search (Ignore Artist Lock, max 1000ms)
-  if (cleanedTitle && remainingMs() >= 200) {
-    const t2Budget = Math.min(1000, remainingMs());
+  // TIER 1B: LRCLIB Fuzzy Title-Dominant Search (clean title, synced LRC)
+  if (cleanedTitle && remainingMs() >= 300) {
+    const fuzzyBudget = Math.min(3000, remainingMs());
     const fuzzyUrls = [`https://lrclib.net/api/search?q=${encodeURIComponent(cleanedTitle)}`];
     const combinedArtistTitle = cleanedArtist ? `${cleanedArtist} ${cleanedTitle}`.trim() : '';
     if (combinedArtistTitle && combinedArtistTitle.toLowerCase() !== cleanedTitle.toLowerCase()) {
@@ -221,7 +234,7 @@ export async function GET(request: Request) {
       }
     }
 
-    const batchResults = await Promise.all(fuzzyUrls.map((u) => fetchLrclibJson(u, t2Budget)));
+    const batchResults = await Promise.all(fuzzyUrls.map((u) => fetchLrclibJson(u, fuzzyBudget)));
     const combinedRaw: RawLrclibRecord[] = [];
     for (const res of batchResults) {
       if (Array.isArray(res)) combinedRaw.push(...res);
@@ -260,98 +273,218 @@ export async function GET(request: Request) {
       const aSynced = hasSyncedLrcTimestamps(a.track.syncedLyrics) ? 1 : 0;
       const bSynced = hasSyncedLrcTimestamps(b.track.syncedLyrics) ? 1 : 0;
       if (aSynced !== bSynced) return bSynced - aSynced;
-
-      if (a.artistMatched !== b.artistMatched) {
-        return a.artistMatched ? -1 : 1;
-      }
-
-      if (Math.abs(b.titleSim - a.titleSim) > 0.03) {
-        return b.titleSim - a.titleSim;
-      }
-      if (a.durDiff !== null && b.durDiff !== null) {
-        return a.durDiff - b.durDiff;
-      }
+      if (a.artistMatched !== b.artistMatched) return a.artistMatched ? -1 : 1;
+      if (Math.abs(b.titleSim - a.titleSim) > 0.03) return b.titleSim - a.titleSim;
+      if (a.durDiff !== null && b.durDiff !== null) return a.durDiff - b.durDiff;
       return b.titleSim - a.titleSim;
     });
 
-    const tier2Tracks: LrclibTrack[] = candidates.map(({ track, titleSim }) => ({
+    const fuzzyTracks: LrclibTrack[] = candidates.map(({ track, titleSim }) => ({
       ...track,
+      source: 'lrclib',
       sourceLabel: 'LRCLIB',
-      sourceTier: 2,
+      sourceTier: 1,
       titleSimilarity: Number(titleSim.toFixed(3)),
     }));
 
-    const tier2Synced = tier2Tracks.filter((t) => hasSyncedLrcTimestamps(t.syncedLyrics));
-    if (tier2Synced.length > 0) {
+    const fuzzySynced = fuzzyTracks.filter((t) => hasSyncedLrcTimestamps(t.syncedLyrics));
+    if (fuzzySynced.length > 0) {
       return NextResponse.json({
-        tier: 2,
+        tier: 1,
+        source: 'lrclib',
         sourceLabel: 'LRCLIB',
         cleanedTitle,
         cleanedArtist,
-        tracks: tier2Synced,
+        tracks: fuzzySynced,
       });
     }
 
-    plainBackups.push(...tier2Tracks);
+    plainBackups.push(...fuzzyTracks);
   }
 
-  // TIER 3: YouTube Auto-Subtitle / TimedText Extractor (Universal Fallback)
-  if (validVideoId && remainingMs() >= 250) {
-    const caption = await fetchYouTubeCaptionsAsLrc(validVideoId, remainingMs());
-    if (caption && caption.lrc) {
-      const captionTitle =
-        cleanedTitle || sanitizeMusicTitle(caption.title ?? '') || caption.title || 'Lirik Video';
-      const captionArtist =
-        cleanedArtist || cleanAuthorName(caption.author ?? '') || 'YouTube Captions';
-      const captionTrack: LrclibTrack = {
-        id: hashVideoIdToNegativeId(validVideoId),
-        trackName: captionTitle,
-        artistName: captionArtist,
-        albumName: caption.isAutoGenerated ? 'Auto Subtitles' : 'Subtitles',
-        duration: targetDuration > 0 ? targetDuration : null,
-        instrumental: false,
-        syncedLyrics: caption.lrc,
-        plainLyrics: null,
-        sourceLabel: 'YouTube Captions',
-        sourceTier: 3,
-        titleSimilarity: 1,
-      };
+  // Fetch InnerTube player payload once so Tiers 2, 4, and 5 share a single upstream call
+  let playerPayload: YouTubePlayerPayload | null = null;
+  const ensurePlayerPayload = async (): Promise<YouTubePlayerPayload | null> => {
+    if (!validVideoId) return null;
+    if (playerPayload) return playerPayload;
+    if (remainingMs() < 350) return null;
+    playerPayload = await fetchYouTubePlayerPayload(
+      validVideoId,
+      Math.min(TIER_TIMEOUT_MS, remainingMs())
+    );
+    return playerPayload;
+  };
 
-      const dedupedBackups = dedupeTracks(plainBackups);
+  // TIER 2: YouTube Manual Captions (non-ASR strictly; converts cues to synced LRC)
+  if (validVideoId && remainingMs() >= 400) {
+    const payload = await ensurePlayerPayload();
+    if (payload && remainingMs() >= 300) {
+      const manualCaption = await fetchCaptionTrackAsLrc(
+        payload,
+        'manual',
+        Math.min(3000, remainingMs())
+      );
+      if (manualCaption?.lrc) {
+        const captionTitle =
+          cleanedTitle ||
+          sanitizeMusicTitle(manualCaption.title ?? '') ||
+          manualCaption.title ||
+          'Lirik Video';
+        const captionArtist =
+          cleanedArtist || cleanAuthorName(manualCaption.author ?? '') || 'YouTube Captions';
+        const track: LrclibTrack = {
+          id: hashVideoIdToNegativeId(validVideoId, 2),
+          trackName: captionTitle,
+          artistName: captionArtist,
+          albumName: 'Subtitles',
+          duration: targetDuration > 0 ? targetDuration : null,
+          instrumental: false,
+          syncedLyrics: manualCaption.lrc,
+          plainLyrics: null,
+          source: 'youtube-manual',
+          sourceLabel: 'YouTube Captions',
+          sourceTier: 2,
+          titleSimilarity: 1,
+        };
+        return NextResponse.json({
+          tier: 2,
+          source: 'youtube-manual',
+          sourceLabel: 'YouTube Captions',
+          cleanedTitle: captionTitle,
+          tracks: [track, ...dedupeTracks(plainBackups)],
+        });
+      }
+    }
+  }
+
+  // TIER 3: NetEase Cloud Music (synced LRC, strong coverage for Asian / K-Pop / J-Pop / anime tracks)
+  if (cleanedTitle && remainingMs() >= 450) {
+    const netease = await fetchNetEaseLyrics(
+      cleanedTitle,
+      cleanedArtist,
+      targetDuration,
+      Math.min(TIER_TIMEOUT_MS, remainingMs())
+    );
+    if (netease?.isSynced) {
       return NextResponse.json({
         tier: 3,
-        sourceLabel: 'YouTube Captions',
-        cleanedTitle: captionTitle,
-        tracks: [captionTrack, ...dedupedBackups],
+        source: 'netease',
+        sourceLabel: 'NetEase Cloud Music',
+        cleanedTitle,
+        cleanedArtist,
+        tracks: [netease.track, ...dedupeTracks(plainBackups)],
       });
+    }
+    if (netease?.track) {
+      plainBackups.push(netease.track);
     }
   }
 
-  // Plain Lyrics Emergency Fallback (LRCLIB plain -> lyrics.ovh)
+  // TIER 4A: Curated plain backups from LRCLIB / NetEase (preferred over scraped descriptions)
   const dedupedPlain = dedupeTracks(plainBackups);
   if (dedupedPlain.length > 0) {
+    const top = dedupedPlain[0];
     return NextResponse.json({
-      tier: 2,
-      sourceLabel: 'LRCLIB',
+      tier: top.source === 'netease' ? 3 : 1,
+      source: top.source ?? 'lrclib',
+      sourceLabel: top.sourceLabel ?? 'LRCLIB',
       cleanedTitle,
       tracks: dedupedPlain,
     });
   }
 
-  if (cleanedArtist && cleanedTitle && remainingMs() >= 250) {
+  // TIER 4B: YouTube Video Description heuristic (unsynced plain lyrics from reused player payload)
+  if (validVideoId) {
+    const payload = await ensurePlayerPayload();
+    const descLyrics = extractLyricsFromDescription(payload?.shortDescription);
+    if (descLyrics) {
+      const descTitle =
+        cleanedTitle || sanitizeMusicTitle(payload?.title ?? '') || payload?.title || 'Lirik Video';
+      const descArtist =
+        cleanedArtist || cleanAuthorName(payload?.author ?? '') || 'Deskripsi YouTube';
+      const descTrack: LrclibTrack = {
+        id: hashVideoIdToNegativeId(validVideoId, 4),
+        trackName: descTitle,
+        artistName: descArtist,
+        albumName: 'Deskripsi Video',
+        duration: targetDuration > 0 ? targetDuration : null,
+        instrumental: false,
+        syncedLyrics: null,
+        plainLyrics: descLyrics,
+        source: 'youtube-description',
+        sourceLabel: 'Deskripsi YouTube',
+        sourceTier: 4,
+        titleSimilarity: 1,
+      };
+      return NextResponse.json({
+        tier: 4,
+        source: 'youtube-description',
+        sourceLabel: 'Deskripsi YouTube',
+        cleanedTitle: descTitle,
+        tracks: [descTrack],
+      });
+    }
+  }
+
+  // TIER 5: YouTube Auto-Captions (ASR) as last safety net with explicit low-accuracy flag
+  if (validVideoId && remainingMs() >= 350) {
+    const payload = await ensurePlayerPayload();
+    if (payload) {
+      const asrCaption = await fetchCaptionTrackAsLrc(
+        payload,
+        'asr',
+        Math.min(3000, remainingMs())
+      );
+      if (asrCaption?.lrc) {
+        const captionTitle =
+          cleanedTitle ||
+          sanitizeMusicTitle(asrCaption.title ?? '') ||
+          asrCaption.title ||
+          'Lirik Video';
+        const captionArtist =
+          cleanedArtist || cleanAuthorName(asrCaption.author ?? '') || 'YouTube Auto-Captions';
+        const asrTrack: LrclibTrack = {
+          id: hashVideoIdToNegativeId(validVideoId, 5),
+          trackName: captionTitle,
+          artistName: captionArtist,
+          albumName: 'Auto Subtitles',
+          duration: targetDuration > 0 ? targetDuration : null,
+          instrumental: false,
+          syncedLyrics: asrCaption.lrc,
+          plainLyrics: null,
+          source: 'youtube-asr',
+          sourceLabel: 'YouTube Auto-Captions',
+          sourceTier: 5,
+          titleSimilarity: 1,
+        };
+        return NextResponse.json({
+          tier: 5,
+          source: 'youtube-asr',
+          sourceLabel: 'YouTube Auto-Captions',
+          isAutoGenerated: true,
+          cleanedTitle: captionTitle,
+          tracks: [asrTrack],
+        });
+      }
+    }
+  }
+
+  // Emergency plain lyrics fallback (lyrics.ovh)
+  if (cleanedArtist && cleanedTitle && remainingMs() >= 300) {
     const ovhUrl = `https://api.lyrics.ovh/v1/${encodeURIComponent(
       cleanedArtist
     )}/${encodeURIComponent(cleanedTitle)}`;
     try {
       const { status, body } = await getTextIpv4(ovhUrl, {
-        timeoutMs: Math.min(600, remainingMs()),
+        timeoutMs: Math.min(1200, remainingMs()),
       });
       if (status >= 200 && status < 300) {
         const parsed = JSON.parse(body) as { lyrics?: string };
         const plain = (parsed.lyrics ?? '').trim();
         if (plain) {
           return NextResponse.json({
-            tier: 2,
+            tier: 4,
+            source: 'lyrics-ovh',
             sourceLabel: 'Lyrics.ovh',
             cleanedTitle,
             tracks: [
@@ -364,8 +497,9 @@ export async function GET(request: Request) {
                 instrumental: false,
                 syncedLyrics: null,
                 plainLyrics: plain,
+                source: 'lyrics-ovh',
                 sourceLabel: 'Lyrics.ovh',
-                sourceTier: 2,
+                sourceTier: 4,
               } satisfies LrclibTrack,
             ],
           });

@@ -345,7 +345,7 @@ function renderSingleSyllableToHangul(
   if (lastOnset === 'j' || lastOnset === 'w' || lastOnset === 'ɥ') {
     glide = lastOnset;
     coreOnset.pop();
-  } else if (lastOnset && lastOnset.endsWith('ʲ')) {
+  } else if (lastOnset === 'ɲ' || (lastOnset && lastOnset.endsWith('ʲ'))) {
     glide = 'j';
   }
 
@@ -484,7 +484,28 @@ export function renderToHangul(
     };
   }
 
-  const rendered = syllables
+  // Hangul has no initial /ŋ/; shift intervocalic /ŋ/ to the preceding syllable's batchim (e.g. `bunga` -> `붕아`, `jangan` -> `장안`)
+  const normalizedSyllables = syllables.map((s) => ({
+    ...s,
+    onset: [...s.onset],
+    coda: [...s.coda],
+  }));
+  for (let i = 1; i < normalizedSyllables.length; i++) {
+    const prev = normalizedSyllables[i - 1];
+    const curr = normalizedSyllables[i];
+    if (
+      curr.onset.length === 1 &&
+      curr.onset[0] === 'ŋ' &&
+      curr.nucleus &&
+      prev.nucleus &&
+      prev.coda.length === 0
+    ) {
+      prev.coda.push('ŋ');
+      curr.onset.shift();
+    }
+  }
+
+  const rendered = normalizedSyllables
     .map((s) => renderSingleSyllableToHangul(s, lang))
     .join('');
 

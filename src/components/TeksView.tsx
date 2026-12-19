@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowRight, ChevronDown, SlidersHorizontal } from 'lucide-react';
 import {
@@ -11,6 +11,7 @@ import {
 import { PRESS_SCALE } from '@/lib/motion';
 import type { SourceLanguageSelection } from '@/lib/types';
 import { useSpeechControls } from '@/hooks/useSpeechControls';
+import { useTranslations } from '@/hooks/useTranslations';
 import { TriggerPopover } from './MotionPrimitives';
 import OutputPane from './OutputPane';
 import { useDocument } from './providers/DocumentProvider';
@@ -36,6 +37,10 @@ export default function TeksView() {
     toggleProtectEntities,
     convertEnglishInMixed,
     toggleConvertEnglishInMixed,
+    showTranslation,
+    toggleShowTranslation,
+    translationTargetLang,
+    setTranslationTargetLang,
     customDict,
     saveCustomWord,
     resetCustomWord,
@@ -43,6 +48,24 @@ export default function TeksView() {
     exportCustomDict,
   } = usePreferences();
   const { text, setText, result, displayParagraphs, isProcessing } = useDocument();
+
+  const sourceBlockLines = useMemo(
+    () =>
+      result.sourceParagraphs.map((tokens) =>
+        tokens.map((tok) => tok.text).join('').trim()
+      ),
+    [result.sourceParagraphs]
+  );
+  const {
+    translations,
+    status: translationStatus,
+    error: translationError,
+  } = useTranslations(
+    showTranslation,
+    sourceBlockLines,
+    selectedLang,
+    translationTargetLang
+  );
   const {
     speechState,
     speed,
@@ -265,6 +288,58 @@ export default function TeksView() {
                       }`}
                     />
                   </motion.button>
+
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: PRESS_SCALE }}
+                    aria-pressed={showTranslation}
+                    onClick={toggleShowTranslation}
+                    data-testid="teks-toggle-translation"
+                    className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-2xl bg-[var(--surface-low)] px-3 py-2 text-left text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-subtle)]"
+                  >
+                    <span>Tampilkan Arti</span>
+                    <span
+                      className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                        showTranslation
+                          ? 'bg-[#0D9488] dark:bg-[#38BDF8]'
+                          : 'bg-[var(--border-strong)]'
+                      }`}
+                    />
+                  </motion.button>
+
+                  {showTranslation ? (
+                    <div className="rounded-2xl bg-[var(--surface-low)] px-3 py-2">
+                      <p className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
+                        Bahasa Arti
+                      </p>
+                      <div className="grid grid-cols-2 gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] p-0.5">
+                        <button
+                          type="button"
+                          aria-pressed={translationTargetLang === 'id'}
+                          onClick={() => setTranslationTargetLang('id')}
+                          className={`cursor-pointer rounded-full py-1 text-[11px] font-semibold transition-colors ${
+                            translationTargetLang === 'id'
+                              ? 'ocean-active-pill'
+                              : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                          }`}
+                        >
+                          Indonesia
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={translationTargetLang === 'en'}
+                          onClick={() => setTranslationTargetLang('en')}
+                          className={`cursor-pointer rounded-full py-1 text-[11px] font-semibold transition-colors ${
+                            translationTargetLang === 'en'
+                              ? 'ocean-active-pill'
+                              : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                          }`}
+                        >
+                          English
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
               </TriggerPopover>
             </div>
@@ -290,6 +365,10 @@ export default function TeksView() {
               onResetCustomWord={resetCustomWord}
               onClearAllCustomDict={clearAllCustomDict}
               onExportCustomDict={exportCustomDict}
+              showTranslation={showTranslation}
+              translations={translations}
+              translationStatus={translationStatus}
+              translationError={translationError}
             />
           ) : (
             <div className="editor-card grid grid-cols-1 divide-y divide-[var(--border)] overflow-hidden rounded-3xl md:min-h-[540px] md:grid-cols-2 md:divide-x md:divide-y-0">
@@ -323,6 +402,10 @@ export default function TeksView() {
                 onResetCustomWord={resetCustomWord}
                 onClearAllCustomDict={clearAllCustomDict}
                 onExportCustomDict={exportCustomDict}
+                showTranslation={showTranslation}
+                translations={translations}
+                translationStatus={translationStatus}
+                translationError={translationError}
               />
             </div>
           )}

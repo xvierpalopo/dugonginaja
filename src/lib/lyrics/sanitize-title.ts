@@ -1,10 +1,10 @@
 const PAREN_FEAT_RE = /\(\s*(?:feat\.?|ft\.?|featuring|with)\b[^)]*\)/gi;
 const BRACKET_FEAT_RE = /\[\s*(?:feat\.?|ft\.?|featuring|with)\b[^\]]*\]/gi;
 const PAREN_VIDEO_TAG_RE =
-  /\(\s*(?:official\s*(?:music\s*)?(?:video|audio|lyric\s*video|visualizer)?|audio|lyric\s*video|lyrics\s*video|lyrics|visualizer|music\s*video|m\/v|mv|live|remaster(?:ed)?(?:\s*\d{4})?|hd|4k|uhd|hq)\b[^)]*\)/gi;
+  /\(\s*(?:official\s*(?:music\s*)?(?:video|audio|lyric\s*video|lyrics?\s*video|visualizer|mv|m\/v)?|audio(?:\s*only)?|lyric\s*video|lyrics?\s*video|lyrics?(?:\s*(?:indo|eng|sub|han\/rom\/eng))?|color\s*coded(?:\s*lyrics?)?|visualizer|music\s*video|m\/v|mv|live|remaster(?:ed)?(?:\s*\d{4})?|hd|4k|uhd|hq)\b[^)]*\)/gi;
 const BRACKET_VIDEO_TAG_RE =
-  /\[\s*(?:official\s*(?:music\s*)?(?:video|audio|lyric\s*video|visualizer)?|audio|lyric\s*video|lyrics\s*video|lyrics|visualizer|music\s*video|m\/v|mv|live|remaster(?:ed)?(?:\s*\d{4})?|hd|4k|uhd|hq)\b[^\]]*\]/gi;
-const TRAILING_FEAT_RE = /\s+\b(?:feat\.?|ft\.?|featuring)\b\s+.+$/i;
+  /\[\s*(?:official\s*(?:music\s*)?(?:video|audio|lyric\s*video|lyrics?\s*video|visualizer|mv|m\/v)?|audio(?:\s*only)?|lyric\s*video|lyrics?\s*video|lyrics?(?:\s*(?:indo|eng|sub|han\/rom\/eng))?|color\s*coded(?:\s*lyrics?)?|visualizer|music\s*video|m\/v|mv|live|remaster(?:ed)?(?:\s*\d{4})?|hd|4k|uhd|hq)\b[^\]]*\]/gi;
+const TRAILING_FEAT_RE = /\s+(?:feat\.|ft\.|featuring\b|feat\b|ft\b)\s+.+$/i;
 const TRAILING_VIDEO_NOISE_RE =
   /\s+\b(?:official\s*(?:music\s*)?(?:video|audio|lyric\s*video|visualizer)|lyric\s*video|lyrics\s*video|color\s*coded\s*lyrics|music\s*video|m\/v|mv)\b\s*$/gi;
 const NON_LATIN_ALIAS_SEGMENT_RE = /([\p{Script=Latin}0-9'&!?.]+)\s+[\u3130-\u318F\uAC00-\uD7AF\u3040-\u30FF\u4E00-\u9FFF\u0E00-\u0E7F]+(?:\s+[\u3130-\u318F\uAC00-\uD7AF\u3040-\u30FF\u4E00-\u9FFF\u0E00-\u0E7F]+)*/gu;

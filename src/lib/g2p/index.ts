@@ -11,6 +11,7 @@ import type {
   G2PWord,
   SourceLanguageSelection,
   SourceToken,
+  TargetScript,
 } from '../types';
 import { chineseWordToIpa, hasHanzi, hasKana, hasUnknownHanzi } from './chinese';
 import {
@@ -67,7 +68,8 @@ export async function runStage1G2P(
   text: string,
   selection: SourceLanguageSelection,
   protectEntities = true,
-  convertEnglishInMixed = true
+  convertEnglishInMixed = true,
+  targetScript: TargetScript = 'id'
 ): Promise<Stage1Output> {
   const normalized = text.replace(/\r\n/g, '\n');
   const lines = normalized.split('\n');
@@ -358,7 +360,8 @@ export async function runStage1G2P(
         continue;
       }
 
-      if (group.lang === 'id') {
+      // Skip eSpeak when both source and reading target are Indonesian to avoid wasted CPU
+      if (group.lang === 'id' && targetScript === 'id') {
         for (const tok of wordTokens) {
           detectedLangs.push('id');
           lineWords.push({
@@ -483,14 +486,14 @@ export async function runStage1G2P(
         continue;
       }
 
-      // European languages: pass unprotected non-overridden tokens through eSpeak-NG
+      // European languages & Indonesian (when targetScript !== 'id'): pass unprotected tokens through eSpeak-NG
       const g2pTokens = group.tokens
         .filter(
           (t) =>
             t.kind !== 'word' ||
             (t.wordIndex !== null &&
               !protectedWordIndices.has(t.wordIndex) &&
-              !directReadingOverrides.has(t.wordIndex))
+              !(targetScript === 'id' && directReadingOverrides.has(t.wordIndex)))
         )
         .map((t) => {
           if (
@@ -515,8 +518,10 @@ export async function runStage1G2P(
 
       for (const tok of wordTokens) {
         const wIdx = tok.wordIndex!;
-        if (protectedWordIndices.has(wIdx) || directReadingOverrides.has(wIdx)) {
-          if (directReadingOverrides.has(wIdx)) {
+        const useDirectOverride =
+          targetScript === 'id' && directReadingOverrides.has(wIdx);
+        if (protectedWordIndices.has(wIdx) || useDirectOverride) {
+          if (useDirectOverride) {
             detectedLangs.push(group.lang);
           }
           lineWords.push({

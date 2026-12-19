@@ -22,6 +22,7 @@ const KANA_GRID: Record<string, KanaRow> = {
   dʒ: ['ジャ', 'ジ', 'ジュ', 'ジェ', 'ジョ'],
   dʑ: ['ジャ', 'ジ', 'ジュ', 'ジェ', 'ジョ'],
   n: ['ナ', 'ニ', 'ヌ', 'ネ', 'ノ'],
+  ŋ: ['ンガ', 'ンギ', 'ング', 'ンゲ', 'ンゴ'],
   ɲ: ['ニャ', 'ニ', 'ニュ', 'ニェ', 'ニョ'],
   h: ['ハ', 'ヒ', 'フ', 'ヘ', 'ホ'],
   f: ['ファ', 'フィ', 'フ', 'フェ', 'フォ'],
@@ -66,6 +67,8 @@ const CODA_TO_KANA: Record<string, string> = {
   dʑ: 'ジ',
   l: 'ル',
   ɫ: 'ル',
+  h: '',
+  ɦ: '',
   r: 'ー',
   ɹ: 'ー',
   ɻ: 'ー',
@@ -128,7 +131,10 @@ function vowelIndex(
       return { idx: lang === 'ko' ? 4 : 0, long: false };
     case 'ə':
     case 'ɤ':
-      return { idx: lang === 'ko' ? 4 : 0, long: false };
+      return {
+        idx: lang === 'ko' ? 4 : lang === 'id' ? 3 : 0,
+        long: false,
+      };
     case 'ɚ':
     case 'ɜː':
     case 'ɜ':
@@ -252,7 +258,14 @@ function renderSingleSyllableToKatakana(
   if (vInfo.trail) parts.push(vInfo.trail);
 
   for (const c of syll.coda) {
-    const codaKana = CODA_TO_KANA[c] ?? 'ス';
+    // Indonesian coda /r/ is a tapped/trilled rhotic (`sayur` -> `サユル`, `terlalu` -> `テルラル`), not vowel lengthening
+    const codaKana =
+      lang === 'id' && (c === 'r' || c === 'ɾ' || c === 'ɹ' || c === 'ɻ')
+        ? 'ル'
+        : CODA_TO_KANA[c] !== undefined
+          ? CODA_TO_KANA[c]
+          : 'ス';
+    if (!codaKana) continue;
     // Avoid doubling 'ー' right after an already elongated vowel
     if (codaKana === 'ー' && parts[parts.length - 1] === 'ー') continue;
     parts.push(codaKana);

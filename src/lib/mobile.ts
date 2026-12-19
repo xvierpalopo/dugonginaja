@@ -7,7 +7,7 @@ export function isMobileClient(): boolean {
   );
 }
 
-/** How long the client waits for /api/lyrics/resolve; cellular + cold starts need more than desktop. */
+/** How long the client waits for /api/lyrics/resolve; allows multi-tier waterfall without premature aborts. */
 export function lyricWaitMs(): number {
-  return isMobileClient() ? 7500 : 2500;
+  return isMobileClient() ? 14000 : 11500;
 }

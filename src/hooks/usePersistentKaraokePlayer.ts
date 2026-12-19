@@ -36,6 +36,7 @@ import { describeNetworkError } from '@/lib/network-errors';
 import type {
   KaraokeSyncSource,
   LrclibTrack,
+  LyricSourceId,
   ParsedLyricLine,
   ProcessedLyricLine,
   QueueTrackItem,
@@ -337,6 +338,7 @@ export function usePersistentKaraokePlayer({
     isSynced: boolean;
     durationSec: number;
     lrcDurationSec: number | null;
+    source?: LyricSourceId | null;
     sourceLabel: string | null;
     artworkUrl: string | null;
     spotifyUri: string | null;
@@ -347,6 +349,7 @@ export function usePersistentKaraokePlayer({
     isSynced: true,
     durationSec: initialDemo.durationSec,
     lrcDurationSec: initialDemo.lrcDurationSec ?? initialDemo.durationSec,
+    source: 'demo',
     sourceLabel: initialDemo.youtubeVideoId ? 'LRCLIB · YouTube Audio' : 'Demo',
     artworkUrl: initialDemo.artworkUrl ?? null,
     spotifyUri: null,
@@ -803,6 +806,7 @@ export function usePersistentKaraokePlayer({
         artworkUrl?: string | null;
         spotifyUri?: string | null;
         lrcDurationSec?: number | null;
+        source?: LyricSourceId | null;
         sourceLabel?: string | null;
       }
     ) => {
@@ -829,6 +833,7 @@ export function usePersistentKaraokePlayer({
             : fallbackDuration && fallbackDuration > 0
               ? fallbackDuration
               : null,
+        source: extraMeta?.source ?? null,
         sourceLabel: extraMeta?.sourceLabel ?? null,
         artworkUrl:
           extraMeta?.artworkUrl !== undefined
@@ -887,11 +892,24 @@ export function usePersistentKaraokePlayer({
         preservePlayback,
         {
           lrcDurationSec:
-            track.sourceLabel === 'YouTube Captions'
+            track.source === 'youtube-manual' ||
+            track.source === 'youtube-asr' ||
+            track.source === 'youtube-description' ||
+            track.sourceLabel === 'YouTube Captions' ||
+            track.sourceLabel === 'YouTube Auto-Captions'
               ? null
               : track.duration && track.duration > 0
                 ? track.duration
                 : null,
+          source:
+            track.source ??
+            (track.sourceLabel === 'YouTube Auto-Captions'
+              ? 'youtube-asr'
+              : track.sourceLabel === 'YouTube Captions'
+                ? 'youtube-manual'
+                : track.sourceLabel === 'NetEase Cloud Music'
+                  ? 'netease'
+                  : 'lrclib'),
           sourceLabel:
             track.sourceLabel ??
             (track.syncedLyrics ? 'LRCLIB' : 'LRCLIB (Teks Polos)'),
@@ -1638,6 +1656,7 @@ export function usePersistentKaraokePlayer({
       setSyncSource('timer');
       loadRawLyrics(demo.lrc, demo.title, demo.artist, demo.durationSec, null, false, {
         artworkUrl: demo.artworkUrl ?? null,
+        source: 'demo',
         sourceLabel: demo.youtubeVideoId ? 'LRCLIB · YouTube Audio' : 'Demo',
       });
     },
@@ -1650,19 +1669,27 @@ export function usePersistentKaraokePlayer({
       onRequestKaraokeStage?.();
       setVersionMatches([]);
       setYtStatus(null);
+      setLyricsRetry(null);
       const keepExternal =
         (syncSource === 'youtube' && Boolean(ytVideoId)) ||
-        (syncSource === 'audio' && Boolean(audioUrl));
+        (syncSource === 'audio' && Boolean(audioUrl)) ||
+        (syncSource === 'spotify' && Boolean(trackMetaRef.current.spotifyUri));
+      const existing = trackMetaRef.current;
       loadRawLyrics(
         pasteText,
-        'Lirik Kustom',
-        'Tempel Manual',
+        keepExternal && existing.title ? existing.title : 'Lirik Kustom',
+        keepExternal && existing.artist ? existing.artist : 'Tempel Manual',
+        keepExternal ? durationSec || null : null,
         null,
-        null,
-        keepExternal
+        keepExternal,
+        {
+          source: 'manual',
+          sourceLabel: 'Lirik Manual',
+          lrcDurationSec: null,
+        }
       );
     },
-    [audioUrl, loadRawLyrics, onRequestKaraokeStage, syncSource, ytVideoId]
+    [audioUrl, durationSec, loadRawLyrics, onRequestKaraokeStage, syncSource, ytVideoId]
   );
 
   const handleLoadAudioFile = useCallback(
@@ -1958,11 +1985,17 @@ export function usePersistentKaraokePlayer({
     const rawRatio = ytAudioDur > 0 && lrcMetaDur > 0 ? ytAudioDur / lrcMetaDur : 1;
     const recommendedScale = Number(Math.max(0.55, Math.min(1.65, rawRatio)).toFixed(3));
     const hasDurationMismatch =
+      trackMeta.isSynced &&
       (syncSource === 'youtube' || syncSource === 'audio') &&
       ytAudioDur > 0 &&
       lrcMetaDur > 0 &&
       Math.abs(durationDiffSec) > 8 &&
-      trackMeta.sourceLabel !== 'YouTube Captions';
+      trackMeta.source !== 'youtube-manual' &&
+      trackMeta.source !== 'youtube-asr' &&
+      trackMeta.source !== 'youtube-description' &&
+      trackMeta.source !== 'manual' &&
+      trackMeta.sourceLabel !== 'YouTube Captions' &&
+      trackMeta.sourceLabel !== 'YouTube Auto-Captions';
     const activeTempoScale =
       autoTempoScale && hasDurationMismatch ? recommendedScale : 1;
 
@@ -1977,7 +2010,9 @@ export function usePersistentKaraokePlayer({
     activeVideoTitle,
     syncSource,
     durationSec,
+    trackMeta.isSynced,
     trackMeta.lrcDurationSec,
+    trackMeta.source,
     trackMeta.sourceLabel,
     autoTempoScale,
   ]);
@@ -2028,8 +2063,8 @@ export function usePersistentKaraokePlayer({
   }, []);
 
   const activeLineIdx = useMemo(
-    () => findActiveLineIndex(displayLines, playbackTime, offsetSec),
-    [displayLines, playbackTime, offsetSec]
+    () => (trackMeta.isSynced ? findActiveLineIndex(displayLines, playbackTime, offsetSec) : -1),
+    [trackMeta.isSynced, displayLines, playbackTime, offsetSec]
   );
 
   const dockSourceBadge: 'Spotify SDK' | 'YouTube Audio' | 'File Lokal' | 'Timer Lirik' =

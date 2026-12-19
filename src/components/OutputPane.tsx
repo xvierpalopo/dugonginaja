@@ -37,6 +37,10 @@ interface OutputPaneProps {
   onResetCustomWord: (sourceText: string) => void;
   onClearAllCustomDict: () => void;
   onExportCustomDict: () => void;
+  showTranslation?: boolean;
+  translations?: string[];
+  translationStatus?: 'idle' | 'loading' | 'ready' | 'fallback';
+  translationError?: string | null;
 }
 
 export default function OutputPane({
@@ -58,6 +62,10 @@ export default function OutputPane({
   onResetCustomWord,
   onClearAllCustomDict,
   onExportCustomDict,
+  showTranslation = false,
+  translations = [],
+  translationStatus = 'idle',
+  translationError = null,
 }: OutputPaneProps) {
   const [copied, setCopied] = useState(false);
   const [editingWord, setEditingWord] = useState<{
@@ -131,79 +139,99 @@ export default function OutputPane({
               Cara baca bahasa Indonesia yang santai dan mudah diucapkan akan muncul di sini.
             </p>
           ) : (
-            paragraphs.map((para) => (
-              <p
-                key={`p-${para.paragraphIndex}`}
-                className="mb-4 last:mb-0 break-words"
-              >
-                {para.tokens.map((tok, tIdx) => {
-                  if (tok.kind !== 'word') {
-                    return (
-                      <span key={`nw-${para.paragraphIndex}-${tIdx}`}>
-                        {tok.text}
-                      </span>
-                    );
-                  }
+            paragraphs.map((para, pIdx) => {
+              const hasParaWords = para.tokens.some((t) => t.kind === 'word');
+              const translatedLine = showTranslation ? (translations[pIdx] ?? '') : '';
+              return (
+                <div key={`p-${para.paragraphIndex}`} className="mb-4 last:mb-0">
+                  <p className="break-words">
+                    {para.tokens.map((tok, tIdx) => {
+                      if (tok.kind !== 'word') {
+                        return (
+                          <span key={`nw-${para.paragraphIndex}-${tIdx}`}>
+                            {tok.text}
+                          </span>
+                        );
+                      }
 
-                  const { word } = tok;
-                  const nextTok = para.tokens[tIdx + 1];
-                  const needsVisualGap = nextTok?.kind === 'word';
-                  const isHighlighted = hoveredWordIdx === word.wordIndex;
-                  const isBeingEdited = editingWord?.word.wordIndex === word.wordIndex;
+                      const { word } = tok;
+                      const nextTok = para.tokens[tIdx + 1];
+                      const needsVisualGap = nextTok?.kind === 'word';
+                      const isHighlighted = hoveredWordIdx === word.wordIndex;
+                      const isBeingEdited = editingWord?.word.wordIndex === word.wordIndex;
 
-                  return (
-                    <span key={`wwrap-${para.paragraphIndex}-${word.wordIndex}-${tIdx}`}>
-                      <span
-                        data-output-word-idx={word.wordIndex}
-                        onMouseEnter={() => onHoverWord(word.wordIndex)}
-                        onMouseLeave={() => onHoverWord(null)}
-                        onClick={(e) => {
-                          const r = e.currentTarget.getBoundingClientRect();
-                          setEditingWord({
-                            word,
-                            rect: {
-                              top: r.bottom,
-                              left: r.left,
-                              width: r.width,
-                            },
-                          });
-                        }}
-                        role="button"
-                        tabIndex={0}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            const r = e.currentTarget.getBoundingClientRect();
-                            setEditingWord({
-                              word,
-                              rect: {
-                                top: r.bottom,
-                                left: r.left,
-                                width: r.width,
-                              },
-                            });
-                          }
-                        }}
-                        title={`Asal: ${word.sourceText}`}
-                        className={`inline rounded px-0.5 -mx-0.5 py-0.5 cursor-pointer transition-[color,background-color,box-shadow] duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none ${
-                          word.isCustomOverride
-                            ? 'underline decoration-dotted decoration-[var(--accent)] underline-offset-4'
-                            : ''
-                        } ${
-                          isBeingEdited || isHighlighted
-                            ? 'bg-[var(--accent-tint)] text-[var(--accent-ink)] font-medium shadow-xs'
-                            : 'hover:bg-[var(--border)]/70'
-                        }`}
-                      >
-                        {word.readingText}
-                      </span>
-                      {needsVisualGap ? ' ' : null}
-                    </span>
-                  );
-                })}
-              </p>
-            ))
+                      return (
+                        <span key={`wwrap-${para.paragraphIndex}-${word.wordIndex}-${tIdx}`}>
+                          <span
+                            data-output-word-idx={word.wordIndex}
+                            onMouseEnter={() => onHoverWord(word.wordIndex)}
+                            onMouseLeave={() => onHoverWord(null)}
+                            onClick={(e) => {
+                              const r = e.currentTarget.getBoundingClientRect();
+                              setEditingWord({
+                                word,
+                                rect: {
+                                  top: r.bottom,
+                                  left: r.left,
+                                  width: r.width,
+                                },
+                              });
+                            }}
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                const r = e.currentTarget.getBoundingClientRect();
+                                setEditingWord({
+                                  word,
+                                  rect: {
+                                    top: r.bottom,
+                                    left: r.left,
+                                    width: r.width,
+                                  },
+                                });
+                              }
+                            }}
+                            title={`Asal: ${word.sourceText}`}
+                            className={`inline rounded px-0.5 -mx-0.5 py-0.5 cursor-pointer transition-[color,background-color,box-shadow] duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none ${
+                              word.isCustomOverride
+                                ? 'underline decoration-dotted decoration-[var(--accent)] underline-offset-4'
+                                : ''
+                            } ${
+                              isBeingEdited || isHighlighted
+                                ? 'bg-[var(--accent-tint)] text-[var(--accent-ink)] font-medium shadow-xs'
+                                : 'hover:bg-[var(--border)]/70'
+                            }`}
+                          >
+                            {word.readingText}
+                          </span>
+                          {needsVisualGap ? ' ' : null}
+                        </span>
+                      );
+                    })}
+                  </p>
+                  {showTranslation && hasParaWords ? (
+                    <p
+                      data-testid="teks-translation-line"
+                      className="mt-1 min-h-[1.5em] text-[13px] leading-[1.5] text-[var(--ink-muted)] opacity-85 break-words"
+                    >
+                      {translatedLine ||
+                        (translationStatus === 'loading' ? 'Menerjemahkan...' : '')}
+                    </p>
+                  ) : null}
+                </div>
+              );
+            })
           )}
+          {showTranslation && hasContent && translationStatus === 'fallback' ? (
+            <p
+              data-testid="teks-translation-fallback"
+              className="mt-3 text-[11.5px] italic text-[var(--ink-muted)] opacity-80"
+            >
+              {translationError || 'Arti belum tersedia sementara.'} Cara baca tetap berjalan normal.
+            </p>
+          ) : null}
         </div>
 
         {/* Quiet Inline Word Telemetry Tip */}

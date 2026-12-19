@@ -205,7 +205,10 @@ function japaneseToEnglishPhonics(kanaInput: string): string {
   return moras.join('-');
 }
 
-function ipaSyllableToEnglishPhonics(syll: PhoneticSyllable): string {
+function ipaSyllableToEnglishPhonics(
+  syll: PhoneticSyllable,
+  lang: DetectedLanguageId
+): string {
   const mapC = (c: string): string => {
     switch (c) {
       case 'pʰ': case 'p͈': case 'pʲ': case 'p̚': return 'p';
@@ -242,7 +245,7 @@ function ipaSyllableToEnglishPhonics(syll: PhoneticSyllable): string {
       case 'ɯ': case 'ɯː': return 'eu';
       case 'o': case 'oː': case 'ɔ': case 'ɔː': case 'ɒ': return 'oh';
       case 'y': case 'yː': case 'ʏ': return 'yu';
-      case 'aɪ': return 'eye';
+      case 'aɪ': return lang === 'id' ? 'ah-ee' : 'eye';
       case 'eɪ': return 'ay';
       case 'ɔɪ': return 'oy';
       case 'aʊ': return 'ow';
@@ -251,7 +254,8 @@ function ipaSyllableToEnglishPhonics(syll: PhoneticSyllable): string {
     }
   };
 
-  return `${syll.onset.map(mapC).join('')}${mapV(syll.nucleus)}${syll.coda.map(mapC).join('')}`;
+  const raw = `${syll.onset.map(mapC).join('')}${mapV(syll.nucleus)}${syll.coda.map(mapC).join('')}`;
+  return raw.replace(/hh$/, 'h');
 }
 
 /**
@@ -295,7 +299,11 @@ export function renderToEnglishPhonics(
     };
   }
 
-  const out = sylls.map(ipaSyllableToEnglishPhonics).filter(Boolean).join('-') || surface;
+  const out =
+    sylls
+      .map((s) => ipaSyllableToEnglishPhonics(s, lang))
+      .filter(Boolean)
+      .join('-') || surface;
   return {
     readingText: out,
     syllables: buildSingleSpanSyllables(out),
