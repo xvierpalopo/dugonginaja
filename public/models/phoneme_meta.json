@@ -1,5 +1,5 @@
 {
-  "version": "2.0.0",
+  "version": "2.1.0",
   "target_reader": "id",
   "window_size": 5,
   "feature_dim": 25,
@@ -3867,9 +3867,74 @@
     }
   },
   "metrics": {
-    "val_grapheme_accuracy": 0.9992,
-    "val_foreignness_mae": 0.0032,
-    "total_windows": 182565,
-    "model_parameters": 1031351
+    "pipeline": "wave4b2_two_stage_zero_skew_silver",
+    "variant": "fp32",
+    "val_grapheme_accuracy": 0.9725,
+    "val_foreignness_mae": 0.0188,
+    "internal_silver_val_word_em": 0.8981,
+    "internal_silver_val_loss": 0.1425,
+    "internal_silver_val_per_lang": {
+      "de": 1.0,
+      "en-gb": 0.7632,
+      "en-us": 0.7568,
+      "es": 1.0,
+      "fr-fr": 0.9714,
+      "it": 0.9167
+    },
+    "stage1_best_val_grapheme_accuracy": 1.0,
+    "stage1_val_grapheme_accuracy_after_s2": 0.9983,
+    "held_out_eval_words": 216,
+    "held_out_word_em": 0.8657,
+    "held_out_word_em_ok": 187,
+    "held_out_cer": 0.027,
+    "held_out_per_lang": {
+      "de": {
+        "ok": 34,
+        "n": 36,
+        "em_pct": 94.4,
+        "cer_pct": 0.9
+      },
+      "en-gb": {
+        "ok": 30,
+        "n": 36,
+        "em_pct": 83.3,
+        "cer_pct": 3.7
+      },
+      "en-us": {
+        "ok": 25,
+        "n": 36,
+        "em_pct": 69.4,
+        "cer_pct": 5.8
+      },
+      "es": {
+        "ok": 36,
+        "n": 36,
+        "em_pct": 100,
+        "cer_pct": 0
+      },
+      "fr-fr": {
+        "ok": 31,
+        "n": 36,
+        "em_pct": 86.1,
+        "cer_pct": 3.1
+      },
+      "it": {
+        "ok": 31,
+        "n": 36,
+        "em_pct": 86.1,
+        "cer_pct": 2.6
+      }
+    },
+    "wasm_300w_avg_ms": 459.3,
+    "int8_candidate_size_bytes": 1801947,
+    "int8_candidate_word_em_ok": 187,
+    "int8_candidate_wasm_300w_avg_ms": 516.3,
+    "foreign_loss_weight": 0.05,
+    "total_windows": 451160,
+    "stage2_silver_windows": 60728,
+    "stage2_replay_windows": 90755,
+    "model_parameters": 1031351,
+    "silver_aligned_count": 2162,
+    "silver_raw_count": 2424
   }
 }

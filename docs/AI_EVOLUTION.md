@@ -1,6 +1,6 @@
 # Kronologi evolusi AI dan ML DugonginAja
 
-Catatan ini merekam perjalanan sistem AI, fonetik, dan pemrosesan bahasa DugonginAja dari commit awal 1 Desember 2026 sampai Wave 4B-1 pada 19 Desember 2026. Semua angka, contoh output, dan hash commit ditarik langsung dari riwayat git, kode sumber, serta hasil evaluasi lokal.
+Catatan ini merekam perjalanan sistem AI, fonetik, dan pemrosesan bahasa DugonginAja dari commit awal 1 Desember 2026 sampai Wave 4B-2 pada 19 Desember 2026. Semua angka, contoh output, dan hash commit ditarik langsung dari riwayat git, kode sumber, serta hasil evaluasi lokal.
 
 ## 1. Ringkasan eksekutif dan peta komponen AI
 
@@ -8,7 +8,7 @@ DugonginAja memproses teks dan lirik secara offline di browser lewat Web Worker 
 
 Daftar komponen aktif yang membentuk otak aplikasi ini:
 
-- Model fonetik utama: public/models/ipa_to_indo.onnx berukuran 3,9 MB atau 4.135.436 bytes, arsitektur residual 1D-CNN dan BiGRU berjumlah 1.031.351 parameter. Model ini hanya dipakai untuk enam bahasa Latin yaitu en-us, en-gb, fr-fr, de, es, dan it saat target bacaan adalah Bahasa Indonesia santai.
+- Model fonetik utama: public/models/ipa_to_indo.onnx v2.1.0 berukuran 3,94 MB atau 4.135.436 bytes, arsitektur residual 1D-CNN dan BiGRU berjumlah 1.031.351 parameter. Model ini dilatih 2 tahap pada Wave 4B-2 memakai korpus browser espeak-ng.js dan label silver Gemini terverifikasi. Kontrak 8 bahasa tetap utuh dengan 95,41% porsi Stage 1 di enam bahasa Latin yaitu en-us, en-gb, fr-fr, de, es, dan it serta retensi ringan ko dan ja.
 - Klasifikator akronim dan inisialisme: public/models/acronym_clf.onnx berukuran 18,9 KB, bekerja bersama kamus pengecualian src/lib/acronym-dict.json dan kode src/lib/ml/acronym-classifier.ts.
 - Pelindung entitas dan nama diri: public/models/entity_ner.onnx berukuran 16,4 KB, bekerja bersama src/lib/protected-entities.json dan 5.990 kata sehari-hari di src/lib/ner/entity-protector.ts.
 - Detektor bahasa otomatis campuran: src/lib/g2p/detector.ts berbasis skrip Unicode, kata fungsi, pola diakritik, dan prior dokumen.
@@ -18,9 +18,9 @@ Daftar komponen aktif yang membentuk otak aplikasi ini:
 
 Papan skor evolusi komponen utama:
 
-| Komponen | Kondisi awal | Kondisi sekarang di Wave 4B-1 | Target Wave 4B-2 dan seterusnya |
+| Komponen | Kondisi awal | Kondisi sekarang di Wave 4B-2 | Target berikutnya |
 | --- | --- | --- | --- |
-| ipa_to_indo.onnx | Validasi sintetis 99,92%, probe unseen 62,3% atau 33/53 kata, en-gb 1/5 | Belum ditimpa, baseline held-out 216 kata: Word EM 77,3% atau 167/216, CER 5,1% | Latih ulang 2 tahap dengan korpus espeak 72.000 kata plus silver Gemini, target Word EM di atas 88% dan CER di bawah 3%, uji kuantisasi INT8 |
+| ipa_to_indo.onnx | Validasi sintetis 99,92%, probe unseen 62,3% atau 33/53 kata, en-gb 1/5 | Dipromosikan FP32 v2.1.0 (3,94 MB, 459,3 ms per 300 kata WASM). Held-out 216 kata: Word EM 86,6% atau 187/216 (+9,3 poin dari 77,3%), CER 2,7% (turun dari 5,1%), es 36/36, de 34/36. INT8 1,72 MB mencapai skor identik 86,6% dan 2,7% di WASM (516,3 ms) | Naikkan en-us (69,4%) dan fr-fr (86,1%) lewat silver tahap lanjut; ubah batas 4 MB di scripts/verify-wave2.mjs jika ingin promosi INT8 1,72 MB |
 | acronym_clf.onnx | Raw 70,0% atau 21/30, non-kamus 7/11 | Raw 90,6% atau 29/32, runtime 100,0% atau 32/32, ukuran 18,9 KB | Jaga akurasi di atas 95% pada token karaoke baru tanpa menambah ukuran di atas 40 KB |
 | entity_ner.onnx | Raw tanpa kamus 76,9% atau 20/26, runtime 20/26 | Raw tanpa kamus 96,7% atau 29/30, runtime 100,0% atau 30/30, ukuran 16,4 KB | Uji pada korpus lirik asli multibahasa agar kata langka awal baris tidak ikut membeku |
 | Voice en-gb eSpeak | Kode en-gb mengembalikan error 2 dan diam-diam jatuh ke voice en-us | Dipetakan ke en-gb-x-rp kode 0, IPA British RP aktif di runtime dan exporter | Pastikan akurasi en-gb ikut naik di model fonetik baru |
@@ -76,6 +76,26 @@ Fondasi aplikasi dibangun sejak commit 35c4624 pada 1 Desember 2026 dengan desai
 ### Koreksi model Gemini pasca-commit 915d76c pada 19 Desember 2026
 Google API mengembalikan HTTP 404 untuk gemini-2.5-flash-lite bagi akun baru dan mengarahkan ke gemini-3.5-flash-lite. Default model di src/lib/translate/provider.ts, .env.example, dan ml-training/harvest_gemini_silver.py diganti menjadi gemini-3.5-flash-lite. Handler HTTP 503 di provider.ts diberi cooldown pendek 10 detik agar fallback ke google-gtx tetap cepat. Skrip harvest_gemini_silver.py ditambah timeout 45 detik, retry 4 kali dengan backoff dan jitter untuk 429, 500, 502, 503, 504, TimeoutError, dan URLError, serta rantai fallback model otomatis ke gemini-3.1-flash-lite dan gemini-flash-lite-latest sambil mencatat model aktual pada setiap baris JSONL.
 
+### Wave 4B-2 pasca-commit ad980fd pada 19 Desember 2026
+- Panen gemini_silver_corpus.jsonl: 2.424 entri unik (404 per bahasa Latin; 2.400 dari gemini-3.5-flash-lite dan 24 dari gemini-3.1-flash-lite), 0 overlap teks langsung dengan eval_multilang_gold.json.
+- Forced alignment DP monotonik di ml-training/silver_aligner.py menyaring salah eja, huruf diam, dan kebocoran ejaan asli. Hasil bersih 2.162 dari 2.424 entri atau 89,2% (1.968 cocok default, 194 varian non-default valid), dipecah terstratifikasi menjadi 1.946 silver_train dan 216 silver_val. Rincian lolos per bahasa: en-us 372/404 (92,1%), en-gb 382/404 (94,6%), fr-fr 353/404 (87,4%, plus 2 homofon held-out dibuang), de 318/404 (78,7%), es 379/404 (93,8%), it 358/404 (88,6%).
+- Pembersihan kebocoran held-out sebelum training: 249 entri espeak_ipa_corpus.jsonl, 216 entri silver_val, dan 8 entri GOLD_WORDS yang bertabrakan dengan eval_multilang_gold.json diblokir penuh dari Stage 1 dan replay Stage 2.
+- Perbaikan aturan target IPA di ml-training/phonology_data.py: geminat ganda seperti Italian ɲ_ɲ diringkas agar tidak menjadi nyny, British RP d_j menjadi j, Spanyol j/w pascakonsonan menjadi i/u serta token espeak ʝ (<UNK> di es) menjadi y, Jerman ɐ menjadi r dan d sebelum ç menjadi t, nasal Prancis diseragamkan ke ang/ong/eng, dan eɪ menjadi ei sebelum konsonan atau akhir kata. Bobot dead head foreignness_score diturunkan dari 2,0 ke 0,05 tanpa mengubah tensor output.
+- Optimasi training CPU di ml-training/train_and_export.py: operasi Conv1d saat forward/backward training diganti unfold dan F.linear yang ekuivalen (selisih maks 1,13e-6, 17,2x lebih cepat daripada Conv1d CPU bawaan PyTorch), lalu dikembalikan ke Conv1d kanonik saat ekspor ONNX. Total durasi 407,8 detik di CPU 8 thread.
+- Training 2 tahap:
+  - Stage 1 (pretraining zero-skew, 12 epoch, lr 0,0025, 451.160 windows, porsi Latin 95,41% plus retensi ko/ja): terbaik di epoch 10 dengan s1_val 100,00% dan silver_val Word EM 88,89%.
+  - Stage 2 (fine-tuning silver x8 = 60.728 windows plus replay Stage 1 20% = 90.755 windows, lr 0,0006, label smoothing 0,04, early stopping patience 4 pada silver_val): berhenti di epoch 5, terbaik di epoch 1 dengan silver_val 97,25%, Word EM 89,81% (en-us naik dari 70,27% ke 75,68%), loss turun dari 0,5710 ke 0,1425, dan s1_val bertahan di 99,83%. Retensi ko/ja 15/15 utuh.
+- Perbandingan langsung 3 model di onnxruntime-web/wasm pada strict held-out eval_multilang_gold.json (216 kata) dan simulasi lagu penuh 300 kata (1.483 fonem, batas watchdog 10.000 ms):
+
+| Model | Ukuran | Latensi 300 kata WASM | Word EM total | CER total | en-us | en-gb | fr-fr | de | es | it |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Baseline Lama | 3,94 MB | 460,7 ms | 167/216 (77,3%) | 5,1% | 61,1% | 80,6% | 80,6% | 86,1% | 69,4% | 86,1% |
+| Wave 4B-2 FP32 (dipromosikan) | 3,94 MB | 459,3 ms | 187/216 (86,6%) | 2,7% | 69,4% | 83,3% | 86,1% | 94,4% | 100,0% | 86,1% |
+| Wave 4B-2 INT8 (kandidat) | 1,72 MB | 516,3 ms | 187/216 (86,6%) | 2,7% | 69,4% | 83,3% | 86,1% | 94,4% | 100,0% | 86,1% |
+
+- Keputusan promosi: FP32 dipromosikan ke public/models/ipa_to_indo.onnx dan kandidat temporer dihapus. INT8 lolos 100% di onnxruntime-web/wasm dengan akurasi identik dan ukuran 56,4% lebih kecil (1.801.947 bytes vs 4.135.436 bytes), walau 57 ms lebih lambat pada 300 kata. INT8 belum dipromosikan di Wave 4B-2 karena scripts/verify-wave2.mjs baris 203 mewajibkan ukuran file di atas 4.000.000 bytes dan file itu berada di luar ruang lingkup edit Wave 4B-2.
+- Suite scripts/verify-wave4b2.mjs ditambahkan dan seluruh verifikasi offline lulus dengan nol impor React atau Next.js di src/lib dan src/workers.
+
 ## 4. Galeri sebelum vs sesudah
 
 ### Deteksi bahasa otomatis
@@ -110,24 +130,34 @@ Google API mengembalikan HTTP 404 untuk gemini-2.5-flash-lite bagi akun baru dan
 | TWICE ALL-CAPS dan Solo setelah di | Tidak dibedakan konteks | Tetap terlindungi sebagai nama grup dan kota |
 | Love di tengah kalimat setelah for | Raw NER 1,000 salah beku | Raw NER 0,000 karena daftar preposisi diperketat dan lookup kata umum |
 
-### Perbaikan voice en-gb dan baseline error ipa_to_indo.onnx untuk Wave 4B-2
+### Perbaikan voice en-gb dan perbandingan ipa_to_indo.onnx sebelum vs sesudah Wave 4B-2
 
-Dengan voice en-gb-x-rp aktif, water Inggris UK berubah dari wore menjadi wote, chance berubah dari cens menjadi cans, dan sorry berubah dari sari menjadi sori. Daftar error ipa_to_indo.onnx lama yang masih tersisa pada eval_multilang_gold.json dan menjadi target utama training Wave 4B-2:
+Dengan voice en-gb-x-rp aktif, water Inggris UK berubah dari wore menjadi wote, chance berubah dari cens menjadi cans, dan sorry berubah dari sari menjadi sori. Perbandingan output mentah ONNX dari onnxruntime-web/wasm antara Baseline Lama dan Wave 4B-2 FP32 pada eval_multilang_gold.json (total 21 kata membaik, 1 regresi, 4 berubah mendekati target):
 
-| Bahasa | Kata | IPA asli espeak-ng.js | Output ONNX sekarang | Target gold |
-| --- | --- | --- | --- | --- |
-| en-us | memories | m_ˈɛ_m_ɚ_ɹ_i_z | memerriz | memoris |
-| en-us | beautiful | b_j_ˈuː_ɾ_i_f_əl | byudifel | byutiful |
-| en-us | forever | f_ɚ_ɹ_ˈɛ_v_ɚ | ferrever | forever |
-| en-us | because | b_ɪ_k_ˈʌ_z | bikaz | bikoz |
-| en-us | rhythm | ɹ_ˈɪ_ð_ə_m | ridem | ritem |
-| en-gb | schedule | ʃ_ˈɛ_d_j_uː_l | syedyul | syejul |
-| en-gb | tomorrow | t_ə_m_ˈɒ_ɹ_əʊ | temorow | tumorow |
-| en-gb | forever | f_ə_ɹ_ˈɛ_v_ɐ | fereve | foreve |
-| fr-fr | maintenant | m_ɛ̃_t_n_ˈɑ̃ | mengtnang | mengtenang |
-| fr-fr | ensemble | ɑ̃_s_ˈɑ̃_b_l | angsangbl | angsambl |
-| de | zurück | ts_uː_r_ˈʏ_k | tsurik | tsuryuk |
-| es | gracias | ɡ_ɾ_ˈa_θ_j_a_s | grasyas | grasias |
+| Bahasa | Kata | IPA asli espeak-ng.js | Baseline Lama | Wave 4B-2 FP32 | Target gold |
+| --- | --- | --- | --- | --- | --- |
+| es | gracias | ɡ_ɾ_ˈa_θ_j_a_s | grasyas | grasias | grasias |
+| es | playa | p_l_ˈa_ʝ_a | plasa | playa | playa |
+| es | sueños | s_w_ˈe_ɲ_o_s | swenyos | suenyos | suenyos |
+| es | canción | k_a_n_θ_j_ˈo_n | kansyon | kansion | kansion |
+| de | zurück | ts_uː_r_ˈʏ_k | tsurik | tsuryuk | tsuryuk |
+| de | glück | ɡ_l_ˈʏ_k | glik | glyuk | glyuk |
+| en-gb | schedule | ʃ_ˈɛ_d_j_uː_l | syedyul | syejul | syejul |
+| en-us | always | ˈɔː_l_w_eɪ_z | olwez | olweiz | olweiz |
+| en-us | heartbreak | h_ˈɑːɹ_t_b_ɹ_eɪ_k | hartbrek | hartbreik | hartbreik |
+| en-us | fading | f_ˈeɪ_d_ɪ_ŋ | feding | feiding | feiding |
+| fr-fr | monde | m_ˈɔ̃_d | mond | mongd | mongd |
+| fr-fr | demain | d_ə_m_ˈɛ̃ | demen | demeng | demeng |
+| it | sogno | s_ˈo_ɲ_ɲ_o | sonynyo | sonyo | sonyo |
+| it | fiamma (regresi) | f_j_ˈa_m_m_a | fyamma | fiamma | fyamma |
+| it | pioggia | p_j_ˈɔ_dʒː_a | pyolya | pyoja | pyojja |
+| en-us | memories | m_ˈɛ_m_ɚ_ɹ_i_z | memerriz | memeriz | memoris |
+| en-us | forever | f_ɚ_ɹ_ˈɛ_v_ɚ | ferrever | ferever | forever |
+| en-us | waiting | w_ˈeɪ_ɾ_ɪ_ŋ | weding | weiding | weiting |
+| en-us | beautiful | b_j_ˈuː_ɾ_i_f_əl | byudifel | byudifel | byutiful |
+| en-us | because | b_ɪ_k_ˈʌ_z | bikaz | bikaz | bikoz |
+| en-us | rhythm | ɹ_ˈɪ_ð_ə_m | ridem | ridem | ritem |
+| fr-fr | maintenant | m_ɛ̃_t_n_ˈɑ̃ | mengtnang | mengtnang | mengtenang |
 
 ## 5. Keputusan arsitektur dan pelajaran penting
 
@@ -137,18 +167,21 @@ Dengan voice en-gb-x-rp aktif, water Inggris UK berubah dari wore menjadi wote, 
 - Gunakan Gemini hanya pada dua titik bernilai tinggi: terjemahan lirik kontekstual di server route /api/translate dengan fallback gratis, dan skrip panen label silver offline ml-training/harvest_gemini_silver.py. Pengguna tetap bebas memakai aplikasi tanpa API key, dan kualitas ejaan santai dapat terus membaik tanpa biaya runtime fonetik.
 - Jangan percaya nama alias bahasa di pustaka WASM tanpa memeriksa kode balik. Kasus en-gb yang mengembalikan kode 2 dan jatuh senyap ke en-us menjadi pelajaran untuk selalu memvalidasi kode balik set_voice dengan assert pada skrip ekspor dan pengujian.
 - Simpan daftar kata umum bersama di satu tempat. entity_ner.onnx tidak akan pernah menggeneralisasi nama artis baru di awal baris dari fitur posisi kalimat saja, sehingga pembacaan COMMON_WORDS_RAW langsung dari file TypeScript oleh script Python menjaga paritas fitur 1:1.
+- Saring label silver LLM dengan forced aligner berbasis fonologi sebelum fine-tuning. Audit gemini_silver_corpus.jsonl menemukan salinan ejaan Jerman/Italia (sagen, musik, ancora, cosa), kehilangan konsonan Prancis (ligne), dan salah bunyi (uh menjadi av, puede menjadi puedeh). DP monotonik membuang 262 entri anomali sekaligus menjaga homofon held-out tidak masuk ke data latih.
+- Profilkan bottleneck PyTorch sebelum menyalahkan jumlah thread. Pada macOS CPU, backward Conv1d panjang 5 memakan 85,7% waktu epoch (311,5 ms vs 37,8 ms GRU). Penggantian unfold dan F.linear saat training memangkas durasi total dari sekitar 40 menit menjadi 6,8 menit tanpa mengubah graf ONNX hasil ekspor.
+- Selaraskan batas ukuran pada skrip verifikasi lama saat kuantisasi INT8 siap. INT8 1,72 MB sudah terbukti identik di WASM (86,6% EM, 2,7% CER), namun terganjal assert statis 4.000.000 bytes di scripts/verify-wave2.mjs.
 
 ## 6. Roadmap evolusi berikutnya
 
-Slot ini disiapkan untuk diisi ketika Wave 4B-2 dan fase lanjutan selesai:
+Status Wave 4B-2 telah selesai:
+- Panen 2.424 label silver Gemini selesai di ml-training/datasets/gemini_silver_corpus.jsonl (2.162 lolos forced alignment atau 89,2%).
+- Training 2 tahap ipa_to_indo.onnx selesai (Stage 1 zero-skew espeak 72.000 kata plus Stage 2 silver x8 dan replay 20%), bobot loss foreignness_score diturunkan ke 0,05, dan retensi ko/ja terjaga 15/15.
+- Evaluasi FP32 vs INT8 di onnxruntime-web/wasm selesai: FP32 dipromosikan (86,6% Word EM, 2,7% CER, 3,94 MB, 459,3 ms per 300 kata). INT8 (1,72 MB, 516,3 ms, skor identik) siap dipakai bila batas ukuran scripts/verify-wave2.mjs diturunkan.
 
-- Panen label silver Gemini: jalankan ml-training/harvest_gemini_silver.py --limit 2400 --batch-size 45 --sleep-sec 1.2 setelah GEMINI_API_KEY aktif di .env.local. Catat jumlah entri akhir, distribusi per bahasa, dan jumlah kegagalan batch di ml-training/datasets/gemini_silver_corpus.jsonl.
-- Training 2-tahap ipa_to_indo.onnx pada Wave 4B-2:
-  - Tahap 1 pre-training memakai korpus zero-skew espeak_ipa_corpus.jsonl sebanyak 72.000 kata lintas 6 bahasa Latin ditambah penanganan geminat Italia l_l dari espeak-ng.js.
-  - Tahap 2 fine-tuning memakai label silver Gemini terverifikasi dan aturan pembersihan ejaan Dugong yang konsisten.
-  - Putuskan nasib dead head foreignness_score: sambungkan kembali ke ForeignHintPopover.tsx atau pangkas loss head tersebut agar kapasitas model fokus pada grafem.
-  - Putuskan apakah bahasa ko dan ja tetap dilepas dari ipa_to_indo.onnx selama runtime masih memakai jalur bypass native.
-  - Bandingkan FP32 vs kuantisasi dinamis INT8: ukuran file MB, latensi inferensi WASM di perangkat seluler di bawah watchdog 10 detik, serta skor Word EM dan CER per bahasa di eval_multilang_gold.json sebelum vs sesudah.
+Langkah berikutnya yang masih terbuka:
+- Pertimbangkan pembaruan 1 baris pada scripts/verify-wave2.mjs jika ingin mempromosikan varian INT8 1,72 MB guna memangkas 2,22 MB unduhan awal.
+- Ekspansi aturan dan data silver untuk pola sisa en-us (memoris, forever, bikoz, byutiful, ritem) dan schwa Prancis (maintenant, ensemble), serta evaluasi ulang kecenderungan Italian j menjadi i (kasus fiamma).
+- Putuskan nasib dead head foreignness_score: sambungkan kembali ke ForeignHintPopover.tsx atau hapus dari arsitektur pada versi mayor model berikutnya.
 - Evaluasi lanjutan:
   - Tambah pengujian perangkat asli iPhone Safari iOS untuk redirect OAuth Spotify, audio routing, safe area, dan performa Web Worker Soramimi.
   - Ekspansi eval set manusia di luar 216 kata Latin termasuk sampel lirik Asia dan frasa campuran tiga bahasa.

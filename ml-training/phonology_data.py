@@ -304,8 +304,8 @@ GOLD_WORDS: List[Tuple[str, List[Tuple[str, str, int, int]]]] = [
     ("fr-fr", [("v","v",0,0),("ɛ̃","eng",1,0)]),  # vin -> veng
     ("fr-fr", [("b","b",0,0),("l","l",0,0),("ɑ̃","ang",1,0)]),  # blanc -> blang
     ("fr-fr", [("œ̃","eng",1,0)]),  # un -> eng
-    ("fr-fr", [("m","m",0,0),("ɔ̃","on",0,0),("t","t",0,0),("a","a",1,0),("ɲ","ny",0,0)]),  # montagne -> montany
-    ("fr-fr", [("ʃ","sy",0,0),("o","o",0,0),("p","p",0,0),("ɛ̃","en",1,0)]),  # Chopin -> Syopen
+    ("fr-fr", [("m","m",0,0),("ɔ̃","ong",0,0),("t","t",0,0),("a","a",1,0),("ɲ","ny",0,0)]),  # montagne -> mongtany
+    ("fr-fr", [("ʃ","sy",0,0),("o","o",0,0),("p","p",0,0),("ɛ̃","eng",1,0)]),  # Chopin -> Syopeng
     ("fr-fr", [("m","m",0,0),("a","a",0,0),("t","t",0,0),("ɛ̃","eng",1,0)]),  # matin -> mateng
 
     # --- Spanish (es) ---
@@ -359,6 +359,9 @@ GOLD_WORDS: List[Tuple[str, List[Tuple[str, str, int, int]]]] = [
 ]
 
 
+VOWEL_SET = set(VOWEL_PHONEMES)
+
+
 def _default_grapheme(
     phoneme: str,
     lang: str,
@@ -371,9 +374,23 @@ def _default_grapheme(
     Tuned for real browser `espeak-ng.js` IPA output across `en-us`, `en-gb-x-rp`,
     `fr-fr`, `de`, `es`, `it`, plus `ko` and `ja`.
     """
-    # Prevent duplicate 'r' when espeak-ng.js emits rhotic vowel followed by /ɹ/ or /r/ (e.g., memories: ɚ_ɹ -> er)
+    # Prevent duplicate 'r' when espeak-ng.js emits rhotic vowel followed by /ɹ/ or /r/ (e.g., ɚ_ɹ -> er)
     if phoneme in ("ɹ", "ɻ", "r", "ɾ") and prev_p in ("ɚ", "ɜː", "ɜ") and lang in ("en-us", "en-gb"):
         return ""
+    # Collapse doubled multi-letter/affricate/glide phonemes (e.g., Italian ɲ_ɲ -> ny, not nyny)
+    if phoneme in ("ɲ", "tʃ", "dʒ", "ts", "dz", "j") and prev_p == phoneme:
+        return ""
+    # British RP yod-coalescence from espeak-ng.js en-gb-x-rp (d_j -> j)
+    if lang == "en-gb" and phoneme == "d" and next_p == "j":
+        return "j"
+    if lang == "en-gb" and phoneme == "j" and prev_p == "d":
+        return ""
+    # Spanish <UNK> in espeak_ipa_corpus.jsonl is 100% palatal /ʝ/ (ya, yo, mayor, proyecto, playa)
+    if lang == "es" and phoneme == "<UNK>":
+        return "y"
+    # German diminutive/syllable-final devoicing before /ç/ (e.g., mädchen -> metkhen)
+    if lang == "de" and phoneme == "d" and next_p == "ç":
+        return "t"
     if phoneme == "ʌ":
         return "eo" if lang == "ko" else "a"
     if phoneme in ("ɯ", "ɯː"):
@@ -387,9 +404,11 @@ def _default_grapheme(
     if phoneme == "ɜ":
         return "er" if lang == "de" else "e"
     if phoneme == "ɐ":
-        if lang == "de" and boundary_pos == 1:
-            return "er"
-        return "a" if lang == "de" and prev_p == "<BOS>" else "e"
+        if lang == "de":
+            if boundary_pos == 1:
+                return "er"
+            return "a" if prev_p == "<BOS>" else "r"
+        return "e"
     if phoneme == "ð":
         return "d"
     if phoneme == "θ":
@@ -403,7 +422,9 @@ def _default_grapheme(
     if phoneme in ("oʊ", "əʊ"):
         return "ow" if boundary_pos == 1 else "o"
     if phoneme == "eɪ":
-        return "ei" if (boundary_pos == 1 or next_p in ("k", "t", "d", "p", "n", "m", "z", "s", "v")) else "e"
+        if boundary_pos == 1 or next_p not in VOWEL_SET:
+            return "ei"
+        return "e"
     if phoneme == "aʊ":
         return "aw" if next_p in ("n", "m", "ŋ") else "au"
     if phoneme in ("ɑː", "ɑ"):
@@ -413,9 +434,9 @@ def _default_grapheme(
             return "o"
         return "a"
     if phoneme == "ɔ̃":
-        return "on" if next_p in ("t", "d", "n") else "ong"
+        return "ong"
     if phoneme in ("ɛ̃", "œ̃"):
-        return "en" if prev_p in ("p", "b", "m") else "eng"
+        return "eng"
     if phoneme == "x":
         return "h" if lang == "es" else "kh"
     if phoneme == "ʔ":
@@ -430,14 +451,13 @@ def _default_grapheme(
         if lang == "de":
             return "yu"
         return "yu" if prev_p in ("<BOS>", "f", "m", "b", "p") else "i"
-    # Spanish /s/+/j/ or /θ/+/j/ palatal smoothing (siempre -> siempre, gracias -> grasias)
-    if phoneme == "j" and prev_p in ("s", "θ", "z") and lang == "es":
+    # Spanish post-consonantal glides (siempre, tiene, tiempo, cuando, bueno, fuego)
+    if phoneme == "j" and prev_p != "<BOS>" and prev_p not in VOWEL_SET and lang == "es":
         return "i"
-    # German /s/+/j/ palatal or espeak /ɔø/ diphthong already maps to "oi"
-    if phoneme == "w" and prev_p in ("b", "s", "x") and lang == "es":
+    if phoneme == "w" and prev_p != "<BOS>" and prev_p not in VOWEL_SET and lang == "es":
         return "u"
-    # French nasal vowel /ɑ̃/ before labial stop (ensemble -> angsambl)
-    if phoneme == "ɑ̃" and next_p in ("b", "p", "m") and lang == "fr-fr":
+    # French nasal vowel /ɑ̃/
+    if phoneme == "ɑ̃":
         return "ang"
 
     static_map: Dict[str, str] = {
