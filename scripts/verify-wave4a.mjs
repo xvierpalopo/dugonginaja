@@ -128,8 +128,8 @@ try {
   assert.match(envExample, /^GEMINI_API_KEY=$/m, '.env.example must list empty GEMINI_API_KEY=');
   assert.match(
     envExample,
-    /^GEMINI_TRANSLATE_MODEL=gemini-2\.5-flash-lite$/m,
-    '.env.example must document GEMINI_TRANSLATE_MODEL=gemini-2.5-flash-lite'
+    /^GEMINI_TRANSLATE_MODEL=gemini-3\.5-flash-lite$/m,
+    '.env.example must document GEMINI_TRANSLATE_MODEL=gemini-3.5-flash-lite'
   );
   const pkgJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal(Boolean(pkgJson.dependencies?.['@google/genai']), false, 'Must not add Gemini npm SDK');
@@ -141,20 +141,20 @@ try {
   // -------------------------------------------------------------------------
   console.log('\n=== 1. GEMINI TRANSLATE & CIRCUIT-BREAKER TESTS ===');
   const FAKE_KEY = 'FAKE_TEST_GEMINI_KEY_987654';
-  assert.equal(DEFAULT_GEMINI_MODEL, 'gemini-2.5-flash-lite');
+  assert.equal(DEFAULT_GEMINI_MODEL, 'gemini-3.5-flash-lite');
   assert.equal(createGeminiProvider(undefined).isAvailable(), false);
   assert.equal(createGeminiProvider('   ').isAvailable(), false);
 
   // 2a. Successful contextual JSON translation (header auth, NO key in URL, blank line & batching)
   const capturedCalls = [];
   const geminiOk = createGeminiProvider(FAKE_KEY, {
-    model: 'gemini-2.5-flash-lite',
+    model: 'gemini-3.5-flash-lite',
     fetchImpl: async (url, init) => {
       capturedCalls.push({ url: String(url), init });
       assert.equal(String(url).includes(FAKE_KEY), false, 'API key must NEVER be in URL query string');
       assert.equal(
         String(url),
-        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent'
+        'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent'
       );
       assert.equal(init.method, 'POST');
       assert.equal(init.headers['x-goog-api-key'], FAKE_KEY);
@@ -296,6 +296,32 @@ try {
   assert.equal(gemini403.isAvailable(), false, '403 cooldown must last 5 minutes');
   authClock += 2_000;
   assert.equal(gemini403.isAvailable(), true, '403 cooldown expires after 5m');
+
+  // 2d-2. HTTP 503 overload falls back immediately with short cooldown (<= 15s)
+  let overloadClock = 3_000_000;
+  let overloadCalls = 0;
+  const gemini503 = createGeminiProvider(FAKE_KEY, {
+    now: () => overloadClock,
+    fetchImpl: async () => {
+      overloadCalls += 1;
+      return { ok: false, status: 503, async json() { return {}; } };
+    },
+  });
+  const overloadSvc = createTranslationService({
+    providers: [
+      gemini503,
+      {
+        id: 'google-gtx',
+        isAvailable: () => true,
+        async translateBatch(r) { return r.texts.map((t) => `GTX:${t}`); },
+      },
+    ],
+  });
+  const o1 = await overloadSvc.translate({ texts: ['Overload line'], sourceLang: 'en', targetLang: 'id' });
+  assert.equal(o1.provider, 'google-gtx');
+  assert.equal(overloadCalls, 1);
+  overloadClock += 15_000;
+  assert.equal(gemini503.isAvailable(), true, '503 cooldown must expire within 15s');
 
   // 2e. Timeout & redaction on thrown fetch error containing key
   const geminiTimeout = createGeminiProvider(FAKE_KEY, {

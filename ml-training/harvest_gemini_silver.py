@@ -17,7 +17,9 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import random
 import re
+import socket
 import sys
 import time
 import urllib.error
@@ -34,7 +36,12 @@ CORPUS_PATH = DATASETS_DIR / "espeak_ipa_corpus.jsonl"
 HELD_OUT_PATH = DATASETS_DIR / "eval_multilang_gold.json"
 OUT_PATH = DATASETS_DIR / "gemini_silver_corpus.jsonl"
 
-DEFAULT_MODEL = "gemini-2.5-flash-lite"
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
+DEFAULT_FALLBACK_MODELS = ("gemini-3.1-flash-lite", "gemini-flash-lite-latest")
+DEFAULT_TIMEOUT_SEC = 45
+RETRY_BACKOFF_BASE_SEC = (2.0, 5.0, 10.0, 20.0)
+RETRYABLE_HTTP_CODES = {429, 500, 502, 503, 504}
+MODEL_FALLBACK_HTTP_CODES = {404, 429, 500, 502, 503, 504}
 TARGET_LANGS = ("en-us", "en-gb", "fr-fr", "de", "es", "it")
 
 SYSTEM_PROMPT = (
@@ -202,11 +209,27 @@ def parse_gemini_batch(raw_text: str, expected_len: int) -> List[str]:
     return out
 
 
-def call_gemini(
+def _build_model_chain(primary: str, fallback_arg: str) -> List[str]:
+    if fallback_arg.strip() == "":
+        candidates = [primary, *DEFAULT_FALLBACK_MODELS]
+    elif fallback_arg.strip().lower() == "none":
+        candidates = [primary]
+    else:
+        candidates = [primary, *(m.strip() for m in fallback_arg.split(",") if m.strip())]
+    seen: Set[str] = set()
+    chain: List[str] = []
+    for m in candidates:
+        if m and m not in seen:
+            seen.add(m)
+            chain.append(m)
+    return chain
+
+
+def call_gemini_single(
     batch: List[Dict[str, str]],
     api_key: str,
     model: str,
-    timeout_sec: int = 30,
+    timeout_sec: int = DEFAULT_TIMEOUT_SEC,
 ) -> List[str]:
     endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{urllib.parse.quote(model)}:generateContent"
     payload = build_request_payload(batch)
@@ -220,13 +243,8 @@ def call_gemini(
             "x-goog-api-key": api_key,
         },
     )
-    try:
-        with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
-            body = json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as err:
-        raise RuntimeError(redact_secret(f"Gemini HTTP {err.code}", api_key)) from None
-    except Exception as err:
-        raise RuntimeError(redact_secret(f"Gemini request failed: {err}", api_key)) from None
+    with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
+        body = json.loads(resp.read().decode("utf-8"))
 
     candidates = body.get("candidates") or []
     parts = (candidates[0].get("content") or {}).get("parts") if candidates else []
@@ -238,11 +256,81 @@ def call_gemini(
     return parse_gemini_batch(raw_text, len(batch))
 
 
+def call_gemini_with_retry(
+    batch: List[Dict[str, str]],
+    api_key: str,
+    model_chain: List[str],
+    timeout_sec: int = DEFAULT_TIMEOUT_SEC,
+) -> Tuple[List[str], str]:
+    last_err = ""
+    for m_idx, model in enumerate(model_chain):
+        max_attempts = len(RETRY_BACKOFF_BASE_SEC)
+        for attempt in range(1, max_attempts + 1):
+            try:
+                readings = call_gemini_single(
+                    batch, api_key=api_key, model=model, timeout_sec=timeout_sec
+                )
+                return readings, model
+            except urllib.error.HTTPError as err:
+                code = int(err.code)
+                last_err = redact_secret(f"Gemini HTTP {code} ({model})", api_key)
+                if code in (401, 403):
+                    raise RuntimeError(last_err) from None
+                if code == 404:
+                    print(
+                        f"[harvest_gemini_silver] Model {model} returned HTTP 404; switching to fallback.",
+                        file=sys.stderr,
+                    )
+                    break
+                if code in RETRYABLE_HTTP_CODES and attempt < max_attempts:
+                    delay = RETRY_BACKOFF_BASE_SEC[attempt - 1] + random.uniform(0.15, 0.9)
+                    print(
+                        f"[harvest_gemini_silver] {last_err}, retry {attempt}/{max_attempts} in {delay:.1f}s...",
+                        file=sys.stderr,
+                    )
+                    time.sleep(delay)
+                    continue
+                if code in MODEL_FALLBACK_HTTP_CODES:
+                    if m_idx + 1 < len(model_chain):
+                        print(
+                            f"[harvest_gemini_silver] {last_err} exhausted retries; trying {model_chain[m_idx + 1]}.",
+                            file=sys.stderr,
+                        )
+                    break
+                raise RuntimeError(last_err) from None
+            except (TimeoutError, socket.timeout, urllib.error.URLError) as err:
+                last_err = redact_secret(f"Gemini network/timeout on {model}: {err}", api_key)
+                if attempt < max_attempts:
+                    delay = RETRY_BACKOFF_BASE_SEC[attempt - 1] + random.uniform(0.15, 0.9)
+                    print(
+                        f"[harvest_gemini_silver] {last_err}, retry {attempt}/{max_attempts} in {delay:.1f}s...",
+                        file=sys.stderr,
+                    )
+                    time.sleep(delay)
+                    continue
+                if m_idx + 1 < len(model_chain):
+                    print(
+                        f"[harvest_gemini_silver] {last_err} exhausted retries; trying {model_chain[m_idx + 1]}.",
+                        file=sys.stderr,
+                    )
+                break
+            except Exception as err:
+                last_err = redact_secret(f"Gemini request failed ({model}): {err}", api_key)
+                raise RuntimeError(last_err) from None
+    raise RuntimeError(last_err or "All Gemini models failed")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Harvest offline Gemini silver labels for DugonginAja")
     parser.add_argument("--limit", type=int, default=2400, help="Total words to harvest across 6 Latin languages")
     parser.add_argument("--batch-size", type=int, default=45, help="Words per Gemini API request (40-50 recommended)")
-    parser.add_argument("--model", default="", help="Override Gemini model name")
+    parser.add_argument("--model", default="", help="Override primary Gemini model name")
+    parser.add_argument(
+        "--fallback-models",
+        default="",
+        help="Comma-separated fallback models (default: gemini-3.1-flash-lite,gemini-flash-lite-latest; 'none' disables)",
+    )
+    parser.add_argument("--timeout-sec", type=int, default=DEFAULT_TIMEOUT_SEC, help="HTTP read timeout per attempt")
     parser.add_argument("--sleep-sec", type=float, default=1.2, help="Pause between requests to stay friendly to rate limits")
     parser.add_argument("--dry-run", action="store_true", help="Verify prompt, chunking, and held-out filtering without calling Gemini")
     args = parser.parse_args()
@@ -252,12 +340,13 @@ def main() -> None:
 
     env_file = read_env_private(ENV_LOCAL_PATH)
     api_key = (os.environ.get("GEMINI_API_KEY") or env_file.get("GEMINI_API_KEY") or "").strip()
-    model = (
+    primary_model = (
         args.model.strip()
         or os.environ.get("GEMINI_TRANSLATE_MODEL", "").strip()
         or env_file.get("GEMINI_TRANSLATE_MODEL", "").strip()
         or DEFAULT_MODEL
     )
+    model_chain = _build_model_chain(primary_model, args.fallback_models)
 
     held_out = load_held_out_keys(HELD_OUT_PATH)
     already_done = load_existing_done_keys(OUT_PATH)
@@ -272,7 +361,10 @@ def main() -> None:
     for c in candidates:
         lang_counts[c["lang"]] += 1
 
-    print(f"[harvest_gemini_silver] model={model} api_key_present={bool(api_key)}")
+    print(
+        f"[harvest_gemini_silver] models={model_chain} timeout_sec={args.timeout_sec} "
+        f"retries={len(RETRY_BACKOFF_BASE_SEC)} api_key_present={bool(api_key)}"
+    )
     print(f"[harvest_gemini_silver] held_out_blocked={len(held_out)} already_done={len(already_done)}")
     print(f"[harvest_gemini_silver] queued={len(candidates)} words across {len(batches)} batches (size={args.batch_size})")
     print(f"[harvest_gemini_silver] per_lang={lang_counts}")
@@ -295,27 +387,43 @@ def main() -> None:
 
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     completed = 0
+    seen_session: Set[Tuple[str, str]] = set(already_done)
     with OUT_PATH.open("a", encoding="utf-8") as out_fh:
         for b_idx, batch in enumerate(batches, start=1):
             try:
-                readings = call_gemini(batch, api_key=api_key, model=model)
+                readings, used_model = call_gemini_with_retry(
+                    batch,
+                    api_key=api_key,
+                    model_chain=model_chain,
+                    timeout_sec=args.timeout_sec,
+                )
             except Exception as err:
                 safe_msg = redact_secret(str(err), api_key)
                 print(f"[harvest_gemini_silver] Stopping cleanly at batch {b_idx}/{len(batches)}: {safe_msg}", file=sys.stderr)
                 raise SystemExit(1) from None
 
+            written_now = 0
             for item, reading in zip(batch, readings):
+                key = (item["lang"].lower(), item["word"].lower())
+                if key in seen_session:
+                    continue
+                seen_session.add(key)
                 record = {
                     "lang": item["lang"],
                     "word": item["word"],
                     "ipa": item["ipa"],
                     "reading": reading,
-                    "source": f"gemini:{model}",
+                    "model": used_model,
+                    "source": f"gemini:{used_model}",
                 }
                 out_fh.write(json.dumps(record, ensure_ascii=False) + "\n")
                 completed += 1
+                written_now += 1
             out_fh.flush()
-            print(f"[harvest_gemini_silver] Batch {b_idx}/{len(batches)} checkpointed (+{len(batch)}, total_new={completed})")
+            print(
+                f"[harvest_gemini_silver] Batch {b_idx}/{len(batches)} checkpointed "
+                f"(+{written_now}, model={used_model}, total_new={completed})"
+            )
             if b_idx < len(batches) and args.sleep_sec > 0:
                 time.sleep(args.sleep_sec)
 

@@ -26,12 +26,13 @@ const DEFAULT_TIMEOUT_MS = 3500;
 const GEMINI_TIMEOUT_MS = 9000;
 const GEMINI_BATCH_MAX_LINES = 40;
 const GEMINI_COOLDOWN_RATE_LIMIT_MS = 60_000;
+const GEMINI_COOLDOWN_OVERLOAD_MS = 10_000;
 const GEMINI_COOLDOWN_AUTH_MS = 300_000;
 const LRU_MAX_ENTRIES = 500;
 const GTX_BATCH_MAX_LINES = 16;
 const GTX_BATCH_MAX_CHARS = 1800;
 
-export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash-lite';
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
 export interface GeminiProviderOptions {
   model?: string;
@@ -381,6 +382,10 @@ export function createGeminiProvider(
         if (res.status === 429) {
           cooldownUntil = Math.max(cooldownUntil, now() + GEMINI_COOLDOWN_RATE_LIMIT_MS);
           throw new Error('Gemini HTTP 429');
+        }
+        if (res.status === 503) {
+          cooldownUntil = Math.max(cooldownUntil, now() + GEMINI_COOLDOWN_OVERLOAD_MS);
+          throw new Error('Gemini HTTP 503');
         }
         if (res.status === 401 || res.status === 403) {
           cooldownUntil = Math.max(cooldownUntil, now() + GEMINI_COOLDOWN_AUTH_MS);

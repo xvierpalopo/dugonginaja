@@ -14,7 +14,7 @@ Daftar komponen aktif yang membentuk otak aplikasi ini:
 - Detektor bahasa otomatis campuran: src/lib/g2p/detector.ts berbasis skrip Unicode, kata fungsi, pola diakritik, dan prior dokumen.
 - Mesin G2P browser: eSpeak-NG WASM dari public/espeak/espeak-ng.js dan espeak-ng.data melalui src/lib/g2p/espeak.ts, Kuromoji 17 MB untuk Jepang di src/lib/g2p/japanese.ts plus kamus kanji ja_kanji_lexicon.json 89 KB, serta modul aturan lokal untuk Korea, Mandarin, Thailand, dan Filipina.
 - Mode Soramimi atau plesetan offline: src/lib/phonetics/soramimi.ts berbasis beam search lintas batas kata dengan 11 kamus frekuensi di public/models/soramimi/.
-- Terjemahan lirik opsional: endpoint POST /api/translate memakai src/lib/translate/provider.ts dengan Gemini 2.5 Flash Lite sebagai jalur utama saat GEMINI_API_KEY aktif, lalu jatuh ke Google Translate gtx dan MyMemory bila key kosong atau kuota habis.
+- Terjemahan lirik opsional: endpoint POST /api/translate memakai src/lib/translate/provider.ts dengan Gemini 3.5 Flash Lite sebagai jalur utama saat GEMINI_API_KEY aktif, lalu jatuh ke Google Translate gtx dan MyMemory bila key kosong atau kuota habis.
 
 Papan skor evolusi komponen utama:
 
@@ -26,7 +26,7 @@ Papan skor evolusi komponen utama:
 | Voice en-gb eSpeak | Kode en-gb mengembalikan error 2 dan diam-diam jatuh ke voice en-us | Dipetakan ke en-gb-x-rp kode 0, IPA British RP aktif di runtime dan exporter | Pastikan akurasi en-gb ikut naik di model fonetik baru |
 | detector.ts | Prior en-us 0,25 menjatuhkan frasa pendek Indonesia ke Inggris atau Spanyol | 24/24 lolos pada uji adversarial 7 bahasa Latin | Perluas uji untuk lirik campur tiga bahasa dan slang pendek |
 | Soramimi 11 bahasa | Tanpa bobot frekuensi sehingga kata langka psi dan od menang | Ranking frekuensi wordfreq aktif, filter kata langka di 11 kamus | Tambah variasi frasa populer dan evaluasi uji dengar manusia |
-| /api/translate | Literal per baris via Google gtx dan MyMemory tanpa konteks lagu | Slot Gemini 2.5 Flash Lite terpasang dengan circuit breaker 429 dan 401/403 plus fallback gratis | Verifikasi live di lingkungan produksi setelah GEMINI_API_KEY aktif |
+| /api/translate | Literal per baris via Google gtx dan MyMemory tanpa konteks lagu | Slot Gemini 3.5 Flash Lite terpasang dengan circuit breaker 429, 503 maks 15 detik, dan 401/403 plus fallback gratis | Verifikasi live di lingkungan produksi setelah GEMINI_API_KEY aktif |
 
 ## 2. Titik awal: kondisi awal yang bermasalah dan ilusi akurasi
 
@@ -72,6 +72,9 @@ Fondasi aplikasi dibangun sejak commit 35c4624 pada 1 Desember 2026 dengan desai
 - Kurasi held-out benchmark ml-training/datasets/eval_multilang_gold.json berisi 216 kata nyata lagu atau 36 kata per bahasa yang diblokir otomatis dari lexicon_builder.py dan phonology_data.py. Baseline model ipa_to_indo.onnx lama pada benchmark ini tercatat Word EM 167/216 atau 77,3% dan CER 5,1%.
 - Pembuatan skrip panen offline ml-training/harvest_gemini_silver.py dengan pembacaan .env.local privat, redaksi secret, pemblokiran otomatis kata held-out, structured JSON batching 45 kata, checkpoint per batch, dan mode dry-run yang lolos verifikasi.
 - Pembuatan suite verifikasi scripts/verify-wave4b1.mjs yang memastikan 0 impor React atau Next.js di src/lib dan src/workers serta memvalidasi semua metrik Wave 4B-1. Seluruh regresi verify-wave2, verify-wave3a, verify-wave3b, verify-wave4a, tsc --noEmit, dan npm run build lulus dengan kode 0.
+
+### Koreksi model Gemini pasca-commit 915d76c pada 19 Desember 2026
+Google API mengembalikan HTTP 404 untuk gemini-2.5-flash-lite bagi akun baru dan mengarahkan ke gemini-3.5-flash-lite. Default model di src/lib/translate/provider.ts, .env.example, dan ml-training/harvest_gemini_silver.py diganti menjadi gemini-3.5-flash-lite. Handler HTTP 503 di provider.ts diberi cooldown pendek 10 detik agar fallback ke google-gtx tetap cepat. Skrip harvest_gemini_silver.py ditambah timeout 45 detik, retry 4 kali dengan backoff dan jitter untuk 429, 500, 502, 503, 504, TimeoutError, dan URLError, serta rantai fallback model otomatis ke gemini-3.1-flash-lite dan gemini-flash-lite-latest sambil mencatat model aktual pada setiap baris JSONL.
 
 ## 4. Galeri sebelum vs sesudah
 
