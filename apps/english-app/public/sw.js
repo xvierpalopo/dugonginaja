@@ -10,7 +10,7 @@ const ASSET_CACHE = 'englishapp-assets-v1';
 const SHELL_CACHE = 'englishapp-shell-v1';
 const OUR_CACHES = [ASSET_CACHE, SHELL_CACHE];
 
-const APP_ROUTES = ['/', '/practice'];
+const APP_ROUTES = ['/', '/learn', '/practice', '/quests', '/shop', '/profile'];
 const OFFLINE_URL = '/offline.html';
 
 const SHELL_PRECACHE = [

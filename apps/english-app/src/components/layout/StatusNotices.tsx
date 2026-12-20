@@ -147,7 +147,7 @@ export function StatusNotices({
   const posClass = offsetForLesson
     ? 'inset-x-0 top-[calc(env(safe-area-inset-top,0px)+4.75rem)]'
     : offsetForSidebar
-      ? 'inset-x-0 top-[calc(env(safe-area-inset-top,0px)+4rem)] lg:left-[236px] lg:top-4'
+      ? 'inset-x-0 top-[calc(env(safe-area-inset-top,0px)+4rem)] lg:left-[220px] lg:right-[296px] lg:top-4 xl:left-[236px] xl:right-[324px]'
       : 'inset-x-0 top-[calc(env(safe-area-inset-top,0px)+4rem)]';
 
   return (

@@ -11,6 +11,8 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Gem,
+  Heart,
   HelpCircle,
   Loader2,
   Mic,
@@ -88,7 +90,17 @@ const MASCOT_TIPS: Record<MascotExpression, string> = {
 };
 
 export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewProps) {
-  const { accent, setAccent, mascotId, theme, toggleTheme, completeLesson } = useLearning();
+  const {
+    accent,
+    setAccent,
+    mascotId,
+    theme,
+    toggleTheme,
+    progress,
+    completeLesson,
+    recordMistake,
+    loseHeart,
+  } = useLearning();
   const mascotRig = MASCOT_RIGS[mascotId];
 
   const [phase, setPhase] = useState<LessonPhase>('cards');
@@ -120,6 +132,8 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
   const [pickedIndices, setPickedIndices] = useState<number[]>([]);
   const [orderChecked, setOrderChecked] = useState<'idle' | 'correct' | 'wrong'>('idle');
   const [orderCorrectCount, setOrderCorrectCount] = useState(0);
+  const [sessionMistakeCount, setSessionMistakeCount] = useState(0);
+  const orderRecordedWrongRef = useRef<Set<string>>(new Set());
 
   const completedRef = useRef(false);
 
@@ -285,6 +299,18 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
       setMeaningCorrectCount((c) => c + 1);
       setMascotState('happy');
     } else {
+      setSessionMistakeCount((c) => c + 1);
+      recordMistake({
+        kind: 'meaning',
+        lessonId: lesson.id,
+        lessonTitle: lesson.title,
+        prompt: currentMeaning.promptEnglish,
+        expectedAnswer: currentMeaning.options[currentMeaning.correctIndex],
+        options: currentMeaning.options,
+        correctIndex: currentMeaning.correctIndex,
+        explanation: currentMeaning.explanation,
+      });
+      loseHeart();
       setMascotState('retry');
     }
   };
@@ -312,6 +338,19 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
       setMascotState('happy');
     } else {
       setOrderChecked('wrong');
+      if (!orderRecordedWrongRef.current.has(currentOrder.id)) {
+        orderRecordedWrongRef.current.add(currentOrder.id);
+        setSessionMistakeCount((c) => c + 1);
+        recordMistake({
+          kind: 'order',
+          lessonId: lesson.id,
+          lessonTitle: lesson.title,
+          prompt: currentOrder.promptIndonesian,
+          expectedAnswer: currentOrder.correctTokens.join(' '),
+          explanation: currentOrder.hint,
+        });
+        loseHeart();
+      }
       setMascotState('retry');
     }
   };
@@ -339,6 +378,8 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
     setPickedIndices([]);
     setOrderChecked('idle');
     setOrderCorrectCount(0);
+    setSessionMistakeCount(0);
+    orderRecordedWrongRef.current.clear();
     setMascotState('idle');
   };
 
@@ -350,7 +391,7 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
       <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--bg)]/92 pt-[env(safe-area-inset-top,0px)] backdrop-blur-xl">
         <div className="mx-auto flex h-16 w-full max-w-[1000px] items-center gap-2.5 px-3 sm:gap-4 sm:px-6">
           <Link
-            href="/"
+            href="/learn"
             aria-label="Kembali ke jalur belajar"
             className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--ink-muted)] hover:border-[var(--border-strong)] hover:text-[var(--ink)]"
           >
@@ -375,6 +416,14 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
               {Math.round(progressRatio * 100)}%
             </span>
           </div>
+
+          <span
+            title="Sisa nyawa belajar"
+            className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full border border-[var(--heart-border)] bg-[var(--heart-soft)] px-2.5 text-[12px] font-bold text-[var(--heart)] tabular-nums"
+          >
+            <Heart className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+            {progress.hearts}
+          </span>
 
           <AccentToggle
             value={accent}
@@ -476,10 +525,16 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
               </div>
 
               <div className="space-y-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--xp-border)] bg-[var(--xp-soft)] px-3.5 py-1 text-[13px] font-bold text-[var(--xp)]">
-                  <Award className="h-4 w-4" aria-hidden="true" />
-                  +{lesson.xpReward}&nbsp;XP
-                </span>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--xp-border)] bg-[var(--xp-soft)] px-3.5 py-1 text-[13px] font-bold text-[var(--xp)]">
+                    <Award className="h-4 w-4" aria-hidden="true" />
+                    +{lesson.xpReward}&nbsp;XP
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--gem-border)] bg-[var(--gem-soft)] px-3.5 py-1 text-[13px] font-bold text-[var(--gem)]">
+                    <Gem className="h-4 w-4" aria-hidden="true" />
+                    +20&nbsp;Permata
+                  </span>
+                </div>
                 <h2 className="text-[28px] font-bold text-[var(--ink)]">
                   Pelajaran selesai
                 </h2>
@@ -487,6 +542,12 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                   Skor latihanmu {finalScorePercent}%. Progres dan streak tersimpan otomatis di
                   perangkat ini.
                 </p>
+                {sessionMistakeCount > 0 ? (
+                  <p className="mx-auto max-w-[38ch] rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3.5 py-2 text-[12px] font-medium text-[var(--ink-muted)]">
+                    {sessionMistakeCount} jawaban dicatat ke daftar Review Kesalahan di halaman
+                    Latihan.
+                  </p>
+                ) : null}
               </div>
 
               <div className="flex w-full flex-col gap-2.5 pt-2 sm:flex-row sm:justify-center">
@@ -519,7 +580,7 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
               </div>
 
               <Link
-                href="/"
+                href="/learn"
                 className="inline-flex min-h-10 items-center justify-center text-[13px] font-semibold text-[var(--ink-muted)] hover:text-[var(--accent)]"
               >
                 Kembali ke jalur belajar

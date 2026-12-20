@@ -22,12 +22,31 @@ import {
   PREFS_STORAGE_KEY,
   THEME_STORAGE_KEY,
   applyLessonCompletion,
+  buyCheerBadge,
+  buyHeartRefill,
+  buyStreakFreeze,
+  claimDailyQuestReward,
+  claimUnitChestReward,
+  currentMonthKey,
+  decrementLearnerHeart,
+  getDailyQuestDefs,
+  incrementPracticeSentence,
   loadLearnerProgress,
   persistLearnerProgress,
+  recordQuizMistake,
   removeSavedPhrase,
+  resolveQuizMistake,
+  setLearnerProfileName,
   upsertSavedPhrase,
 } from '@/lib/progress';
-import type { LearnerProgress, LearningAccent, ThemeMode } from '@/lib/types';
+import type {
+  DailyQuestDef,
+  DailyQuestId,
+  LearnerProgress,
+  LearningAccent,
+  MistakeItem,
+  ThemeMode,
+} from '@/lib/types';
 
 interface LearningContextValue {
   hydrated: boolean;
@@ -38,6 +57,8 @@ interface LearningContextValue {
   theme: ThemeMode;
   toggleTheme: () => void;
   progress: LearnerProgress;
+  dailyQuests: DailyQuestDef[];
+  monthlyQuestsCount: number;
   completeLesson: (lessonId: string, xpReward: number, scorePercent: number) => void;
   savePhrase: (input: {
     text: string;
@@ -50,6 +71,16 @@ interface LearningContextValue {
     lineIndex?: number;
   }) => void;
   deletePhrase: (phraseId: string) => void;
+  recordMistake: (input: Omit<MistakeItem, 'id' | 'createdAt'>) => void;
+  resolveMistake: (mistakeId: string) => void;
+  loseHeart: () => void;
+  logPracticeSentence: () => void;
+  claimChest: (unitId: string) => void;
+  claimQuest: (questId: DailyQuestId) => void;
+  purchaseHeartRefill: () => void;
+  purchaseStreakFreeze: () => void;
+  purchaseCheerBadge: () => void;
+  updateProfileName: (name: string) => void;
 }
 
 const LearningContext = createContext<LearningContextValue | null>(null);
@@ -135,6 +166,17 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     warmEnglishPipeline(accent).catch(() => {});
   }, [accent]);
 
+  const mutateProgress = useCallback(
+    (updater: (prev: LearnerProgress) => LearnerProgress) => {
+      setProgress((prev) => {
+        const next = updater(prev);
+        if (next !== prev) persistLearnerProgress(next);
+        return next;
+      });
+    },
+    []
+  );
+
   const setAccent = useCallback((next: LearningAccent) => {
     setAccentState(next);
   }, []);
@@ -159,13 +201,9 @@ export function LearningProvider({ children }: { children: ReactNode }) {
 
   const completeLesson = useCallback(
     (lessonId: string, xpReward: number, scorePercent: number) => {
-      setProgress((prev) => {
-        const next = applyLessonCompletion(prev, lessonId, xpReward, scorePercent);
-        persistLearnerProgress(next);
-        return next;
-      });
+      mutateProgress((prev) => applyLessonCompletion(prev, lessonId, xpReward, scorePercent));
     },
-    []
+    [mutateProgress]
   );
 
   const savePhrase = useCallback(
@@ -179,22 +217,78 @@ export function LearningProvider({ children }: { children: ReactNode }) {
       videoId?: string;
       lineIndex?: number;
     }) => {
-      setProgress((prev) => {
-        const next = upsertSavedPhrase(prev, input);
-        persistLearnerProgress(next);
-        return next;
-      });
+      mutateProgress((prev) => upsertSavedPhrase(prev, input));
     },
-    []
+    [mutateProgress]
   );
 
-  const deletePhrase = useCallback((phraseId: string) => {
-    setProgress((prev) => {
-      const next = removeSavedPhrase(prev, phraseId);
-      persistLearnerProgress(next);
-      return next;
-    });
-  }, []);
+  const deletePhrase = useCallback(
+    (phraseId: string) => {
+      mutateProgress((prev) => removeSavedPhrase(prev, phraseId));
+    },
+    [mutateProgress]
+  );
+
+  const recordMistake = useCallback(
+    (input: Omit<MistakeItem, 'id' | 'createdAt'>) => {
+      mutateProgress((prev) => recordQuizMistake(prev, input));
+    },
+    [mutateProgress]
+  );
+
+  const resolveMistake = useCallback(
+    (mistakeId: string) => {
+      mutateProgress((prev) => resolveQuizMistake(prev, mistakeId));
+    },
+    [mutateProgress]
+  );
+
+  const loseHeart = useCallback(() => {
+    mutateProgress((prev) => decrementLearnerHeart(prev));
+  }, [mutateProgress]);
+
+  const logPracticeSentence = useCallback(() => {
+    mutateProgress((prev) => incrementPracticeSentence(prev));
+  }, [mutateProgress]);
+
+  const claimChest = useCallback(
+    (unitId: string) => {
+      mutateProgress((prev) => claimUnitChestReward(prev, unitId));
+    },
+    [mutateProgress]
+  );
+
+  const claimQuest = useCallback(
+    (questId: DailyQuestId) => {
+      mutateProgress((prev) => claimDailyQuestReward(prev, questId));
+    },
+    [mutateProgress]
+  );
+
+  const purchaseHeartRefill = useCallback(() => {
+    mutateProgress((prev) => buyHeartRefill(prev));
+  }, [mutateProgress]);
+
+  const purchaseStreakFreeze = useCallback(() => {
+    mutateProgress((prev) => buyStreakFreeze(prev));
+  }, [mutateProgress]);
+
+  const purchaseCheerBadge = useCallback(() => {
+    mutateProgress((prev) => buyCheerBadge(prev));
+  }, [mutateProgress]);
+
+  const updateProfileName = useCallback(
+    (name: string) => {
+      mutateProgress((prev) => setLearnerProfileName(prev, name));
+    },
+    [mutateProgress]
+  );
+
+  const dailyQuests = useMemo(() => getDailyQuestDefs(progress.daily), [progress.daily]);
+  const monthlyQuestsCount = useMemo(
+    () => progress.monthlyBadges[currentMonthKey()] ?? 0,
+    [progress.monthlyBadges]
+  );
 
   const value = useMemo<LearningContextValue>(
     () => ({
@@ -206,9 +300,21 @@ export function LearningProvider({ children }: { children: ReactNode }) {
       theme,
       toggleTheme,
       progress,
+      dailyQuests,
+      monthlyQuestsCount,
       completeLesson,
       savePhrase,
       deletePhrase,
+      recordMistake,
+      resolveMistake,
+      loseHeart,
+      logPracticeSentence,
+      claimChest,
+      claimQuest,
+      purchaseHeartRefill,
+      purchaseStreakFreeze,
+      purchaseCheerBadge,
+      updateProfileName,
     }),
     [
       hydrated,
@@ -219,9 +325,21 @@ export function LearningProvider({ children }: { children: ReactNode }) {
       theme,
       toggleTheme,
       progress,
+      dailyQuests,
+      monthlyQuestsCount,
       completeLesson,
       savePhrase,
       deletePhrase,
+      recordMistake,
+      resolveMistake,
+      loseHeart,
+      logPracticeSentence,
+      claimChest,
+      claimQuest,
+      purchaseHeartRefill,
+      purchaseStreakFreeze,
+      purchaseCheerBadge,
+      updateProfileName,
     ]
   );
 

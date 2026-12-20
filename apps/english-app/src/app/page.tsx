@@ -1,5 +1,5 @@
-import { LearningPathView } from '@/components/LearningPathView';
+import { LandingView } from '@/components/LandingView';
 
 export default function HomePage() {
-  return <LearningPathView />;
+  return <LandingView />;
 }

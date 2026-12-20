@@ -66,13 +66,56 @@ export interface SavedPhrase {
   savedAt: string;
 }
 
+export interface MistakeItem {
+  id: string;
+  kind: 'meaning' | 'order';
+  lessonId: string;
+  lessonTitle: string;
+  prompt: string;
+  expectedAnswer: string;
+  options?: string[];
+  correctIndex?: number;
+  explanation?: string;
+  createdAt: string;
+}
+
+export type DailyQuestId = 'xp-40' | 'lesson-1' | 'practice-3';
+
+export interface DailyQuestState {
+  date: string;
+  xpEarned: number;
+  lessonsCompleted: number;
+  sentencesPracticed: number;
+  claimedQuestIds: DailyQuestId[];
+}
+
+export interface DailyQuestDef {
+  id: DailyQuestId;
+  title: string;
+  target: number;
+  current: number;
+  rewardXp: number;
+  rewardGems: number;
+  claimed: boolean;
+  completed: boolean;
+}
+
 export interface LearnerProgress {
   xp: number;
+  gems: number;
+  hearts: number;
   streakDays: number;
+  streakFreezes: number;
   lastStudyDate: string | null;
   completedLessonIds: string[];
+  claimedChestUnitIds: string[];
   lessonScores: Record<string, number>;
   savedPhrases: SavedPhrase[];
+  mistakes: MistakeItem[];
+  daily: DailyQuestState;
+  monthlyBadges: Record<string, number>;
+  unlockedPackIds: string[];
+  profileName: string;
 }
 
 export interface LearnerPreferences {
