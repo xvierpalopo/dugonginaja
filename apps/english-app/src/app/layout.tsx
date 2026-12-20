@@ -23,7 +23,7 @@ export const viewport: Viewport = {
   viewportFit: 'cover',
   themeColor: [
     { media: '(prefers-color-scheme: light)', color: '#FFFDF9' },
-    { media: '(prefers-color-scheme: dark)', color: '#090D12' },
+    { media: '(prefers-color-scheme: dark)', color: '#090A0F' },
   ],
 };
 
@@ -51,7 +51,7 @@ export default function RootLayout({
         <meta name="color-scheme" content="light dark" />
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body className="antialiased selection:bg-[var(--accent-soft)] selection:text-[var(--ink)]">
+      <body className="antialiased selection:bg-[var(--accent-tint)] selection:text-[var(--ink)]">
         <LearningProvider>
           <AppShell>{children}</AppShell>
         </LearningProvider>

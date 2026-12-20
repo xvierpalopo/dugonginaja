@@ -15,9 +15,12 @@ import {
   Loader2,
   Mic,
   MicOff,
+  Moon,
   RotateCcw,
+  Sun,
   Turtle,
   Volume2,
+  X,
   XCircle,
 } from 'lucide-react';
 import { AccentToggle } from '@/components/AccentToggle';
@@ -51,8 +54,8 @@ interface LessonPlayerViewProps {
 
 const PHASE_LABELS: Record<Exclude<LessonPhase, 'done'>, string> = {
   cards: 'Pelajari',
-  meaning: 'Pilihan Arti',
-  order: 'Susun Kata',
+  meaning: 'Pilihan arti',
+  order: 'Susun kata',
 };
 
 function deterministicShuffle(tokens: string[], seed: string): string[] {
@@ -76,16 +79,16 @@ function deterministicShuffle(tokens: string[], seed: string): string[] {
 }
 
 const MASCOT_TIPS: Record<MascotExpression, string> = {
-  idle: 'Dengarkan pelan dulu, lalu ikuti iramanya.',
-  speaking: 'Perhatikan tekanan suku kata dan akhir bunyinya.',
-  listening: 'Silakan ucapkan kalimatnya dengan jelas.',
-  happy: 'Mantap! Pelafalan dan jawabanmu tepat.',
-  encourage: 'Lanjut terus, ritmemu sudah makin natural.',
-  retry: 'Belum tepat, santai saja. Coba dengar ulang sekali lagi.',
+  idle: 'Dengar versi pelan dulu, lalu ikuti bunyinya.',
+  speaking: 'Simak tekanan suku kata dan bunyi akhirnya.',
+  listening: 'Ucapkan kalimatnya dengan santai dan jelas.',
+  happy: 'Pas banget! Bacaan dan jawabanmu tepat.',
+  encourage: 'Bagus, lanjut terus satu langkah lagi.',
+  retry: 'Belum pas. Coba dengar ulang sekali lagi ya.',
 };
 
 export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewProps) {
-  const { accent, setAccent, mascotId, completeLesson } = useLearning();
+  const { accent, setAccent, mascotId, theme, toggleTheme, completeLesson } = useLearning();
   const mascotRig = MASCOT_RIGS[mascotId];
 
   const [phase, setPhase] = useState<LessonPhase>('cards');
@@ -118,7 +121,6 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
   const [orderChecked, setOrderChecked] = useState<'idle' | 'correct' | 'wrong'>('idle');
   const [orderCorrectCount, setOrderCorrectCount] = useState(0);
 
-  // Completion guard
   const completedRef = useRef(false);
 
   useEffect(() => {
@@ -130,7 +132,6 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
     };
   }, []);
 
-  // Reset shadowing output when changing phrase or accent
   const currentPhrase = lesson.phrases[cardIndex] ?? lesson.phrases[0];
   useEffect(() => {
     setShadowTranscript('');
@@ -163,7 +164,9 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
   const completedSteps = useMemo(() => {
     if (phase === 'done') return totalSteps;
     if (phase === 'cards') return cardIndex;
-    if (phase === 'meaning') return lesson.phrases.length + meaningIndex + (meaningChecked ? 1 : 0);
+    if (phase === 'meaning') {
+      return lesson.phrases.length + meaningIndex + (meaningChecked ? 1 : 0);
+    }
     return (
       lesson.phrases.length +
       lesson.meaningQuiz.length +
@@ -187,9 +190,13 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
     const quizTotal = lesson.meaningQuiz.length + lesson.orderQuiz.length;
     if (quizTotal === 0) return 100;
     return Math.round(((meaningCorrectCount + orderCorrectCount) / quizTotal) * 100);
-  }, [lesson.meaningQuiz.length, lesson.orderQuiz.length, meaningCorrectCount, orderCorrectCount]);
+  }, [
+    lesson.meaningQuiz.length,
+    lesson.orderQuiz.length,
+    meaningCorrectCount,
+    orderCorrectCount,
+  ]);
 
-  // Persist lesson completion once on entering done phase
   useEffect(() => {
     if (phase !== 'done' || completedRef.current) return;
     completedRef.current = true;
@@ -247,7 +254,9 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
       setShadowTranscript(spoken);
       const score = computeWordMatchScore(currentPhrase.english, spoken);
       setShadowResult({ percent: score.percent, missedWords: score.missedWords });
-      setMascotState(score.percent >= 75 ? 'happy' : score.percent >= 45 ? 'encourage' : 'retry');
+      setMascotState(
+        score.percent >= 75 ? 'happy' : score.percent >= 45 ? 'encourage' : 'retry'
+      );
     };
     rec.onerror = () => {
       setIsRecording(false);
@@ -336,607 +345,691 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
   const availablePhases: Exclude<LessonPhase, 'done'>[] = ['cards', 'meaning', 'order'];
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-      {/* Top lesson header & progress */}
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="flex flex-1 flex-col">
+      {/* Focused session top bar with GPU-composited scaleX progress bar */}
+      <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--bg)]/92 pt-[env(safe-area-inset-top,0px)] backdrop-blur-xl">
+        <div className="mx-auto flex h-16 w-full max-w-[1000px] items-center gap-2.5 px-3 sm:gap-4 sm:px-6">
           <Link
             href="/"
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 text-[13px] font-medium text-[var(--ink-muted)] hover:text-[var(--ink)]"
+            aria-label="Kembali ke jalur belajar"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--ink-muted)] hover:border-[var(--border-strong)] hover:text-[var(--ink)]"
           >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            Jalur
+            <X className="h-5 w-5" aria-hidden="true" />
           </Link>
 
-          <AccentToggle value={accent} onChange={setAccent} layoutId="lesson-accent-pill" compact />
-        </div>
-
-        <div className="space-y-2">
-          <div className="flex items-baseline justify-between gap-3">
-            <div>
-              <p className="text-[12px] font-semibold text-[var(--accent)]">
-                Unit {unit.order} · {lesson.level}
-              </p>
-              <h1 className="text-[22px] leading-tight font-bold text-[var(--ink)] sm:text-[26px]">
-                {lesson.title}
-              </h1>
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <div
+              className="relative h-3 w-full overflow-hidden rounded-full bg-[var(--surface-high)]"
+              role="progressbar"
+              aria-label="Progres pelajaran"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(progressRatio * 100)}
+            >
+              <div
+                className="h-full w-full origin-left rounded-full bg-[var(--accent)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+                style={{ transform: `scaleX(${progressRatio <= 0 ? 0 : Math.max(0.03, progressRatio)})` }}
+              />
             </div>
-            <span className="shrink-0 text-[13px] font-semibold text-[var(--ink-muted)] tabular-nums">
+            <span className="hidden shrink-0 text-[12px] font-bold text-[var(--ink-muted)] tabular-nums sm:inline">
               {Math.round(progressRatio * 100)}%
             </span>
           </div>
 
-          <div
-            className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]"
-            role="progressbar"
-            aria-label="Progres pelajaran"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(progressRatio * 100)}
+          <AccentToggle
+            value={accent}
+            onChange={setAccent}
+            layoutId="lesson-accent-pill"
+            compact
+          />
+
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--ink)] hover:bg-[var(--surface-subtle)]"
           >
-            <div
-              className="h-full w-full origin-left rounded-full bg-[var(--accent)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
-              style={{ transform: `scaleX(${Math.max(0.03, progressRatio)})` }}
-            />
-          </div>
-        </div>
-
-        {/* Phase switcher tabs */}
-        {phase !== 'done' ? (
-          <div
-            className="inline-flex w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] p-1 sm:w-fit"
-            role="tablist"
-            aria-label="Tahap pelajaran"
-          >
-            {availablePhases.map((p) => {
-              const active = phase === p;
-              return (
-                <button
-                  key={p}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => {
-                    setPhase(p);
-                    setMascotState('idle');
-                  }}
-                  className={`relative min-h-10 flex-1 rounded-lg px-3.5 text-[13px] font-semibold whitespace-nowrap sm:flex-initial ${
-                    active
-                      ? 'text-[var(--ink)]'
-                      : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
-                  }`}
-                >
-                  {active ? (
-                    <motion.span
-                      layoutId="lesson-phase-tab"
-                      transition={SPRING_CRITICALLY_DAMPED}
-                      className="absolute inset-0 rounded-lg bg-[var(--surface-elevated)] shadow-xs"
-                    />
-                  ) : null}
-                  <span className="relative z-10">{PHASE_LABELS[p]}</span>
-                </button>
-              );
-            })}
-          </div>
-        ) : null}
-      </div>
-
-      {/* Reactive Mascot Coach Strip */}
-      <div
-        className="flex items-center gap-3.5 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3"
-        aria-live="polite"
-      >
-        <div className="shrink-0">
-          <Mascot character={mascotId} state={mascotState} size={56} />
-        </div>
-        <div className="min-w-0 flex-1 space-y-0.5">
-          <p className="text-[12px] font-semibold text-[var(--accent)]">
-            {mascotRig.displayName}
-          </p>
-          <p className="text-[13px] leading-snug text-[var(--ink)]">
-            {MASCOT_TIPS[mascotState]}
-          </p>
-        </div>
-      </div>
-
-      {/* Interactive Stage */}
-      <AnimatePresence mode="wait" initial={false}>
-        {phase === 'cards' ? (
-          <motion.section
-            key={`card-${currentPhrase.id}`}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0, transition: VIEW_ENTER }}
-            exit={{ opacity: 0, y: -6, transition: VIEW_EXIT }}
-            className="surface-card flex flex-col gap-5 rounded-2xl p-5 sm:p-7"
-          >
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-[12px] font-semibold text-[var(--ink-muted)] tabular-nums">
-                Frasa {cardIndex + 1} dari {lesson.phrases.length}
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowIpa((v) => !v)}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[12px] font-medium text-[var(--ink-muted)] hover:text-[var(--ink)]"
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.span
+                key={theme}
+                initial={{ opacity: 0, scale: 0.85, filter: 'blur(2px)' }}
+                animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
+                exit={{ opacity: 0, scale: 0.85, filter: 'blur(2px)' }}
+                transition={{ duration: 0.16, ease: theme === 'dark' ? EASE_OUT : EASE_IN }}
+                className="inline-flex"
               >
-                <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                {showIpa ? 'Sembunyikan IPA' : 'Tampilkan IPA'}
-              </button>
-            </div>
-
-            <div className="space-y-3">
-              <h2 className="text-[26px] leading-tight font-bold text-[var(--ink)] sm:text-[32px]">
-                {currentPhrase.english}
-              </h2>
-
-              {/* Live casual Indonesian reading from Web Worker */}
-              <div className="rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-4 py-3">
-                <p className="text-[11px] font-semibold tracking-wide text-[var(--accent)] uppercase">
-                  Cara baca santai ({accent === 'en-gb' ? 'UK' : 'US'})
-                </p>
-                <p className="mt-1 min-h-7 text-[19px] font-semibold text-[var(--ink)] sm:text-[21px]">
-                  {phonetic.loading && !phonetic.readingLine ? (
-                    <span className="inline-flex items-center gap-2 text-[14px] font-medium text-[var(--ink-muted)]">
-                      <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />
-                      Menyiapkan cara baca…
-                    </span>
-                  ) : phonetic.error ? (
-                    <span className="text-[14px] font-medium text-[var(--danger)]">
-                      {phonetic.error}
-                    </span>
-                  ) : (
-                    phonetic.readingLine || '—'
-                  )}
-                </p>
-                {showIpa && phonetic.ipaLine ? (
-                  <p className="mt-1.5 border-t border-[var(--accent-border)] pt-1.5 text-[13px] text-[var(--ink-muted)]">
-                    /{phonetic.ipaLine}/
-                  </p>
-                ) : null}
-              </div>
-
-              <p className="text-[16px] font-medium text-[var(--ink-muted)]">
-                {currentPhrase.indonesian}
-              </p>
-
-              {currentPhrase.exampleReply ? (
-                <p className="text-[13px] text-[var(--ink-muted)]">
-                  Contoh balasan:{' '}
-                  <span className="font-medium text-[var(--ink)]">
-                    “{currentPhrase.exampleReply}”
-                  </span>
-                </p>
-              ) : null}
-            </div>
-
-            {/* Audio + shadowing controls */}
-            <div className="flex flex-wrap items-center gap-2.5 pt-1">
-              <button
-                type="button"
-                disabled={!ttsSupported}
-                onClick={() => handlePlaySpeech(currentPhrase.english, 1.0)}
-                className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-4 text-[13px] font-semibold ${
-                  activeSpeed === 1.0 ? 'btn-primary' : 'btn-secondary'
-                } disabled:opacity-50`}
-              >
-                <Volume2 className="h-4 w-4" aria-hidden="true" />
-                Dengar 1,0×
-              </button>
-
-              <button
-                type="button"
-                disabled={!ttsSupported}
-                onClick={() => handlePlaySpeech(currentPhrase.english, 0.75)}
-                className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-4 text-[13px] font-semibold ${
-                  activeSpeed === 0.75 ? 'btn-primary' : 'btn-secondary'
-                } disabled:opacity-50`}
-              >
-                <Turtle className="h-4 w-4" aria-hidden="true" />
-                Lambat 0,75×
-              </button>
-
-              {sttSupported ? (
-                <button
-                  type="button"
-                  onClick={handleToggleShadowing}
-                  className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-4 text-[13px] font-semibold ${
-                    isRecording
-                      ? 'bg-[var(--danger)] text-white'
-                      : 'border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)] hover:bg-[var(--accent-soft)]/80'
-                  }`}
-                >
-                  {isRecording ? (
-                    <MicOff className="h-4 w-4" aria-hidden="true" />
-                  ) : (
-                    <Mic className="h-4 w-4" aria-hidden="true" />
-                  )}
-                  {isRecording ? 'Stop Rekam' : 'Latih Ucap'}
-                </button>
-              ) : (
-                <span className="inline-flex min-h-11 items-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-[12px] text-[var(--ink-muted)]">
-                  Coba tirukan keras setelah mendengar audio.
-                </span>
-              )}
-            </div>
-
-            {shadowResult ? (
-              <motion.div
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.2, ease: EASE_OUT }}
-                className={`rounded-xl border px-4 py-3 text-[13px] ${
-                  shadowResult.percent >= 75
-                    ? 'border-[var(--success)]/30 bg-[var(--success-soft)] text-[var(--ink)]'
-                    : 'border-[var(--amber-border)] bg-[var(--amber-soft)] text-[var(--ink)]'
-                }`}
-              >
-                <p className="font-semibold tabular-nums">
-                  Kecocokan kata: {shadowResult.percent}%
-                </p>
-                {shadowTranscript ? (
-                  <p className="mt-1 text-[var(--ink-muted)]">
-                    Terdengar: “{shadowTranscript}”
-                  </p>
-                ) : null}
-                {shadowResult.missedWords.length > 0 ? (
-                  <p className="mt-1 text-[var(--ink-muted)]">
-                    Coba perjelas kata: {shadowResult.missedWords.join(', ')}.
-                  </p>
-                ) : null}
-              </motion.div>
-            ) : null}
-
-            {/* US vs UK accent contrast */}
-            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)]">
-              <button
-                type="button"
-                onClick={() => setShowAccentNote((v) => !v)}
-                aria-expanded={showAccentNote}
-                className="flex min-h-11 w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-[13px] font-semibold text-[var(--ink)]"
-              >
-                <span>Beda aksen Amerika (US) vs British (UK)</span>
-                {showAccentNote ? (
-                  <ChevronUp className="h-4 w-4 text-[var(--ink-muted)]" aria-hidden="true" />
+                {theme === 'dark' ? (
+                  <Sun className="h-4 w-4" aria-hidden="true" />
                 ) : (
-                  <ChevronDown className="h-4 w-4 text-[var(--ink-muted)]" aria-hidden="true" />
+                  <Moon className="h-4 w-4" aria-hidden="true" />
                 )}
-              </button>
-              {showAccentNote ? (
-                <div className="grid grid-cols-1 gap-3 border-t border-[var(--border)] px-4 py-3 text-[13px] sm:grid-cols-2">
-                  <div
-                    className={`rounded-lg border p-3 ${
-                      accent === 'en-us'
-                        ? 'border-[var(--accent-border)] bg-[var(--surface-elevated)]'
-                        : 'border-[var(--border)] bg-transparent'
+              </motion.span>
+            </AnimatePresence>
+          </button>
+        </div>
+      </header>
+
+      {/* Main focused session workspace */}
+      <div className="mx-auto flex w-full max-w-[960px] flex-1 flex-col gap-5 px-4 pt-5 sm:px-6 sm:pt-7">
+        {/* Session title & phase switcher */}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="space-y-0.5">
+            <p className="text-[12px] font-bold text-[var(--accent)]">
+              Unit {unit.order} · {lesson.level}
+            </p>
+            <h1 className="text-[22px] leading-tight font-bold text-[var(--ink)] sm:text-[26px]">
+              {lesson.title}
+            </h1>
+          </div>
+
+          {phase !== 'done' ? (
+            <div
+              className="inline-flex w-full rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] p-1 sm:w-fit"
+              role="tablist"
+              aria-label="Tahap pelajaran"
+            >
+              {availablePhases.map((p) => {
+                const active = phase === p;
+                return (
+                  <button
+                    key={p}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      setPhase(p);
+                      setMascotState('idle');
+                    }}
+                    className={`ocean-pill-btn relative min-h-10 flex-1 px-3.5 text-[13px] font-semibold whitespace-nowrap sm:flex-initial ${
+                      active
+                        ? 'text-[var(--ink)]'
+                        : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
                     }`}
                   >
-                    <p className="font-semibold text-[var(--ink)]">Amerika (US)</p>
-                    <p className="mt-1 leading-relaxed text-[var(--ink-muted)]">
-                      {currentPhrase.usNote}
-                    </p>
-                  </div>
-                  <div
-                    className={`rounded-lg border p-3 ${
-                      accent === 'en-gb'
-                        ? 'border-[var(--accent-border)] bg-[var(--surface-elevated)]'
-                        : 'border-[var(--border)] bg-transparent'
-                    }`}
-                  >
-                    <p className="font-semibold text-[var(--ink)]">British (UK)</p>
-                    <p className="mt-1 leading-relaxed text-[var(--ink-muted)]">
-                      {currentPhrase.ukNote}
-                    </p>
-                  </div>
-                </div>
-              ) : null}
+                    {active ? (
+                      <motion.span
+                        layoutId="lesson-phase-tab"
+                        transition={SPRING_CRITICALLY_DAMPED}
+                        className="absolute inset-0 rounded-full border border-[var(--border)] bg-[var(--surface-elevated)] shadow-xs"
+                      />
+                    ) : null}
+                    <span className="relative z-10">{PHASE_LABELS[p]}</span>
+                  </button>
+                );
+              })}
             </div>
+          ) : null}
+        </div>
 
-            {/* Footer navigation */}
-            <div className="flex items-center justify-between gap-3 border-t border-[var(--border)] pt-4">
-              <button
-                type="button"
-                disabled={cardIndex === 0}
-                onClick={() => setCardIndex((i) => Math.max(0, i - 1))}
-                className="btn-secondary inline-flex min-h-11 items-center gap-1.5 rounded-xl px-4 text-[13px] font-semibold disabled:opacity-40"
-              >
-                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                Sebelumnya
-              </button>
+        {/* Done state spans centered cleanly */}
+        {phase === 'done' ? (
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.section
+              key="lesson-done"
+              initial={{ opacity: 0, scale: 0.97 }}
+              animate={{ opacity: 1, scale: 1, transition: { duration: 0.28, ease: EASE_OUT } }}
+              exit={{ opacity: 0, transition: { duration: 0.16, ease: EASE_IN } }}
+              className="editor-card mx-auto flex w-full max-w-xl flex-col items-center gap-5 rounded-3xl p-7 text-center sm:p-10"
+            >
+              <div className="flex h-32 w-32 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-subtle)]">
+                <Mascot character={mascotId} state="happy" size={104} />
+              </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  if (cardIndex + 1 < lesson.phrases.length) {
-                    setCardIndex((i) => i + 1);
-                    setMascotState('encourage');
-                  } else {
-                    setPhase('meaning');
-                    setMascotState('idle');
-                  }
-                }}
-                className="btn-primary inline-flex min-h-11 items-center gap-1.5 rounded-xl px-5 text-[13px] font-semibold"
-              >
-                {cardIndex + 1 < lesson.phrases.length ? 'Frasa Berikutnya' : 'Mulai Kuis Arti'}
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-          </motion.section>
-        ) : phase === 'meaning' ? (
-          <motion.section
-            key={`meaning-${currentMeaning.id}`}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0, transition: VIEW_ENTER }}
-            exit={{ opacity: 0, y: -6, transition: VIEW_EXIT }}
-            className="surface-card flex flex-col gap-5 rounded-2xl p-5 sm:p-7"
-          >
-            <span className="text-[12px] font-semibold text-[var(--ink-muted)] tabular-nums">
-              Soal arti {meaningIndex + 1} dari {lesson.meaningQuiz.length}
-            </span>
-
-            <div className="space-y-3">
-              <p className="text-[13px] text-[var(--ink-muted)]">Pilih arti Indonesia yang paling pas:</p>
-              <div className="flex flex-wrap items-center gap-3">
-                <h2 className="text-[22px] font-bold text-[var(--ink)] sm:text-[26px]">
-                  {currentMeaning.promptEnglish}
+              <div className="space-y-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--xp-border)] bg-[var(--xp-soft)] px-3.5 py-1 text-[13px] font-bold text-[var(--xp)]">
+                  <Award className="h-4 w-4" aria-hidden="true" />
+                  +{lesson.xpReward}&nbsp;XP
+                </span>
+                <h2 className="text-[28px] font-bold text-[var(--ink)]">
+                  Pelajaran selesai
                 </h2>
+                <p className="mx-auto max-w-[38ch] text-[14px] leading-relaxed text-[var(--ink-muted)] tabular-nums">
+                  Skor latihanmu {finalScorePercent}%. Progres dan streak tersimpan otomatis di
+                  perangkat ini.
+                </p>
+              </div>
+
+              <div className="flex w-full flex-col gap-2.5 pt-2 sm:flex-row sm:justify-center">
+                {nextLesson ? (
+                  <Link
+                    href={`/learn/${nextLesson.id}`}
+                    className="tactile-primary inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-6 text-[14px] font-bold"
+                  >
+                    Lanjut berikutnya
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                ) : (
+                  <Link
+                    href="/practice"
+                    className="tactile-primary inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-6 text-[14px] font-bold"
+                  >
+                    Latihan kalimat
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                )}
+
                 <button
                   type="button"
-                  disabled={!ttsSupported}
-                  onClick={() => handlePlaySpeech(currentMeaning.promptEnglish, 0.75)}
-                  aria-label="Dengarkan kalimat soal"
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--accent-border)] disabled:opacity-40"
+                  onClick={handleRestartLesson}
+                  className="tactile-secondary inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-6 text-[14px] font-bold"
                 >
-                  <Volume2 className="h-4 w-4" aria-hidden="true" />
+                  <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                  Ulangi sesi
                 </button>
               </div>
-            </div>
 
-            <div className="flex flex-col gap-2.5">
-              {currentMeaning.options.map((opt, idx) => {
-                const picked = selectedOption === idx;
-                const isRight = idx === currentMeaning.correctIndex;
-                let styleClass =
-                  'border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--border-strong)]';
-                if (meaningChecked) {
-                  if (isRight) {
-                    styleClass = 'border-[var(--success)] bg-[var(--success-soft)] text-[var(--ink)]';
-                  } else if (picked && !isRight) {
-                    styleClass = 'border-[var(--danger)] bg-[var(--danger-soft)] text-[var(--ink)]';
-                  }
-                } else if (picked) {
-                  styleClass = 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink)]';
-                }
-
-                return (
-                  <button
-                    key={opt}
-                    type="button"
-                    disabled={meaningChecked}
-                    onClick={() => setSelectedOption(idx)}
-                    className={`flex min-h-12 items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left text-[14px] font-medium ${styleClass}`}
-                  >
-                    <span>{opt}</span>
-                    {meaningChecked && isRight ? (
-                      <CheckCircle2 className="h-5 w-5 shrink-0 text-[var(--success)]" aria-hidden="true" />
-                    ) : meaningChecked && picked && !isRight ? (
-                      <XCircle className="h-5 w-5 shrink-0 text-[var(--danger)]" aria-hidden="true" />
-                    ) : null}
-                  </button>
-                );
-              })}
-            </div>
-
-            {meaningChecked ? (
-              <p className="rounded-xl bg-[var(--surface)] px-4 py-3 text-[13px] leading-relaxed text-[var(--ink-muted)]">
-                {currentMeaning.explanation}
-              </p>
-            ) : null}
-
-            <div className="flex justify-end border-t border-[var(--border)] pt-4">
-              {meaningChecked ? (
-                <button
-                  type="button"
-                  onClick={handleNextMeaning}
-                  className="btn-primary inline-flex min-h-11 items-center gap-1.5 rounded-xl px-5 text-[13px] font-semibold"
-                >
-                  {meaningIndex + 1 < lesson.meaningQuiz.length
-                    ? 'Soal Berikutnya'
-                    : 'Lanjut Susun Kata'}
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={selectedOption === null}
-                  onClick={handleCheckMeaning}
-                  className="btn-primary min-h-11 rounded-xl px-5 text-[13px] font-semibold disabled:opacity-45"
-                >
-                  Periksa Jawaban
-                </button>
-              )}
-            </div>
-          </motion.section>
-        ) : phase === 'order' ? (
-          <motion.section
-            key={`order-${currentOrder.id}`}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0, transition: VIEW_ENTER }}
-            exit={{ opacity: 0, y: -6, transition: VIEW_EXIT }}
-            className="surface-card flex flex-col gap-5 rounded-2xl p-5 sm:p-7"
-          >
-            <span className="text-[12px] font-semibold text-[var(--ink-muted)] tabular-nums">
-              Susun kalimat {orderIndex + 1} dari {lesson.orderQuiz.length}
-            </span>
-
-            <div className="space-y-1.5">
-              <p className="text-[13px] text-[var(--ink-muted)]">
-                Susun kata Inggris untuk arti ini:
-              </p>
-              <h2 className="text-[22px] font-bold text-[var(--ink)]">
-                “{currentOrder.promptIndonesian}”
-              </h2>
-              <p className="text-[12px] text-[var(--ink-muted)]">{currentOrder.hint}</p>
-            </div>
-
-            {/* Selected answer line */}
-            <div
-              className={`flex min-h-16 flex-wrap items-center gap-2 rounded-xl border-2 border-dashed p-3 ${
-                orderChecked === 'correct'
-                  ? 'border-[var(--success)] bg-[var(--success-soft)]'
-                  : orderChecked === 'wrong'
-                    ? 'border-[var(--danger)] bg-[var(--danger-soft)]'
-                    : 'border-[var(--border-strong)] bg-[var(--surface)]'
-              }`}
-              aria-label="Susunan kata saat ini"
-            >
-              {pickedIndices.length === 0 ? (
-                <span className="text-[13px] text-[var(--ink-muted)]">
-                  Ketuk kata di bawah untuk menyusun kalimat…
-                </span>
-              ) : (
-                pickedIndices.map((poolIdx, pos) => (
-                  <button
-                    key={`${poolIdx}-${pos}`}
-                    type="button"
-                    disabled={orderChecked === 'correct'}
-                    onClick={() => {
-                      setOrderChecked('idle');
-                      setPickedIndices((prev) => prev.filter((_, i) => i !== pos));
-                    }}
-                    className="min-h-10 rounded-lg border border-[var(--accent-border)] bg-[var(--surface-elevated)] px-3 text-[14px] font-semibold text-[var(--ink)]"
-                  >
-                    {orderPool[poolIdx]}
-                  </button>
-                ))
-              )}
-            </div>
-
-            {/* Token bank */}
-            <div className="flex flex-wrap gap-2">
-              {orderPool.map((tok, idx) => {
-                const used = pickedIndices.includes(idx);
-                return (
-                  <button
-                    key={`${tok}-${idx}`}
-                    type="button"
-                    disabled={used || orderChecked === 'correct'}
-                    onClick={() => {
-                      setOrderChecked('idle');
-                      setPickedIndices((prev) => [...prev, idx]);
-                    }}
-                    className={`min-h-11 rounded-xl border px-3.5 text-[14px] font-medium ${
-                      used
-                        ? 'border-transparent bg-[var(--surface-muted)] text-transparent'
-                        : 'border-[var(--border-strong)] bg-[var(--surface-elevated)] text-[var(--ink)] hover:border-[var(--accent-border)]'
-                    }`}
-                  >
-                    {tok}
-                  </button>
-                );
-              })}
-            </div>
-
-            {orderChecked === 'wrong' ? (
-              <p className="text-[13px] font-medium text-[var(--danger)]">
-                Urutannya belum pas. Ketuk kata di kotak atas untuk menggeser lalu coba lagi.
-              </p>
-            ) : orderChecked === 'correct' ? (
-              <motion.p
-                animate={SUCCESS_PULSE_ANIMATE}
-                className="text-[13px] font-semibold text-[var(--success)]"
+              <Link
+                href="/"
+                className="inline-flex min-h-10 items-center justify-center text-[13px] font-semibold text-[var(--ink-muted)] hover:text-[var(--accent)]"
               >
-                Tepat! Kalimat: “{currentOrder.correctTokens.join(' ')}”.
-              </motion.p>
-            ) : null}
-
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-4">
-              <button
-                type="button"
-                onClick={() => {
-                  setPickedIndices([]);
-                  setOrderChecked('idle');
-                }}
-                className="btn-secondary inline-flex min-h-11 items-center gap-1.5 rounded-xl px-4 text-[13px] font-semibold"
-              >
-                <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                Ulang Susunan
-              </button>
-
-              {orderChecked === 'correct' ? (
-                <button
-                  type="button"
-                  onClick={handleNextOrder}
-                  className="btn-primary inline-flex min-h-11 items-center gap-1.5 rounded-xl px-5 text-[13px] font-semibold"
-                >
-                  {orderIndex + 1 < lesson.orderQuiz.length
-                    ? 'Susunan Berikutnya'
-                    : 'Selesaikan Pelajaran'}
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={pickedIndices.length === 0}
-                  onClick={handleCheckOrder}
-                  className="btn-primary min-h-11 rounded-xl px-5 text-[13px] font-semibold disabled:opacity-45"
-                >
-                  Periksa Susunan
-                </button>
-              )}
-            </div>
-          </motion.section>
+                Kembali ke jalur belajar
+              </Link>
+            </motion.section>
+          </AnimatePresence>
         ) : (
-          <motion.section
-            key="lesson-done"
-            initial={{ opacity: 0, scale: 0.97 }}
-            animate={{ opacity: 1, scale: 1, transition: { duration: 0.28, ease: EASE_OUT } }}
-            exit={{ opacity: 0, transition: { duration: 0.16, ease: EASE_IN } }}
-            className="surface-card flex flex-col items-center gap-5 rounded-2xl p-7 text-center sm:p-10"
-          >
-            <Mascot character={mascotId} state="happy" size={104} />
-            <div className="space-y-2">
-              <span className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--success-soft)] px-3 py-1 text-[12px] font-semibold text-[var(--success)]">
-                <Award className="h-4 w-4" aria-hidden="true" />+{lesson.xpReward} XP ditambahkan
-              </span>
-              <h2 className="text-[26px] font-bold text-[var(--ink)]">
-                Pelajaran selesai
-              </h2>
-              <p className="mx-auto max-w-[40ch] text-[14px] leading-relaxed text-[var(--ink-muted)] tabular-nums">
-                Skor latihanmu {finalScorePercent}%. Progres dan streak harian tersimpan otomatis
-                di perangkat ini.
-              </p>
-            </div>
+          /* Active session: big star card + reacting mascot beside (desktop) or above (mobile) */
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_228px] lg:items-start lg:gap-6">
+            {/* Mascot coach strip (above on mobile, sticky right on desktop) */}
+            <aside
+              aria-live="polite"
+              aria-label="Reaksi pendamping belajar"
+              className="ocean-glass order-first flex items-center gap-3 rounded-2xl p-3.5 lg:sticky lg:top-24 lg:order-last lg:flex-col lg:rounded-3xl lg:p-5 lg:text-center"
+            >
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] lg:h-28 lg:w-28">
+                <Mascot
+                  character={mascotId}
+                  state={mascotState}
+                  size={52}
+                  className="lg:hidden"
+                />
+                <Mascot
+                  character={mascotId}
+                  state={mascotState}
+                  size={92}
+                  className="hidden lg:block"
+                />
+              </div>
 
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-              {nextLesson ? (
-                <Link
-                  href={`/learn/${nextLesson.id}`}
-                  className="btn-primary inline-flex min-h-12 items-center gap-2 rounded-xl px-5 text-[14px] font-semibold"
-                >
-                  Lanjut ke Berikutnya
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Link>
-              ) : (
-                <Link
-                  href="/practice"
-                  className="btn-primary inline-flex min-h-12 items-center gap-2 rounded-xl px-5 text-[14px] font-semibold"
-                >
-                  Latihan Kalimat Bebas
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Link>
-              )}
+              <div className="relative min-w-0 flex-1 rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3.5 py-2.5 text-left lg:w-full lg:px-4 lg:py-3">
+                <span
+                  aria-hidden="true"
+                  className="hidden lg:block lg:absolute lg:-top-1.5 lg:left-1/2 lg:h-3 lg:w-3 lg:-translate-x-1/2 lg:rotate-45 lg:border-t lg:border-l lg:border-[var(--border)] lg:bg-[var(--surface-subtle)]"
+                />
+                <p className="text-[12px] font-bold text-[var(--accent)]">
+                  {mascotRig.displayName}
+                </p>
+                <p className="mt-0.5 text-[13px] leading-snug text-[var(--ink)]">
+                  {MASCOT_TIPS[mascotState]}
+                </p>
+              </div>
+            </aside>
 
-              <button
-                type="button"
-                onClick={handleRestartLesson}
-                className="btn-secondary inline-flex min-h-12 items-center gap-2 rounded-xl px-5 text-[14px] font-semibold"
-              >
-                <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                Ulangi Pelajaran
-              </button>
+            {/* Primary learning & quiz stage */}
+            <div className="min-w-0">
+              <AnimatePresence mode="wait" initial={false}>
+                {phase === 'cards' ? (
+                  <motion.section
+                    key={`card-${currentPhrase.id}`}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0, transition: VIEW_ENTER }}
+                    exit={{ opacity: 0, y: -6, transition: VIEW_EXIT }}
+                    className="editor-card flex flex-col gap-5 rounded-3xl p-5 sm:p-8"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-1 text-[12px] font-semibold text-[var(--ink-muted)] tabular-nums">
+                        Frasa {cardIndex + 1} dari {lesson.phrases.length}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowIpa((v) => !v)}
+                        className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-3 text-[12px] font-semibold text-[var(--ink-muted)] hover:border-[var(--border-strong)] hover:text-[var(--ink)]"
+                      >
+                        <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                        {showIpa ? 'Sembunyikan IPA' : 'Tampilkan IPA'}
+                      </button>
+                    </div>
+
+                    {/* Star of the screen: English sentence + large casual reading guide */}
+                    <div className="space-y-4">
+                      <h2 className="text-[28px] leading-[1.18] font-bold tracking-tight text-[var(--ink)] sm:text-[36px]">
+                        {currentPhrase.english}
+                      </h2>
+
+                      <div className="rounded-2xl border-2 border-[var(--accent-border)] bg-[var(--accent-tint)] px-5 py-4 sm:px-6 sm:py-5">
+                        <p className="text-[12px] font-bold text-[var(--accent)]">
+                          Cara baca santai ({accent === 'en-gb' ? 'UK' : 'US'})
+                        </p>
+                        <p className="mt-1.5 min-h-8 text-[22px] leading-snug font-bold tracking-tight text-[var(--ink)] sm:text-[27px]">
+                          {phonetic.loading && !phonetic.readingLine ? (
+                            <span className="inline-flex items-center gap-2 text-[15px] font-medium text-[var(--ink-muted)]">
+                              <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />
+                              Menyiapkan cara baca…
+                            </span>
+                          ) : phonetic.error ? (
+                            <span className="text-[14px] font-medium text-[var(--danger)]">
+                              {phonetic.error}
+                            </span>
+                          ) : (
+                            phonetic.readingLine || '…'
+                          )}
+                        </p>
+                        {showIpa && phonetic.ipaLine ? (
+                          <p className="mt-2 border-t border-[var(--accent-border)] pt-2 text-[14px] text-[var(--ink-muted)]">
+                            /{phonetic.ipaLine}/
+                          </p>
+                        ) : null}
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <p className="text-[16px] font-semibold text-[var(--ink)] sm:text-[17px]">
+                          {currentPhrase.indonesian}
+                        </p>
+                        {currentPhrase.exampleReply ? (
+                          <p className="text-[13px] text-[var(--ink-muted)]">
+                            Contoh balasan:{' '}
+                            <span className="font-semibold text-[var(--ink)]">
+                              “{currentPhrase.exampleReply}”
+                            </span>
+                          </p>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    {/* Tactile audio & shadowing controls */}
+                    <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                      <button
+                        type="button"
+                        disabled={!ttsSupported}
+                        onClick={() => handlePlaySpeech(currentPhrase.english, 1.0)}
+                        className={`inline-flex min-h-12 items-center gap-2 rounded-full px-5 text-[14px] font-bold disabled:opacity-50 ${
+                          activeSpeed === 1.0 ? 'tactile-primary' : 'tactile-secondary'
+                        }`}
+                      >
+                        <Volume2 className="h-4 w-4" aria-hidden="true" />
+                        Dengar 1,0×
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={!ttsSupported}
+                        onClick={() => handlePlaySpeech(currentPhrase.english, 0.75)}
+                        className={`inline-flex min-h-12 items-center gap-2 rounded-full px-5 text-[14px] font-bold disabled:opacity-50 ${
+                          activeSpeed === 0.75 ? 'tactile-primary' : 'tactile-secondary'
+                        }`}
+                      >
+                        <Turtle className="h-4 w-4" aria-hidden="true" />
+                        Lambat 0,75×
+                      </button>
+
+                      {sttSupported ? (
+                        <button
+                          type="button"
+                          onClick={handleToggleShadowing}
+                          className={`inline-flex min-h-12 items-center gap-2 rounded-full px-5 text-[14px] font-bold ${
+                            isRecording
+                              ? 'bg-[var(--danger)] text-[var(--danger-ink)] shadow-[0_4px_0_rgba(127,29,29,0.5)]'
+                              : 'border border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--accent)] hover:border-[var(--accent)]'
+                          }`}
+                        >
+                          {isRecording ? (
+                            <MicOff className="h-4 w-4" aria-hidden="true" />
+                          ) : (
+                            <Mic className="h-4 w-4" aria-hidden="true" />
+                          )}
+                          {isRecording ? 'Stop rekam' : 'Latih ucap'}
+                        </button>
+                      ) : (
+                        <span className="inline-flex min-h-11 items-center rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-3.5 text-[12px] text-[var(--ink-muted)]">
+                          Tirukan keras setelah audio selesai.
+                        </span>
+                      )}
+                    </div>
+
+                    {shadowResult ? (
+                      <motion.div
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.2, ease: EASE_OUT }}
+                        className={`rounded-2xl border px-4 py-3 text-[13px] ${
+                          shadowResult.percent >= 75
+                            ? 'border-[var(--success-border)] bg-[var(--success-soft)] text-[var(--ink)]'
+                            : 'border-[var(--xp-border)] bg-[var(--xp-soft)] text-[var(--ink)]'
+                        }`}
+                      >
+                        <p className="font-bold tabular-nums">
+                          Kecocokan kata: {shadowResult.percent}%
+                        </p>
+                        {shadowTranscript ? (
+                          <p className="mt-1 text-[var(--ink-muted)]">
+                            Terdengar: “{shadowTranscript}”
+                          </p>
+                        ) : null}
+                        {shadowResult.missedWords.length > 0 ? (
+                          <p className="mt-1 text-[var(--ink-muted)]">
+                            Coba perjelas kata: {shadowResult.missedWords.join(', ')}.
+                          </p>
+                        ) : null}
+                      </motion.div>
+                    ) : null}
+
+                    {/* Expandable US vs UK contrast */}
+                    <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)]">
+                      <button
+                        type="button"
+                        onClick={() => setShowAccentNote((v) => !v)}
+                        aria-expanded={showAccentNote}
+                        className="flex min-h-11 w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-[13px] font-bold text-[var(--ink)]"
+                      >
+                        <span>Beda aksen Amerika dan British</span>
+                        {showAccentNote ? (
+                          <ChevronUp className="h-4 w-4 text-[var(--ink-muted)]" aria-hidden="true" />
+                        ) : (
+                          <ChevronDown className="h-4 w-4 text-[var(--ink-muted)]" aria-hidden="true" />
+                        )}
+                      </button>
+                      {showAccentNote ? (
+                        <div className="grid grid-cols-1 gap-3 border-t border-[var(--border)] px-4 py-3 text-[13px] sm:grid-cols-2">
+                          <div
+                            className={`rounded-xl border p-3 ${
+                              accent === 'en-us'
+                                ? 'border-[var(--accent-border)] bg-[var(--surface-elevated)]'
+                                : 'border-[var(--border)] bg-transparent'
+                            }`}
+                          >
+                            <p className="font-bold text-[var(--ink)]">Amerika (US)</p>
+                            <p className="mt-1 leading-relaxed text-[var(--ink-muted)]">
+                              {currentPhrase.usNote}
+                            </p>
+                          </div>
+                          <div
+                            className={`rounded-xl border p-3 ${
+                              accent === 'en-gb'
+                                ? 'border-[var(--accent-border)] bg-[var(--surface-elevated)]'
+                                : 'border-[var(--border)] bg-transparent'
+                            }`}
+                          >
+                            <p className="font-bold text-[var(--ink)]">British (UK)</p>
+                            <p className="mt-1 leading-relaxed text-[var(--ink-muted)]">
+                              {currentPhrase.ukNote}
+                            </p>
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+
+                    {/* Footer card controls */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-5">
+                      <button
+                        type="button"
+                        disabled={cardIndex === 0}
+                        onClick={() => setCardIndex((i) => Math.max(0, i - 1))}
+                        className="tactile-secondary inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-[13px] font-bold disabled:opacity-40"
+                      >
+                        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                        Sebelumnya
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (cardIndex + 1 < lesson.phrases.length) {
+                            setCardIndex((i) => i + 1);
+                            setMascotState('encourage');
+                          } else {
+                            setPhase('meaning');
+                            setMascotState('idle');
+                          }
+                        }}
+                        className="tactile-primary inline-flex min-h-12 items-center gap-1.5 rounded-full px-6 text-[14px] font-bold"
+                      >
+                        {cardIndex + 1 < lesson.phrases.length
+                          ? 'Frasa berikutnya'
+                          : 'Mulai kuis arti'}
+                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </motion.section>
+                ) : phase === 'meaning' ? (
+                  <motion.section
+                    key={`meaning-${currentMeaning.id}`}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0, transition: VIEW_ENTER }}
+                    exit={{ opacity: 0, y: -6, transition: VIEW_EXIT }}
+                    className="editor-card flex flex-col gap-5 rounded-3xl p-5 sm:p-8"
+                  >
+                    <span className="w-fit rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-1 text-[12px] font-semibold text-[var(--ink-muted)] tabular-nums">
+                      Soal arti {meaningIndex + 1} dari {lesson.meaningQuiz.length}
+                    </span>
+
+                    <div className="space-y-3">
+                      <p className="text-[13px] font-medium text-[var(--ink-muted)]">
+                        Pilih arti Indonesia yang paling pas:
+                      </p>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <h2 className="text-[24px] leading-snug font-bold text-[var(--ink)] sm:text-[28px]">
+                          {currentMeaning.promptEnglish}
+                        </h2>
+                        <button
+                          type="button"
+                          disabled={!ttsSupported}
+                          onClick={() => handlePlaySpeech(currentMeaning.promptEnglish, 0.75)}
+                          aria-label="Dengarkan kalimat soal"
+                          className="tactile-secondary inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full disabled:opacity-40"
+                        >
+                          <Volume2 className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-3">
+                      {currentMeaning.options.map((opt, idx) => {
+                        const picked = selectedOption === idx;
+                        const isRight = idx === currentMeaning.correctIndex;
+                        let styleClass =
+                          'border-[var(--border-strong)] bg-[var(--surface-elevated)] text-[var(--ink)] shadow-[0_3px_0_var(--neutral-lip)] hover:bg-[var(--surface-subtle)]';
+                        if (meaningChecked) {
+                          if (isRight) {
+                            styleClass =
+                              'border-[var(--success)] bg-[var(--success-soft)] text-[var(--ink)] shadow-[0_3px_0_var(--success-border)]';
+                          } else if (picked && !isRight) {
+                            styleClass =
+                              'border-[var(--danger)] bg-[var(--danger-soft)] text-[var(--ink)] shadow-[0_3px_0_var(--danger-border)]';
+                          }
+                        } else if (picked) {
+                          styleClass =
+                            'border-[var(--accent)] bg-[var(--accent-tint)] text-[var(--ink)] shadow-[0_3px_0_var(--accent-border)]';
+                        }
+
+                        return (
+                          <button
+                            key={opt}
+                            type="button"
+                            disabled={meaningChecked}
+                            onClick={() => setSelectedOption(idx)}
+                            className={`tactile-chip flex min-h-14 items-center justify-between gap-3 rounded-2xl border-2 px-4 py-3 text-left text-[15px] font-semibold ${styleClass}`}
+                          >
+                            <span>{opt}</span>
+                            {meaningChecked && isRight ? (
+                              <CheckCircle2
+                                className="h-5 w-5 shrink-0 text-[var(--success)]"
+                                aria-hidden="true"
+                              />
+                            ) : meaningChecked && picked && !isRight ? (
+                              <XCircle
+                                className="h-5 w-5 shrink-0 text-[var(--danger)]"
+                                aria-hidden="true"
+                              />
+                            ) : null}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {meaningChecked ? (
+                      <p className="rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] px-4 py-3 text-[13px] leading-relaxed text-[var(--ink)]">
+                        {currentMeaning.explanation}
+                      </p>
+                    ) : null}
+
+                    <div className="flex justify-end border-t border-[var(--border)] pt-5">
+                      {meaningChecked ? (
+                        <button
+                          type="button"
+                          onClick={handleNextMeaning}
+                          className="tactile-primary inline-flex min-h-12 items-center gap-1.5 rounded-full px-6 text-[14px] font-bold"
+                        >
+                          {meaningIndex + 1 < lesson.meaningQuiz.length
+                            ? 'Soal berikutnya'
+                            : 'Lanjut susun kata'}
+                          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={selectedOption === null}
+                          onClick={handleCheckMeaning}
+                          className="tactile-primary min-h-12 rounded-full px-6 text-[14px] font-bold"
+                        >
+                          Periksa jawaban
+                        </button>
+                      )}
+                    </div>
+                  </motion.section>
+                ) : (
+                  <motion.section
+                    key={`order-${currentOrder.id}`}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0, transition: VIEW_ENTER }}
+                    exit={{ opacity: 0, y: -6, transition: VIEW_EXIT }}
+                    className="editor-card flex flex-col gap-5 rounded-3xl p-5 sm:p-8"
+                  >
+                    <span className="w-fit rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-1 text-[12px] font-semibold text-[var(--ink-muted)] tabular-nums">
+                      Susun kalimat {orderIndex + 1} dari {lesson.orderQuiz.length}
+                    </span>
+
+                    <div className="space-y-1.5">
+                      <p className="text-[13px] font-medium text-[var(--ink-muted)]">
+                        Susun kata Inggris untuk arti ini:
+                      </p>
+                      <h2 className="text-[24px] leading-snug font-bold text-[var(--ink)] sm:text-[26px]">
+                        “{currentOrder.promptIndonesian}”
+                      </h2>
+                      <p className="text-[13px] text-[var(--ink-muted)]">{currentOrder.hint}</p>
+                    </div>
+
+                    {/* Selected answer drop area */}
+                    <div
+                      className={`flex min-h-20 flex-wrap items-center gap-2 rounded-2xl border-2 border-dashed p-3.5 ${
+                        orderChecked === 'correct'
+                          ? 'border-[var(--success)] bg-[var(--success-soft)]'
+                          : orderChecked === 'wrong'
+                            ? 'border-[var(--danger)] bg-[var(--danger-soft)]'
+                            : 'border-[var(--border-strong)] bg-[var(--surface-subtle)]'
+                      }`}
+                      aria-label="Susunan kata saat ini"
+                    >
+                      {pickedIndices.length === 0 ? (
+                        <span className="text-[13px] text-[var(--ink-muted)]">
+                          Ketuk kata di bawah untuk menyusun kalimat…
+                        </span>
+                      ) : (
+                        pickedIndices.map((poolIdx, pos) => (
+                          <button
+                            key={`${poolIdx}-${pos}`}
+                            type="button"
+                            disabled={orderChecked === 'correct'}
+                            onClick={() => {
+                              setOrderChecked('idle');
+                              setPickedIndices((prev) => prev.filter((_, i) => i !== pos));
+                            }}
+                            className="tactile-secondary min-h-11 rounded-xl px-3.5 text-[14px] font-bold"
+                          >
+                            {orderPool[poolIdx]}
+                          </button>
+                        ))
+                      )}
+                    </div>
+
+                    {/* Token bank */}
+                    <div className="flex flex-wrap gap-2.5">
+                      {orderPool.map((tok, idx) => {
+                        const used = pickedIndices.includes(idx);
+                        return (
+                          <button
+                            key={`${tok}-${idx}`}
+                            type="button"
+                            disabled={used || orderChecked === 'correct'}
+                            onClick={() => {
+                              setOrderChecked('idle');
+                              setPickedIndices((prev) => [...prev, idx]);
+                            }}
+                            className={`tactile-chip min-h-11 rounded-xl border-2 px-4 text-[14px] font-bold ${
+                              used
+                                ? 'border-transparent bg-[var(--surface-high)] text-transparent'
+                                : 'border-[var(--border-strong)] bg-[var(--surface-elevated)] text-[var(--ink)] shadow-[0_3px_0_var(--neutral-lip)] hover:border-[var(--accent-border)]'
+                            }`}
+                          >
+                            {tok}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {orderChecked === 'wrong' ? (
+                      <p className="text-[13px] font-semibold text-[var(--danger)]">
+                        Urutannya belum pas. Ketuk kata di kotak atas lalu coba lagi.
+                      </p>
+                    ) : orderChecked === 'correct' ? (
+                      <motion.p
+                        animate={SUCCESS_PULSE_ANIMATE}
+                        className="text-[14px] font-bold text-[var(--success)]"
+                      >
+                        Tepat! Kalimat: “{currentOrder.correctTokens.join(' ')}”.
+                      </motion.p>
+                    ) : null}
+
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPickedIndices([]);
+                          setOrderChecked('idle');
+                        }}
+                        className="tactile-secondary inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-[13px] font-bold"
+                      >
+                        <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                        Ulang susunan
+                      </button>
+
+                      {orderChecked === 'correct' ? (
+                        <button
+                          type="button"
+                          onClick={handleNextOrder}
+                          className="tactile-primary inline-flex min-h-12 items-center gap-1.5 rounded-full px-6 text-[14px] font-bold"
+                        >
+                          {orderIndex + 1 < lesson.orderQuiz.length
+                            ? 'Susunan berikutnya'
+                            : 'Selesaikan sesi'}
+                          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={pickedIndices.length === 0}
+                          onClick={handleCheckOrder}
+                          className="tactile-primary min-h-12 rounded-full px-6 text-[14px] font-bold"
+                        >
+                          Periksa susunan
+                        </button>
+                      )}
+                    </div>
+                  </motion.section>
+                )}
+              </AnimatePresence>
             </div>
-          </motion.section>
+          </div>
         )}
-      </AnimatePresence>
+      </div>
     </div>
   );
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { formatBytes } from '@dugongin/phonetic-engine/engine-state';
-import { WifiOff, RefreshCw } from 'lucide-react';
+import { RefreshCw, WifiOff } from 'lucide-react';
 import { useEngineState } from '@/hooks/useEngineState';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { resetEnglishEngine } from '@/lib/phonetic-worker';
@@ -27,13 +27,13 @@ function OfflineNotice() {
     <div
       role="status"
       data-testid="offline-banner"
-      className="surface-glass pointer-events-auto flex w-full max-w-lg items-start gap-2.5 rounded-xl px-4 py-2.5 text-[13px] leading-snug text-[var(--ink)]"
+      className="ocean-glass pointer-events-auto flex w-full max-w-lg items-start gap-2.5 rounded-2xl px-4 py-2.5 text-[13px] leading-snug text-[var(--ink)]"
     >
-      <WifiOff className="mt-0.5 h-4 w-4 shrink-0 text-[var(--amber)]" aria-hidden="true" />
+      <WifiOff className="mt-0.5 h-4 w-4 shrink-0 text-[var(--streak)]" aria-hidden="true" />
       <p>
-        <span className="font-semibold">Kamu sedang offline.</span>{' '}
+        <span className="font-semibold">Koneksi terputus.</span>{' '}
         <span className="text-[var(--ink-muted)]">
-          Pelajaran dan latihan tersimpan tetap bisa dipakai begitu mesin pelafalan sudah terunduh.
+          Pelajaran dan frasa tersimpan tetap terbuka bila mesin baca sudah terunduh.
         </span>
       </p>
     </div>
@@ -51,17 +51,17 @@ function EngineNotice() {
       <div
         role="alert"
         data-testid="engine-error"
-        className="surface-glass pointer-events-auto w-full max-w-lg space-y-2.5 rounded-xl px-4 py-3 text-[13px] leading-snug text-[var(--ink)]"
+        className="ocean-glass pointer-events-auto w-full max-w-lg space-y-2.5 rounded-2xl px-4 py-3 text-[13px] leading-snug text-[var(--ink)]"
       >
-        <p className="font-semibold">Mesin pelafalan belum siap</p>
+        <p className="font-semibold">Mesin baca belum siap</p>
         <p className="text-[var(--ink-muted)]">{engine.error.message}</p>
         <button
           type="button"
           onClick={resetEnglishEngine}
-          className="btn-primary inline-flex min-h-11 items-center gap-2 rounded-xl px-4 text-[13px] font-semibold"
+          className="tactile-primary inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-[13px] font-semibold"
         >
           <RefreshCw className="h-4 w-4" aria-hidden="true" />
-          Muat Ulang Mesin
+          Muat ulang
         </button>
       </div>
     );
@@ -80,7 +80,7 @@ function EngineNotice() {
         : engine.loadedBytes > 0
           ? formatBytes(engine.loadedBytes)
           : null,
-      'sekali unduh, lalu siap dipakai offline',
+      'sekali unduh untuk offline',
     ]
       .filter(Boolean)
       .join(' · ');
@@ -90,18 +90,18 @@ function EngineNotice() {
         role="status"
         aria-live="polite"
         data-testid="engine-progress"
-        className="surface-glass pointer-events-auto w-full max-w-sm space-y-1.5 rounded-xl px-4 py-2.5 text-[12px] leading-snug text-[var(--ink)]"
+        className="ocean-glass pointer-events-auto w-full max-w-sm space-y-1.5 rounded-2xl px-4 py-2.5 text-[12px] leading-snug text-[var(--ink)]"
       >
         <div className="flex items-baseline justify-between gap-3">
-          <span className="font-semibold">Mengunduh mesin pelafalan</span>
+          <span className="font-semibold">Mengunduh mesin baca</span>
           {percent !== null ? (
             <span className="tabular-nums text-[var(--ink-muted)]">{percent}%</span>
           ) : null}
         </div>
         <div
-          className="h-1.5 overflow-hidden rounded-full bg-[var(--surface-muted)]"
+          className="h-1.5 overflow-hidden rounded-full bg-[var(--surface-high)]"
           role="progressbar"
-          aria-label="Progres unduhan mesin pelafalan"
+          aria-label="Progres unduhan mesin baca"
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={percent ?? undefined}
@@ -126,7 +126,7 @@ function EngineNotice() {
         role="status"
         aria-live="polite"
         data-testid="engine-initializing"
-        className="surface-glass pointer-events-auto rounded-xl px-4 py-2 text-[12px] font-medium text-[var(--ink-muted)]"
+        className="ocean-glass pointer-events-auto rounded-full px-4 py-2 text-[12px] font-semibold text-[var(--ink-muted)]"
       >
         Menyiapkan panduan baca…
       </div>
@@ -136,10 +136,22 @@ function EngineNotice() {
   return null;
 }
 
-export function StatusNotices() {
+export function StatusNotices({
+  offsetForSidebar = false,
+  offsetForLesson = false,
+}: {
+  offsetForSidebar?: boolean;
+  offsetForLesson?: boolean;
+}) {
   const online = useOnlineStatus();
+  const posClass = offsetForLesson
+    ? 'inset-x-0 top-[calc(env(safe-area-inset-top,0px)+4.75rem)]'
+    : offsetForSidebar
+      ? 'inset-x-0 top-[calc(env(safe-area-inset-top,0px)+4rem)] lg:left-[236px] lg:top-4'
+      : 'inset-x-0 top-[calc(env(safe-area-inset-top,0px)+4rem)]';
+
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top,0px)+4.5rem)] z-50 flex flex-col items-center gap-2 px-4">
+    <div className={`pointer-events-none fixed z-50 flex flex-col items-center gap-2 px-4 ${posClass}`}>
       {online ? null : <OfflineNotice />}
       <EngineNotice />
     </div>
