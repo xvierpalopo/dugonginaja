@@ -1,5 +1,6 @@
 export { Mascot } from './Mascot';
 export {
+  MASCOT_EXPRESSION_INDEX,
   MASCOT_EXPRESSIONS,
   MASCOT_IDS,
   MASCOT_RIGS,

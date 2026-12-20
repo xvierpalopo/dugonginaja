@@ -1,4 +1,4 @@
-export type MascotId = 'vanvan' | 'grivin' | 'jejes' | 'zazam';
+export type MascotId = 'nath' | 'jejes' | 'vanvan' | 'zazam';
 
 export type MascotExpression =
   | 'idle'
@@ -18,8 +18,8 @@ export interface MascotPalette {
 }
 
 /**
- * Swap-in rig metadata so future FigCraft SVG layers or Rive `.riv` state machines
- * can replace the lightweight placeholder without changing caller code.
+ * Swap-in rig metadata for FigCraft SVG layers and Rive `.riv` state machines.
+ * Set `rivAvailable: true` once the character's `.riv` asset is placed in `public/mascot/rive/`.
  */
 export interface MascotRigConfig {
   id: MascotId;
@@ -29,6 +29,7 @@ export interface MascotRigConfig {
   rivSrc?: string;
   svgSrc?: string;
   stateMachine?: string;
+  rivAvailable?: boolean;
 }
 
 export interface MascotProps {
@@ -38,10 +39,12 @@ export interface MascotProps {
   className?: string;
   ariaLabel?: string;
   reducedMotion?: boolean;
+  lookX?: number;
+  lookY?: number;
   rigConfig?: Partial<MascotRigConfig>;
 }
 
-export const MASCOT_IDS: readonly MascotId[] = ['vanvan', 'grivin', 'jejes', 'zazam'];
+export const MASCOT_IDS: readonly MascotId[] = ['nath', 'jejes', 'vanvan', 'zazam'];
 
 export const MASCOT_EXPRESSIONS: readonly MascotExpression[] = [
   'idle',
@@ -52,28 +55,30 @@ export const MASCOT_EXPRESSIONS: readonly MascotExpression[] = [
   'retry',
 ];
 
+export const MASCOT_EXPRESSION_INDEX: Record<MascotExpression, number> = {
+  idle: 0,
+  listening: 1,
+  speaking: 2,
+  happy: 3,
+  encourage: 4,
+  retry: 5,
+};
+
 export const MASCOT_RIGS: Record<MascotId, MascotRigConfig> = {
-  vanvan: {
-    id: 'vanvan',
-    displayName: 'Vanvan',
-    role: 'Coach pelafalan',
-    palette: {
-      primary: '#22C5B8',
-      secondary: '#0E7490',
-      accent: '#FDE68A',
-      ink: '#0F172A',
-    },
-  },
-  grivin: {
-    id: 'grivin',
-    displayName: 'Grivin',
+  nath: {
+    id: 'nath',
+    displayName: 'Nath',
     role: 'Teman latihan mendengar',
     palette: {
       primary: '#38BDF8',
       secondary: '#1D4ED8',
-      accent: '#BAE6FD',
-      ink: '#0F172A',
+      accent: '#FDCB00',
+      ink: '#071B2B',
     },
+    svgSrc: '/mascot/svg/nath.svg',
+    rivSrc: '/mascot/rive/nath.riv',
+    stateMachine: 'MascotSM',
+    rivAvailable: false,
   },
   jejes: {
     id: 'jejes',
@@ -82,9 +87,28 @@ export const MASCOT_RIGS: Record<MascotId, MascotRigConfig> = {
     palette: {
       primary: '#FB923C',
       secondary: '#C2410C',
-      accent: '#FFEDD5',
+      accent: '#FDCB00',
       ink: '#1C1917',
     },
+    svgSrc: '/mascot/svg/jejes.svg',
+    rivSrc: '/mascot/rive/jejes.riv',
+    stateMachine: 'MascotSM',
+    rivAvailable: false,
+  },
+  vanvan: {
+    id: 'vanvan',
+    displayName: 'Vanvan',
+    role: 'Coach pelafalan',
+    palette: {
+      primary: '#22C5B8',
+      secondary: '#0E7490',
+      accent: '#FDCB00',
+      ink: '#071B2B',
+    },
+    svgSrc: '/mascot/svg/vanvan.svg',
+    rivSrc: '/mascot/rive/vanvan.riv',
+    stateMachine: 'MascotSM',
+    rivAvailable: false,
   },
   zazam: {
     id: 'zazam',
@@ -93,8 +117,12 @@ export const MASCOT_RIGS: Record<MascotId, MascotRigConfig> = {
     palette: {
       primary: '#A78BFA',
       secondary: '#6D28D9',
-      accent: '#EDE9FE',
+      accent: '#FDCB00',
       ink: '#1E1B4B',
     },
+    svgSrc: '/mascot/svg/zazam.svg',
+    rivSrc: '/mascot/rive/zazam.riv',
+    stateMachine: 'MascotSM',
+    rivAvailable: false,
   },
 };

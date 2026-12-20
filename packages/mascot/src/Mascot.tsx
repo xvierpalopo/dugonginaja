@@ -1,11 +1,24 @@
 'use client';
 
-import { useSyncExternalStore } from 'react';
 import {
+  Component,
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
+import styles from './Mascot.module.css';
+import {
+  MASCOT_EXPRESSION_INDEX,
   MASCOT_RIGS,
   type MascotExpression,
   type MascotProps,
 } from './types';
+
+const LazyRiveMascotCanvas = lazy(() => import('./RiveMascotCanvas'));
 
 const EXPRESSION_LABELS: Record<MascotExpression, string> = {
   idle: 'diam',
@@ -14,6 +27,15 @@ const EXPRESSION_LABELS: Record<MascotExpression, string> = {
   happy: 'senang',
   encourage: 'menyemangati',
   retry: 'mengajak mencoba lagi',
+};
+
+const EXPRESSION_ANIMATION_CLASS: Record<MascotExpression, string> = {
+  idle: styles.stateIdle,
+  listening: styles.stateListening,
+  speaking: styles.stateSpeaking,
+  happy: styles.stateHappy,
+  encourage: styles.stateEncourage,
+  retry: styles.stateRetry,
 };
 
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
@@ -46,22 +68,49 @@ function usePrefersReducedMotion(): boolean {
   );
 }
 
-function stateTransform(state: MascotExpression, reduced: boolean): string {
-  if (reduced) return 'none';
-  switch (state) {
-    case 'listening':
-      return 'rotate(-4deg) translateY(-1px)';
-    case 'speaking':
-      return 'scale(1.03)';
-    case 'happy':
-      return 'translateY(-3px) scale(1.04)';
-    case 'encourage':
-      return 'rotate(3deg) translateY(-1px)';
-    case 'retry':
-      return 'rotate(-2deg)';
-    case 'idle':
-    default:
-      return 'none';
+interface RiveErrorBoundaryProps {
+  resetKey: string;
+  onError: () => void;
+  children: ReactNode;
+}
+
+interface RiveErrorBoundaryState {
+  hasError: boolean;
+  lastResetKey: string;
+}
+
+class RiveErrorBoundary extends Component<
+  RiveErrorBoundaryProps,
+  RiveErrorBoundaryState
+> {
+  state: RiveErrorBoundaryState = {
+    hasError: false,
+    lastResetKey: this.props.resetKey,
+  };
+
+  static getDerivedStateFromError(): Partial<RiveErrorBoundaryState> {
+    return { hasError: true };
+  }
+
+  static getDerivedStateFromProps(
+    props: RiveErrorBoundaryProps,
+    state: RiveErrorBoundaryState
+  ): Partial<RiveErrorBoundaryState> | null {
+    if (props.resetKey !== state.lastResetKey) {
+      return { hasError: false, lastResetKey: props.resetKey };
+    }
+    return null;
+  }
+
+  componentDidCatch(): void {
+    this.props.onError();
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return null;
+    }
+    return this.props.children;
   }
 }
 
@@ -151,8 +200,8 @@ function renderEyes(state: MascotExpression, ink: string) {
 }
 
 /**
- * Lightweight placeholder mascot component ready to swap to final modular SVG (FigCraft)
- * or Rive (`.riv`) rigs via `rigConfig.svgSrc` / `rigConfig.rivSrc`.
+ * Mascot component supporting final FigCraft SVGs with 60fps CSS expression animations
+ * and zero-rework lazy upgrade to Rive `.riv` state machines (`MascotSM`).
  */
 export function Mascot({
   character,
@@ -161,6 +210,8 @@ export function Mascot({
   className = '',
   ariaLabel,
   reducedMotion,
+  lookX,
+  lookY,
   rigConfig,
 }: MascotProps) {
   const systemReduced = usePrefersReducedMotion();
@@ -176,55 +227,130 @@ export function Mascot({
     },
   };
 
+  const stateMachine = mergedRig.stateMachine ?? 'MascotSM';
+  const expressionIndex = MASCOT_EXPRESSION_INDEX[state];
+
+  const [isClient, setIsClient] = useState(false);
+  const [riveLoaded, setRiveLoaded] = useState(false);
+  const [riveFailed, setRiveFailed] = useState(false);
+  const [svgFailed, setSvgFailed] = useState(false);
+
+  useEffect(() => {
+    setIsClient(true);
+  }, []);
+
+  useEffect(() => {
+    setRiveLoaded(false);
+    setRiveFailed(false);
+  }, [mergedRig.rivSrc, mergedRig.rivAvailable, stateMachine]);
+
+  useEffect(() => {
+    setSvgFailed(false);
+  }, [mergedRig.svgSrc]);
+
+  const handleRiveLoad = useCallback(() => {
+    setRiveLoaded(true);
+    setRiveFailed(false);
+  }, []);
+
+  const handleRiveError = useCallback(() => {
+    setRiveLoaded(false);
+    setRiveFailed(true);
+  }, []);
+
+  const shouldUseRive =
+    isClient &&
+    Boolean(mergedRig.rivAvailable && mergedRig.rivSrc) &&
+    !isReduced &&
+    !riveFailed;
+
+  const showSvgAsset = Boolean(mergedRig.svgSrc) && !svgFailed;
   const label =
     ariaLabel ?? `${mergedRig.displayName} sedang ${EXPRESSION_LABELS[state]}`;
-  const motionStyle = {
-    width: size,
-    height: size,
-    transform: stateTransform(state, isReduced),
-    transitionProperty: isReduced ? 'none' : 'transform, opacity',
-    transitionDuration: isReduced ? '0ms' : '220ms',
-    transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
-  } as const;
+  const renderer = shouldUseRive && riveLoaded ? 'rive' : showSvgAsset ? 'svg' : 'placeholder';
 
-  if (mergedRig.svgSrc) {
-    return (
-      <img
-        src={mergedRig.svgSrc}
-        width={size}
-        height={size}
-        alt={label}
-        data-mascot-id={character}
-        data-mascot-state={state}
-        className={className}
-        style={motionStyle}
-      />
-    );
-  }
+  const rootClassName = [styles.root, className].filter(Boolean).join(' ');
+  const stageClassName = [
+    styles.stage,
+    isReduced ? styles.reduced : EXPRESSION_ANIMATION_CLASS[state],
+    shouldUseRive && riveLoaded ? styles.hiddenBehindRive : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   const { primary, secondary, accent, ink } = mergedRig.palette;
+  const riveResetKey = `${mergedRig.rivSrc ?? ''}:${stateMachine}`;
 
   return (
-    <svg
-      role="img"
-      aria-label={label}
-      width={size}
-      height={size}
-      viewBox="0 0 96 96"
-      fill="none"
+    <div
       data-mascot-id={character}
       data-mascot-state={state}
+      data-mascot-renderer={renderer}
       data-mascot-riv={mergedRig.rivSrc ?? undefined}
-      className={className}
-      style={motionStyle}
+      className={rootClassName}
+      style={{ width: size, height: size }}
     >
-      <circle cx="48" cy="50" r="34" fill={primary} />
-      <path d="M18 52 C18 70 31 84 48 84 C65 84 78 70 78 52 C70 62 60 67 48 67 C36 67 26 62 18 52 Z" fill={secondary} opacity="0.24" />
-      <ellipse cx="48" cy="24" rx="14" ry="8" fill={accent} opacity="0.9" />
-      <circle cx="24" cy="54" r="6" fill={accent} opacity="0.7" />
-      <circle cx="72" cy="54" r="6" fill={accent} opacity="0.7" />
-      {renderEyes(state, ink)}
-      {renderMouth(state, ink)}
-    </svg>
+      <span className={stageClassName} aria-hidden={shouldUseRive && riveLoaded ? true : undefined}>
+        {showSvgAsset ? (
+          <img
+            src={mergedRig.svgSrc}
+            width={size}
+            height={size}
+            alt={shouldUseRive && riveLoaded ? '' : label}
+            draggable={false}
+            decoding="async"
+            onError={() => setSvgFailed(true)}
+            className={styles.artwork}
+          />
+        ) : (
+          <svg
+            role="img"
+            aria-label={label}
+            width={size}
+            height={size}
+            viewBox="0 0 96 96"
+            fill="none"
+            className={styles.artwork}
+          >
+            <circle cx="48" cy="50" r="34" fill={primary} />
+            <path
+              d="M18 52 C18 70 31 84 48 84 C65 84 78 70 78 52 C70 62 60 67 48 67 C36 67 26 62 18 52 Z"
+              fill={secondary}
+              opacity="0.24"
+            />
+            <ellipse cx="48" cy="24" rx="14" ry="8" fill={accent} opacity="0.9" />
+            <circle cx="24" cy="54" r="6" fill={accent} opacity="0.7" />
+            <circle cx="72" cy="54" r="6" fill={accent} opacity="0.7" />
+            {renderEyes(state, ink)}
+            {renderMouth(state, ink)}
+          </svg>
+        )}
+      </span>
+
+      {shouldUseRive && mergedRig.rivSrc ? (
+        <div
+          className={[styles.riveLayer, riveLoaded ? styles.riveLayerReady : '']
+            .filter(Boolean)
+            .join(' ')}
+        >
+          <RiveErrorBoundary resetKey={riveResetKey} onError={handleRiveError}>
+            <Suspense fallback={null}>
+              <LazyRiveMascotCanvas
+                key={riveResetKey}
+                src={mergedRig.rivSrc}
+                stateMachine={stateMachine}
+                expressionIndex={expressionIndex}
+                lookX={lookX}
+                lookY={lookY}
+                size={size}
+                label={label}
+                onLoad={handleRiveLoad}
+                onError={handleRiveError}
+              />
+            </Suspense>
+          </RiveErrorBoundary>
+        </div>
+      ) : null}
+    </div>
   );
 }
