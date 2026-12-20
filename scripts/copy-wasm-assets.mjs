@@ -5,11 +5,13 @@ import { fileURLToPath } from 'node:url';
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(scriptDir, '..');
 const appPublicDir = path.join(rootDir, 'apps', 'dugonginaja', 'public');
+const englishAppDir = path.join(rootDir, 'apps', 'english-app');
+const englishPublicDir = path.join(englishAppDir, 'public');
 
 /**
  * Copies files into destDir, first removing every file in destDir that is not on the new list.
- * apps/dugonginaja/public/{ort,dict,espeak} are generated (git-ignored), so stale files from
- * older runs (e.g. the 29 MB `jsep` binary) must not linger and end up in deployments.
+ * Generated asset folders (public/{ort,dict,espeak} and apps/english-app/public/models) are
+ * git-ignored, so stale files from older runs must not linger and end up in deployments.
  */
 function syncFiles(srcDir, destDir, filterFn) {
   if (!fs.existsSync(srcDir)) {
@@ -39,6 +41,7 @@ function resolvePackageDir(...segments) {
   const candidates = [
     path.join(rootDir, 'node_modules', ...segments),
     path.join(rootDir, 'apps', 'dugonginaja', 'node_modules', ...segments),
+    path.join(rootDir, 'apps', 'english-app', 'node_modules', ...segments),
     path.join(rootDir, 'packages', 'phonetic-engine', 'node_modules', ...segments),
   ];
   return candidates.find((p) => fs.existsSync(p)) ?? candidates[0];
@@ -48,6 +51,14 @@ function resolvePackageDir(...segments) {
 // imports `onnxruntime-web/wasm` with executionProviders: ['wasm']). The webgpu/jsep, jspi and asyncify
 // builds and the dozens of ort.*.mjs bundles are never requested by the browser.
 const ORT_RUNTIME_FILES = new Set(['ort-wasm-simd-threaded.wasm', 'ort-wasm-simd-threaded.mjs']);
+const ESPEAK_RUNTIME_FILES = new Set(['espeak-ng.data', 'espeak-ng.js']);
+// Lightweight English App core models only (skip Kuromoji dict 17 MB, ja_kanji_lexicon, and soramimi lexicons).
+const ENGLISH_CORE_MODELS = new Set([
+  'ipa_to_indo.onnx',
+  'acronym_clf.onnx',
+  'entity_ner.onnx',
+  'phoneme_meta.json',
+]);
 
 const ortSrc = path.join(resolvePackageDir('onnxruntime-web'), 'dist');
 const ortDest = path.join(appPublicDir, 'ort');
@@ -59,11 +70,7 @@ const dictCount = syncFiles(kuromojiDictSrc, kuromojiDictDest);
 
 const espeakSrc = resolvePackageDir('@echogarden', 'espeak-ng-emscripten');
 const espeakDest = path.join(appPublicDir, 'espeak');
-const espeakCount = syncFiles(
-  espeakSrc,
-  espeakDest,
-  (name) => name === 'espeak-ng.data' || name === 'espeak-ng.js'
-);
+const espeakCount = syncFiles(espeakSrc, espeakDest, (name) => ESPEAK_RUNTIME_FILES.has(name));
 
 if (ortCount !== ORT_RUNTIME_FILES.size && fs.existsSync(ortSrc)) {
   console.warn(
@@ -75,3 +82,35 @@ if (ortCount !== ORT_RUNTIME_FILES.size && fs.existsSync(ortSrc)) {
 console.log(
   `[copy-wasm-assets] Synced ${ortCount} ORT files to apps/dugonginaja/public/ort, ${dictCount} Kuromoji dict files to apps/dugonginaja/public/dict, and ${espeakCount} eSpeak data files to apps/dugonginaja/public/espeak.`
 );
+
+if (fs.existsSync(englishAppDir)) {
+  const enOrtCount = syncFiles(ortSrc, path.join(englishPublicDir, 'ort'), (name) =>
+    ORT_RUNTIME_FILES.has(name)
+  );
+  const enEspeakCount = syncFiles(espeakSrc, path.join(englishPublicDir, 'espeak'), (name) =>
+    ESPEAK_RUNTIME_FILES.has(name)
+  );
+  const modelsSrc = path.join(appPublicDir, 'models');
+  const enModelsDest = path.join(englishPublicDir, 'models');
+  const enModelCount = syncFiles(modelsSrc, enModelsDest, (name) => ENGLISH_CORE_MODELS.has(name));
+
+  // Guarantee excluded directories from any older run never remain inside apps/english-app/public.
+  for (const excludedDir of [
+    path.join(englishPublicDir, 'dict'),
+    path.join(enModelsDest, 'soramimi'),
+  ]) {
+    if (fs.existsSync(excludedDir)) {
+      fs.rmSync(excludedDir, { recursive: true, force: true });
+    }
+  }
+
+  if (enModelCount !== ENGLISH_CORE_MODELS.size && fs.existsSync(modelsSrc)) {
+    console.warn(
+      `[copy-wasm-assets] Expected ${ENGLISH_CORE_MODELS.size} core model files for english-app but copied ${enModelCount}.`
+    );
+  }
+
+  console.log(
+    `[copy-wasm-assets] Synced ${enOrtCount} ORT files, ${enEspeakCount} eSpeak files, and ${enModelCount} core models to apps/english-app/public (skipped dict/ and models/soramimi/).`
+  );
+}

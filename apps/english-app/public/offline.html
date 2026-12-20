@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Offline — Dugongin Inggris</title>
+    <style>
+      :root {
+        --bg: #fffdf9;
+        --ink: #0b2230;
+        --muted: rgba(11, 34, 48, 0.72);
+        --accent: #0f766e;
+        --accent-ink: #ffffff;
+        --border: rgba(15, 76, 92, 0.22);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #090d12;
+          --ink: #f4f7fa;
+          --muted: #94a3b8;
+          --accent: #2dd4bf;
+          --accent-ink: #042f2e;
+          --border: rgba(255, 255, 255, 0.14);
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+      }
+      main {
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+        text-align: center;
+      }
+      img {
+        width: 80px;
+        height: 80px;
+        border-radius: 20px;
+      }
+      h1 {
+        margin: 6px 0 0;
+        font-size: 22px;
+        letter-spacing: -0.025em;
+      }
+      p {
+        margin: 0;
+        max-width: 36ch;
+        font-size: 14px;
+        line-height: 1.55;
+        color: var(--muted);
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 10px;
+        margin-top: 8px;
+      }
+      a,
+      button {
+        min-height: 44px;
+        padding: 0 22px;
+        border-radius: 12px;
+        font: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        text-decoration: none;
+      }
+      button {
+        border: 0;
+        background: var(--accent);
+        color: var(--accent-ink);
+      }
+      a {
+        border: 1px solid var(--border);
+        color: var(--ink);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/icon-192.png" alt="" width="80" height="80" />
+      <h1>Kamu sedang offline</h1>
+      <p>
+        Halaman ini belum tersimpan di perangkat. Sambungkan internet sekali agar jalur belajar dan
+        mesin pelafalan bisa dibuka tanpa jaringan.
+      </p>
+      <div class="actions">
+        <button type="button" onclick="location.reload()">Coba Lagi</button>
+        <a href="/practice">Buka Latihan</a>
+      </div>
+    </main>
+  </body>
+</html>
