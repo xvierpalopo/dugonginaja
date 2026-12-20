@@ -14,9 +14,15 @@ function compileToCjs(relFiles) {
     const outPath = path.join(tmpDir, rel.replace(/\.ts$/, '.cjs'));
     fs.mkdirSync(path.dirname(outPath), { recursive: true });
     let code = fs.readFileSync(srcPath, 'utf8');
-    // Rewrite TS path alias `@/` -> temp root relative require path
+    // Rewrite package & TS path aliases -> temp root relative require paths
+    code = code.replace(/from\s+['"]@dugongin\/phonetic-engine\/([^'"]+)['"]/g, (_, target) => {
+      const targetOut = path.join(tmpDir, 'packages', 'phonetic-engine', 'src', target.replace(/\.ts$/, ''));
+      let relReq = path.relative(path.dirname(outPath), targetOut).replace(/\\/g, '/');
+      if (!relReq.startsWith('.')) relReq = `./${relReq}`;
+      return `from '${relReq}'`;
+    });
     code = code.replace(/from\s+['"]@\/([^'"]+)['"]/g, (_, target) => {
-      const targetOut = path.join(tmpDir, 'src', target.replace(/\.ts$/, ''));
+      const targetOut = path.join(tmpDir, 'apps', 'dugonginaja', 'src', target.replace(/\.ts$/, ''));
       let relReq = path.relative(path.dirname(outPath), targetOut).replace(/\\/g, '/');
       if (!relReq.startsWith('.')) relReq = `./${relReq}`;
       return `from '${relReq}'`;
@@ -49,35 +55,36 @@ function compileToCjs(relFiles) {
 }
 
 const filesToCompile = [
-  'src/lib/types.ts',
-  'src/lib/asset-progress.ts',
-  'src/lib/asset-url.ts',
-  'src/lib/asset-cache.ts',
-  'src/lib/language-profiles.ts',
-  'src/lib/languages.ts',
-  'src/lib/ml/syllabifier.ts',
-  'src/lib/g2p/detector.ts',
-  'src/lib/g2p/tokenizer.ts',
-  'src/lib/g2p/espeak.ts',
-  'src/lib/g2p/korean.ts',
-  'src/lib/g2p/chinese.ts',
-  'src/lib/g2p/japanese.ts',
-  'src/lib/g2p/filipino.ts',
-  'src/lib/g2p/thai.ts',
-  'src/lib/phonetics/targets/ipa-syllables.ts',
-  'src/lib/phonetics/targets/toIndonesian.ts',
-  'src/lib/phonetics/targets/toHangul.ts',
-  'src/lib/phonetics/targets/toKatakana.ts',
-  'src/lib/phonetics/targets/toEnglishPhonics.ts',
-  'src/lib/phonetics/targets/toRomaji.ts',
-  'src/lib/phonetics/targets/index.ts',
-  'src/lib/lyrics/sanitize-title.ts',
-  'src/lib/lyrics/word-timing.ts',
-  'src/lib/lyrics/lrc-parser.ts',
-  'src/lib/server/http-ipv4.ts',
-  'src/lib/server/youtube-captions.ts',
-  'src/lib/server/netease-lyrics.ts',
-  'src/lib/translate/provider.ts',
+  'packages/phonetic-engine/src/types.ts',
+  'packages/phonetic-engine/src/asset-progress.ts',
+  'packages/phonetic-engine/src/asset-url.ts',
+  'packages/phonetic-engine/src/asset-cache.ts',
+  'packages/phonetic-engine/src/language-profiles.ts',
+  'packages/phonetic-engine/src/ml/syllabifier.ts',
+  'packages/phonetic-engine/src/g2p/detector.ts',
+  'packages/phonetic-engine/src/g2p/tokenizer.ts',
+  'packages/phonetic-engine/src/g2p/espeak.ts',
+  'packages/phonetic-engine/src/g2p/korean.ts',
+  'packages/phonetic-engine/src/g2p/chinese.ts',
+  'packages/phonetic-engine/src/g2p/japanese.ts',
+  'packages/phonetic-engine/src/g2p/filipino.ts',
+  'packages/phonetic-engine/src/g2p/thai.ts',
+  'packages/phonetic-engine/src/phonetics/targets/ipa-syllables.ts',
+  'packages/phonetic-engine/src/phonetics/targets/toIndonesian.ts',
+  'packages/phonetic-engine/src/phonetics/targets/toHangul.ts',
+  'packages/phonetic-engine/src/phonetics/targets/toKatakana.ts',
+  'packages/phonetic-engine/src/phonetics/targets/toEnglishPhonics.ts',
+  'packages/phonetic-engine/src/phonetics/targets/toRomaji.ts',
+  'packages/phonetic-engine/src/phonetics/targets/index.ts',
+  'apps/dugonginaja/src/lib/types.ts',
+  'apps/dugonginaja/src/lib/languages.ts',
+  'apps/dugonginaja/src/lib/lyrics/sanitize-title.ts',
+  'apps/dugonginaja/src/lib/lyrics/word-timing.ts',
+  'apps/dugonginaja/src/lib/lyrics/lrc-parser.ts',
+  'apps/dugonginaja/src/lib/server/http-ipv4.ts',
+  'apps/dugonginaja/src/lib/server/youtube-captions.ts',
+  'apps/dugonginaja/src/lib/server/netease-lyrics.ts',
+  'apps/dugonginaja/src/lib/translate/provider.ts',
 ];
 
 try {
@@ -86,16 +93,16 @@ try {
   const req = createRequire(import.meta.url);
   const load = (rel) => req(path.join(tmpDir, rel.replace(/\.ts$/, '.cjs')));
 
-  const { tokenizeParagraphs } = load('src/lib/g2p/tokenizer.ts');
-  const { detectLatinClauseLang } = load('src/lib/g2p/detector.ts');
-  const { resolveEspeakVoice } = load('src/lib/g2p/espeak.ts');
-  const { renderToHangul } = load('src/lib/phonetics/targets/toHangul.ts');
-  const { renderToKatakana } = load('src/lib/phonetics/targets/toKatakana.ts');
-  const { renderToEnglishPhonics } = load('src/lib/phonetics/targets/toEnglishPhonics.ts');
-  const { renderToRomaji } = load('src/lib/phonetics/targets/toRomaji.ts');
-  const { renderToIndonesian } = load('src/lib/phonetics/targets/toIndonesian.ts');
-  const { sanitizeMusicTitle, extractCleanArtistAndTitle } = load('src/lib/lyrics/sanitize-title.ts');
-  const { parseLrcLyrics } = load('src/lib/lyrics/lrc-parser.ts');
+  const { tokenizeParagraphs } = load('packages/phonetic-engine/src/g2p/tokenizer.ts');
+  const { detectLatinClauseLang } = load('packages/phonetic-engine/src/g2p/detector.ts');
+  const { resolveEspeakVoice } = load('packages/phonetic-engine/src/g2p/espeak.ts');
+  const { renderToHangul } = load('packages/phonetic-engine/src/phonetics/targets/toHangul.ts');
+  const { renderToKatakana } = load('packages/phonetic-engine/src/phonetics/targets/toKatakana.ts');
+  const { renderToEnglishPhonics } = load('packages/phonetic-engine/src/phonetics/targets/toEnglishPhonics.ts');
+  const { renderToRomaji } = load('packages/phonetic-engine/src/phonetics/targets/toRomaji.ts');
+  const { renderToIndonesian } = load('packages/phonetic-engine/src/phonetics/targets/toIndonesian.ts');
+  const { sanitizeMusicTitle, extractCleanArtistAndTitle } = load('apps/dugonginaja/src/lib/lyrics/sanitize-title.ts');
+  const { parseLrcLyrics } = load('apps/dugonginaja/src/lib/lyrics/lrc-parser.ts');
   const {
     parseJson3Captions,
     parseVttOrSrtCaptions,
@@ -103,15 +110,15 @@ try {
     formatCueRowsToLrc,
     pickBestCaptionTrack,
     extractLyricsFromDescription,
-  } = load('src/lib/server/youtube-captions.ts');
-  const { cleanNetEaseLyrics } = load('src/lib/server/netease-lyrics.ts');
+  } = load('apps/dugonginaja/src/lib/server/youtube-captions.ts');
+  const { cleanNetEaseLyrics } = load('apps/dugonginaja/src/lib/server/netease-lyrics.ts');
   const {
     createGoogleGtxProvider,
     createGeminiProvider,
     createTranslationService,
     extractGoogleGtxText,
     normalizeTranslateSourceLang,
-  } = load('src/lib/translate/provider.ts');
+  } = load('apps/dugonginaja/src/lib/translate/provider.ts');
 
   // 1. Real eSpeak-NG WASM test for Indonesian -> KO / JA / EN / Romaji
   const espeakPath = pathToFileURL(
@@ -119,7 +126,7 @@ try {
   ).href;
   const espeakMod = await import(espeakPath);
   const ESpeakNg = espeakMod.default;
-  const dataBuf = fs.readFileSync(path.join(ROOT, 'public/espeak/espeak-ng.data')).buffer;
+  const dataBuf = fs.readFileSync(path.join(ROOT, 'apps/dugonginaja/public/espeak/espeak-ng.data')).buffer;
   const mod = await ESpeakNg({
     getPreloadedPackage: () => dataBuf,
     print: () => {},
@@ -200,10 +207,10 @@ try {
 
   // 2. Verify ipa_to_indo.onnx artifact integrity & 6-language eSpeak voices produce valid IPA
   console.log('\n=== 2. 6-LANGUAGE -> ID NON-REGRESSION CHECK ===');
-  const onnxPath = path.join(ROOT, 'public/models/ipa_to_indo.onnx');
+  const onnxPath = path.join(ROOT, 'apps/dugonginaja/public/models/ipa_to_indo.onnx');
   const onnxStat = fs.statSync(onnxPath);
   assert.ok(onnxStat.size >= 1_200_000 && onnxStat.size <= 5_000_000, `ipa_to_indo.onnx size out of range: ${onnxStat.size} bytes`);
-  const metaJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/models/phoneme_meta.json'), 'utf8'));
+  const metaJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/dugonginaja/public/models/phoneme_meta.json'), 'utf8'));
   const sixSamples = [
     { voice: 'en-us', lang: 'en-us', text: 'treat you better' },
     { voice: 'en-gb', lang: 'en-gb', text: 'good morning London' },

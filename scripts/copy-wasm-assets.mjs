@@ -1,11 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const rootDir = process.cwd();
+const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+const rootDir = path.resolve(scriptDir, '..');
+const appPublicDir = path.join(rootDir, 'apps', 'dugonginaja', 'public');
 
 /**
  * Copies files into destDir, first removing every file in destDir that is not on the new list.
- * public/ort, public/dict and public/espeak are generated (git-ignored), so stale files from
+ * apps/dugonginaja/public/{ort,dict,espeak} are generated (git-ignored), so stale files from
  * older runs (e.g. the 29 MB `jsep` binary) must not linger and end up in deployments.
  */
 function syncFiles(srcDir, destDir, filterFn) {
@@ -32,21 +35,30 @@ function syncFiles(srcDir, destDir, filterFn) {
   return wanted.length;
 }
 
-// Only the plain CPU WebAssembly variant is used at runtime (src/lib/ml/ort-runtime.ts imports
-// `onnxruntime-web/wasm` with executionProviders: ['wasm']). The webgpu/jsep, jspi and asyncify
+function resolvePackageDir(...segments) {
+  const candidates = [
+    path.join(rootDir, 'node_modules', ...segments),
+    path.join(rootDir, 'apps', 'dugonginaja', 'node_modules', ...segments),
+    path.join(rootDir, 'packages', 'phonetic-engine', 'node_modules', ...segments),
+  ];
+  return candidates.find((p) => fs.existsSync(p)) ?? candidates[0];
+}
+
+// Only the plain CPU WebAssembly variant is used at runtime (packages/phonetic-engine/src/ml/ort-runtime.ts
+// imports `onnxruntime-web/wasm` with executionProviders: ['wasm']). The webgpu/jsep, jspi and asyncify
 // builds and the dozens of ort.*.mjs bundles are never requested by the browser.
 const ORT_RUNTIME_FILES = new Set(['ort-wasm-simd-threaded.wasm', 'ort-wasm-simd-threaded.mjs']);
 
-const ortSrc = path.join(rootDir, 'node_modules', 'onnxruntime-web', 'dist');
-const ortDest = path.join(rootDir, 'public', 'ort');
+const ortSrc = path.join(resolvePackageDir('onnxruntime-web'), 'dist');
+const ortDest = path.join(appPublicDir, 'ort');
 const ortCount = syncFiles(ortSrc, ortDest, (name) => ORT_RUNTIME_FILES.has(name));
 
-const kuromojiDictSrc = path.join(rootDir, 'node_modules', '@sglkc', 'kuromoji', 'dict');
-const kuromojiDictDest = path.join(rootDir, 'public', 'dict');
+const kuromojiDictSrc = path.join(resolvePackageDir('@sglkc', 'kuromoji'), 'dict');
+const kuromojiDictDest = path.join(appPublicDir, 'dict');
 const dictCount = syncFiles(kuromojiDictSrc, kuromojiDictDest);
 
-const espeakSrc = path.join(rootDir, 'node_modules', '@echogarden', 'espeak-ng-emscripten');
-const espeakDest = path.join(rootDir, 'public', 'espeak');
+const espeakSrc = resolvePackageDir('@echogarden', 'espeak-ng-emscripten');
+const espeakDest = path.join(appPublicDir, 'espeak');
 const espeakCount = syncFiles(
   espeakSrc,
   espeakDest,
@@ -61,5 +73,5 @@ if (ortCount !== ORT_RUNTIME_FILES.size && fs.existsSync(ortSrc)) {
 }
 
 console.log(
-  `[copy-wasm-assets] Synced ${ortCount} ORT files to public/ort, ${dictCount} Kuromoji dict files to public/dict, and ${espeakCount} eSpeak data files to public/espeak.`
+  `[copy-wasm-assets] Synced ${ortCount} ORT files to apps/dugonginaja/public/ort, ${dictCount} Kuromoji dict files to apps/dugonginaja/public/dict, and ${espeakCount} eSpeak data files to apps/dugonginaja/public/espeak.`
 );

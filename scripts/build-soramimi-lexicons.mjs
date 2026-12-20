@@ -9,25 +9,25 @@ import ts from 'typescript';
 
 const ROOT = process.cwd();
 const WORDLIST_DIR = path.join(ROOT, 'scripts', 'soramimi-wordlists');
-const OUT_DIR = path.join(ROOT, 'public', 'models', 'soramimi');
+const OUT_DIR = path.join(ROOT, 'apps', 'dugonginaja', 'public', 'models', 'soramimi');
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dugong-soramimi-build-'));
 
 const COMPILE_FILES = [
-  'src/lib/types.ts',
-  'src/lib/asset-progress.ts',
-  'src/lib/asset-url.ts',
-  'src/lib/asset-cache.ts',
-  'src/lib/ml/syllabifier.ts',
-  'src/lib/g2p/korean.ts',
-  'src/lib/g2p/espeak.ts',
-  'src/lib/g2p/japanese.ts',
-  'src/lib/g2p/chinese.ts',
-  'src/lib/g2p/thai.ts',
-  'src/lib/g2p/filipino.ts',
-  'src/lib/phonetics/targets/ipa-syllables.ts',
-  'src/lib/phonetics/targets/toIndonesian.ts',
-  'src/lib/phonetics/targets/toRomaji.ts',
-  'src/lib/phonetics/soramimi.ts',
+  'packages/phonetic-engine/src/types.ts',
+  'packages/phonetic-engine/src/asset-progress.ts',
+  'packages/phonetic-engine/src/asset-url.ts',
+  'packages/phonetic-engine/src/asset-cache.ts',
+  'packages/phonetic-engine/src/ml/syllabifier.ts',
+  'packages/phonetic-engine/src/g2p/korean.ts',
+  'packages/phonetic-engine/src/g2p/espeak.ts',
+  'packages/phonetic-engine/src/g2p/japanese.ts',
+  'packages/phonetic-engine/src/g2p/chinese.ts',
+  'packages/phonetic-engine/src/g2p/thai.ts',
+  'packages/phonetic-engine/src/g2p/filipino.ts',
+  'packages/phonetic-engine/src/phonetics/targets/ipa-syllables.ts',
+  'packages/phonetic-engine/src/phonetics/targets/toIndonesian.ts',
+  'packages/phonetic-engine/src/phonetics/targets/toRomaji.ts',
+  'packages/phonetic-engine/src/phonetics/soramimi.ts',
 ];
 
 function compileToCjs(relFiles) {
@@ -36,8 +36,14 @@ function compileToCjs(relFiles) {
     const outPath = path.join(tmpDir, rel.replace(/\.ts$/, '.cjs'));
     fs.mkdirSync(path.dirname(outPath), { recursive: true });
     let code = fs.readFileSync(srcPath, 'utf8');
+    code = code.replace(/from\s+['"]@dugongin\/phonetic-engine\/([^'"]+)['"]/g, (_, target) => {
+      const targetOut = path.join(tmpDir, 'packages', 'phonetic-engine', 'src', target.replace(/\.ts$/, ''));
+      let relReq = path.relative(path.dirname(outPath), targetOut).replace(/\\/g, '/');
+      if (!relReq.startsWith('.')) relReq = `./${relReq}`;
+      return `from '${relReq}'`;
+    });
     code = code.replace(/from\s+['"]@\/([^'"]+)['"]/g, (_, target) => {
-      const targetOut = path.join(tmpDir, 'src', target.replace(/\.ts$/, ''));
+      const targetOut = path.join(tmpDir, 'apps', 'dugonginaja', 'src', target.replace(/\.ts$/, ''));
       let relReq = path.relative(path.dirname(outPath), targetOut).replace(/\\/g, '/');
       if (!relReq.startsWith('.')) relReq = `./${relReq}`;
       return `from '${relReq}'`;
@@ -220,20 +226,20 @@ try {
   const req = createRequire(import.meta.url);
   const load = (rel) => req(path.join(tmpDir, rel.replace(/\.ts$/, '.cjs')));
 
-  const { normalizeIpaToCorePhonemes } = load('src/lib/phonetics/soramimi.ts');
-  const { phonemizeKoreanWord, hasHangul } = load('src/lib/g2p/korean.ts');
-  const { katakanaToIpa, toKatakana } = load('src/lib/g2p/japanese.ts');
-  const { chineseWordToIpa, extractMandarinPinyinSyllables, hasUnknownHanzi } = load('src/lib/g2p/chinese.ts');
-  const { thaiWordToIpa, thaiWordToEasyLyrics, hasThai } = load('src/lib/g2p/thai.ts');
-  const { filipinoWordToIpa } = load('src/lib/g2p/filipino.ts');
-  const { renderToRomaji } = load('src/lib/phonetics/targets/toRomaji.ts');
+  const { normalizeIpaToCorePhonemes } = load('packages/phonetic-engine/src/phonetics/soramimi.ts');
+  const { phonemizeKoreanWord, hasHangul } = load('packages/phonetic-engine/src/g2p/korean.ts');
+  const { katakanaToIpa, toKatakana } = load('packages/phonetic-engine/src/g2p/japanese.ts');
+  const { chineseWordToIpa, extractMandarinPinyinSyllables, hasUnknownHanzi } = load('packages/phonetic-engine/src/g2p/chinese.ts');
+  const { thaiWordToIpa, thaiWordToEasyLyrics, hasThai } = load('packages/phonetic-engine/src/g2p/thai.ts');
+  const { filipinoWordToIpa } = load('packages/phonetic-engine/src/g2p/filipino.ts');
+  const { renderToRomaji } = load('packages/phonetic-engine/src/phonetics/targets/toRomaji.ts');
 
   const espeakModPath = pathToFileURL(
     path.join(ROOT, 'node_modules/@echogarden/espeak-ng-emscripten/espeak-ng.js')
   ).href;
   const espeakMod = await import(espeakModPath);
   const ESpeakNg = espeakMod.default;
-  const dataBuf = fs.readFileSync(path.join(ROOT, 'public/espeak/espeak-ng.data')).buffer;
+  const dataBuf = fs.readFileSync(path.join(ROOT, 'apps/dugonginaja/public/espeak/espeak-ng.data')).buffer;
   const mod = await ESpeakNg({
     getPreloadedPackage: () => dataBuf,
     print: () => {},
@@ -270,7 +276,7 @@ try {
     (w) => hasHangul(w) && /^[\uAC00-\uD7A3]{1,4}$/.test(w)
   );
   const jaKanjiRaw = JSON.parse(
-    fs.readFileSync(path.join(ROOT, 'public/models/ja_kanji_lexicon.json'), 'utf8')
+    fs.readFileSync(path.join(ROOT, 'apps/dugonginaja/public/models/ja_kanji_lexicon.json'), 'utf8')
   );
   const jaCandidates = [];
   const seenJa = new Set();

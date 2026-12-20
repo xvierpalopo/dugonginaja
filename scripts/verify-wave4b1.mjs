@@ -34,7 +34,11 @@ function walkFiles(dir) {
 }
 
 function checkNoReactOrNextImports() {
-  const dirs = [path.join(ROOT, 'src', 'lib'), path.join(ROOT, 'src', 'workers')];
+  const dirs = [
+    path.join(ROOT, 'packages', 'phonetic-engine', 'src'),
+    path.join(ROOT, 'apps', 'dugonginaja', 'src', 'lib'),
+    path.join(ROOT, 'apps', 'dugonginaja', 'src', 'workers'),
+  ];
   const bad = [];
   const importRe = /(?:from\s+['"]|import\s*\(\s*['"]|require\s*\(\s*['"])(react|react-dom|next(?:\/[^'"]*)?)['"]/g;
   for (const d of dirs) {
@@ -47,17 +51,17 @@ function checkNoReactOrNextImports() {
     }
   }
   assert.deepEqual(bad, [], `Forbidden React/Next.js imports found: ${bad.join(', ')}`);
-  console.log('[1/8] Pure TS check PASSED (0 React/Next.js imports in src/lib/** & src/workers/**)');
+  console.log('[1/8] Pure TS check PASSED (0 React/Next.js imports in engine, app lib & workers)');
 }
 
 async function checkEnGbVoiceFix() {
-  const espeakSrc = fs.readFileSync(path.join(ROOT, 'src', 'lib', 'g2p', 'espeak.ts'), 'utf8');
+  const espeakSrc = fs.readFileSync(path.join(ROOT, 'packages', 'phonetic-engine', 'src', 'g2p', 'espeak.ts'), 'utf8');
   assert.match(espeakSrc, /if\s*\(\s*voice\s*===\s*'en-gb'\s*\)\s*return\s*'en-gb-x-rp'/);
 
-  const espeakUrl = pathToFileURL(path.join(ROOT, 'public', 'espeak', 'espeak-ng.js')).href;
+  const espeakUrl = pathToFileURL(path.join(ROOT, 'apps', 'dugonginaja', 'public', 'espeak', 'espeak-ng.js')).href;
   const mod = await import(espeakUrl);
   const ESpeakNg = mod.default;
-  const dataBuf = fs.readFileSync(path.join(ROOT, 'public', 'espeak', 'espeak-ng.data')).buffer;
+  const dataBuf = fs.readFileSync(path.join(ROOT, 'apps', 'dugonginaja', 'public', 'espeak', 'espeak-ng.data')).buffer;
   const inst = await ESpeakNg({ getPreloadedPackage: () => dataBuf, print: () => {}, printErr: () => {} });
   const worker = new inst.eSpeakNGWorker();
 
@@ -74,16 +78,16 @@ async function checkEnGbVoiceFix() {
 function transpileFeatureHelpers() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dugong-w4b1-'));
   const files = [
-    'src/lib/ml/acronym-classifier.ts',
-    'src/lib/ner/entity-protector.ts',
+    'packages/phonetic-engine/src/ml/acronym-classifier.ts',
+    'packages/phonetic-engine/src/ner/entity-protector.ts',
   ];
   for (const rel of files) {
     const abs = path.join(ROOT, rel);
     let code = fs.readFileSync(abs, 'utf8');
     // Stub browser-only modules not needed for pure feature extraction
     code = code
-      .replace(/import\s+acronymDict\s+from\s+'\.\.\/acronym-dict\.json';/, `const acronymDict = JSON.parse(require('node:fs').readFileSync(${JSON.stringify(path.join(ROOT, 'src/lib/acronym-dict.json'))}, 'utf8'));`)
-      .replace(/import\s+entitiesJson\s+from\s+'\.\.\/protected-entities\.json';/, `const entitiesJson = JSON.parse(require('node:fs').readFileSync(${JSON.stringify(path.join(ROOT, 'src/lib/protected-entities.json'))}, 'utf8'));`)
+      .replace(/import\s+acronymDict\s+from\s+'\.\.\/acronym-dict\.json';/, `const acronymDict = JSON.parse(require('node:fs').readFileSync(${JSON.stringify(path.join(ROOT, 'packages/phonetic-engine/src/acronym-dict.json'))}, 'utf8'));`)
+      .replace(/import\s+entitiesJson\s+from\s+'\.\.\/protected-entities\.json';/, `const entitiesJson = JSON.parse(require('node:fs').readFileSync(${JSON.stringify(path.join(ROOT, 'packages/phonetic-engine/src/protected-entities.json'))}, 'utf8'));`)
       .replace(/import\s*\{[^}]*\}\s*from\s*'\.\.\/asset-cache';/, 'const cachedFetchArrayBuffer = async () => new ArrayBuffer(0);')
       .replace(/import\s*\{[^}]*\}\s*from\s*'\.\.\/asset-url';/, "const ENGINE_ASSET_PATHS = { acronymClassifier: '/models/acronym_clf.onnx', entityNer: '/models/entity_ner.onnx' };")
       .replace(/import\s*\{[^}]*\}\s*from\s*'\.\.?\/(?:ml\/)?ort-runtime';/, 'const loadOrt = async () => ({});')
@@ -100,8 +104,8 @@ function transpileFeatureHelpers() {
 }
 
 async function checkModelsAndBenchmarks() {
-  const acroPath = path.join(ROOT, 'public', 'models', 'acronym_clf.onnx');
-  const nerPath = path.join(ROOT, 'public', 'models', 'entity_ner.onnx');
+  const acroPath = path.join(ROOT, 'apps', 'dugonginaja', 'public', 'models', 'acronym_clf.onnx');
+  const nerPath = path.join(ROOT, 'apps', 'dugonginaja', 'public', 'models', 'entity_ner.onnx');
   const acroKB = fs.statSync(acroPath).size / 1024;
   const nerKB = fs.statSync(nerPath).size / 1024;
   assert.ok(acroKB <= 40, `acronym_clf.onnx too large: ${acroKB.toFixed(1)} KB`);
@@ -205,15 +209,15 @@ import numpy as np
 import onnxruntime as ort
 
 payload = json.load(sys.stdin)
-acro_dict = json.load(open('src/lib/acronym-dict.json'))
+acro_dict = json.load(open('packages/phonetic-engine/src/acronym-dict.json'))
 init_set = set(acro_dict['initialisms'])
 acro_set = set(acro_dict['acronyms'])
-ent_json = json.load(open('src/lib/protected-entities.json'))
+ent_json = json.load(open('packages/phonetic-engine/src/protected-entities.json'))
 curated = set(ent_json['brands_objects'] + ent_json['artists_groups'] + ent_json['places'] + ent_json['person_names'] + ent_json['acronyms'])
 ambig = set(ent_json.get('ambiguous_allcaps_entities', []))
 
 # 1. acronym_clf.onnx (using exact JS-extracted features!)
-asess = ort.InferenceSession('public/models/acronym_clf.onnx', providers=['CPUExecutionProvider'])
+asess = ort.InferenceSession('apps/dugonginaja/public/models/acronym_clf.onnx', providers=['CPUExecutionProvider'])
 a_raw_ok = 0
 a_rt_ok = 0
 a_misses = []
@@ -236,7 +240,7 @@ for row in payload['acro']:
         a_misses.append((row['tok'], row['exp'], round(p, 3), rt_pred))
 
 # 2. entity_ner.onnx (using exact JS-extracted features!)
-nsess = ort.InferenceSession('public/models/entity_ner.onnx', providers=['CPUExecutionProvider'])
+nsess = ort.InferenceSession('apps/dugonginaja/public/models/entity_ner.onnx', providers=['CPUExecutionProvider'])
 n_raw_ok = 0
 n_rt_ok = 0
 n_misses = []
@@ -260,8 +264,8 @@ for row in payload['ner']:
 
 # 3. Promoted INT8 Wave 4C ipa_to_indo.onnx on eval_multilang_gold.json
 gold = json.load(open('ml-training/datasets/eval_multilang_gold.json'))
-meta = json.load(open('public/models/phoneme_meta.json'))
-isess = ort.InferenceSession('public/models/ipa_to_indo.onnx', providers=['CPUExecutionProvider'])
+meta = json.load(open('apps/dugonginaja/public/models/phoneme_meta.json'))
+isess = ort.InferenceSession('apps/dugonginaja/public/models/ipa_to_indo.onnx', providers=['CPUExecutionProvider'])
 p2i = meta['phoneme_to_id']
 i2g = meta['id_to_grapheme']
 art = meta['articulatory_features']

@@ -8,27 +8,28 @@ import zlib from 'node:zlib';
 import ts from 'typescript';
 
 const ROOT = process.cwd();
-const SORAMIMI_DIR = path.join(ROOT, 'public', 'models', 'soramimi');
+const SORAMIMI_DIR = path.join(ROOT, 'apps', 'dugonginaja', 'public', 'models', 'soramimi');
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dugong-wave4a-test-'));
 
 const COMPILE_FILES = [
-  'src/lib/types.ts',
-  'src/lib/asset-progress.ts',
-  'src/lib/asset-url.ts',
-  'src/lib/asset-cache.ts',
-  'src/lib/ml/syllabifier.ts',
-  'src/lib/g2p/detector.ts',
-  'src/lib/g2p/korean.ts',
-  'src/lib/g2p/espeak.ts',
-  'src/lib/g2p/japanese.ts',
-  'src/lib/g2p/chinese.ts',
-  'src/lib/g2p/thai.ts',
-  'src/lib/g2p/filipino.ts',
-  'src/lib/phonetics/targets/ipa-syllables.ts',
-  'src/lib/phonetics/targets/toIndonesian.ts',
-  'src/lib/phonetics/targets/toRomaji.ts',
-  'src/lib/phonetics/soramimi.ts',
-  'src/lib/translate/provider.ts',
+  'packages/phonetic-engine/src/types.ts',
+  'packages/phonetic-engine/src/asset-progress.ts',
+  'packages/phonetic-engine/src/asset-url.ts',
+  'packages/phonetic-engine/src/asset-cache.ts',
+  'packages/phonetic-engine/src/ml/syllabifier.ts',
+  'packages/phonetic-engine/src/g2p/detector.ts',
+  'packages/phonetic-engine/src/g2p/korean.ts',
+  'packages/phonetic-engine/src/g2p/espeak.ts',
+  'packages/phonetic-engine/src/g2p/japanese.ts',
+  'packages/phonetic-engine/src/g2p/chinese.ts',
+  'packages/phonetic-engine/src/g2p/thai.ts',
+  'packages/phonetic-engine/src/g2p/filipino.ts',
+  'packages/phonetic-engine/src/phonetics/targets/ipa-syllables.ts',
+  'packages/phonetic-engine/src/phonetics/targets/toIndonesian.ts',
+  'packages/phonetic-engine/src/phonetics/targets/toRomaji.ts',
+  'packages/phonetic-engine/src/phonetics/soramimi.ts',
+  'apps/dugonginaja/src/lib/types.ts',
+  'apps/dugonginaja/src/lib/translate/provider.ts',
 ];
 
 function compileToCjs(relFiles) {
@@ -37,8 +38,14 @@ function compileToCjs(relFiles) {
     const outPath = path.join(tmpDir, rel.replace(/\.ts$/, '.cjs'));
     fs.mkdirSync(path.dirname(outPath), { recursive: true });
     let code = fs.readFileSync(srcPath, 'utf8');
+    code = code.replace(/from\s+['"]@dugongin\/phonetic-engine\/([^'"]+)['"]/g, (_, target) => {
+      const targetOut = path.join(tmpDir, 'packages', 'phonetic-engine', 'src', target.replace(/\.ts$/, ''));
+      let relReq = path.relative(path.dirname(outPath), targetOut).replace(/\\/g, '/');
+      if (!relReq.startsWith('.')) relReq = `./${relReq}`;
+      return `from '${relReq}'`;
+    });
     code = code.replace(/from\s+['"]@\/([^'"]+)['"]/g, (_, target) => {
-      const targetOut = path.join(tmpDir, 'src', target.replace(/\.ts$/, ''));
+      const targetOut = path.join(tmpDir, 'apps', 'dugonginaja', 'src', target.replace(/\.ts$/, ''));
       let relReq = path.relative(path.dirname(outPath), targetOut).replace(/\\/g, '/');
       if (!relReq.startsWith('.')) relReq = `./${relReq}`;
       return `from '${relReq}'`;
@@ -94,23 +101,24 @@ try {
     createGeminiProvider,
     createTranslationService,
     LruCache,
-  } = load('src/lib/translate/provider.ts');
-  const { detectLatinClauseLang, segmentLineForAutoDetect } = load('src/lib/g2p/detector.ts');
+  } = load('apps/dugonginaja/src/lib/translate/provider.ts');
+  const { detectLatinClauseLang, segmentLineForAutoDetect } = load('packages/phonetic-engine/src/g2p/detector.ts');
   const {
     SORAMIMI_TARGET_CHOICES,
     indexSoramimiLexicon,
     convertWordIpasToSoramimi,
     findSoramimiCandidates,
-  } = load('src/lib/phonetics/soramimi.ts');
-  const { phonemizeKoreanWord } = load('src/lib/g2p/korean.ts');
-  const { katakanaToIpa } = load('src/lib/g2p/japanese.ts');
+  } = load('packages/phonetic-engine/src/phonetics/soramimi.ts');
+  const { phonemizeKoreanWord } = load('packages/phonetic-engine/src/g2p/korean.ts');
+  const { katakanaToIpa } = load('packages/phonetic-engine/src/g2p/japanese.ts');
 
   // -------------------------------------------------------------------------
   // 1. Architecture & guardrails check
   // -------------------------------------------------------------------------
   const pureFiles = [
-    ...walkFiles(path.join(ROOT, 'src/lib')),
-    ...walkFiles(path.join(ROOT, 'src/workers')),
+    ...walkFiles(path.join(ROOT, 'packages/phonetic-engine/src')),
+    ...walkFiles(path.join(ROOT, 'apps/dugonginaja/src/lib')),
+    ...walkFiles(path.join(ROOT, 'apps/dugonginaja/src/workers')),
   ];
   const forbiddenImportRe = /(?:from|require\()\s*['"](?:react|react-dom|next(?:\/[^'"]*)?)['"]/i;
   for (const file of pureFiles) {
@@ -121,7 +129,7 @@ try {
       `Forbidden React/Next.js import in ${path.relative(ROOT, file)}`
     );
   }
-  const swText = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
+  const swText = fs.readFileSync(path.join(ROOT, 'apps/dugonginaja/public/sw.js'), 'utf8');
   assert.equal(swText.includes('soramimi'), false, 'public/sw.js must NOT precache soramimi');
   assert.ok(fs.existsSync(path.join(ROOT, '.env.example')), 'Missing .env.example');
   const envExample = fs.readFileSync(path.join(ROOT, '.env.example'), 'utf8');
@@ -493,7 +501,7 @@ try {
   ).href;
   const espeakMod = await import(espeakModPath);
   const ESpeakNg = espeakMod.default;
-  const dataBuf = fs.readFileSync(path.join(ROOT, 'public/espeak/espeak-ng.data')).buffer;
+  const dataBuf = fs.readFileSync(path.join(ROOT, 'apps/dugonginaja/public/espeak/espeak-ng.data')).buffer;
   const mod = await ESpeakNg({
     getPreloadedPackage: () => dataBuf,
     print: () => {},

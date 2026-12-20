@@ -8,25 +8,25 @@ import zlib from 'node:zlib';
 import ts from 'typescript';
 
 const ROOT = process.cwd();
-const SORAMIMI_DIR = path.join(ROOT, 'public', 'models', 'soramimi');
+const SORAMIMI_DIR = path.join(ROOT, 'apps', 'dugonginaja', 'public', 'models', 'soramimi');
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dugong-wave3b-test-'));
 
 const COMPILE_FILES = [
-  'src/lib/types.ts',
-  'src/lib/asset-progress.ts',
-  'src/lib/asset-url.ts',
-  'src/lib/asset-cache.ts',
-  'src/lib/ml/syllabifier.ts',
-  'src/lib/g2p/korean.ts',
-  'src/lib/g2p/espeak.ts',
-  'src/lib/g2p/japanese.ts',
-  'src/lib/g2p/chinese.ts',
-  'src/lib/g2p/thai.ts',
-  'src/lib/g2p/filipino.ts',
-  'src/lib/phonetics/targets/ipa-syllables.ts',
-  'src/lib/phonetics/targets/toIndonesian.ts',
-  'src/lib/phonetics/targets/toRomaji.ts',
-  'src/lib/phonetics/soramimi.ts',
+  'packages/phonetic-engine/src/types.ts',
+  'packages/phonetic-engine/src/asset-progress.ts',
+  'packages/phonetic-engine/src/asset-url.ts',
+  'packages/phonetic-engine/src/asset-cache.ts',
+  'packages/phonetic-engine/src/ml/syllabifier.ts',
+  'packages/phonetic-engine/src/g2p/korean.ts',
+  'packages/phonetic-engine/src/g2p/espeak.ts',
+  'packages/phonetic-engine/src/g2p/japanese.ts',
+  'packages/phonetic-engine/src/g2p/chinese.ts',
+  'packages/phonetic-engine/src/g2p/thai.ts',
+  'packages/phonetic-engine/src/g2p/filipino.ts',
+  'packages/phonetic-engine/src/phonetics/targets/ipa-syllables.ts',
+  'packages/phonetic-engine/src/phonetics/targets/toIndonesian.ts',
+  'packages/phonetic-engine/src/phonetics/targets/toRomaji.ts',
+  'packages/phonetic-engine/src/phonetics/soramimi.ts',
 ];
 
 function compileToCjs(relFiles) {
@@ -35,8 +35,14 @@ function compileToCjs(relFiles) {
     const outPath = path.join(tmpDir, rel.replace(/\.ts$/, '.cjs'));
     fs.mkdirSync(path.dirname(outPath), { recursive: true });
     let code = fs.readFileSync(srcPath, 'utf8');
+    code = code.replace(/from\s+['"]@dugongin\/phonetic-engine\/([^'"]+)['"]/g, (_, target) => {
+      const targetOut = path.join(tmpDir, 'packages', 'phonetic-engine', 'src', target.replace(/\.ts$/, ''));
+      let relReq = path.relative(path.dirname(outPath), targetOut).replace(/\\/g, '/');
+      if (!relReq.startsWith('.')) relReq = `./${relReq}`;
+      return `from '${relReq}'`;
+    });
     code = code.replace(/from\s+['"]@\/([^'"]+)['"]/g, (_, target) => {
-      const targetOut = path.join(tmpDir, 'src', target.replace(/\.ts$/, ''));
+      const targetOut = path.join(tmpDir, 'apps', 'dugonginaja', 'src', target.replace(/\.ts$/, ''));
       let relReq = path.relative(path.dirname(outPath), targetOut).replace(/\\/g, '/');
       if (!relReq.startsWith('.')) relReq = `./${relReq}`;
       return `from '${relReq}'`;
@@ -94,24 +100,33 @@ try {
     normalizeIpaToCorePhonemes,
     phonemeSubCost,
     CORE_PHONEMES,
-  } = load('src/lib/phonetics/soramimi.ts');
-  const { phonemizeKoreanWord } = load('src/lib/g2p/korean.ts');
-  const { katakanaToIpa } = load('src/lib/g2p/japanese.ts');
-  const { chineseWordToIpa } = load('src/lib/g2p/chinese.ts');
-  const { thaiWordToIpa } = load('src/lib/g2p/thai.ts');
-  const { filipinoWordToIpa } = load('src/lib/g2p/filipino.ts');
+  } = load('packages/phonetic-engine/src/phonetics/soramimi.ts');
+  const { phonemizeKoreanWord } = load('packages/phonetic-engine/src/g2p/korean.ts');
+  const { katakanaToIpa } = load('packages/phonetic-engine/src/g2p/japanese.ts');
+  const { chineseWordToIpa } = load('packages/phonetic-engine/src/g2p/chinese.ts');
+  const { thaiWordToIpa } = load('packages/phonetic-engine/src/g2p/thai.ts');
+  const { filipinoWordToIpa } = load('packages/phonetic-engine/src/g2p/filipino.ts');
 
-  // 1. Validate zero React/Next.js imports in src/lib/** and src/workers/**
-  const pureFiles = [...walkFiles(path.join(ROOT, 'src/lib')), ...walkFiles(path.join(ROOT, 'src/workers'))];
+  // 1. Validate zero React/Next.js imports in packages/phonetic-engine/src, app lib & workers
+  const engineFiles = walkFiles(path.join(ROOT, 'packages/phonetic-engine/src'));
+  const appPureFiles = [
+    ...walkFiles(path.join(ROOT, 'apps/dugonginaja/src/lib')),
+    ...walkFiles(path.join(ROOT, 'apps/dugonginaja/src/workers')),
+  ];
+  const forbiddenEngineRe = /(?:from|require\()\s*['"](?:react|react-dom|next|framer-motion|node:[^'"]*)(?:\/[^'"]*)?['"]/i;
   const forbiddenImportRe = /(?:from|require\()\s*['"](?:react|react-dom|next(?:\/[^'"]*)?)['"]/i;
-  for (const file of pureFiles) {
+  for (const file of engineFiles) {
+    const content = fs.readFileSync(file, 'utf8');
+    assert.equal(forbiddenEngineRe.test(content), false, `Forbidden import in ${path.relative(ROOT, file)}`);
+  }
+  for (const file of appPureFiles) {
     const content = fs.readFileSync(file, 'utf8');
     assert.equal(forbiddenImportRe.test(content), false, `Forbidden React/Next.js import in ${path.relative(ROOT, file)}`);
   }
-  console.log(`[PASS] Zero React/Next.js imports across ${pureFiles.length} files in src/lib & src/workers`);
+  console.log(`[PASS] Zero forbidden imports across ${engineFiles.length} engine + ${appPureFiles.length} app lib/worker files`);
 
   // 2. Validate sw.js does NOT precache soramimi lexicons
-  const swText = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
+  const swText = fs.readFileSync(path.join(ROOT, 'apps/dugonginaja/public/sw.js'), 'utf8');
   assert.equal(swText.includes('soramimi'), false, 'public/sw.js must NOT precache soramimi lexicons');
   assert.equal(swText.includes("'/models/'"), true, 'public/sw.js must cache /models/ lazily on fetch');
   console.log('[PASS] public/sw.js caches /models/ on demand without precaching soramimi');
@@ -167,7 +182,7 @@ try {
   ).href;
   const espeakMod = await import(espeakModPath);
   const ESpeakNg = espeakMod.default;
-  const dataBuf = fs.readFileSync(path.join(ROOT, 'public/espeak/espeak-ng.data')).buffer;
+  const dataBuf = fs.readFileSync(path.join(ROOT, 'apps/dugonginaja/public/espeak/espeak-ng.data')).buffer;
   const mod = await ESpeakNg({
     getPreloadedPackage: () => dataBuf,
     print: () => {},

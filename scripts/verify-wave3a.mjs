@@ -14,8 +14,14 @@ function compileToCjs(relFiles) {
     const outPath = path.join(tmpDir, rel.replace(/\.ts$/, '.cjs'));
     fs.mkdirSync(path.dirname(outPath), { recursive: true });
     let code = fs.readFileSync(srcPath, 'utf8');
+    code = code.replace(/from\s+['"]@dugongin\/phonetic-engine\/([^'"]+)['"]/g, (_, target) => {
+      const targetOut = path.join(tmpDir, 'packages', 'phonetic-engine', 'src', target.replace(/\.ts$/, ''));
+      let relReq = path.relative(path.dirname(outPath), targetOut).replace(/\\/g, '/');
+      if (!relReq.startsWith('.')) relReq = `./${relReq}`;
+      return `from '${relReq}'`;
+    });
     code = code.replace(/from\s+['"]@\/([^'"]+)['"]/g, (_, target) => {
-      const targetOut = path.join(tmpDir, 'src', target.replace(/\.ts$/, ''));
+      const targetOut = path.join(tmpDir, 'apps', 'dugonginaja', 'src', target.replace(/\.ts$/, ''));
       let relReq = path.relative(path.dirname(outPath), targetOut).replace(/\\/g, '/');
       if (!relReq.startsWith('.')) relReq = `./${relReq}`;
       return `from '${relReq}'`;
@@ -50,19 +56,20 @@ function compileToCjs(relFiles) {
 }
 
 const files = [
-  'src/lib/types.ts',
-  'src/lib/lyrics/sanitize-title.ts',
-  'src/lib/spotify-capability.ts',
-  'src/lib/recommendations/catalog.ts',
-  'src/lib/recommendations/engine.ts',
+  'packages/phonetic-engine/src/types.ts',
+  'apps/dugonginaja/src/lib/types.ts',
+  'apps/dugonginaja/src/lib/lyrics/sanitize-title.ts',
+  'apps/dugonginaja/src/lib/spotify-capability.ts',
+  'apps/dugonginaja/src/lib/recommendations/catalog.ts',
+  'apps/dugonginaja/src/lib/recommendations/engine.ts',
 ];
 
 try {
   compileToCjs(files);
   const req = createRequire(import.meta.url);
-  const cap = req(path.join(tmpDir, 'src/lib/spotify-capability.cjs'));
-  const catalog = req(path.join(tmpDir, 'src/lib/recommendations/catalog.cjs'));
-  const engine = req(path.join(tmpDir, 'src/lib/recommendations/engine.cjs'));
+  const cap = req(path.join(tmpDir, 'apps/dugonginaja/src/lib/spotify-capability.cjs'));
+  const catalog = req(path.join(tmpDir, 'apps/dugonginaja/src/lib/recommendations/catalog.cjs'));
+  const engine = req(path.join(tmpDir, 'apps/dugonginaja/src/lib/recommendations/engine.cjs'));
 
   // --- 1. spotify-capability.ts state machine tests ---
   const desktopPremiumReady = cap.resolveSpotifyCapability({
@@ -184,24 +191,28 @@ try {
   assert.equal(cap.SPOTIFY_PRE_LOGIN_NOTES.length, 3);
   console.log('PASS: spotify-capability state machine & error classification');
 
-  // --- 2. Guardrail check: zero React/Next imports in src/lib/** and src/workers/** ---
-  const scanPure = (dir) => {
+  // --- 2. Guardrail check: zero React/Next imports in packages/phonetic-engine/src, app lib & workers ---
+  const scanPure = (dir, strictEngine = false) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) scanPure(full);
+      if (entry.isDirectory()) scanPure(full, strictEngine);
       else if (/\.(ts|tsx|js|mjs)$/.test(entry.name)) {
         const txt = fs.readFileSync(full, 'utf8');
+        const re = strictEngine
+          ? /from\s+['"](?:react|react-dom|next|framer-motion|node:[^'"]*)(?:\/[^'"]*)?['"]/
+          : /from\s+['"](?:react|next)(?:\/[^'"]*)?['"]/;
         assert.doesNotMatch(
           txt,
-          /from\s+['"](?:react|next)(?:\/[^'"]*)?['"]/,
-          `Forbidden React/Next import in ${full}`
+          re,
+          `Forbidden framework/node import in ${full}`
         );
       }
     }
   };
-  scanPure(path.join(ROOT, 'src/lib'));
-  scanPure(path.join(ROOT, 'src/workers'));
-  console.log('PASS: src/lib/** and src/workers/** remain 100% React/Next free');
+  scanPure(path.join(ROOT, 'packages/phonetic-engine/src'), true);
+  scanPure(path.join(ROOT, 'apps/dugonginaja/src/lib'));
+  scanPure(path.join(ROOT, 'apps/dugonginaja/src/workers'));
+  console.log('PASS: packages/phonetic-engine/src (incl. framer-motion/node:*), apps/dugonginaja/src/lib & src/workers remain pure');
 
   // --- 3. recommendations/engine.ts tests ---
   const makeTrack = (id, title, artist, durationSeconds = 200) => ({

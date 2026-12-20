@@ -23,11 +23,11 @@ import ts from 'typescript';
 
 const ROOT = process.cwd();
 const PY_BIN = path.join(ROOT, 'ml-training', '.venv', 'bin', 'python');
-const MODELS_DIR = path.join(ROOT, 'public', 'models');
+const MODELS_DIR = path.join(ROOT, 'apps', 'dugonginaja', 'public', 'models');
 const ONNX_PATH = path.join(MODELS_DIR, 'ipa_to_indo.onnx');
 const META_PATH = path.join(MODELS_DIR, 'phoneme_meta.json');
 const GOLD_PATH = path.join(ROOT, 'ml-training', 'datasets', 'eval_multilang_gold.json');
-const WASM_PATH = path.join(ROOT, 'public', 'ort', 'ort-wasm-simd-threaded.wasm');
+const WASM_PATH = path.join(ROOT, 'apps', 'dugonginaja', 'public', 'ort', 'ort-wasm-simd-threaded.wasm');
 
 function walkFiles(dir) {
   const out = [];
@@ -40,7 +40,11 @@ function walkFiles(dir) {
 }
 
 function checkNoReactOrNextImports() {
-  const dirs = [path.join(ROOT, 'src', 'lib'), path.join(ROOT, 'src', 'workers')];
+  const dirs = [
+    path.join(ROOT, 'packages', 'phonetic-engine', 'src'),
+    path.join(ROOT, 'apps', 'dugonginaja', 'src', 'lib'),
+    path.join(ROOT, 'apps', 'dugonginaja', 'src', 'workers'),
+  ];
   const bad = [];
   const importRe = /(?:from\s+['"]|import\s*\(\s*['"]|require\s*\(\s*['"])(react|react-dom|next(?:\/[^'"]*)?)['"]/g;
   for (const d of dirs) {
@@ -51,7 +55,7 @@ function checkNoReactOrNextImports() {
     }
   }
   assert.deepEqual(bad, [], `Forbidden React/Next.js imports found: ${bad.join(', ')}`);
-  console.log('[1/9] Pure TS check PASSED (0 React/Next.js imports in src/lib/** & src/workers/**)');
+  console.log('[1/9] Pure TS check PASSED (0 React/Next.js imports in engine, app lib & workers)');
 }
 
 function checkArtifactsAndMeta() {
@@ -90,11 +94,11 @@ async function loadTsModule(relPath) {
 }
 
 async function loadParseIpaWord() {
-  return (await loadTsModule('src/lib/ml/ipa-parser.ts')).parseIpaWord;
+  return (await loadTsModule('packages/phonetic-engine/src/ml/ipa-parser.ts')).parseIpaWord;
 }
 
 async function loadSyllabifier() {
-  return loadTsModule('src/lib/ml/syllabifier.ts');
+  return loadTsModule('packages/phonetic-engine/src/ml/syllabifier.ts');
 }
 
 function levenshtein(a, b) {
@@ -218,7 +222,7 @@ function decodeWordPreds(outputs, parsed, meta) {
 
 async function checkWasmInference(meta) {
   const ort = await import('onnxruntime-web/wasm');
-  ort.env.wasm.wasmPaths = `${pathToFileURL(path.join(ROOT, 'public', 'ort')).href}/`;
+  ort.env.wasm.wasmPaths = `${pathToFileURL(path.join(ROOT, 'apps', 'dugonginaja', 'public', 'ort')).href}/`;
   ort.env.wasm.wasmBinary = new Uint8Array(fs.readFileSync(WASM_PATH));
   ort.env.wasm.numThreads = 1;
   ort.env.wasm.proxy = false;
@@ -381,7 +385,7 @@ async function checkWasmInference(meta) {
     const espeakMod = await import(
       pathToFileURL(path.join(ROOT, 'node_modules/@echogarden/espeak-ng-emscripten/espeak-ng.js')).href
     );
-    const dataBuf = fs.readFileSync(path.join(ROOT, 'public/espeak/espeak-ng.data')).buffer;
+    const dataBuf = fs.readFileSync(path.join(ROOT, 'apps/dugonginaja/public/espeak/espeak-ng.data')).buffer;
     const emMod = await espeakMod.default({ getPreloadedPackage: () => dataBuf, print: () => {}, printErr: () => {} });
     const espeak = new emMod.eSpeakNGWorker();
     assert.equal(espeak.set_voice('en-us', 0), 0, 'en-us eSpeak voice failed');
@@ -514,7 +518,7 @@ function checkKoJaRetentionInOnnx() {
 import json, sys, numpy as np, onnxruntime as ort
 sys.path.insert(0, 'ml-training')
 from phonology_data import GOLD_WORDS, PHONEME_TO_ID, ARTICULATORY_FEATURES, GRAPHEME_VOCAB, LANG_TO_ID
-sess = ort.InferenceSession('public/models/ipa_to_indo.onnx', providers=['CPUExecutionProvider'])
+sess = ort.InferenceSession('apps/dugonginaja/public/models/ipa_to_indo.onnx', providers=['CPUExecutionProvider'])
 ok = 0; tot = 0
 for lang, seq in GOLD_WORDS:
     if lang not in ('ko', 'ja'): continue
