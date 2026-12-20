@@ -1,0 +1,33 @@
+{
+  "name": "@dugongin/phonetic-engine",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./worker": "./src/worker.ts",
+    "./types": "./src/types.ts",
+    "./asset-url": "./src/asset-url.ts",
+    "./asset-cache": "./src/asset-cache.ts",
+    "./asset-progress": "./src/asset-progress.ts",
+    "./engine-state": "./src/engine-state.ts",
+    "./language-profiles": "./src/language-profiles.ts",
+    "./pipeline": "./src/pipeline.ts",
+    "./worker-client": "./src/worker-client.ts",
+    "./g2p": "./src/g2p/index.ts",
+    "./g2p/*": "./src/g2p/*.ts",
+    "./ml/*": "./src/ml/*.ts",
+    "./ner/*": "./src/ner/*.ts",
+    "./phonetics/*": "./src/phonetics/*.ts",
+    "./phonetics/targets": "./src/phonetics/targets/index.ts",
+    "./phonetics/targets/*": "./src/phonetics/targets/*.ts"
+  },
+  "dependencies": {
+    "@echogarden/espeak-ng-emscripten": "^0.3.5",
+    "@sglkc/kuromoji": "^1.0.2",
+    "onnxruntime-web": "^1.21.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.0"
+  }
+}
