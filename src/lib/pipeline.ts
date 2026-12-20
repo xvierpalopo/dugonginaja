@@ -1,4 +1,4 @@
-import { ACTIVE_TARGET_PROFILE } from './languages';
+import { ACTIVE_TARGET_PROFILE } from './language-profiles';
 import { getKuromojiStatus, runStage1G2P, warmG2PEngine } from './g2p';
 import { chineseWordToEasyLyrics, hasHanzi } from './g2p/chinese';
 import { filipinoWordToEasyLyrics } from './g2p/filipino';
@@ -24,14 +24,14 @@ import type {
   SoramimiLineResult,
   SoramimiTargetLang,
   SourceLanguageSelection,
-  TargetReaderProfile,
+  TargetReaderEngineProfile,
   TargetScript,
 } from './types';
 
 export async function warmPipeline(
   lang: SourceLanguageSelection,
   onStatus: (patch: Partial<EngineStatus>) => void,
-  profile: TargetReaderProfile = ACTIVE_TARGET_PROFILE
+  profile: TargetReaderEngineProfile = ACTIVE_TARGET_PROFILE
 ): Promise<void> {
   if (lang === 'ja') {
     onStatus({ kuromojiState: 'loading' });
@@ -52,7 +52,7 @@ export async function warmPipeline(
 }
 
 export interface PipelineOptions {
-  profile?: TargetReaderProfile;
+  profile?: TargetReaderEngineProfile;
   protectEntities?: boolean;
   readingStyle?: ReadingStyle;
   convertEnglishInMixed?: boolean;
@@ -154,7 +154,7 @@ function normalizeOutputPunctuationAndSpacing(
 export async function runPhoneticPipeline(
   text: string,
   lang: SourceLanguageSelection,
-  profileOrOptions: TargetReaderProfile | PipelineOptions = ACTIVE_TARGET_PROFILE
+  profileOrOptions: TargetReaderEngineProfile | PipelineOptions = ACTIVE_TARGET_PROFILE
 ): Promise<PipelineResult> {
   const t0 = performance.now();
   const profile =

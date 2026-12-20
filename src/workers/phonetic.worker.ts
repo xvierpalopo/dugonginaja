@@ -1,5 +1,10 @@
-import { AssetDownloadError } from '../lib/asset-cache';
+import {
+  AssetDownloadError,
+  configureAssetCache,
+  type AssetCacheConfig,
+} from '../lib/asset-cache';
 import { getAssetProgressSnapshot, setAssetProgressListener } from '../lib/asset-progress';
+import { configureAssetUrls, type AssetUrlConfig } from '../lib/asset-url';
 import {
   runPhoneticPipeline,
   runSoramimiPipeline,
@@ -13,16 +18,22 @@ import type {
   SoramimiBatchResult,
   SoramimiTargetLang,
   SourceLanguageSelection,
-  TargetReaderProfile,
+  TargetReaderEngineProfile,
   TargetScript,
 } from '../lib/types';
 
 export type PhoneticWorkerRequest =
   | {
       id: number;
+      type: 'configure';
+      assetUrls?: AssetUrlConfig;
+      assetCache?: AssetCacheConfig;
+    }
+  | {
+      id: number;
       type: 'warm';
       lang: SourceLanguageSelection;
-      profile?: TargetReaderProfile;
+      profile?: TargetReaderEngineProfile;
     }
   | {
       id: number;
@@ -125,6 +136,11 @@ let queue: Promise<void> = Promise.resolve();
 
 self.onmessage = (event: MessageEvent<PhoneticWorkerRequest>) => {
   const msg = event.data;
+  if (msg.type === 'configure') {
+    if (msg.assetUrls) configureAssetUrls(msg.assetUrls);
+    if (msg.assetCache) configureAssetCache(msg.assetCache);
+    return;
+  }
   queuedCount += 1;
   queue = queue.then(async () => {
     activeRequest = { id: msg.id, type: msg.type };

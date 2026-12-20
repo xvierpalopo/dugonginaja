@@ -1,4 +1,5 @@
 import { cachedFetchJson } from '../asset-cache';
+import { soramimiLexiconPath } from '../asset-url';
 import type {
   SoramimiCandidate,
   SoramimiLineResult,
@@ -397,7 +398,7 @@ export async function loadSoramimiLexicon(
   const inflight = lexiconInflight.get(lang);
   if (inflight) return inflight;
 
-  const task = cachedFetchJson<SoramimiLexiconFile>(`/models/soramimi/${lang}.json`)
+  const task = cachedFetchJson<SoramimiLexiconFile>(soramimiLexiconPath(lang))
     .then((raw) => {
       if (!raw || !Array.isArray(raw.w) || raw.w.length === 0) {
         throw new Error(`Kamus plesetan untuk bahasa ${lang} tidak valid.`);

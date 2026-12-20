@@ -1,7 +1,7 @@
 import type { ESpeakWorkerInstance } from '@echogarden/espeak-ng-emscripten';
 import { cachedFetchArrayBuffer } from '../asset-cache';
 import { trackAssetTask } from '../asset-progress';
-import { resolveRuntimeUrl } from '../asset-url';
+import { ENGINE_ASSET_PATHS, resolveRuntimeUrl } from '../asset-url';
 import type { DetectedLanguageId, G2PWord, SourceToken } from '../types';
 
 let workerPromise: Promise<ESpeakWorkerInstance> | null = null;
@@ -34,7 +34,7 @@ async function getEspeakDataBuffer(): Promise<ArrayBuffer | null> {
   if (cachedDataBuffer) return cachedDataBuffer;
   if (typeof fetch === 'undefined') return null;
 
-  cachedDataBuffer = await cachedFetchArrayBuffer('/espeak/espeak-ng.data');
+  cachedDataBuffer = await cachedFetchArrayBuffer(ENGINE_ASSET_PATHS.espeakData);
   return cachedDataBuffer;
 }
 
@@ -42,7 +42,7 @@ async function loadEspeakFactory() {
   if (typeof self === 'undefined') {
     throw new Error('eSpeak-NG WASM hanya berjalan di peramban.');
   }
-  const espeakUrl = resolveRuntimeUrl('/espeak/espeak-ng.js');
+  const espeakUrl = resolveRuntimeUrl(ENGINE_ASSET_PATHS.espeakJs);
   const mod = (await trackAssetTask(
     espeakUrl,
     import(/* webpackIgnore: true */ espeakUrl)

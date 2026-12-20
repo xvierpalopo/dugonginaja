@@ -12,15 +12,83 @@ import { resolveRuntimeUrl } from './asset-url';
  */
 export const ASSET_CACHE_NAME = 'dugonginaja-assets-v2';
 
-/** Storage used by earlier releases. Removed on SW activate and again from the app (see below). */
-const LEGACY_CACHE_NAMES = ['dugonginaja-assets-v1', 'dugonginaja-v4'];
-const LEGACY_IDB_NAME = 'dugonginaja-asset-db';
+/** Default storage used by earlier DugonginAja releases. Removed on SW activate and again from the app. */
+const DEFAULT_LEGACY_CACHE_NAMES = ['dugonginaja-assets-v1', 'dugonginaja-v4'];
+const DEFAULT_LEGACY_IDB_NAME = 'dugonginaja-asset-db';
 
 /**
- * Marks fetches made by this module. The service worker still serves them cache-first but leaves the
- * write to us, so a 24 MB file is not stored twice on every first visit.
+ * Default header marking fetches made by this module. The service worker still serves them cache-first
+ * but leaves the write to us, so a 24 MB file is not stored twice on every first visit.
  */
 export const ASSET_FETCH_HEADER = 'X-Dugongin-Asset';
+
+export interface AssetCacheConfig {
+  cacheName?: string;
+  fetchHeader?: string;
+  legacyCacheNames?: readonly string[];
+  legacyIdbName?: string | null;
+}
+
+interface ResolvedAssetCacheConfig {
+  cacheName: string;
+  fetchHeader: string;
+  legacyCacheNames: string[];
+  legacyIdbName: string | null;
+}
+
+let assetCacheConfig: ResolvedAssetCacheConfig = {
+  cacheName: ASSET_CACHE_NAME,
+  fetchHeader: ASSET_FETCH_HEADER,
+  legacyCacheNames: [...DEFAULT_LEGACY_CACHE_NAMES],
+  legacyIdbName: DEFAULT_LEGACY_IDB_NAME,
+};
+
+export function configureAssetCache(config: AssetCacheConfig): void {
+  const nextCacheName =
+    config.cacheName !== undefined && config.cacheName.trim().length > 0
+      ? config.cacheName.trim()
+      : assetCacheConfig.cacheName;
+  const nextHeader =
+    config.fetchHeader !== undefined && config.fetchHeader.trim().length > 0
+      ? config.fetchHeader.trim()
+      : assetCacheConfig.fetchHeader;
+  const nextLegacyCaches =
+    config.legacyCacheNames !== undefined
+      ? config.legacyCacheNames.filter((name) => name.trim().length > 0)
+      : assetCacheConfig.legacyCacheNames;
+  const nextLegacyIdb =
+    config.legacyIdbName !== undefined
+      ? config.legacyIdbName && config.legacyIdbName.trim().length > 0
+        ? config.legacyIdbName.trim()
+        : null
+      : assetCacheConfig.legacyIdbName;
+
+  assetCacheConfig = {
+    cacheName: nextCacheName,
+    fetchHeader: nextHeader,
+    legacyCacheNames: [...nextLegacyCaches],
+    legacyIdbName: nextLegacyIdb,
+  };
+}
+
+export function getAssetCacheConfig(): Readonly<{
+  cacheName: string;
+  fetchHeader: string;
+  legacyCacheNames: readonly string[];
+  legacyIdbName: string | null;
+}> {
+  return assetCacheConfig;
+}
+
+export function resetAssetCacheConfig(): void {
+  assetCacheConfig = {
+    cacheName: ASSET_CACHE_NAME,
+    fetchHeader: ASSET_FETCH_HEADER,
+    legacyCacheNames: [...DEFAULT_LEGACY_CACHE_NAMES],
+    legacyIdbName: DEFAULT_LEGACY_IDB_NAME,
+  };
+  legacyCleanupStarted = false;
+}
 
 export class AssetDownloadError extends Error {
   readonly asset: string;
@@ -43,7 +111,7 @@ export class AssetDownloadError extends Error {
 async function readFromCacheStorage(url: string): Promise<Response | null> {
   if (typeof caches === 'undefined') return null;
   try {
-    const cache = await caches.open(ASSET_CACHE_NAME);
+    const cache = await caches.open(assetCacheConfig.cacheName);
     return (await cache.match(url)) ?? null;
   } catch {
     return null;
@@ -53,7 +121,7 @@ async function readFromCacheStorage(url: string): Promise<Response | null> {
 async function writeToCacheStorage(url: string, response: Response): Promise<void> {
   if (typeof caches === 'undefined') return;
   try {
-    const cache = await caches.open(ASSET_CACHE_NAME);
+    const cache = await caches.open(assetCacheConfig.cacheName);
     await cache.put(url, response);
   } catch {
     // Quota exceeded or private mode: the asset just is not persisted.
@@ -111,7 +179,7 @@ export async function cachedFetchArrayBuffer(pathOrUrl: string): Promise<ArrayBu
   let buf: ArrayBuffer;
   let persist: Promise<void> = Promise.resolve();
   try {
-    const res = await fetch(url, { headers: { [ASSET_FETCH_HEADER]: '1' } });
+    const res = await fetch(url, { headers: { [assetCacheConfig.fetchHeader]: '1' } });
     if (!res.ok) throw new AssetDownloadError(url, res.status);
     // Only complete 200s can be stored (Cache.put rejects 206 partials).
     if (res.status === 200) persist = writeToCacheStorage(url, res.clone());
@@ -131,12 +199,12 @@ export async function cachedFetchJson<T>(pathOrUrl: string): Promise<T> {
   return JSON.parse(new TextDecoder().decode(buf)) as T;
 }
 
-/** Deletes the IndexedDB database of the old triple-cache design. Never throws, never hangs. */
-function deleteLegacyIndexedDb(): Promise<void> {
-  if (typeof indexedDB === 'undefined') return Promise.resolve();
+/** Deletes the configured legacy IndexedDB database (if any). Never throws, never hangs. */
+function deleteLegacyIndexedDb(dbName: string | null): Promise<void> {
+  if (!dbName || typeof indexedDB === 'undefined') return Promise.resolve();
   return new Promise<void>((resolve) => {
     try {
-      const req = indexedDB.deleteDatabase(LEGACY_IDB_NAME);
+      const req = indexedDB.deleteDatabase(dbName);
       req.onsuccess = () => resolve();
       req.onerror = () => resolve();
       // Another tab still holds it open: it is deleted as soon as that tab lets go.
@@ -150,12 +218,19 @@ function deleteLegacyIndexedDb(): Promise<void> {
 let legacyCleanupStarted = false;
 
 /** One-shot, fire-and-forget cleanup for contexts where the service worker has not activated (dev, first load). */
-export function cleanupLegacyAssetStores(): void {
-  if (legacyCleanupStarted) return;
+export function cleanupLegacyAssetStores(options?: {
+  force?: boolean;
+  legacyCacheNames?: readonly string[];
+  legacyIdbName?: string | null;
+}): void {
+  if (legacyCleanupStarted && !options?.force) return;
   legacyCleanupStarted = true;
-  void deleteLegacyIndexedDb();
+  const idbName =
+    options?.legacyIdbName !== undefined ? options.legacyIdbName : assetCacheConfig.legacyIdbName;
+  const legacyCaches = options?.legacyCacheNames ?? assetCacheConfig.legacyCacheNames;
+  void deleteLegacyIndexedDb(idbName);
   if (typeof caches === 'undefined') return;
-  for (const name of LEGACY_CACHE_NAMES) {
+  for (const name of legacyCaches) {
     caches.delete(name).catch(() => {});
   }
 }

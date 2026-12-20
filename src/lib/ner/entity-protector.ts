@@ -1,5 +1,6 @@
 import type { InferenceSession } from 'onnxruntime-web';
 import { cachedFetchArrayBuffer } from '../asset-cache';
+import { ENGINE_ASSET_PATHS } from '../asset-url';
 import { loadOrt } from '../ml/ort-runtime';
 import { isAcronymCandidate } from '../ml/acronym-classifier';
 import entitiesJson from '../protected-entities.json';
@@ -64,7 +65,7 @@ async function getNerSession(): Promise<InferenceSession> {
   if (!nerSessionPromise) {
     nerSessionPromise = (async () => {
       const [modelBuffer, ort] = await Promise.all([
-        cachedFetchArrayBuffer('/models/entity_ner.onnx'),
+        cachedFetchArrayBuffer(ENGINE_ASSET_PATHS.entityNer),
         loadOrt(),
       ]);
       return ort.InferenceSession.create(new Uint8Array(modelBuffer), {

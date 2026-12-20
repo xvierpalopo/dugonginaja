@@ -1,3 +1,5 @@
+import { ENGINE_ASSET_PATHS, repairKuromojiUrl, resolveAssetPath } from './asset-url';
+
 /**
  * Tracks heavy-asset downloads (ORT wasm, eSpeak data, ONNX models, Kuromoji dictionary) so the
  * phonetic worker can tell the main thread "I am downloading X, N MB of M MB" instead of looking hung.
@@ -146,16 +148,22 @@ export function observeDictionaryFetch(): void {
 
   const originalFetch = globalThis.fetch.bind(globalThis);
   globalThis.fetch = async function observedFetch(input: RequestInfo | URL, init?: RequestInit) {
-    const url =
+    const rawUrl =
       typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url;
-    if (!url.includes('/dict/')) return originalFetch(input, init);
+    const url = typeof input === 'string' ? repairKuromojiUrl(rawUrl) : rawUrl;
+    const dictPrefix = resolveAssetPath(ENGINE_ASSET_PATHS.kuromojiDictDir);
+    const isDictRequest =
+      url.includes(ENGINE_ASSET_PATHS.kuromojiDictDir) ||
+      (dictPrefix.length > 0 && url.includes(dictPrefix));
+    if (!isDictRequest) return originalFetch(input, init);
+    const fetchInput = typeof input === 'string' && url !== input ? url : input;
 
     const key = `dict:${url}`;
     beginAssetTransfer(key, 0, assetDisplayName(url));
 
     let res: Response;
     try {
-      res = await originalFetch(input, init);
+      res = await originalFetch(fetchInput, init);
     } catch (err) {
       endAssetTransfer(key);
       throw err;

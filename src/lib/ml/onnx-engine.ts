@@ -1,11 +1,11 @@
 import type { InferenceSession } from 'onnxruntime-web';
 import { cachedFetchArrayBuffer, cachedFetchJson } from '../asset-cache';
-import { ACTIVE_TARGET_PROFILE } from '../languages';
+import { ACTIVE_TARGET_PROFILE } from '../language-profiles';
 import type {
   DetectedLanguageId,
   ForeignHint,
   PhonemePrediction,
-  TargetReaderProfile,
+  TargetReaderEngineProfile,
 } from '../types';
 import { parseIpaWord, type ParsedPhonemeToken } from './ipa-parser';
 import { loadOrt } from './ort-runtime';
@@ -35,7 +35,7 @@ interface LoadedOnnxModel {
 let modelCache: Map<string, Promise<LoadedOnnxModel>> = new Map();
 
 export async function loadOnnxModel(
-  profile: TargetReaderProfile = ACTIVE_TARGET_PROFILE
+  profile: TargetReaderEngineProfile = ACTIVE_TARGET_PROFILE
 ): Promise<LoadedOnnxModel> {
   const cached = modelCache.get(profile.id);
   if (cached) return cached;
@@ -84,7 +84,7 @@ export interface BatchIpaInput {
  */
 export async function inferPhonemesBatch(
   ipaItems: BatchIpaInput[],
-  profile: TargetReaderProfile = ACTIVE_TARGET_PROFILE
+  profile: TargetReaderEngineProfile = ACTIVE_TARGET_PROFILE
 ): Promise<PhonemePrediction[][]> {
   const { meta, session, sortedPhonemeKeys, vowelSet, langToId } = await loadOnnxModel(profile);
   const ort = await loadOrt();

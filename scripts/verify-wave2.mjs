@@ -53,6 +53,7 @@ const filesToCompile = [
   'src/lib/asset-progress.ts',
   'src/lib/asset-url.ts',
   'src/lib/asset-cache.ts',
+  'src/lib/language-profiles.ts',
   'src/lib/languages.ts',
   'src/lib/ml/syllabifier.ts',
   'src/lib/g2p/detector.ts',

@@ -1,6 +1,7 @@
 import type { InferenceSession } from 'onnxruntime-web';
 import acronymDict from '../acronym-dict.json';
 import { cachedFetchArrayBuffer } from '../asset-cache';
+import { ENGINE_ASSET_PATHS } from '../asset-url';
 import { loadOrt } from './ort-runtime';
 import type { DetectedLanguageId } from '../types';
 
@@ -246,7 +247,7 @@ async function getAcronymSession(): Promise<InferenceSession> {
   if (!acronymSessionPromise) {
     acronymSessionPromise = (async () => {
       const [modelBuffer, ort] = await Promise.all([
-        cachedFetchArrayBuffer('/models/acronym_clf.onnx'),
+        cachedFetchArrayBuffer(ENGINE_ASSET_PATHS.acronymClassifier),
         loadOrt(),
       ]);
       return ort.InferenceSession.create(new Uint8Array(modelBuffer), {

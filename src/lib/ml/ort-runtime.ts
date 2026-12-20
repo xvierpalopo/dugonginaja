@@ -1,5 +1,5 @@
 import { cachedFetchArrayBuffer } from '../asset-cache';
-import { resolveRuntimeUrl } from '../asset-url';
+import { ENGINE_ASSET_PATHS, resolveRuntimeUrl } from '../asset-url';
 
 /** Same API surface as `onnxruntime-web`; the `/wasm` entry is just the CPU-only build of it. */
 export type Ort = typeof import('onnxruntime-web');
@@ -9,7 +9,7 @@ export type Ort = typeof import('onnxruntime-web');
  * The default `onnxruntime-web` entry would pull the 29 MB `jsep` (WebGPU) binary even though we only use `wasm`.
  * scripts/copy-wasm-assets.mjs copies exactly these two files into public/ort/.
  */
-export const ORT_WASM_PATH = '/ort/ort-wasm-simd-threaded.wasm';
+export const ORT_WASM_PATH = ENGINE_ASSET_PATHS.ortWasm;
 
 let ortPromise: Promise<Ort> | null = null;
 
@@ -28,7 +28,7 @@ export function loadOrt(): Promise<Ort> {
         cachedFetchArrayBuffer(ORT_WASM_PATH),
       ]);
       // Single-threaded WASM so Vercel deploys need no COOP/COEP headers.
-      ort.env.wasm.wasmPaths = resolveRuntimeUrl('/ort/');
+      ort.env.wasm.wasmPaths = resolveRuntimeUrl(ENGINE_ASSET_PATHS.ortDir);
       ort.env.wasm.wasmBinary = new Uint8Array(wasmBinary);
       ort.env.wasm.numThreads = 1;
       ort.env.wasm.proxy = false;

@@ -1,6 +1,7 @@
 import type { IpadicFeatures, Tokenizer } from '@sglkc/kuromoji';
 import { cachedFetchJson } from '../asset-cache';
 import { observeDictionaryFetch } from '../asset-progress';
+import { ENGINE_ASSET_PATHS, resolveKuromojiDicPath } from '../asset-url';
 import type { G2PWord, ReadingStyle, SourceToken } from '../types';
 import { phonemizeSingleEspeakWord } from './espeak';
 
@@ -13,7 +14,7 @@ export async function loadJaKanjiLexicon(): Promise<Record<string, string>> {
   if (kanjiLexiconMap) return kanjiLexiconMap;
   if (typeof fetch === 'undefined') return {};
   if (!kanjiLexiconPromise) {
-    kanjiLexiconPromise = cachedFetchJson<Record<string, string>>('/models/ja_kanji_lexicon.json')
+    kanjiLexiconPromise = cachedFetchJson<Record<string, string>>(ENGINE_ASSET_PATHS.jaKanjiLexicon)
       .then((data) => {
         kanjiLexiconMap = data && typeof data === 'object' ? data : {};
         return kanjiLexiconMap;
@@ -40,8 +41,10 @@ export async function getJapaneseTokenizer(): Promise<Tokenizer<IpadicFeatures> 
       const kuromojiMod = await import('@sglkc/kuromoji');
       const kuromoji = kuromojiMod.default ?? kuromojiMod;
       return new Promise<Tokenizer<IpadicFeatures>>((resolve, reject) => {
-        // Use root-relative '/dict/' because Kuromoji's internal regex collapses 'http://' to 'http:/'
-        kuromoji.builder({ dicPath: '/dict/' }).build((err, tokenizer) => {
+        // Resolves against configured assetBaseUrl while staying root-relative for same-origin URLs.
+        // Cross-origin absolute URLs have Kuromoji's `http:/` regex damage repaired in observeDictionaryFetch().
+        const dicPath = resolveKuromojiDicPath(ENGINE_ASSET_PATHS.kuromojiDictDir);
+        kuromoji.builder({ dicPath }).build((err, tokenizer) => {
           if (err) {
             tokenizerStatus = 'fallback';
             reject(err);

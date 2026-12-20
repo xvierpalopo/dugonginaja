@@ -85,6 +85,7 @@ function transpileFeatureHelpers() {
       .replace(/import\s+acronymDict\s+from\s+'\.\.\/acronym-dict\.json';/, `const acronymDict = JSON.parse(require('node:fs').readFileSync(${JSON.stringify(path.join(ROOT, 'src/lib/acronym-dict.json'))}, 'utf8'));`)
       .replace(/import\s+entitiesJson\s+from\s+'\.\.\/protected-entities\.json';/, `const entitiesJson = JSON.parse(require('node:fs').readFileSync(${JSON.stringify(path.join(ROOT, 'src/lib/protected-entities.json'))}, 'utf8'));`)
       .replace(/import\s*\{[^}]*\}\s*from\s*'\.\.\/asset-cache';/, 'const cachedFetchArrayBuffer = async () => new ArrayBuffer(0);')
+      .replace(/import\s*\{[^}]*\}\s*from\s*'\.\.\/asset-url';/, "const ENGINE_ASSET_PATHS = { acronymClassifier: '/models/acronym_clf.onnx', entityNer: '/models/entity_ner.onnx' };")
       .replace(/import\s*\{[^}]*\}\s*from\s*'\.\.?\/(?:ml\/)?ort-runtime';/, 'const loadOrt = async () => ({});')
       .replace(/import\s*\{\s*isAcronymCandidate\s*\}\s*from\s*'\.\.\/ml\/acronym-classifier';/, "const isAcronymCandidate = (s) => /^(?:[A-Z]\\.){2,}[A-Z]?\\.?$/.test(s) || (/^[A-Z0-9]{2,8}$/.test(s) && /[A-Z]/.test(s));");
 

@@ -192,13 +192,16 @@ export interface ProcessedLyricLine extends ParsedLyricLine {
   hasForeignSound: boolean;
 }
 
-export interface TargetReaderProfile {
+export interface TargetReaderEngineProfile {
   id: string;
-  label: string;
-  shortBadge: string;
   modelUrl: string;
   metaUrl: string;
   status: 'active' | 'planned';
+}
+
+export interface TargetReaderProfile extends TargetReaderEngineProfile {
+  label: string;
+  shortBadge: string;
 }
 
 export interface LanguageOption {

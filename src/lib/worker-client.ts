@@ -1,4 +1,18 @@
+import {
+  ASSET_CACHE_NAME,
+  ASSET_FETCH_HEADER,
+  configureAssetCache,
+  getAssetCacheConfig,
+  resetAssetCacheConfig,
+  type AssetCacheConfig,
+} from './asset-cache';
 import { setAssetProgressListener } from './asset-progress';
+import {
+  configureAssetUrls,
+  getAssetUrlConfig,
+  resetAssetUrlConfig,
+  type AssetUrlConfig,
+} from './asset-url';
 import {
   EngineUnavailableError,
   getEngineState,
@@ -6,7 +20,7 @@ import {
   type EngineErrorCode,
   type EnginePhase,
 } from './engine-state';
-import { ACTIVE_TARGET_PROFILE } from './languages';
+import { ACTIVE_TARGET_PROFILE } from './language-profiles';
 import {
   runPhoneticPipeline,
   runSoramimiPipeline,
@@ -20,7 +34,7 @@ import type {
   SoramimiBatchResult,
   SoramimiTargetLang,
   SourceLanguageSelection,
-  TargetReaderProfile,
+  TargetReaderEngineProfile,
 } from './types';
 import type {
   PhoneticWorkerRequest,
@@ -56,6 +70,18 @@ const INIT_HANG_MS = 30_000;
 const BOOT_STALL_MS = 30_000;
 const WATCHDOG_TICK_MS = 1000;
 
+export interface PhoneticWorkerClientConfig {
+  /** Custom Worker factory for host apps bundling the engine worker separately. */
+  workerFactory?: () => Worker;
+  /** Custom Worker module URL used when `workerFactory` is not provided. */
+  workerUrl?: URL | string;
+  /** Optional asset base URL configuration forwarded into the worker realm. */
+  assetUrls?: AssetUrlConfig;
+  /** Optional cache bucket/header/legacy cleanup configuration forwarded into the worker realm. */
+  assetCache?: AssetCacheConfig;
+}
+
+let workerClientConfig: PhoneticWorkerClientConfig = {};
 let workerInstance: Worker | null = null;
 let workerBooted = false;
 let reportedPhase: WorkerPhase = 'initializing';
@@ -66,8 +92,52 @@ let lastActivityAt = 0;
 let phaseStartedAt = 0;
 let watchdogTimer: ReturnType<typeof setInterval> | null = null;
 let nextRequestId = 1;
-let lastWarm: { lang: SourceLanguageSelection; profile: TargetReaderProfile } | null = null;
+let lastWarm: { lang: SourceLanguageSelection; profile: TargetReaderEngineProfile } | null = null;
 const pendingCalls = new Map<number, PendingCall>();
+
+function syncConfigToWorker(worker: Worker): void {
+  const assetUrls = workerClientConfig.assetUrls ?? getAssetUrlConfig();
+  const cacheCfg = workerClientConfig.assetCache ?? getAssetCacheConfig();
+  worker.postMessage({
+    id: 0,
+    type: 'configure',
+    assetUrls,
+    assetCache: {
+      cacheName: cacheCfg.cacheName,
+      fetchHeader: cacheCfg.fetchHeader,
+      legacyCacheNames: cacheCfg.legacyCacheNames ? [...cacheCfg.legacyCacheNames] : undefined,
+      legacyIdbName: cacheCfg.legacyIdbName,
+    },
+  } satisfies PhoneticWorkerRequest);
+}
+
+export function configurePhoneticWorkerClient(config: PhoneticWorkerClientConfig): void {
+  workerClientConfig = {
+    ...workerClientConfig,
+    ...config,
+    ...(config.assetUrls
+      ? { assetUrls: { ...workerClientConfig.assetUrls, ...config.assetUrls } }
+      : {}),
+    ...(config.assetCache
+      ? { assetCache: { ...workerClientConfig.assetCache, ...config.assetCache } }
+      : {}),
+  };
+  if (config.assetUrls) configureAssetUrls(config.assetUrls);
+  if (config.assetCache) configureAssetCache(config.assetCache);
+  if (workerInstance && (config.assetUrls || config.assetCache)) {
+    syncConfigToWorker(workerInstance);
+  }
+}
+
+export function getPhoneticWorkerClientConfig(): Readonly<PhoneticWorkerClientConfig> {
+  return workerClientConfig;
+}
+
+export function resetPhoneticWorkerClientConfig(): void {
+  workerClientConfig = {};
+  resetAssetUrlConfig();
+  resetAssetCacheConfig();
+}
 
 let moduleWorkerSupport: boolean | null = null;
 
@@ -218,12 +288,23 @@ function handleWorkerMessage(event: MessageEvent<PhoneticWorkerResponse>) {
   else if (msg.type === 'error') entry.reject(new Error(msg.message));
 }
 
+function shouldSyncWorkerConfig(): boolean {
+  if (workerClientConfig.assetUrls || workerClientConfig.assetCache) return true;
+  if (getAssetUrlConfig().assetBaseUrl !== '') return true;
+  const cacheCfg = getAssetCacheConfig();
+  return cacheCfg.cacheName !== ASSET_CACHE_NAME || cacheCfg.fetchHeader !== ASSET_FETCH_HEADER;
+}
+
 function ensureWorker(): Worker {
   if (workerInstance) return workerInstance;
 
-  const worker = new Worker(new URL('../workers/phonetic.worker.ts', import.meta.url), {
-    type: 'module',
-  });
+  const worker = workerClientConfig.workerFactory
+    ? workerClientConfig.workerFactory()
+    : workerClientConfig.workerUrl
+      ? new Worker(workerClientConfig.workerUrl, { type: 'module' })
+      : new Worker(new URL('../workers/phonetic.worker.ts', import.meta.url), {
+          type: 'module',
+        });
   worker.onmessage = handleWorkerMessage;
   worker.onerror = (event) => {
     event.preventDefault();
@@ -239,6 +320,9 @@ function ensureWorker(): Worker {
   reportedRequestId = 0;
   markAlive(true);
   patchEngineState({ phase: 'initializing', assetName: null, loadedBytes: 0, totalBytes: 0 });
+  if (shouldSyncWorkerConfig()) {
+    syncConfigToWorker(worker);
+  }
   return worker;
 }
 
@@ -293,7 +377,7 @@ function bindMainThreadProgress() {
 export async function warmPipelineViaWorker(
   lang: SourceLanguageSelection,
   onStatus: (patch: Partial<EngineStatus>) => void,
-  profile: TargetReaderProfile = ACTIVE_TARGET_PROFILE
+  profile: TargetReaderEngineProfile = ACTIVE_TARGET_PROFILE
 ): Promise<void> {
   lastWarm = { lang, profile };
 

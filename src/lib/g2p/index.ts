@@ -1,4 +1,14 @@
-import { LANGUAGE_BY_CODE } from '../languages';
+import { LANGUAGE_ENGINE_BY_CODE, type G2PEngineId } from '../language-profiles';
+
+const G2P_ENGINE_LABELS: Record<G2PEngineId, string> = {
+  'native-id': 'Bahasa Indonesia (Asli)',
+  'espeak-wasm': 'eSpeak-NG WASM',
+  'hangul-jamo': 'Hangul Jamo G2P',
+  'kuromoji-kana': 'Kuromoji + Kana IPA',
+  'zh-rules': 'Mandarin Easy Lyrics',
+  'th-rules': 'Thai Easy Lyrics',
+  'tl-rules': 'Filipino Easy Lyrics',
+};
 import {
   classifyAcronymsBatch,
   isAcronymCandidate,
@@ -506,7 +516,7 @@ export async function runStage1G2P(
           return t;
         });
 
-      const espeakVoice = LANGUAGE_BY_CODE[group.lang].espeakVoice;
+      const espeakVoice = LANGUAGE_ENGINE_BY_CODE[group.lang].espeakVoice;
       const espeakWords = await phonemizeWithEspeak(
         g2pTokens,
         espeakVoice,
@@ -554,7 +564,7 @@ export async function runStage1G2P(
   const engineLabel =
     selection === 'auto'
       ? summary.label || 'Deteksi Otomatis'
-      : LANGUAGE_BY_CODE[selection].g2pEngineLabel;
+      : G2P_ENGINE_LABELS[LANGUAGE_ENGINE_BY_CODE[selection].g2pEngineId];
 
   return {
     sourceParagraphs,
@@ -569,6 +579,6 @@ export async function runStage1G2P(
     primarySpeechLocale:
       selection === 'auto'
         ? summary.speechLocale
-        : LANGUAGE_BY_CODE[selection].speechLocale,
+        : LANGUAGE_ENGINE_BY_CODE[selection].speechLocale,
   };
 }
