@@ -131,11 +131,19 @@
   - Wired quiet dimmed translation subtext in `OutputPane.tsx` / `TeksView.tsx` and fixed-metric `minHeight` + `truncate` translation slot in `KaraokeView.tsx` (zero reflow across idle/active/past).
 
 ## Roadmap Pengembangan Tersisa
-1. **Tes Perangkat Asli (iPhone Safari iOS):** Verifikasi real-device OAuth redirect tab switch, audio playback routing, Safe Area, dan performa Web Worker Soramimi di Safari iOS.
-2. **Integrasi Gemini API (`GEMINI_API_KEY`):** Sambungkan slot `createGeminiProvider` yang sudah disiapkan di `src/lib/translate/provider.ts` untuk terjemahan lirik kontekstual (dengan fallback otomatis ke provider gratis bila key kosong atau limit).
-3. **Extended Quota Mode Spotify:** Ajukan aplikasi di Spotify Developer Dashboard untuk membuka login Spotify ke publik (di luar batas 25 akun allowlist Development Mode).
-4. **Desain Maskot FigCraft:** Siapkan desain maskot saat aset siap untuk menggantikan slot visual secara rapi tanpa menyentuh `design/`, `MASKOT/`, atau `MAKARA/` sebelum waktunya.
-5. **Fase 4 Monorepo:** Konsolidasi paket dan struktur monorepo setelah verifikasi lapangan selesai.
+1. **Roadmap UI `apps/english-app` (Referensi Duolingo — `referensiduo/deskripsi.md`, detail di `docs/PLAN.md`):**
+   - **[Prioritas 1] Landing Page (`/welcome` atau state belum mulai):** Layout 2 kolom + animasi ponsel 3D berputar dan 4 maskot (`Vanvan`, `Grivin`, `Jejes`, `Zazam`) menyembul keluar secara radial dari layar ponsel (wajib fallback `prefers-reduced-motion`), 2 tombol 3D taktil bertumpuk (`MULAI` & sekunder), plus strip bendera aksen/bahasa di bawah.
+   - **[Prioritas 1] Layar Loading Maskot:** Komponen transisi loading dengan 1 maskot animasi (idle ceria/bersiul) + status teks kontekstual (mis. inisialisasi Web Worker `phonetic-engine` / WASM & ONNX).
+   - **[Prioritas 1] Upgrade Shell 3-Kolom & Learn Path (`/`):** Sidebar navigasi kiri (`LEARN`, `PRACTICE`, `LEADERBOARDS`, `QUESTS`, `SHOP`, `PROFILE`, `MORE`), kolom kanan dengan status strip atas (bendera `US`/`UK`, Streak, Koin/XP, Hearts) + kartu widget (Daily Quests & Jembatan DugonginAja), banner unit dengan tombol `GUIDEBOOK`, jalur S-curve dengan node 3D + peti harta karun + maskot samping jalur, serta modal pengumuman/sinkronisasi.
+   - **[Prioritas 2] Upgrade Practice Hub (`/practice`):** Susun ulang jadi 3 bagian: *Today's Review* (Shadowing/Listening US/UK), *Conversation* (latihan dengar/bicara cepat), dan *Your Collections* (Bridge Inbox dari DugonginAja dengan badge angka + Review Kesalahan).
+   - **[Prioritas 2] Halaman Quests (`/quests`):** Banner misi harian dengan maskot, 3 target harian berbasis `localStorage` (XP, durasi belajar, combo bonus) dengan progress bar GPU `scaleX` + peti hadiah, dan kartu *Monthly Badges*.
+   - **[Prioritas 3] Halaman Profile (`/profile`) & Modal Pilih Maskot:** Banner profil, statistik belajar (Streak, Total XP, Lesson selesai), serta modal pilih/kustomisasi maskot pendamping (`Vanvan`, `Grivin`, `Jejes`, `Zazam`).
+   - **[Prioritas 3 — Opsional/Fase Lanjut] Halaman Shop (`/shop`) & Leaderboards (`/leaderboards`):** Toko lokal berbasis koin XP (mis. *Streak Freeze*, tema/stiker maskot) tanpa paywall, serta liga papan peringkat + grid status stiker maskot (lokal dulu sebelum ada backend auth).
+2. **Tes Perangkat Asli (iPhone Safari iOS):** Verifikasi real-device OAuth redirect tab switch, audio playback routing, Safe Area, dan performa Web Worker Soramimi di Safari iOS.
+3. **Integrasi Gemini API (`GEMINI_API_KEY`):** Sambungkan slot `createGeminiProvider` yang sudah disiapkan di `src/lib/translate/provider.ts` untuk terjemahan lirik kontekstual (dengan fallback otomatis ke provider gratis bila key kosong atau limit).
+4. **Extended Quota Mode Spotify:** Ajukan aplikasi di Spotify Developer Dashboard untuk membuka login Spotify ke publik (di luar batas 25 akun allowlist Development Mode).
+5. **Desain Maskot FigCraft:** Siapkan desain maskot saat aset siap untuk menggantikan slot visual secara rapi tanpa menyentuh `design/`, `MASKOT/`, atau `MAKARA/` sebelum waktunya.
+6. **Fase 4 Monorepo:** Konsolidasi paket dan struktur monorepo setelah verifikasi lapangan selesai.
 
 ## Verification Status
 - `npm run verify:all` (exit 0) mencakup keenam suite berikut:
