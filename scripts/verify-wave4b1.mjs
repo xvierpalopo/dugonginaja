@@ -7,7 +7,7 @@
  *  3. acronym_clf.onnx (<= 40 KB) + acronym-dict.json >= 95% on >= 30 karaoke tokens
  *  4. entity_ner.onnx (<= 50 KB) + protected-entities.json >= 92% on >= 26 lyric/artist cases
  *  5. espeak_ipa_corpus.jsonl zero-skew coverage across 6 Latin languages (>= 10k each)
- *  6. Baseline eval of existing ipa_to_indo.onnx on eval_multilang_gold.json (216 held-out words)
+ *  6. Eval of promoted INT8 Wave 4C ipa_to_indo.onnx on eval_multilang_gold.json (216 held-out words)
  *  7. harvest_gemini_silver.py --dry-run passes cleanly with zero secret leakage
  *  8. Held-out blocklist check (eval_multilang_gold.json blocked in lexicon_builder & phonology_data)
  */
@@ -257,7 +257,7 @@ for row in payload['ner']:
     else:
         n_misses.append((w, row['desc'], row['exp'], round(p_raw, 3), rt_pred))
 
-# 3. Baseline ipa_to_indo.onnx on eval_multilang_gold.json
+# 3. Promoted INT8 Wave 4C ipa_to_indo.onnx on eval_multilang_gold.json
 gold = json.load(open('ml-training/datasets/eval_multilang_gold.json'))
 meta = json.load(open('public/models/phoneme_meta.json'))
 isess = ort.InferenceSession('public/models/ipa_to_indo.onnx', providers=['CPUExecutionProvider'])
@@ -359,7 +359,7 @@ print(json.dumps({
 
     const b = res.gold_baseline;
     console.log(
-      `[6/8] Baseline ipa_to_indo.onnx on eval_multilang_gold.json (${b.total} held-out words): Word EM=${b.ok}/${b.total} (${((b.ok / b.total) * 100).toFixed(1)}%), CER=${(b.cer * 100).toFixed(1)}%`
+      `[6/8] Promoted INT8 Wave 4C ipa_to_indo.onnx on eval_multilang_gold.json (${b.total} held-out words): Word EM=${b.ok}/${b.total} (${((b.ok / b.total) * 100).toFixed(1)}%), CER=${(b.cer * 100).toFixed(1)}%`
     );
     for (const [lang, st] of Object.entries(b.per_lang).sort()) {
       console.log(

@@ -87,6 +87,7 @@ try {
 
   const { tokenizeParagraphs } = load('src/lib/g2p/tokenizer.ts');
   const { detectLatinClauseLang } = load('src/lib/g2p/detector.ts');
+  const { resolveEspeakVoice } = load('src/lib/g2p/espeak.ts');
   const { renderToHangul } = load('src/lib/phonetics/targets/toHangul.ts');
   const { renderToKatakana } = load('src/lib/phonetics/targets/toKatakana.ts');
   const { renderToEnglishPhonics } = load('src/lib/phonetics/targets/toEnglishPhonics.ts');
@@ -211,7 +212,9 @@ try {
     { voice: 'it', lang: 'it', text: 'buongiorno famiglia' },
   ];
   for (const s of sixSamples) {
-    espeak.set_voice(s.voice, 0);
+    const resolvedVoice = resolveEspeakVoice(s.voice);
+    const voiceRet = espeak.set_voice(resolvedVoice, 0);
+    assert.equal(voiceRet, 0, `eSpeak set_voice failed for ${s.voice} -> ${resolvedVoice} (ret=${voiceRet})`);
     const ipa = espeak.synthesize_ipa(s.text).ipa.trim();
     assert.ok(ipa.length > 0, `Empty IPA for ${s.voice}`);
     // Confirm renderer path still leaves Indonesian predictions intact when passed directly
@@ -221,7 +224,7 @@ try {
     ];
     const idOut = renderToIndonesian(dummyPreds, s.lang, s.text, 'santai', null);
     assert.equal(idOut.readingText, 'ba');
-    console.log(`  [${s.lang}] "${s.text}" -> IPA: ${ipa.replace(/\n/g, ' | ')}`);
+    console.log(`  [${s.lang} / ${resolvedVoice}] "${s.text}" -> IPA: ${ipa.replace(/\n/g, ' | ')}`);
   }
   console.log(`  ipa_to_indo.onnx intact (${onnxStat.size} bytes, vocab keys: ${Object.keys(metaJson).length})`);
 

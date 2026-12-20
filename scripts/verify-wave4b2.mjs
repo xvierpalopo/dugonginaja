@@ -3,14 +3,14 @@
  *
  * Checks:
  *  1. Zero React/Next.js imports in src/lib/** and src/workers/**
- *  2. No leftover temporary candidate ONNX files in public/models/ (INT8 budget 1.2–5.0 MB)
- *  3. public/models/ipa_to_indo.onnx loads cleanly in onnxruntime-web/wasm with intact tensor contract
+ *  2. No leftover temporary candidate ONNX files in public/models/ (INT8 budget 1.2–5.0 MB) and phoneme_meta.json intact
+ *  3. public/models/ipa_to_indo.onnx loads cleanly in onnxruntime-web/wasm with held-out eval + en-gb override guard
  *  4. Full-song latency (~50 lines / 300 words) is far below the 10,000 ms watchdog
- *  5. Held-out eval_multilang_gold.json (216 words) beats baseline (77.3% EM, 5.1% CER)
- *  6. Benchmark words print actual promoted ONNX predictions directly from WASM
- *  7. phoneme_meta.json retains all 8 language IDs, 145 phonemes, 70 graphemes, quantization=int8_dynamic
- *  8. Zero overlap between silver_train/silver_val/espeak filtered set and eval_multilang_gold.json
- *  9. End-to-end en-us orthography-aware post-pass (no overrides + full runtime) passes 20+ regression words
+ *  5. Key benchmark words print actual promoted ONNX predictions directly from WASM
+ *  6. End-to-end en-us orthography-aware post-pass (no overrides + full runtime) passes 35 regression words + 3 synthetic checks
+ *  7. Zero overlap between silver_train/silver_val/espeak filtered set and eval_multilang_gold.json
+ *  8. ko/ja retention stays 15/15 in promoted ONNX
+ *  9. Full-runtime en-gb guard: water, better, never, mother, brother are not overwritten by en-us overrides
  */
 
 import assert from 'node:assert/strict';
@@ -51,7 +51,7 @@ function checkNoReactOrNextImports() {
     }
   }
   assert.deepEqual(bad, [], `Forbidden React/Next.js imports found: ${bad.join(', ')}`);
-  console.log('[1/8] Pure TS check PASSED (0 React/Next.js imports in src/lib/** & src/workers/**)');
+  console.log('[1/9] Pure TS check PASSED (0 React/Next.js imports in src/lib/** & src/workers/**)');
 }
 
 function checkArtifactsAndMeta() {
@@ -74,7 +74,7 @@ function checkArtifactsAndMeta() {
   assert.equal(meta.quantization, 'int8_dynamic');
   assert.equal(meta.metrics?.pipeline, 'wave4b2_two_stage_zero_skew_silver');
   assert.equal(meta.metrics?.quantization, 'int8_dynamic');
-  console.log(`[2/8] Model artifact & metadata PASSED (${mb.toFixed(2)} MB / ${bytes} bytes, v${meta.version} int8_dynamic, 8 langs, 145->25->70)`);
+  console.log(`[2/9] Model artifact & metadata PASSED (${mb.toFixed(2)} MB / ${bytes} bytes, v${meta.version} int8_dynamic, 8 langs, 145->25->70)`);
   return { meta, bytes, mb };
 }
 
@@ -300,7 +300,7 @@ async function checkWasmInference(meta) {
     assert.ok(postOk >= ok, `en-us post-pass regressed EM: ${postOk} < ${ok}`);
     assert.ok(postErr <= err, `en-us post-pass regressed CER: ${postErr} > ${err}`);
     console.log(
-      `[3/8] WASM tensor contract & held-out eval PASSED:\n` +
+      `[3/9] WASM tensor contract & held-out eval PASSED:\n` +
       `      Raw ONNX:        EM=${ok}/${gold.length} (${emPct.toFixed(1)}%), CER=${cerPct.toFixed(1)}%\n` +
       `      +en-us PostPass: EM=${postOk}/${gold.length} (${postEmPct.toFixed(1)}%), CER=${postCerPct.toFixed(1)}%\n` +
       `      Full Runtime:    EM=${rtOk}/${gold.length} (${rtEmPct.toFixed(1)}%), CER=${rtCerPct.toFixed(1)}%`
@@ -309,9 +309,30 @@ async function checkWasmInference(meta) {
       const st = byLang[lang];
       console.log(
         `      [${lang.padEnd(5)}] Raw=${st.ok}/${st.n} (${((st.ok / st.n) * 100).toFixed(1)}%) CER=${((st.err / st.ref) * 100).toFixed(1)}%` +
-        (lang === 'en-us' ? ` | Post=${st.postOk}/${st.n} | Runtime=${st.rtOk}/${st.n}` : '')
+        (lang === 'en-us' || lang === 'en-gb' ? ` | Post=${st.postOk}/${st.n} | Runtime=${st.rtOk}/${st.n}` : '')
       );
     }
+
+    // 9. Assert full-runtime en-gb words are never overwritten by en-us overrides/regexes
+    const enGbGuardedWords = ['water', 'better', 'never', 'mother', 'brother'];
+    const enGbCheckLog = [];
+    for (const w of enGbGuardedWords) {
+      const idx = gold.findIndex((r) => r.lang === 'en-gb' && r.word === w);
+      assert.ok(idx >= 0, `Missing en-gb gold entry for "${w}"`);
+      const rawPred = preds[idx];
+      const rtPred = runtimePreds[idx];
+      assert.equal(
+        rtPred,
+        rawPred,
+        `en-gb "${w}" overwritten in full runtime: got "${rtPred}", expected raw "${rawPred}"`
+      );
+      enGbCheckLog.push(`${w}->${rtPred}`);
+    }
+    assert.equal(
+      byLang['en-gb'].rtOk,
+      byLang['en-gb'].ok,
+      `en-gb full runtime EM (${byLang['en-gb'].rtOk}) diverged from raw (${byLang['en-gb'].ok})`
+    );
 
     // 4. Full-song latency (~50 lines / 300 words) vs 10s watchdog
     const songItems = [];
@@ -322,7 +343,7 @@ async function checkWasmInference(meta) {
     await session.run(songBatch.feeds);
     const ms = performance.now() - t0;
     assert.ok(ms < 2500, `Full-song WASM inference too slow: ${ms.toFixed(1)} ms (limit 2500 ms, watchdog 10000 ms)`);
-    console.log(`[4/8] Full-song WASM latency PASSED: ${ms.toFixed(1)} ms for 300 words (${songBatch.totalPhonemes} phonemes, watchdog 10000 ms)`);
+    console.log(`[4/9] Full-song WASM latency PASSED: ${ms.toFixed(1)} ms for 300 words (${songBatch.totalPhonemes} phonemes, watchdog 10000 ms)`);
 
     // 5. Key benchmark word sanity outputs
     const keyWords = [
@@ -342,7 +363,7 @@ async function checkWasmInference(meta) {
       ['es', 'playa'],
       ['it', 'sogno'],
     ];
-    console.log('[5/8] Key benchmark word outputs (raw ONNX WASM):');
+    console.log('[5/9] Key benchmark word outputs (raw ONNX WASM):');
     for (const [lang, word] of keyWords) {
       const target = gold.find((r) => r.lang === lang && r.word === word)?.target ?? '?';
       console.log(`      [${lang.padEnd(5)}] ${word.padEnd(12)} -> ${String(predByKey[`${lang}:${word}`]).padEnd(12)} (target: ${target})`);
@@ -453,7 +474,8 @@ async function checkWasmInference(meta) {
     ];
     assert.equal(syllabifier.buildCasualReadingWord(dummyGenerousRr, 'en-us', 'generous'), 'jeneres');
 
-    console.log(`[8/8] en-us orthography-aware post-pass PASSED: ${regressionExpectations.length}/${regressionExpectations.length} general words + 3 synthetic ɚ_ɹ rr-collapse checks`);
+    console.log(`[6/9] en-us orthography-aware post-pass PASSED: ${regressionExpectations.length}/${regressionExpectations.length} general words + 3 synthetic ɚ_ɹ rr-collapse checks`);
+    return enGbCheckLog;
   } finally {
     if (typeof session.release === 'function') await session.release();
   }
@@ -484,7 +506,7 @@ print(json.dumps({
 `;
   const proc = spawnSync(PY_BIN, ['-c', py], { cwd: ROOT, encoding: 'utf8' });
   assert.equal(proc.status, 0, `Leakage check failed: ${proc.stderr || proc.stdout}`);
-  console.log(`[6/8] Zero held-out leakage PASSED: ${proc.stdout.trim()}`);
+  console.log(`[7/9] Zero held-out leakage PASSED: ${proc.stdout.trim()}`);
 }
 
 function checkKoJaRetentionInOnnx() {
@@ -519,15 +541,16 @@ print(f'{ok}/{tot}')
 `;
   const proc = spawnSync(PY_BIN, ['-c', py], { cwd: ROOT, encoding: 'utf8' });
   assert.equal(proc.status, 0, `ko/ja retention failed: ${proc.stderr || proc.stdout}`);
-  console.log(`[7/8] ko/ja retention PASSED: ${proc.stdout.trim()}`);
+  console.log(`[8/9] ko/ja retention PASSED: ${proc.stdout.trim()}`);
 }
 
 async function main() {
   checkNoReactOrNextImports();
   const { meta } = checkArtifactsAndMeta();
-  await checkWasmInference(meta);
+  const enGbCheckLog = await checkWasmInference(meta);
   checkZeroHeldOutLeakage();
   checkKoJaRetentionInOnnx();
+  console.log(`[9/9] Full-runtime en-gb override guard PASSED: ${enGbCheckLog.join(', ')}`);
   console.log('\nALL WAVE 4B-2 / 4C CHECKS PASSED.');
 }
 

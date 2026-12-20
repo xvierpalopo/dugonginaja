@@ -9,7 +9,7 @@
 - Wave 4B-1 checkpoint commit: `248e81a`.
 - Gemini 3.5 Flash Lite switch commit: `ad980fd`.
 - Wave 4B-2 checkpoint commit: `e65da8d`.
-- Wave 4C checkpoint commit: `24c7894` (INT8 promotion + `en-us` orthography-aware post-pass), diikuti patch pembatasan `EN_EASY_OVERRIDES` serta regex `^bere$`/`^neve$` ke `en-us` saja (commit lokal terbaru di `main`, belum di-push).
+- Wave 4C checkpoint commit: `24c7894` (INT8 promotion + `en-us` orthography-aware post-pass), diikuti patch `72a201e` pembatasan `EN_EASY_OVERRIDES` serta regex `^bere$`/`^neve$` ke `en-us` saja (`72a201e` sudah di-push dan up to date di `origin/main`).
 - Guardrails verified: `design/`, `MASKOT/`, dan `MAKARA/` tidak disentuh; `src/lib/**` dan `src/workers/**` bebas impor React/Next.js; zero `soramimi` precache di `public/sw.js`; tidak ada penambahan kata `eval_multilang_gold.json` ke `EN_EASY_OVERRIDES`.
 
 ## XERJ Note
@@ -29,7 +29,7 @@
   - Full Runtime `buildCasualReadingWord`: `192/216` (`88,9%` EM, `2,2%` CER); `en-us`: `30/36` (`83,3%`, CER `3,1%`), `en-gb`: `30/36` (`83,3%`, CER `3,7%`), `de`: `34/36` (`94,4%`), `es`: `36/36` (`100,0%`), `fr-fr`: `31/36` (`86,1%`), `it`: `31/36` (`86,1%`).
 - Latensi 300 kata WASM: `513,3 ms` rata-rata (`515,2 ms` maks) pada `eval_wave4b2.mjs`, `516,7 ms` pada `verify-wave4b2.mjs` (watchdog `10.000 ms`).
 - Uji regresi 35/35 kata `en-us` umum di luar benchmark plus 3 uji sintetis `ɚ_ɹ` ganda `rr` lolos di `verify-wave4b2.mjs`; `ko`/`ja` retention `15/15`, kebocoran held-out `0`.
-- Status smoke test live `/api/translate` Gemini `gemini-3.5-flash-lite`: belum dijalankan oleh agen (dijalankan manual oleh user dengan perintah `curl` ke `localhost:3000`).
+- Status smoke test live lokal `/api/translate` (`provider: gemini`, model `gemini-3.5-flash-lite`): sudah lulus.
 
 ## Wave 3B Summary (Soramimi / Mode Plesetan Universal)
 - **Offline lexicons (`public/models/soramimi/<lang>.json`)**:
@@ -107,9 +107,14 @@
 5. **Fase 4 Monorepo:** Konsolidasi paket dan struktur monorepo setelah verifikasi lapangan selesai.
 
 ## Verification Status
-- `node scripts/verify-wave3b.mjs`: exit 0 (57 pure files verified zero React/Next.js imports, `public/sw.js` lazy-cache check, articulatory matrix sanity, all 11 lexicons validated for counts/schema/phonemes/readings, real eSpeak + G2P outputs across 13 language pairs in 2.4–37.8 ms).
-- `node scripts/verify-wave3a.mjs`: exit 0.
-- `node scripts/verify-wave2.mjs`: exit 0.
+- `npm run verify:all` (exit 0) mencakup keenam suite berikut:
+  - `node scripts/verify-wave2.mjs`: exit 0 (`resolveEspeakVoice` aktif, `en-gb -> en-gb-x-rp` ret=0, `ipa_to_indo.onnx` `1.801.947` bytes).
+  - `node scripts/verify-wave3a.mjs`: exit 0.
+  - `node scripts/verify-wave3b.mjs`: exit 0 (57 pure files verified zero React/Next.js imports, `public/sw.js` lazy-cache check, articulatory matrix sanity, all 11 lexicons validated).
+  - `node scripts/verify-wave4a.mjs`: exit 0 (Gemini auth header, 40-line batching, circuit-breaker 429/403, timeout, key redaction, 24/24 adversarial detector cases across 7 Latin languages, Soramimi frequency ranking).
+  - `node scripts/verify-wave4b1.mjs`: exit 0 (`en-gb-x-rp` ret=0, `acronym_clf.onnx` 18.9 KB raw `29/32` runtime `32/32`, `entity_ner.onnx` 16.4 KB raw `29/30` runtime `30/30`, `espeak_ipa_corpus.jsonl` 72.000 entri, promoted INT8 Wave 4C held-out raw `187/216` / `86,6%` EM / `2,7%` CER, harvester `--dry-run` lulus, held-out blocklist 216 kata).
+  - `node scripts/verify-wave4b2.mjs`: exit 0 (9/9 checks: 0 React/Next imports, artifact v2.1.0 `int8_dynamic` `1.801.947` bytes, Raw `187/216` `86,6%` EM `2,7%` CER / +`en-us` post-pass `190/216` `88,0%` EM `2,3%` CER / Full Runtime `192/216` `88,9%` EM `2,2%` CER, latency `527,0 ms` untuk 300 kata, `35/35` regresi `en-us` + 3 uji sintetis `ɚ_ɹ`, zero leakage, `ko`/`ja` `15/15`, guard full-runtime `en-gb`: `water->wote`, `better->bete`, `never->neve`, `mother->made`, `brother->brade`).
+- Smoke test live lokal `/api/translate` (`provider: gemini`): lulus.
 - `npx tsc --noEmit`: exit 0.
 - `npm run build`: exit 0 (15/15 static pages).
 - Headless Chrome CDP QA (`1440x900` & `390x844`, Light & Dark against production build):
