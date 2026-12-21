@@ -73,6 +73,26 @@ export function PracticeView() {
   const [sttSupported, setSttSupported] = useState(false);
   const [mascotState, setMascotState] = useState<MascotExpression>('listening');
   const [justSavedKey, setJustSavedKey] = useState<string | null>(null);
+  const mascotTimerRef = useRef<number | null>(null);
+
+  const setTransientMascot = (next: MascotExpression, settleAfterMs?: number) => {
+    if (mascotTimerRef.current !== null) {
+      window.clearTimeout(mascotTimerRef.current);
+      mascotTimerRef.current = null;
+    }
+    setMascotState(next);
+    if (settleAfterMs && typeof window !== 'undefined') {
+      const reduced =
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!reduced) {
+        mascotTimerRef.current = window.setTimeout(() => {
+          setMascotState('idle');
+          mascotTimerRef.current = null;
+        }, settleAfterMs);
+      }
+    }
+  };
 
   // Listen & Shadow inline drill state
   const [shadowOpen, setShadowOpen] = useState(false);
@@ -97,6 +117,7 @@ export function PracticeView() {
     return () => {
       stopEnglishSpeech();
       recognitionRef.current?.abort();
+      if (mascotTimerRef.current !== null) window.clearTimeout(mascotTimerRef.current);
     };
   }, []);
 
@@ -153,7 +174,7 @@ export function PracticeView() {
       setShadowTranscript(spoken);
       const score = computeWordMatchScore(currentShadow.english, spoken);
       setShadowScore({ percent: score.percent, missedWords: score.missedWords });
-      setMascotState(score.percent >= 70 ? 'happy' : 'encourage');
+      setTransientMascot(score.percent >= 70 ? 'happy' : 'encourage', score.percent >= 70 ? 2800 : undefined);
       logPracticeSentence();
     };
     rec.onerror = () => {
@@ -197,7 +218,7 @@ export function PracticeView() {
     savePhrase(payload);
     const key = `${payload.sourceLang}:${payload.text.trim().toLowerCase()}`;
     setJustSavedKey(key);
-    setMascotState('happy');
+    setTransientMascot('happy', 2800);
     window.setTimeout(() => {
       setJustSavedKey((curr) => (curr === key ? null : curr));
     }, 1500);
@@ -395,7 +416,7 @@ export function PracticeView() {
                   <button
                     type="button"
                     onClick={() => setShadowOpen((v) => !v)}
-                    className="inline-flex min-h-11 items-center justify-center rounded-2xl bg-white px-5 text-[13px] font-bold tracking-[0.02em] text-[#071B2B] uppercase shadow-[0_3px_0_rgba(7,27,43,0.28)] hover:bg-white/92 active:translate-y-[2px]"
+                    className="tactile-white inline-flex min-h-11 items-center justify-center rounded-2xl px-5 text-[13px] font-bold tracking-[0.02em] uppercase"
                   >
                     {shadowOpen ? 'Tutup sesi' : 'Mulai latihan'}
                   </button>
@@ -429,7 +450,7 @@ export function PracticeView() {
                   type="button"
                   onClick={() => setShadowOpen(false)}
                   aria-label="Tutup latihan dengar dan ucap"
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -474,10 +495,10 @@ export function PracticeView() {
                   <button
                     type="button"
                     onClick={handleToggleShadowMic}
-                    className={`inline-flex min-h-11 items-center gap-2 rounded-2xl px-4 text-[13px] font-bold ${
+                    className={`min-h-11 rounded-2xl px-4 text-[13px] font-bold inline-flex items-center gap-2 ${
                       isRecording
-                        ? 'bg-[var(--danger)] text-[var(--danger-ink)] shadow-[0_3px_0_rgba(127,29,29,0.5)]'
-                        : 'border border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--accent)]'
+                        ? 'tactile-danger'
+                        : 'tactile-secondary border-[var(--accent-border)] text-[var(--accent)]'
                     }`}
                   >
                     {isRecording ? (
@@ -563,7 +584,7 @@ export function PracticeView() {
                     setDraftText(sample);
                     setPracticeText(sample);
                   }}
-                  className="inline-flex min-h-9 items-center rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-3 text-[12px] font-medium text-[var(--ink-muted)] hover:border-[var(--accent-border)] hover:text-[var(--ink)]"
+                  className="inline-flex min-h-11 items-center rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-3.5 text-[12px] font-medium text-[var(--ink-muted)] hover:border-[var(--accent-border)] hover:text-[var(--ink)]"
                 >
                   {sample.split(' ').slice(0, 3).join(' ')}…
                 </button>
@@ -700,8 +721,8 @@ export function PracticeView() {
           <button
             type="button"
             onClick={() => setShowSavedList((v) => !v)}
-            className={`editor-card relative flex min-h-24 items-center justify-between gap-4 rounded-3xl p-5 text-left hover:border-[var(--accent-border)] ${
-              showSavedList ? 'border-2 border-[var(--accent-border)]' : ''
+            className={`tactile-card relative flex min-h-24 items-center justify-between gap-4 rounded-3xl p-5 text-left ${
+              showSavedList ? 'border-[var(--accent)]' : ''
             }`}
           >
             {progress.savedPhrases.length > 0 ? (
@@ -723,8 +744,8 @@ export function PracticeView() {
           <button
             type="button"
             onClick={() => setShowMistakes((v) => !v)}
-            className={`editor-card relative flex min-h-24 items-center justify-between gap-4 rounded-3xl p-5 text-left hover:border-[var(--accent-border)] ${
-              showMistakes ? 'border-2 border-[var(--streak-border)]' : ''
+            className={`tactile-card relative flex min-h-24 items-center justify-between gap-4 rounded-3xl p-5 text-left ${
+              showMistakes ? 'border-[var(--streak-border)]' : ''
             }`}
           >
             {progress.mistakes.length > 0 ? (
@@ -776,7 +797,7 @@ export function PracticeView() {
                         <button
                           type="button"
                           onClick={() => resolveMistake(mistake.id)}
-                          className="inline-flex min-h-9 items-center text-[12px] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                          className="inline-flex min-h-11 items-center rounded-xl px-2.5 text-[12px] font-semibold text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
                         >
                           Lewati
                         </button>
@@ -803,11 +824,8 @@ export function PracticeView() {
                                     [mistake.id]: idx,
                                   }));
                                 }}
-                                className={`tactile-chip min-h-11 rounded-xl border-2 px-3.5 py-2 text-left text-[13px] font-semibold ${
-                                  selected
-                                    ? 'border-[var(--accent)] bg-[var(--accent-tint)] text-[var(--ink)]'
-                                    : 'border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--ink)]'
-                                }`}
+                                className="tactile-option min-h-12 rounded-2xl px-4 py-2.5 text-left text-[14px] font-semibold"
+                                data-state={selected ? 'selected' : 'default'}
                               >
                                 {opt}
                               </button>
@@ -828,6 +846,13 @@ export function PracticeView() {
                               ...prev,
                               [mistake.id]: e.target.value,
                             }));
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.nativeEvent.isComposing) return;
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleCheckMistake(mistake);
+                            }
                           }}
                           placeholder="Ketik kalimat Inggris yang tepat…"
                           className="min-h-11 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-3.5 text-[15px] text-[var(--ink)]"
