@@ -2,6 +2,13 @@
 
 Versi di sini adalah tahap maskot, bukan versi npm paket.
 
+## v1.2.1 (2026-12-21) Polish pasca Visual QA v1.2
+
+- `LandingPhoneStage.tsx`: naikkan prop `size` Vanvan hero di `/` dari `92` ke `96` px agar masuk LOD M (60 Hz) dan rim/halo rambut gelap aktif. Threshold LOD engine tidak diubah.
+- `LandingPhoneStage.tsx`: tunda pembacaan `useReducedMotion()` sampai setelah mount (`mounted` state via `useEffect`) agar SSR dan render klien pertama identik (fix error hidrasi React `#418` di `/` saat `prefers-reduced-motion: reduce`), sambil tetap mematuhi `prefers-reduced-motion: reduce` setelah mount.
+- `MascotRig.module.css`: aktifkan rim tipis tunggal ringan (`0.75px`, tanpa blur 4 px) di tema gelap untuk `jejes`, `vanvan`, dan `zazam` pada `data-lod="S"` (72–92 px) agar rambut gelap tidak menyatu dengan latar gelap.
+- `LandingPhoneStage.tsx` dan `ProfileView.tsx`: maskot yang memulai pose `happy` otomatis turun ke `idle` setelah 3,2 detik (2 siklus lompatan), tidak berjalan saat `prefers-reduced-motion: reduce`, dan membersihkan timer saat unmount. Default klip `happy` di `packages/mascot/src/rig/engine/` tidak diubah.
+
 ## v1.2 (2026-12-21) Tahap 2: engine motion inline SVG
 
 Spec: `docs/MOTION_SPEC_V1_2.md` (keputusan 1B, 2A, 3B di §9, hasil di §9.4).

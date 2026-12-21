@@ -21,9 +21,9 @@
 }
 
 /*
- * Black/charcoal hair (jejes, vanvan, zazam) melts into the near-black page. A faint cool rim plus
- * a wide low-alpha halo traces the silhouette without changing the locked hair colours. Off below
- * 96 px (data-lod="S"), where the 4 px halo would blur the small figure.
+ * Black/charcoal hair (jejes, vanvan, zazam) melts into the near-black page. Medium/large rigs get
+ * a faint cool rim plus a wide low-alpha halo; small rigs (data-lod="S", e.g. 72–92 px) keep only
+ * a crisp 0.75 px single rim (no 4 px blur) so silhouettes stay readable without blurring or heavy paint.
  */
 :global([data-theme='dark']) .rig:is(
     [data-character='jejes'],
@@ -31,4 +31,12 @@
     [data-character='zazam']
   ):not([data-lod='S']) {
   filter: drop-shadow(0 0 0.5px rgba(203, 213, 225, 0.34)) drop-shadow(0 0 4px rgba(148, 163, 184, 0.1));
+}
+
+:global([data-theme='dark']) .rig:is(
+    [data-character='jejes'],
+    [data-character='vanvan'],
+    [data-character='zazam']
+  )[data-lod='S'] {
+  filter: drop-shadow(0 0 0.75px rgba(203, 213, 225, 0.38));
 }

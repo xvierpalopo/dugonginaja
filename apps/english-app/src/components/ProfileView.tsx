@@ -18,16 +18,43 @@ import { ALL_LESSONS } from '@/data/curriculum';
 import { CHEER_BADGE_ID } from '@/lib/progress';
 
 const fmtNum = new Intl.NumberFormat('id-ID');
+const AVATAR_HAPPY_SETTLE_MS = 3200;
 
 export function ProfileView() {
   const { accent, mascotId, setMascotId, progress, updateProfileName } = useLearning();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [nameDraft, setNameDraft] = useState(progress.profileName);
   const [savedToast, setSavedToast] = useState(false);
+  const [avatarState, setAvatarState] = useState<'happy' | 'idle'>('happy');
 
   useEffect(() => {
     setNameDraft(progress.profileName);
   }, [progress.profileName]);
+
+  // Greet with ~2 happy jump cycles, then relax to idle unless reduced motion is active.
+  useEffect(() => {
+    setAvatarState('happy');
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (mq.matches) return;
+    let timer: number | undefined = window.setTimeout(() => {
+      timer = undefined;
+      setAvatarState('idle');
+    }, AVATAR_HAPPY_SETTLE_MS);
+    const onChange = (event: MediaQueryListEvent) => {
+      if (event.matches && timer !== undefined) {
+        window.clearTimeout(timer);
+        timer = undefined;
+      }
+    };
+    mq.addEventListener('change', onChange);
+    return () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      mq.removeEventListener('change', onChange);
+    };
+  }, [mascotId]);
 
   const handleSaveName = (e: FormEvent) => {
     e.preventDefault();
@@ -65,7 +92,7 @@ export function ProfileView() {
             aria-label={`Maskot saat ini ${mascotRig.displayName}. Ketuk untuk ganti.`}
             className="flex h-32 w-32 items-center justify-center rounded-full border-4 border-[var(--surface-elevated)] bg-[var(--surface-subtle)] shadow-lg"
           >
-            <Mascot character={mascotId} state="happy" size={108} />
+            <Mascot character={mascotId} state={avatarState} size={108} />
           </button>
         </div>
 

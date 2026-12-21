@@ -49,7 +49,7 @@ const RADIAL_SLOTS: readonly RadialSlot[] = [
     scaleOpen: 1.06,
     delay: 0.08,
     sizeClass: 'h-24 w-24 sm:h-28 sm:w-28',
-    sizePx: 92,
+    sizePx: 96,
     label: 'Vanvan',
   },
   {
@@ -72,26 +72,48 @@ const SPARK_TOKENS = [
   { x: 32, y: 98, rotate: 8, delay: 0.38, kind: 'coin' as const },
 ];
 
+const HAPPY_SETTLE_MS = 3200;
+
 /**
  * 2.5D/3D tilting phone stage that reveals all 4 <Mascot /> slots radially.
  * Swapping in final SVG/Rive mascot rigs requires zero layout changes.
  */
 export function LandingPhoneStage({ activeMascot }: { activeMascot: MascotId }) {
-  const prefersReduced = useReducedMotion();
-  const [stageOpen, setStageOpen] = useState(Boolean(prefersReduced));
+  const systemReduced = useReducedMotion();
+  const [mounted, setMounted] = useState(false);
+  const prefersReduced = mounted && Boolean(systemReduced);
+  const [stageOpen, setStageOpen] = useState(false);
+  const [settled, setSettled] = useState(false);
   const [replayCount, setReplayCount] = useState(0);
+  const isStageOpen = prefersReduced || stageOpen;
 
   useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!mounted) return;
     if (prefersReduced) {
       setStageOpen(true);
+      setSettled(false);
       return;
     }
     setStageOpen(false);
+    setSettled(false);
     const timer = window.setTimeout(() => {
       setStageOpen(true);
     }, 560);
     return () => window.clearTimeout(timer);
-  }, [prefersReduced, replayCount]);
+  }, [mounted, prefersReduced, replayCount]);
+
+  // Calm down from the happy jump loop after ~2 cycles unless reduced motion is active.
+  useEffect(() => {
+    if (!mounted || prefersReduced || !stageOpen) return;
+    const timer = window.setTimeout(() => {
+      setSettled(true);
+    }, HAPPY_SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [mounted, prefersReduced, stageOpen, replayCount]);
 
   const handleReplay = () => {
     if (prefersReduced) return;
@@ -123,7 +145,7 @@ export function LandingPhoneStage({ activeMascot }: { activeMascot: MascotId }) 
           <motion.div
             initial={false}
             animate={
-              prefersReduced || stageOpen
+              isStageOpen
                 ? {
                     rotateX: 48,
                     rotateY: 14,
@@ -163,7 +185,7 @@ export function LandingPhoneStage({ activeMascot }: { activeMascot: MascotId }) 
             <motion.div
               initial={false}
               animate={
-                prefersReduced || stageOpen
+                isStageOpen
                   ? { opacity: 0.18, scale: 0.72 }
                   : { opacity: 1, scale: 1 }
               }
@@ -174,7 +196,11 @@ export function LandingPhoneStage({ activeMascot }: { activeMascot: MascotId }) 
                 data-mascot-peek={activeMascot}
                 className="flex h-20 w-20 items-center justify-center rounded-2xl bg-[var(--accent-tint)]"
               >
-                <Mascot character={activeMascot} state="happy" size={68} />
+                <Mascot
+                  character={activeMascot}
+                  state={settled && !prefersReduced ? 'idle' : 'happy'}
+                  size={68}
+                />
               </div>
               <div aria-hidden="true" className="flex gap-1.5">
                 <span className="h-2.5 w-6 rounded-full bg-[var(--xp)]/70" />
@@ -187,7 +213,7 @@ export function LandingPhoneStage({ activeMascot }: { activeMascot: MascotId }) 
               aria-hidden="true"
               initial={false}
               animate={
-                prefersReduced || stageOpen
+                isStageOpen
                   ? { opacity: 1, y: 0 }
                   : { opacity: 0, y: 12 }
               }
@@ -207,7 +233,7 @@ export function LandingPhoneStage({ activeMascot }: { activeMascot: MascotId }) 
                 data-mascot-slot={slot.id}
                 initial={false}
                 animate={
-                  prefersReduced || stageOpen
+                  isStageOpen
                     ? {
                         x: slot.xOpen,
                         y: slot.yOpen,
@@ -238,7 +264,7 @@ export function LandingPhoneStage({ activeMascot }: { activeMascot: MascotId }) 
               >
                 <Mascot
                   character={slot.id}
-                  state={stageOpen || prefersReduced ? 'happy' : 'idle'}
+                  state={isStageOpen ? (settled && !prefersReduced ? 'idle' : 'happy') : 'idle'}
                   size={slot.sizePx}
                   ariaLabel={`${MASCOT_RIGS[slot.id].displayName}, ${MASCOT_RIGS[slot.id].role}`}
                 />
@@ -255,7 +281,7 @@ export function LandingPhoneStage({ activeMascot }: { activeMascot: MascotId }) 
                 aria-hidden="true"
                 initial={false}
                 animate={
-                  prefersReduced || stageOpen
+                  isStageOpen
                     ? { x: spark.x, y: spark.y, rotate: spark.rotate, scale: 1, opacity: 1 }
                     : { x: 0, y: 0, rotate: 0, scale: 0, opacity: 0 }
                 }
