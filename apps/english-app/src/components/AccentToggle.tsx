@@ -85,7 +85,7 @@ export function AccentToggle({
             className={`ocean-pill-btn relative inline-flex items-center justify-center font-semibold whitespace-nowrap ${
               fullWidth ? 'flex-1' : ''
             } ${
-              compact ? 'min-h-8 px-2 text-[12px]' : 'min-h-9 px-3.5 text-[13px]'
+              compact ? 'hit-44 min-h-9 px-2.5 text-[12px]' : 'min-h-11 px-3.5 text-[13px]'
             } ${
               active
                 ? 'text-[var(--accent-ink)]'
