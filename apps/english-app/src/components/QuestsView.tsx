@@ -12,20 +12,45 @@ import {
   Zap,
 } from 'lucide-react';
 import { useLearning } from '@/components/providers/LearningProvider';
+import { ProgressBar } from '@/components/ui/ProgressBar';
 import { MONTHLY_BADGE_TARGET, currentMonthKey, hoursUntilMidnight } from '@/lib/progress';
 
 const fmtNum = new Intl.NumberFormat('id-ID');
+const QUEST_HAPPY_SETTLE_MS = 3200;
 
 export function QuestsView() {
   const { mascotId, dailyQuests, monthlyQuestsCount, progress, claimQuest } = useLearning();
   const [hoursLeft, setHoursLeft] = useState<number>(12);
+  const [bannerHappy, setBannerHappy] = useState(true);
 
   useEffect(() => {
     setHoursLeft(hoursUntilMidnight());
   }, []);
 
   const doneCount = dailyQuests.filter((q) => q.completed).length;
-  const monthlyRatio = Math.min(1, monthlyQuestsCount / MONTHLY_BADGE_TARGET);
+
+  useEffect(() => {
+    if (doneCount === 0) return;
+    setBannerHappy(true);
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (mq.matches) return;
+    let timer: number | undefined = window.setTimeout(() => {
+      timer = undefined;
+      setBannerHappy(false);
+    }, QUEST_HAPPY_SETTLE_MS);
+    const onChange = (event: MediaQueryListEvent) => {
+      if (event.matches && timer !== undefined) {
+        window.clearTimeout(timer);
+        timer = undefined;
+      }
+    };
+    mq.addEventListener('change', onChange);
+    return () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      mq.removeEventListener('change', onChange);
+    };
+  }, [doneCount, mascotId]);
   const monthLabel = new Intl.DateTimeFormat('id-ID', {
     month: 'long',
     year: 'numeric',
@@ -61,7 +86,11 @@ export function QuestsView() {
             data-mascot-slot={mascotId}
             className="flex shrink-0 items-center justify-center self-center sm:self-end"
           >
-            <Mascot character={mascotId} state={doneCount > 0 ? 'happy' : 'encourage'} size={96} />
+            <Mascot
+              character={mascotId}
+              state={doneCount > 0 ? (bannerHappy ? 'happy' : 'idle') : 'encourage'}
+              size={96}
+            />
           </div>
         </div>
       </section>
@@ -113,19 +142,14 @@ export function QuestsView() {
                     </div>
 
                     <div className="flex items-center gap-3">
-                      <div
-                        className="h-3 flex-1 overflow-hidden rounded-full bg-[var(--surface-high)]"
-                        role="progressbar"
-                        aria-label={quest.title}
-                        aria-valuemin={0}
-                        aria-valuemax={quest.target}
-                        aria-valuenow={quest.current}
-                      >
-                        <div
-                          className={`h-full w-full origin-left rounded-full transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-                            quest.completed ? 'bg-[var(--success)]' : 'bg-[var(--accent)]'
-                          }`}
-                          style={{ transform: `scaleX(${ratio <= 0 ? 0 : Math.max(0.05, ratio)})` }}
+                      <div className="flex-1">
+                        <ProgressBar
+                          value={ratio * 100}
+                          max={100}
+                          label={quest.title}
+                          heightClass="h-3.5"
+                          fillClass={quest.completed ? 'bg-[var(--success)]' : 'bg-[var(--accent)]'}
+                          minVisibleRatio={0.05}
                         />
                       </div>
                       <span className="w-12 shrink-0 text-right text-[12px] font-bold text-[var(--ink-muted)] tabular-nums">
@@ -185,23 +209,16 @@ export function QuestsView() {
               {fmtNum.format(monthlyQuestsCount)} / {MONTHLY_BADGE_TARGET}
             </span>
           </div>
-          <div
-            className="h-3 w-full overflow-hidden rounded-full bg-[var(--surface-high)]"
-            role="progressbar"
-            aria-label="Progres lencana bulanan"
-            aria-valuemin={0}
-            aria-valuemax={MONTHLY_BADGE_TARGET}
-            aria-valuenow={Math.min(MONTHLY_BADGE_TARGET, monthlyQuestsCount)}
-          >
-            <div
-              className={`h-full w-full origin-left rounded-full transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-                monthlyQuestsCount >= MONTHLY_BADGE_TARGET ? 'bg-[var(--success)]' : 'bg-[var(--xp)]'
-              }`}
-              style={{
-                transform: `scaleX(${monthlyRatio <= 0 ? 0 : Math.max(0.04, monthlyRatio)})`,
-              }}
-            />
-          </div>
+          <ProgressBar
+            value={Math.min(MONTHLY_BADGE_TARGET, monthlyQuestsCount)}
+            max={MONTHLY_BADGE_TARGET}
+            label="Progres lencana bulanan"
+            heightClass="h-3.5"
+            fillClass={
+              monthlyQuestsCount >= MONTHLY_BADGE_TARGET ? 'bg-[var(--success)]' : 'bg-[var(--xp)]'
+            }
+            minVisibleRatio={0.04}
+          />
         </div>
 
         {pastBadges.length > 0 ? (

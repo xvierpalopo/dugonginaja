@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Mascot } from '@dugongin/mascot';
 import {
   Check,
@@ -34,6 +34,22 @@ export function ShopView() {
     purchaseCheerBadge,
   } = useLearning();
   const [notice, setNotice] = useState<string | null>(null);
+  const [bannerHappy, setBannerHappy] = useState(true);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (mq.matches) return;
+    const timer = window.setTimeout(() => setBannerHappy(false), 3200);
+    const onChange = (event: MediaQueryListEvent) => {
+      if (event.matches) window.clearTimeout(timer);
+    };
+    mq.addEventListener('change', onChange);
+    return () => {
+      window.clearTimeout(timer);
+      mq.removeEventListener('change', onChange);
+    };
+  }, [mascotId]);
 
   const showNotice = (msg: string) => {
     setNotice(msg);
@@ -88,7 +104,7 @@ export function ShopView() {
                 href={karaokeHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-2xl bg-white px-5 text-[13px] font-bold text-[#071B2B] uppercase shadow-[0_3px_0_rgba(7,27,43,0.25)] hover:bg-white/92 active:translate-y-[2px]"
+                className="tactile-white inline-flex min-h-11 items-center justify-center gap-1.5 rounded-2xl px-5 text-[13px] font-bold uppercase"
               >
                 Buka karaoke
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -100,7 +116,7 @@ export function ShopView() {
             data-mascot-slot={mascotId}
             className="flex shrink-0 items-center justify-center self-center sm:self-end"
           >
-            <Mascot character={mascotId} state="happy" size={96} />
+            <Mascot character={mascotId} state={bannerHappy ? 'happy' : 'idle'} size={96} />
           </div>
         </div>
       </section>

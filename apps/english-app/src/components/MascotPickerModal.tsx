@@ -109,11 +109,8 @@ export function MascotPickerModal({
                     role="radio"
                     aria-checked={selected}
                     onClick={() => setDraft(id)}
-                    className={`tactile-chip flex min-h-20 flex-col items-center justify-center gap-1 rounded-2xl border-2 px-1 py-2 ${
-                      selected
-                        ? 'border-[var(--accent)] bg-[var(--accent-tint)] text-[var(--accent)] shadow-[0_3px_0_var(--accent-border)]'
-                        : 'border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--ink-muted)] hover:border-[var(--border-strong)] hover:text-[var(--ink)]'
-                    }`}
+                    className="tactile-option flex min-h-20 flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2"
+                    data-state={selected ? 'selected' : 'default'}
                   >
                     <Mascot character={id} state={selected ? 'happy' : 'idle'} size={42} />
                     <span className="text-[11px] font-bold">{rig.displayName}</span>

@@ -2,6 +2,7 @@
 
 import { Mascot, type MascotId } from '@dugongin/mascot';
 import { Music } from 'lucide-react';
+import { ProgressBar } from '@/components/ui/ProgressBar';
 
 interface MascotLoadingScreenProps {
   character?: MascotId;
@@ -88,21 +89,14 @@ export function MascotLoadingScreen({
       </div>
 
       <div className="flex w-full max-w-[240px] flex-col items-center gap-2.5">
-        <div
-          className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface-high)]"
-          role="progressbar"
-          aria-label={label}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={clamped !== null ? Math.round(clamped * 100) : undefined}
-        >
-          <div
-            className={`h-full w-full origin-left rounded-full bg-[var(--accent)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-              clamped === null ? 'motion-safe:animate-pulse' : ''
-            }`}
-            style={{ transform: `scaleX(${clamped ?? 0.35})` }}
-          />
-        </div>
+        <ProgressBar
+          value={(clamped ?? 0.35) * 100}
+          max={100}
+          label={label}
+          heightClass="h-2.5"
+          indeterminate={clamped === null}
+          minVisibleRatio={0.06}
+        />
         <p className="text-[13px] font-bold tracking-[0.06em] text-[var(--ink-muted)] uppercase">
           {label}
         </p>

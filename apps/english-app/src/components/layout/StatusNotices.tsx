@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatBytes } from '@dugongin/phonetic-engine/engine-state';
 import { RefreshCw, WifiOff } from 'lucide-react';
+import { ProgressBar } from '@/components/ui/ProgressBar';
 import { useEngineState } from '@/hooks/useEngineState';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { resetEnglishEngine } from '@/lib/phonetic-worker';
@@ -98,23 +99,14 @@ function EngineNotice() {
             <span className="tabular-nums text-[var(--ink-muted)]">{percent}%</span>
           ) : null}
         </div>
-        <div
-          className="h-1.5 overflow-hidden rounded-full bg-[var(--surface-high)]"
-          role="progressbar"
-          aria-label="Progres unduhan mesin baca"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={percent ?? undefined}
-        >
-          <div
-            className={`h-full w-full origin-left rounded-full bg-[var(--accent)] transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-              percent === null ? 'motion-safe:animate-pulse' : ''
-            }`}
-            style={{
-              transform: `scaleX(${percent === null ? 0.3 : Math.max(0, Math.min(1, percent / 100))})`,
-            }}
-          />
-        </div>
+        <ProgressBar
+          value={percent ?? 30}
+          max={100}
+          label="Progres unduhan mesin baca"
+          heightClass="h-2"
+          indeterminate={percent === null}
+          minVisibleRatio={0}
+        />
         <p className="truncate text-[11px] text-[var(--ink-muted)]">{detail}</p>
       </div>
     );

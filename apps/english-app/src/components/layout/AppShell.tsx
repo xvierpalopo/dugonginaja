@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { AccentFlag, AccentToggle } from '@/components/AccentToggle';
 import { useLearning } from '@/components/providers/LearningProvider';
+import { ProgressBar } from '@/components/ui/ProgressBar';
 import { buildDugongKaraokeHref } from '@/lib/bridge-config';
 import { EASE_IN, EASE_OUT, SPRING_CRITICALLY_DAMPED } from '@/lib/motion';
 import { MAX_HEARTS } from '@/lib/progress';
@@ -37,6 +38,7 @@ const NAV_ITEMS = [
 ] as const;
 
 const fmtNum = new Intl.NumberFormat('id-ID');
+const RAIL_HAPPY_SETTLE_MS = 3200;
 
 function isNavActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
@@ -82,6 +84,32 @@ export function AppShell({ children }: { children: ReactNode }) {
     query: 'english',
     sourceLang: accent,
   });
+
+  // Settle the 32 px right-rail selected mascot from happy to idle after ~2 cycles.
+  const [railHappy, setRailHappy] = useState(true);
+  useEffect(() => {
+    setRailHappy(true);
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (mq.matches) return;
+    let timer: number | undefined = window.setTimeout(() => {
+      timer = undefined;
+      setRailHappy(false);
+    }, RAIL_HAPPY_SETTLE_MS);
+    const onChange = (event: MediaQueryListEvent) => {
+      if (event.matches && timer !== undefined) {
+        window.clearTimeout(timer);
+        timer = undefined;
+      }
+    };
+    mq.addEventListener('change', onChange);
+    return () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      mq.removeEventListener('change', onChange);
+    };
+  }, [mascotId]);
 
   if (isLandingRoute) {
     return (
@@ -189,7 +217,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Link
                   href="/"
                   aria-label="Beranda Dugongin Inggris"
-                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+                  className="hit-44 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
                 >
                   <img
                     src="/icon-192.png"
@@ -204,7 +232,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   type="button"
                   onClick={() => setAccent(accent === 'en-us' ? 'en-gb' : 'en-us')}
                   aria-label={`Aksen saat ini ${accent === 'en-gb' ? 'British' : 'Amerika'}. Ketuk untuk ganti.`}
-                  className="inline-flex min-h-9 items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-2 text-[11px] font-bold text-[var(--ink)]"
+                  className="hit-44 inline-flex min-h-9 items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 text-[11px] font-bold text-[var(--ink)]"
                 >
                   <AccentFlag accent={accent} className="h-2.5 w-3.5" />
                   <span>{accent === 'en-gb' ? 'UK' : 'US'}</span>
@@ -240,7 +268,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   type="button"
                   onClick={toggleTheme}
                   aria-label={theme === 'dark' ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
-                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--ink)]"
+                  className="hit-44 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--ink)]"
                 >
                   <ThemeIcon theme={theme} />
                 </button>
@@ -259,7 +287,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             aria-label="Navigasi bawah"
             className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border)] bg-[var(--bg)]/94 pb-[env(safe-area-inset-bottom,0px)] backdrop-blur-2xl lg:hidden"
           >
-            <div className="mx-auto grid h-16 max-w-lg grid-cols-5 gap-1 px-2 py-1.5">
+            <div className="mx-auto grid h-17 max-w-lg grid-cols-5 gap-1 px-2 py-1.5">
               {NAV_ITEMS.map((item) => {
                 const active = isNavActive(pathname, item.href);
                 const Icon = item.icon;
@@ -348,7 +376,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <h2 className="text-[14px] font-bold text-[var(--ink)]">Misi harian</h2>
               <Link
                 href="/quests"
-                className="text-[12px] font-bold text-[var(--accent)] hover:underline"
+                className="hit-44 inline-flex items-center text-[12px] font-bold text-[var(--accent)] hover:underline"
               >
                 Lihat semua
               </Link>
@@ -383,14 +411,14 @@ export function AppShell({ children }: { children: ReactNode }) {
                           {quest.current}/{quest.target}
                         </span>
                       </div>
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface-high)]">
-                        <div
-                          className={`h-full w-full origin-left rounded-full transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-                            quest.completed ? 'bg-[var(--success)]' : 'bg-[var(--accent)]'
-                          }`}
-                          style={{ transform: `scaleX(${ratio <= 0 ? 0 : Math.max(0.06, ratio)})` }}
-                        />
-                      </div>
+                      <ProgressBar
+                        value={ratio * 100}
+                        max={100}
+                        label={quest.title}
+                        heightClass="h-2.5"
+                        fillClass={quest.completed ? 'bg-[var(--success)]' : 'bg-[var(--accent)]'}
+                        minVisibleRatio={0.06}
+                      />
                     </div>
                   </li>
                 );
@@ -422,7 +450,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     role="radio"
                     aria-checked={selected}
                     onClick={() => setMascotId(id)}
-                    className={`relative flex min-h-16 flex-col items-center justify-center gap-0.5 rounded-2xl border px-1 py-1.5 text-[11px] font-semibold ${
+                    className={`tactile-chip relative flex min-h-16 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 px-1 py-1.5 text-[11px] font-semibold ${
                       selected
                         ? 'border-[var(--accent-border)] text-[var(--accent)]'
                         : 'border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--ink-muted)] hover:text-[var(--ink)]'
@@ -436,7 +464,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                       />
                     ) : null}
                     <span className="relative z-10 flex flex-col items-center gap-0.5">
-                      <Mascot character={id} state={selected ? 'happy' : 'idle'} size={32} />
+                      <Mascot
+                        character={id}
+                        state={selected && railHappy ? 'happy' : 'idle'}
+                        size={32}
+                      />
                       <span className="truncate">{rig.displayName}</span>
                     </span>
                   </button>
@@ -469,7 +501,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               href={karaokeHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-2xl bg-white px-3 text-[12px] font-bold text-[#071B2B] shadow-[0_3px_0_rgba(7,27,43,0.22)] hover:bg-white/92 active:translate-y-[2px]"
+              className="tactile-white inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-2xl px-3 text-[12px] font-bold"
             >
               Buka karaoke
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
