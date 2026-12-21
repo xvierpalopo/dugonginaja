@@ -11,6 +11,8 @@ import {
   type ReactNode,
 } from 'react';
 import styles from './Mascot.module.css';
+import { RigSvg } from './rig/RigSvg';
+import { useRigSvg } from './rig/useRigSvg';
 import {
   MASCOT_EXPRESSION_INDEX,
   MASCOT_RIGS,
@@ -265,15 +267,26 @@ export function Mascot({
     !riveFailed;
 
   const showSvgAsset = Boolean(mergedRig.svgSrc) && !svgFailed;
+  // Inline articulated rig once the SVG is fetched (client-only); <img> until then / on failure.
+  const rigSvg = useRigSvg(showSvgAsset ? mergedRig.svgSrc : undefined);
+  const inlineRig = rigSvg !== null && rigSvg !== 'error' ? rigSvg : null;
+  const riveActive = shouldUseRive && riveLoaded;
   const label =
     ariaLabel ?? `${mergedRig.displayName} sedang ${EXPRESSION_LABELS[state]}`;
-  const renderer = shouldUseRive && riveLoaded ? 'rive' : showSvgAsset ? 'svg' : 'placeholder';
+  const renderer = riveActive
+    ? 'rive'
+    : inlineRig
+      ? 'svg-rig'
+      : showSvgAsset
+        ? 'svg'
+        : 'placeholder';
 
   const rootClassName = [styles.root, className].filter(Boolean).join(' ');
   const stageClassName = [
     styles.stage,
-    isReduced ? styles.reduced : EXPRESSION_ANIMATION_CLASS[state],
-    shouldUseRive && riveLoaded ? styles.hiddenBehindRive : '',
+    // Whole-figure wrapper motion only for <img>/placeholder; the inline rig animates per layer.
+    isReduced ? styles.reduced : inlineRig ? '' : EXPRESSION_ANIMATION_CLASS[state],
+    riveActive ? styles.hiddenBehindRive : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -290,13 +303,24 @@ export function Mascot({
       className={rootClassName}
       style={{ width: size, height: size }}
     >
-      <span className={stageClassName} aria-hidden={shouldUseRive && riveLoaded ? true : undefined}>
-        {showSvgAsset ? (
+      <span className={stageClassName} aria-hidden={riveActive ? true : undefined}>
+        {inlineRig ? (
+          <RigSvg
+            character={character}
+            svg={inlineRig}
+            state={state}
+            label={label}
+            reduced={isReduced}
+            suspended={riveActive}
+            lookX={lookX}
+            lookY={lookY}
+          />
+        ) : showSvgAsset ? (
           <img
             src={mergedRig.svgSrc}
             width={size}
             height={size}
-            alt={shouldUseRive && riveLoaded ? '' : label}
+            alt={riveActive ? '' : label}
             draggable={false}
             decoding="async"
             onError={() => setSvgFailed(true)}
