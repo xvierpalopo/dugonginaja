@@ -1,15 +1,19 @@
 // Run: node --test packages/mascot/test/  (Node >= 23 strips TS types natively)
+import './support/resolveTs.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import {
-  POSE_LOOP_LAYERS,
-  RIG_SCOPE_TOKEN as T,
+
+// Dynamic: the sources import siblings without an extension, resolved by the hook above.
+const {
+  RIG_HEADROOM,
+  RIG_SCOPE_TOKEN: T,
   normalizeRigSvg,
   scopeRigMarkup,
   toScopePrefix,
-} from '../src/rig/normalizeSvg.ts';
+} = await import('../src/rig/normalizeSvg.ts');
+const VARIANTS = ['Happy_Open', 'Speak_A', 'Speak_E', 'Speak_O', 'Speak_MBP', 'Speak_FV', 'Encourage_Warm', 'Retry_Hmm'];
 
 const svgDir = fileURLToPath(
   new URL('../../../apps/english-app/public/mascot/svg/', import.meta.url)
@@ -23,7 +27,7 @@ for (const id of ['nath', 'jejes', 'vanvan', 'zazam']) {
   test(`${id}: every id becomes data-rig, no raw ids leak`, () => {
     const out = normalizeRigSvg(readFileSync(`${svgDir}${id}.svg`, 'utf8'));
     assert.ok(out);
-    assert.equal(out.viewBox, '0 0 512 512');
+    assert.equal(out.sourceViewBox, '0 0 512 512');
     const ids = [...out.inner.matchAll(/\sid="([^"]*)"/g)].map((m) => m[1]);
     assert.ok(ids.length > 0);
     for (const v of ids) assert.ok(v.startsWith(T), `unscoped id ${v}`);
@@ -49,7 +53,7 @@ for (const id of ['nath', 'jejes', 'vanvan', 'zazam']) {
       assert.match(
         out.inner,
         new RegExp(
-          `<g data-rig="Pupil_${side}" clip-path="url\\(#${T}clip-Sclera_${side}\\)"><g data-rig="Pupil_${side}_Look">`
+          `<g data-rig="Pupil_${side}"[^>]* clip-path="url\\(#${T}clip-Sclera_${side}\\)"><g data-rig="Pupil_${side}_Look">`
         )
       );
     }
@@ -58,19 +62,73 @@ for (const id of ['nath', 'jejes', 'vanvan', 'zazam']) {
     assert.ok(clip.includes('<path'));
   });
 
-  test(`${id}: pose wrapper sits directly around each loop layer`, () => {
+  test(`${id}: headroom viewBox: ${RIG_HEADROOM} units above, centred, bottom edge unchanged`, () => {
     const out = normalizeRigSvg(readFileSync(`${svgDir}${id}.svg`, 'utf8'))!;
-    for (const layer of POSE_LOOP_LAYERS) {
-      assert.equal(countMatches(out.inner, new RegExp(`data-rig-pose="${layer}"`, 'g')), 1, layer);
-      assert.ok(out.inner.includes(`<g data-rig-pose="${layer}"><g data-rig="${layer}"`), layer);
+    const [x, y, w, h] = out.viewBox.split(' ').map(Number);
+    assert.deepEqual([x, y, w, h], [-RIG_HEADROOM / 2, -RIG_HEADROOM, 512 + RIG_HEADROOM, 512 + RIG_HEADROOM]);
+    assert.equal(y + h, 512);
+    assert.equal(x + w / 2, 256);
+  });
+
+  test(`${id}: mouth Solo holds the original smile plus eight hidden variants`, () => {
+    const out = normalizeRigSvg(readFileSync(`${svgDir}${id}.svg`, 'utf8'))!;
+    const solo = /<g data-rig="Mouth_Solo" data-pivot="([\d.]+) ([\d.]+)">(<g data-rig="Mouth"[^>]*>)/.exec(out.inner);
+    assert.ok(solo, 'Mouth_Solo wraps Mouth first');
+    assert.ok(!/display=/.test(solo[3]), 'idle smile visible by default');
+    const [ax, ay] = [Number(solo[1]), Number(solo[2])];
+    assert.ok(ax > 250 && ax < 262 && ay > 145 && ay < 165, `pivot ${ax},${ay}`);
+    let last = out.inner.indexOf('data-rig="Mouth_Solo"');
+    for (const v of VARIANTS) {
+      const m = new RegExp(`<g data-rig="Mouth_${v}" display="none" transform="matrix\\(([^)]*)\\)">`).exec(out.inner);
+      assert.ok(m, v);
+      assert.ok(m.index > last, `${v} order`);
+      last = m.index;
     }
-    // Pose-only / blink layers stay single.
-    for (const layer of ['Eye_L', 'Eyebrow_R', 'Body', 'Ground_Shadow']) {
-      assert.ok(!out.inner.includes(`data-rig-pose="${layer}"`), layer);
+    // Teeth and tongue stay inside their own cavity clip.
+    for (const v of ['Happy_Open', 'Speak_A', 'Speak_E', 'Speak_FV']) {
+      assert.ok(out.inner.includes(`<clipPath id="${T}clip-${v}">`), `${v} clip`);
     }
-    // Arm_R still renders before Head_Group (shoulder joint hidden under the head/neck).
-    assert.ok(out.inner.indexOf('data-rig-pose="Arm_R"') < out.inner.indexOf('data-rig-pose="Head_Group"'));
+  });
+
+  test(`${id}: eye Solo holds the open eye plus a hidden happy arc in the lash colour`, () => {
+    const src = readFileSync(`${svgDir}${id}.svg`, 'utf8');
+    const out = normalizeRigSvg(src)!;
+    const ink = /id="Eyelid_L"[^]*?fill="(#[0-9A-Fa-f]+)"/.exec(src)![1];
+    for (const side of ['L', 'R']) {
+      assert.match(out.inner, new RegExp(`<g data-rig="Eye_${side}_Solo" data-pivot="[\\d.]+ [\\d.]+"><g data-rig="Eye_${side}"`));
+      const arc = new RegExp(`<g data-rig="Eye_${side}_Happy" display="none" transform="matrix\\(([\\d.]+) 0 0 ([\\d.]+) [\\d.]+ [\\d.]+\\)"><path d="[^"]+" fill="none" stroke="${ink}"`).exec(out.inner);
+      assert.ok(arc, `happy arc ${side}`);
+      assert.equal(arc[1], arc[2]);
+      assert.ok(Number(arc[1]) > 0.75 && Number(arc[1]) < 1.1, `arc scale ${arc[1]}`);
+    }
+  });
+
+  test(`${id}: shoes leave the leg group (same z-order) so the leg can stretch alone`, () => {
+    const out = normalizeRigSvg(readFileSync(`${svgDir}${id}.svg`, 'utf8'))!;
+    for (const side of ['L', 'R']) {
+      const leg = out.inner.indexOf(`data-rig="Leg_${side}"`);
+      const ankle = out.inner.indexOf(`data-rig="Ankle_${side}"`);
+      const shoe = out.inner.indexOf(`data-rig="Shoe_${side}"`);
+      assert.ok(leg < ankle && ankle < shoe, side);
+      // Between the leg's opening and the shoe, groups balance: the shoe is a sibling, not a child.
+      const between = out.inner.slice(out.inner.lastIndexOf('<g', leg), out.inner.lastIndexOf('<g', shoe));
+      assert.equal(countMatches(between, /<g\b/g), countMatches(between, /<\/g>/g), side);
+    }
     assert.equal(countMatches(out.inner, /<g\b/g), countMatches(out.inner, /<\/g>/g));
+  });
+
+  test(`${id}: measured layers carry data-box bounds for the engine`, () => {
+    const out = normalizeRigSvg(readFileSync(`${svgDir}${id}.svg`, 'utf8'))!;
+    for (const layer of ['Face_Base', 'Torso', 'Sclera_L', 'Sclera_R', 'Pupil_L', 'Pupil_R', 'Eyebrow_L', 'Eyebrow_R', 'Blush_L', 'Blush_R', 'Nose']) {
+      const m = new RegExp(`data-rig="${layer}"[^>]*data-box="([^"]+)"`).exec(out.inner);
+      assert.ok(m, layer);
+      const [x0, y0, x1, y1] = m[1].split(' ').map(Number);
+      assert.ok(x1 > x0 && y1 > y0 && x0 > 150 && x1 < 362 && y0 > 40 && y1 < 400, `${layer} ${m[1]}`);
+    }
+    // Character-only layers are measured only where they exist.
+    assert.equal(/data-rig="Glasses"[^>]*data-box=/.test(out.inner), id === 'vanvan' || id === 'zazam');
+    assert.equal(/data-rig="Chin_Goatee"[^>]*data-box=/.test(out.inner), id === 'zazam');
+    assert.equal(/data-rig="Mole_L"[^>]*data-box=/.test(out.inner), id === 'nath');
   });
 
   test(`${id}: blink lid uses Face_Base skin inside a grown Sclera clip`, () => {
@@ -79,7 +137,7 @@ for (const id of ['nath', 'jejes', 'vanvan', 'zazam']) {
     const out = normalizeRigSvg(src)!;
     for (const side of ['L', 'R']) {
       const eye = new RegExp(
-        `<g data-rig="Eye_${side}" style="--mr-lid:([\\d.]+)px">[^]*?` +
+        `<g data-rig="Eye_${side}" data-lid="([\\d.]+)">[^]*?` +
           `<g clip-path="url\\(#${T}clip-Lid_${side}\\)"><g data-rig="Lid_${side}">` +
           `<rect x="[\\d.]+" y="([\\d.]+)" width="[\\d.]+" height="([\\d.]+)" fill="${skin}"/></g></g>` +
           `<g data-rig="Eyelid_${side}"`
@@ -91,9 +149,7 @@ for (const id of ['nath', 'jejes', 'vanvan', 'zazam']) {
       assert.equal(h, travel);
       // Parked lid ends at the sclera top: clipped away while open, flush cover when closed.
       const scleraTop = Number(
-        /data-rig="Sclera_[LR]"><path transform="matrix\(1 0 0 1 [\d.]+ ([\d.]+)\)"/.exec(
-          out.inner.slice(out.inner.indexOf(`data-rig="Sclera_${side}"`) - 3)
-        )![1]
+        new RegExp(`data-rig="Sclera_${side}" data-box="[\\d.]+ ([\\d.]+)`).exec(out.inner)![1]
       );
       assert.ok(Math.abs(y + h - scleraTop) < 6, `lid bottom ${y + h} vs sclera ${scleraTop}`);
       // Lid clip = the same sclera path scaled up about its centre (covers the AA fringe).
@@ -112,7 +168,7 @@ test('skips the lid when the sclera path is not plain M/L/C/Z', () => {
   const out = normalizeRigSvg(src)!;
   assert.ok(out.inner.includes(`clip-path="url(#${T}clip-Sclera_L)"`));
   assert.ok(!out.inner.includes('Lid_L'));
-  assert.ok(!out.inner.includes('--mr-lid'));
+  assert.ok(!out.inner.includes('data-lid'));
 });
 
 test('scopes referenced ids and rewrites url()/href refs (master export with clip1)', () => {
@@ -120,7 +176,7 @@ test('scopes referenced ids and rewrites url()/href refs (master export with cli
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><clipPath id="clip1"><rect width="10" height="10"/></clipPath></defs>' +
     '<g id="a" clip-path="url(#clip1)"><use href="#a"/><use xlink:href="#clip1"/></g></svg>';
   const out = normalizeRigSvg(src)!;
-  assert.equal(out.viewBox, '0 0 10 10');
+  assert.equal(out.sourceViewBox, '0 0 10 10');
   assert.ok(out.inner.includes(`id="${T}clip1" data-rig="clip1"`));
   assert.ok(out.inner.includes(`clip-path="url(#${T}clip1)"`));
   assert.ok(out.inner.includes(`href="#${T}a"`));

@@ -202,8 +202,9 @@ function renderEyes(state: MascotExpression, ink: string) {
 }
 
 /**
- * Mascot component supporting final FigCraft SVGs with 60fps CSS expression animations
- * and zero-rework lazy upgrade to Rive `.riv` state machines (`MascotSM`).
+ * Mascot component: FigCraft SVG animated inline by the v1.2 rig engine (an `<img>` with wrapper
+ * CSS motion until the markup loads or when it fails), with a lazy upgrade path to Rive `.riv`
+ * state machines (`MascotSM`, off while `rivAvailable` is false).
  */
 export function Mascot({
   character,
@@ -312,6 +313,7 @@ export function Mascot({
             label={label}
             reduced={isReduced}
             suspended={riveActive}
+            size={size}
             lookX={lookX}
             lookY={lookY}
           />
@@ -324,7 +326,7 @@ export function Mascot({
             draggable={false}
             decoding="async"
             onError={() => setSvgFailed(true)}
-            className={styles.artwork}
+            className={[styles.artwork, styles.artworkHeadroom].join(' ')}
           />
         ) : (
           <svg

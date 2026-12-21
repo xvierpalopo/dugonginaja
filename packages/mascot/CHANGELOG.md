@@ -2,6 +2,31 @@
 
 Versi di sini adalah tahap maskot, bukan versi npm paket.
 
+## v1.2 (2026-12-21) Tahap 2: engine motion inline SVG
+
+Spec: `docs/MOTION_SPEC_V1_2.md` (keputusan 1B, 2A, 3B di §9, hasil di §9.4).
+
+- Engine baru `src/rig/engine/`. Satu `requestAnimationFrame` bersama untuk semua maskot. Tiap driver menulis atribut SVG `transform="matrix(…)"` dengan pivot yang dihitung di JS, hanya bila string berubah. Tidak ada lagi `transform-origin`, keyframe, atau `d` di CSS, dan React tidak re-render per frame. `MascotRig.module.css` turun dari 692 ke 34 baris (dasar + tema gelap).
+- 6 klip dari timing sheet `scene.rml` (E1–E7). Lompatan happy penuh 32 unit: crouch, takeoff, kaki terbuka dengan jari kaki miring ±14°, squash saat mendarat, settle.
+- Solver tapak: panjang dan sudut kaki dihitung dari pinggul ke titik tapak, dengan squash badan dibatalkan. Sepatu kaku di ruang dunia. Tumit diam di setiap frame menapak.
+- Inertialization (spring kritis eksak) untuk setiap pergantian state, termasuk di tengah lompatan. Keluar dari happy saat di udara tetap mendarat dulu: sisa waktu udara dipadatkan ke ≤ 180 ms, lalu blend.
+- Overlapping action: follower `Hair_Back` (2,4 Hz), `Hair_Front` (4 Hz), dan pergelangan (3,5 Hz), dengan drag `tanh`. Parallax kepala 2.5D per sub-layer (mata, alis, hidung, mulut, pipi, `Mole_L`, `Chin_Goatee`, `Glasses`, telinga, rambut).
+- Perilaku mikro ber-seed: kedip (12% ganda), lirikan, fidget idle, aksen kepala per kata.
+- Solo wajah: mulut 7 ekspresi + 6 viseme (A, E, O, rest, M/B/P, F/V) dengan swap instan dan pop 50 ms; mata terbuka/busur happy. Viseme digerakkan generator prosedural. Driver juga menerima track eksternal lewat `RigDriver.speak()`, tetapi belum diekspos lewat `<Mascot>`. Bentuk mengikuti tali busur mulut tiap karakter: `jejes` stroke −14,6°, k 0,763. Semuanya tetap di atas `Chin_Goatee` `zazam` (celah ≥ 3,9 unit).
+- `normalizeSvg`:
+  - headroom runtime `viewBox="-10 -20 532 532"`; file SVG tetap 512
+  - `Shoe_*` keluar dari `Leg_*`
+  - `Mole_L` di atas mata
+  - `data-box`, `data-lid`, `data-pivot` untuk engine
+  - fallback `<img>` diskalakan 512/532 supaya ukurannya sama dengan rig
+- Semua binding layer opsional. Rig tanpa kaki, sepatu, panggul, kacamata, mole, goatee, rambut, atau tanpa sendi sama sekali tetap berjalan, sehingga maskot non-humanoid tidak butuh arsitektur baru.
+- LOD dari lebar render: < 96 px jalan 30 Hz tanpa sub-layer parallax dan rim tema gelap; lirikan mikro dan drag pergelangan hanya ≥ 160 px. Driver berhenti di luar layar (IntersectionObserver) dan di belakang Rive. `prefers-reduced-motion`: satu tulisan pose statis per perubahan, tanpa rAF.
+- QA:
+  - unit test: 97 (dari 26), termasuk matriks, spring, inertialization, viseme, Solo, geometri clearance 4 karakter, dan layer yang hilang
+  - `scripts/filmstrip.mjs` (Chrome headless lewat CDP + WKWebView): 536 frame + 96 close-up, 0 masalah
+  - gerbang 7.5 dengan 5 maskot < 96 px, CPU 4×: tick p95 0,9 ms, frame p95 16,8 ms, 30 Hz
+- Dihapus: `scripts/verify-rive.mjs` dan QA Rive sementara `MASKOT/rive/nath-qa/`. `rivAvailable` tetap `false` untuk keempat karakter.
+
 ## v1.1 (2026-12-21) Tahap 1: hardening dan polesan visual
 
 Perbaikan dari Visual QA v1.0 (1 blocker, 4 polish).

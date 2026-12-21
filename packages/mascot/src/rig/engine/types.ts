@@ -1,0 +1,172 @@
+/** Rig engine v1.2 contracts (MOTION_SPEC_V1_2 §3.3). */
+import type { MascotExpression } from '../../types';
+import type { EyeShape, MouthShape } from '../faceShapes';
+
+export type { EyeShape, MouthShape };
+
+/** 0 = hold; 1–7 = E1–E7 (spec §6.1) towards the next key. */
+export type EaseId = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+/** [time ms, value, easing to the next key]. */
+export type Key = readonly [number, number, EaseId?];
+export type Track = readonly Key[];
+
+/** Continuous channels. Degrees for `.rot`, user units for translations, factors for scales. */
+export const CHANNELS = [
+  'body.ty',
+  'body.sx',
+  'body.sy',
+  'upper.tx',
+  'upper.ty',
+  'upper.rot',
+  'torso.sy',
+  'head.tx',
+  'head.ty',
+  'head.rot',
+  'hairBack.tx',
+  'hairBack.ty',
+  'hairBack.rot',
+  'armL.rot',
+  'elbowL.rot',
+  'wristL.rot',
+  'armR.rot',
+  'elbowR.rot',
+  'wristR.rot',
+  'spreadL',
+  'spreadR',
+  'shoeL.rot',
+  'shoeR.rot',
+  'browL.ty',
+  'browL.rot',
+  'browR.ty',
+  'browR.rot',
+  'gaze.x',
+  'gaze.y',
+  'lid',
+  'yaw',
+  'pitch',
+  'shadow.sx',
+  'shadow.opacity',
+] as const;
+export type Channel = (typeof CHANNELS)[number];
+
+/** Rest value of channels that are not 0 at rest. */
+export const CHANNEL_REST: Partial<Record<Channel, number>> = {
+  'body.sx': 1,
+  'body.sy': 1,
+  'torso.sy': 1,
+  'shadow.sx': 1,
+  'shadow.opacity': 1,
+};
+
+/** Inertialization half-life group (spec §6.1). */
+export type BlendGroup = 'face' | 'body' | 'limb' | 'leg';
+
+export type Viseme = 'A' | 'E' | 'O' | 'MBP' | 'FV' | 'rest';
+export interface VisemeKey {
+  /** ms after speak() was called */
+  readonly t: number;
+  readonly v: Viseme;
+}
+
+export interface Clip {
+  readonly duration: number;
+  readonly tracks: Partial<Record<Channel, Track>>;
+  readonly mouth: MouthShape | 'visemes';
+  /** ms after entering the state before the mouth swaps (happy: crouch keeps the closed smile). */
+  readonly mouthDelay?: number;
+  readonly eyes: EyeShape;
+  /** Body leaves the ground in [from, land]; squash settles by `settle` (spec §6.10 airborne guard). */
+  readonly airborne?: { readonly from: number; readonly land: number; readonly settle: number };
+  /** Clip time used for the single reduced-motion write. */
+  readonly staticAt: number;
+  /** Saccade ellipse (nath units) or 0 for none. */
+  readonly saccade: { readonly rx: number; readonly ry: number; readonly every: readonly [number, number] } | null;
+  readonly fidgets?: boolean;
+  readonly blinkOnEnter?: boolean;
+}
+
+export type Point = readonly [number, number];
+
+export type JointId =
+  | 'ground'
+  | 'upper'
+  | 'head'
+  | 'torso'
+  | 'shoulderL'
+  | 'shoulderR'
+  | 'elbowL'
+  | 'elbowR'
+  | 'wristL'
+  | 'wristR'
+  | 'hipL'
+  | 'hipR'
+  | 'heelL'
+  | 'heelR';
+
+/**
+ * Per-character rig profile. Every joint is optional: a layer whose joint is missing keeps its
+ * rest pose (or only inherits its parent), so a non-humanoid mascot can ship a partial profile.
+ */
+export interface CharacterRig {
+  readonly joints: Readonly<Partial<Record<JointId, Point>>>;
+  /** Shoe top + 8.4 in the export (460 for all four). Legs solve their length to keep feet here. */
+  readonly footPlantY?: number;
+  /** Head turn parallax amplitudes in user units (spec §5). */
+  readonly parallax: { readonly p: number; readonly qUp: number; readonly qDown: number };
+}
+
+/** Level of detail from the rendered size (spec §3.5). */
+export type Lod = 'L' | 'M' | 'S';
+
+export function lodForSize(px: number | undefined): Lod {
+  if (px === undefined || !Number.isFinite(px)) return 'M';
+  return px >= 160 ? 'L' : px >= 96 ? 'M' : 'S';
+}
+
+/** The subset of DOM the driver touches; an SVGSVGElement satisfies it. */
+export interface RigElement {
+  setAttribute(name: string, value: string): void;
+  removeAttribute(name: string): void;
+  getAttribute(name: string): string | null;
+}
+export interface RigRoot extends RigElement {
+  querySelector(selector: string): RigElement | null;
+}
+
+export interface DriverOptions {
+  readonly state?: MascotExpression;
+  readonly reduced?: boolean;
+  /** FNV-1a of character + instance id: blink, saccades, fidgets and visemes. */
+  readonly seed?: number;
+  /** Rendered size in px, for the LOD tier. */
+  readonly size?: number;
+  readonly lookX?: number;
+  readonly lookY?: number;
+  /** ms clock; default performance.now. Tests and the filmstrip inject a manual one. */
+  readonly clock?: () => number;
+  /** false = never join the shared rAF scheduler (caller drives tick()). */
+  readonly schedule?: boolean;
+}
+
+export interface DriverStats {
+  /** Frames evaluated (tick calls that did work). */
+  updates: number;
+  /** setAttribute/removeAttribute calls. */
+  writes: number;
+}
+
+export interface RigDriver {
+  setState(next: MascotExpression): void;
+  /** 0..100 like the Rive inputs; undefined = centre. */
+  setLook(x?: number, y?: number): void;
+  setReduced(reduced: boolean): void;
+  setVisible(visible: boolean): void;
+  setSize(px: number | undefined): void;
+  /** External viseme timing; without a track the procedural generator runs while speaking. */
+  speak(track?: readonly VisemeKey[]): void;
+  /** One frame at `now` (ms, same clock as `clock`). Called by the shared scheduler. */
+  tick(now: number): void;
+  readonly stats: Readonly<DriverStats>;
+  readonly lod: Lod;
+  dispose(): void;
+}

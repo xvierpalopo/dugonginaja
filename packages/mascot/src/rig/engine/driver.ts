@@ -1,0 +1,666 @@
+/**
+ * Rig driver (MOTION_SPEC_V1_2 §3): samples the expression clip, blends state changes by
+ * inertialization, layers look, parallax, micro-behaviours and follow-through, then writes SVG
+ * `transform="matrix(…)"` attributes (pivots baked in JS, no CSS transform-origin) and Solo
+ * `display` toggles. Every layer is optional: missing nodes or joints are skipped.
+ */
+import type { MascotExpression } from '../../types';
+import { MOUTH_VARIANTS } from '../faceShapes';
+import { CLIPS } from './clips';
+import {
+  EASES,
+  apply,
+  chain,
+  clamp,
+  decayCritical,
+  followCritical,
+  followSpring,
+  invert,
+  matStr,
+  rng,
+  rotateAt,
+  sampleTrack,
+  scaleAt,
+  softClamp,
+  translate,
+  type Mat,
+  type SpringState,
+} from './math';
+import { ACCENT, Blinker, Fidgets, Saccades, Shots, VISEME_SHAPE, VisemeGenerator, trackViseme } from './micro';
+import { rigScheduler } from './scheduler';
+import {
+  CHANNELS,
+  CHANNEL_REST,
+  lodForSize,
+  type Channel,
+  type CharacterRig,
+  type Clip,
+  type DriverOptions,
+  type DriverStats,
+  type EyeShape,
+  type Lod,
+  type MouthShape,
+  type Point,
+  type RigDriver,
+  type RigElement,
+  type RigRoot,
+  type VisemeKey,
+} from './types';
+
+type Pose = Record<Channel, number>;
+
+/** Inertialization half-lives in seconds (spec §6.1). */
+const HALF_LIFE: Pose = Object.fromEntries(
+  CHANNELS.map((ch) => {
+    if (/^(arm|elbow|wrist)/.test(ch)) return [ch, 0.12];
+    if (/^(brow|gaze|lid)/.test(ch)) return [ch, 0.06];
+    return [ch, 0.08];
+  })
+) as Pose;
+
+/** Channels that keep playing the happy jump until it lands (spec §6.10 airborne guard). */
+const AIRBORNE: readonly Channel[] = [
+  'body.ty',
+  'body.sx',
+  'body.sy',
+  'upper.tx',
+  'upper.ty',
+  'upper.rot',
+  'torso.sy',
+  'spreadL',
+  'spreadR',
+  'shoeL.rot',
+  'shoeR.rot',
+  'shadow.sx',
+  'shadow.opacity',
+];
+const AIR_COMPRESS_MS = 180;
+
+/** Sub-layer parallax ratios relative to Head_Group, × p (x) and × q (y) (spec §5). */
+const PARALLAX = {
+  eye: [1, 1],
+  brow: [0.95, 1.1],
+  nose: [1.1, 1.05],
+  mouth: [0.85, 0.9],
+  blush: [0.75, 0.9],
+  mole: [0.95, 1],
+  goatee: [0.8, 0.8],
+  glasses: [1, 1],
+  hairFront: [0.45, 0.5],
+} as const;
+
+const rest = (ch: Channel) => CHANNEL_REST[ch] ?? 0;
+
+function sampleClip(clip: Clip, t: number, out: Pose): Pose {
+  for (const ch of CHANNELS) {
+    const track = clip.tracks[ch];
+    out[ch] = track ? sampleTrack(track, t) : rest(ch);
+  }
+  return out;
+}
+
+const emptyPose = (): Pose => Object.fromEntries(CHANNELS.map((ch) => [ch, rest(ch)])) as Pose;
+const mod = (t: number, d: number) => ((t % d) + d) % d;
+const normLook = (v: number | undefined) =>
+  v === undefined || !Number.isFinite(v) ? 0 : (clamp(v, 0, 100) - 50) / 50;
+
+interface Bound {
+  el: RigElement;
+  /** Last written value per attribute (null = removed), to skip unchanged writes. */
+  attrs: Map<string, string | null>;
+}
+
+function parseNums(v: string | null, n: number): number[] | null {
+  if (!v) return null;
+  const out = v.trim().split(/[\s,]+/).map(Number);
+  return out.length === n && out.every(Number.isFinite) ? out : null;
+}
+
+class Driver implements RigDriver {
+  readonly stats: DriverStats = { updates: 0, writes: 0 };
+  lod: Lod;
+
+  private readonly root: RigRoot;
+  private readonly rig: CharacterRig;
+  private readonly clock: () => number;
+  private readonly schedule: boolean;
+  private readonly nodes = new Map<string, Bound | null>();
+
+  private state: MascotExpression;
+  private clip: Clip;
+  private stateStart: number;
+  private reduced: boolean;
+  private visible = true;
+  private disposed = false;
+  private scheduled = false;
+  private last = 0;
+
+  private pose: Pose;
+  private readonly raw: Pose = emptyPose();
+  private readonly vel: Pose = Object.fromEntries(CHANNELS.map((ch) => [ch, 0])) as Pose;
+  private readonly off = Object.fromEntries(CHANNELS.map((ch) => [ch, { x: 0, v: 0 }])) as Record<
+    Channel,
+    SpringState
+  >;
+  private guard: { t0: number; start: number } | null = null;
+
+  private look = { x: 0, y: 0 };
+  private headTarget = { x: 0, y: 0 };
+  private headPending: { x: number; y: number; at: number } | null = null;
+  private readonly gazeLook = { x: { x: 0, v: 0 }, y: { x: 0, v: 0 } };
+  private readonly headLook = { x: { x: 0, v: 0 }, y: { x: 0, v: 0 } };
+  private readonly hairFollow = { tx: { x: 0, v: 0 }, ty: { x: 0, v: 0 }, rot: { x: 0, v: 0 } };
+  private readonly frontFollow: SpringState = { x: 0, v: 0 };
+  private readonly wristFollow = { L: { x: 0, v: 0 }, R: { x: 0, v: 0 } };
+  private wristPrimed = false;
+
+  private readonly blinker: Blinker;
+  private readonly saccades: Saccades;
+  private readonly fidgets: Fidgets;
+  private readonly shots = new Shots();
+  private readonly visemes: VisemeGenerator;
+  private speech: { track: readonly VisemeKey[]; start: number } | null = null;
+
+  /** Markup default: the original Mouth (Idle_Smile) shows, every variant is display="none". */
+  private mouth: MouthShape = 'Idle_Smile';
+  private eyes: EyeShape | null = null;
+  private popStart = -Infinity;
+
+  // Geometry read once from the normalized markup.
+  private readonly scl: number;
+  private readonly pupilMax: [number, number];
+  private readonly torsoH: number;
+  private readonly lidTravel: { L: number; R: number };
+  private readonly pivots: Record<string, Point | null>;
+  private readonly browDown: number;
+
+  constructor(root: RigRoot, rig: CharacterRig, opts: DriverOptions) {
+    this.root = root;
+    this.rig = rig;
+    this.clock = opts.clock ?? (() => performance.now());
+    this.schedule = opts.schedule !== false;
+    this.state = opts.state ?? 'idle';
+    this.clip = CLIPS[this.state];
+    this.reduced = Boolean(opts.reduced);
+    this.lod = lodForSize(opts.size);
+    const seed = (opts.seed ?? 1) >>> 0;
+    this.blinker = new Blinker(rng(seed ^ 0x1b873593));
+    this.saccades = new Saccades(rng(seed ^ 0x85ebca6b));
+    this.fidgets = new Fidgets(rng(seed ^ 0xc2b2ae35));
+    this.visemes = new VisemeGenerator(rng(seed ^ 0x27d4eb2f));
+
+    const box = (name: string) => parseNums(this.node(name)?.el.getAttribute('data-box') ?? null, 4);
+    const center = (b: number[] | null): Point | null => (b ? [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] : null);
+    const pivotAttr = (name: string): Point | null => {
+      const p = parseNums(this.node(name)?.el.getAttribute('data-pivot') ?? null, 2);
+      return p ? [p[0], p[1]] : null;
+    };
+    const sclera = box('Sclera_L');
+    const pupil = box('Pupil_L');
+    const scleraW = sclera ? sclera[2] - sclera[0] : 30;
+    this.scl = scleraW / 30;
+    this.pupilMax = [pupil ? 0.8 * (scleraW / 2 - (pupil[2] - pupil[0]) / 2 + 2) : 6, 3.5];
+    const torso = box('Torso');
+    const torsoP = rig.joints.torso;
+    this.torsoH = torso && torsoP ? torsoP[1] - torso[1] : 0;
+    const lid = (side: 'L' | 'R') => Number(this.node(`Eye_${side}`)?.el.getAttribute('data-lid') ?? 0) || 0;
+    this.lidTravel = { L: lid('L'), R: lid('R') };
+    this.pivots = {
+      eyeL: pivotAttr('Eye_L_Solo') ?? center(sclera),
+      eyeR: pivotAttr('Eye_R_Solo') ?? center(box('Sclera_R')),
+      browL: center(box('Eyebrow_L')),
+      browR: center(box('Eyebrow_R')),
+      blushL: center(box('Blush_L')),
+      blushR: center(box('Blush_R')),
+      mouth: pivotAttr('Mouth_Solo'),
+    };
+    this.browDown = this.node('Glasses') ? 0.75 : 1;
+
+    // Same DOM may outlive an earlier driver (React StrictMode remount): start from the markup's Solo state.
+    this.setAttr('Mouth', 'display', null);
+    for (const v of MOUTH_VARIANTS) this.setAttr(`Mouth_${v}`, 'display', 'none');
+
+    const now = this.clock();
+    this.stateStart = now;
+    this.pose = sampleClip(this.clip, 0, emptyPose());
+    this.setLookTargets(opts.lookX, opts.lookY, now, true);
+    this.blinker.reset(now);
+    this.saccades.reset(now);
+    this.fidgets.reset(now);
+    this.visemes.reset(now);
+    root.setAttribute('data-lod', this.lod);
+
+    if (this.reduced) this.renderStatic();
+    else {
+      this.evaluate(now, 0, false);
+      this.join();
+    }
+  }
+
+  // ---------- public API ----------
+
+  setState(next: MascotExpression): void {
+    if (this.disposed || next === this.state || !CLIPS[next]) return;
+    const now = this.clock();
+    const prev = this.state;
+    const prevClip = this.clip;
+    const nextClip = CLIPS[next];
+    if (!this.reduced) {
+      // Happy exit while airborne: let the jump land first (§6.10).
+      const airborne = prev === 'happy' && prevClip.airborne && this.pose['body.ty'] < -2;
+      if (airborne && !this.guard) {
+        this.guard = { t0: mod(now - this.stateStart, prevClip.duration), start: now };
+      } else if (next === 'happy') {
+        this.guard = null;
+      }
+      const at0 = sampleClip(nextClip, 0, emptyPose());
+      const at1 = sampleClip(nextClip, 1, emptyPose());
+      for (const ch of CHANNELS) {
+        if (this.guard && AIRBORNE.includes(ch)) continue;
+        this.off[ch].x = this.pose[ch] - at0[ch];
+        this.off[ch].v = this.vel[ch] - (at1[ch] - at0[ch]) / 0.001;
+      }
+      if (nextClip.blinkOnEnter) this.blinker.onEnter(now);
+      if (next === 'speaking') this.visemes.reset(now);
+    }
+    this.speech = null;
+    this.state = next;
+    this.clip = nextClip;
+    this.stateStart = now;
+    if (this.reduced) this.renderStatic();
+  }
+
+  setLook(x?: number, y?: number): void {
+    if (this.disposed) return;
+    this.setLookTargets(x, y, this.clock(), this.reduced);
+    if (this.reduced) this.renderStatic();
+  }
+
+  setReduced(reduced: boolean): void {
+    if (this.disposed || reduced === this.reduced) return;
+    this.reduced = reduced;
+    if (reduced) {
+      this.leave();
+      this.guard = null;
+      this.renderStatic();
+      return;
+    }
+    // Blend from the static pose into the running clip.
+    const now = this.clock();
+    const at = sampleClip(this.clip, mod(now - this.stateStart, this.clip.duration), emptyPose());
+    for (const ch of CHANNELS) {
+      this.off[ch].x = this.pose[ch] - at[ch];
+      this.off[ch].v = 0;
+    }
+    this.last = 0;
+    this.join();
+  }
+
+  setVisible(visible: boolean): void {
+    if (this.disposed || visible === this.visible) return;
+    this.visible = visible;
+    if (visible) {
+      this.last = 0;
+      this.join();
+    } else this.leave();
+  }
+
+  setSize(px: number | undefined): void {
+    const lod = lodForSize(px);
+    if (lod === this.lod) return;
+    this.lod = lod;
+    this.root.setAttribute('data-lod', lod);
+  }
+
+  speak(track?: readonly VisemeKey[]): void {
+    this.speech = track && track.length > 0 ? { track, start: this.clock() } : null;
+  }
+
+  tick(now: number): void {
+    if (this.disposed || this.reduced || !this.visible) return;
+    if (this.last === 0) this.last = now - 16;
+    const dtMs = now - this.last;
+    if (this.lod === 'S' && dtMs < 30) return;
+    this.last = now;
+    this.evaluate(now, clamp(dtMs, 0, 50) / 1000, false);
+  }
+
+  dispose(): void {
+    this.leave();
+    this.disposed = true;
+  }
+
+  // ---------- internals ----------
+
+  private join(): void {
+    if (!this.schedule || this.scheduled || this.reduced || !this.visible || this.disposed) return;
+    this.scheduled = true;
+    rigScheduler.add(this);
+  }
+
+  private leave(): void {
+    if (!this.scheduled) return;
+    this.scheduled = false;
+    rigScheduler.remove(this);
+  }
+
+  private node(name: string): Bound | null {
+    if (!this.nodes.has(name)) {
+      const el = this.root.querySelector(`[data-rig="${name}"]`);
+      this.nodes.set(name, el ? { el, attrs: new Map() } : null);
+    }
+    return this.nodes.get(name) ?? null;
+  }
+
+  private setAttr(name: string, attr: string, value: string | null): void {
+    const n = this.node(name);
+    if (!n || n.attrs.get(attr) === value) return;
+    n.attrs.set(attr, value);
+    if (value === null) n.el.removeAttribute(attr);
+    else n.el.setAttribute(attr, value);
+    this.stats.writes += 1;
+  }
+
+  private write(name: string, m: Mat): void {
+    this.setAttr(name, 'transform', matStr(m));
+  }
+
+  private setLookTargets(x: number | undefined, y: number | undefined, now: number, instant: boolean): void {
+    this.look = { x: normLook(x), y: normLook(y) };
+    if (instant) {
+      this.headTarget = { ...this.look };
+      this.headPending = null;
+    } else {
+      this.headPending = { ...this.look, at: now + 60 };
+    }
+  }
+
+  private renderStatic(): void {
+    this.evaluate(this.clock(), 0, true);
+  }
+
+  private evaluate(now: number, dt: number, still: boolean): void {
+    const clip = this.clip;
+    const raw = sampleClip(clip, still ? clip.staticAt : mod(now - this.stateStart, clip.duration), this.raw);
+
+    if (!still && this.guard) {
+      const happy = CLIPS.happy;
+      const air = happy.airborne!;
+      const elapsed = now - this.guard.start;
+      const airLeft = Math.max(0, air.land - this.guard.t0);
+      const rate = Math.max(1, airLeft / AIR_COMPRESS_MS);
+      const airWall = airLeft / rate;
+      const ht = elapsed < airWall ? this.guard.t0 + elapsed * rate : Math.max(air.land, this.guard.t0) + (elapsed - airWall);
+      if (ht >= air.settle) {
+        for (const ch of AIRBORNE) {
+          this.off[ch].x = this.pose[ch] - raw[ch];
+          this.off[ch].v = this.vel[ch];
+        }
+        this.guard = null;
+      } else {
+        for (const ch of AIRBORNE) {
+          const track = happy.tracks[ch];
+          raw[ch] = track ? sampleTrack(track, ht) : rest(ch);
+        }
+      }
+    }
+
+    for (const ch of CHANNELS) {
+      const o = this.off[ch];
+      if (still) {
+        o.x = 0;
+        o.v = 0;
+      } else if (o.x !== 0 || o.v !== 0) {
+        decayCritical(o, HALF_LIFE[ch], dt);
+        if (Math.abs(o.x) < 1e-4 && Math.abs(o.v) < 1e-3) o.x = o.v = 0;
+      }
+      const p = raw[ch] + o.x;
+      if (dt > 0) this.vel[ch] = (p - this.pose[ch]) / dt;
+      else if (still) this.vel[ch] = 0;
+      this.pose[ch] = p;
+    }
+
+    // Additive one-shots (idle fidgets, speech accents) and discrete face state.
+    const add: Partial<Record<Channel, number>> = {};
+    let mouth: MouthShape = clip.mouth === 'visemes' ? 'Idle_Smile' : clip.mouth;
+    if (!still) {
+      if (clip.fidgets) this.fidgets.update(now, this.shots);
+      if (clip.mouth === 'visemes') {
+        const external = this.speech ? trackViseme(this.speech.track, now - this.speech.start) : null;
+        if (this.speech && external === null) this.speech = null;
+        if (external) mouth = VISEME_SHAPE[external];
+        else if (!this.speech) {
+          const g = this.visemes.at(now);
+          mouth = VISEME_SHAPE[g.v];
+          if (g.accent) this.shots.play(ACCENT, now);
+        }
+      } else if (clip.mouthDelay && now - this.stateStart < clip.mouthDelay) {
+        mouth = 'Idle_Smile';
+      }
+      this.shots.addInto(add, now);
+    } else {
+      this.shots.clear();
+    }
+    const c = (ch: Channel) => this.pose[ch] + (add[ch] ?? 0);
+
+    // Look: pupils lead (35 ms), head and parallax follow 60 ms later (140 ms).
+    if (this.headPending && (still || now >= this.headPending.at)) {
+      this.headTarget = { x: this.headPending.x, y: this.headPending.y };
+      this.headPending = null;
+    }
+    const gazeGoalX = this.look.x * 4.5 * this.scl;
+    const gazeGoalY = this.look.y * (this.look.y < 0 ? 3.5 : 3);
+    if (still) {
+      this.gazeLook.x = { x: gazeGoalX, v: 0 };
+      this.gazeLook.y = { x: gazeGoalY, v: 0 };
+      this.headLook.x = { x: this.headTarget.x, v: 0 };
+      this.headLook.y = { x: this.headTarget.y, v: 0 };
+    } else {
+      followCritical(this.gazeLook.x, gazeGoalX, 0.035, dt);
+      followCritical(this.gazeLook.y, gazeGoalY, 0.035, dt);
+      followCritical(this.headLook.x, this.headTarget.x, 0.14, dt);
+      followCritical(this.headLook.y, this.headTarget.y, 0.14, dt);
+    }
+
+    const { p: pAmp, qUp, qDown } = this.rig.parallax;
+    const u = clamp(0.8 * this.headLook.x.x + c('yaw'), -1, 1);
+    const v = clamp(0.8 * this.headLook.y.x + c('pitch'), -1, 1);
+    const px = pAmp * u;
+    const py = (v < 0 ? qUp : qDown) * v;
+    const subLayers = this.lod !== 'S';
+    const sx = subLayers ? px : 0;
+    const sy = subLayers ? py : 0;
+
+    // Head and its follow-through.
+    const headTx = c('head.tx') + 0.6 * px;
+    const headTy = c('head.ty') + 0.6 * py;
+    const headRot = c('head.rot') + 3 * u;
+    const hb = this.hairFollow;
+    const hairIn = { tx: 0.25 * px + (add['head.tx'] ?? 0), ty: 0.3 * py + (add['head.ty'] ?? 0), rot: 3 * u + (add['head.rot'] ?? 0) };
+    if (still) {
+      hb.tx = { x: hairIn.tx, v: 0 };
+      hb.ty = { x: hairIn.ty, v: 0 };
+      hb.rot = { x: hairIn.rot, v: 0 };
+      this.frontFollow.x = headRot;
+      this.frontFollow.v = 0;
+    } else {
+      followSpring(hb.tx, hairIn.tx, 2.4, 0.45, dt);
+      followSpring(hb.ty, hairIn.ty, 2.4, 0.45, dt);
+      followSpring(hb.rot, hairIn.rot, 2.4, 0.45, dt);
+      if (this.stats.updates === 0) this.frontFollow.x = headRot;
+      followSpring(this.frontFollow, headRot, 4, 0.6, dt);
+    }
+    const frontDrag = subLayers && !still ? softClamp(0.25 * (this.frontFollow.x - headRot), 3) : 0;
+
+    // ---------- body ----------
+    const J = this.rig.joints;
+    const ground = J.ground ?? [256, 480];
+    const B = chain(translate(0, c('body.ty')), scaleAt(c('body.sx'), c('body.sy'), ground[0], ground[1]));
+    const Binv = invert(B);
+    this.write('Body', B);
+    this.write('Ground_Shadow', scaleAt(c('shadow.sx'), 1, ground[0], ground[1]));
+    const opacity = clamp(c('shadow.opacity'), 0, 1);
+    this.setAttr('Ground_Shadow', 'opacity', opacity >= 0.999 ? null : String(Math.round(opacity * 1000) / 1000));
+
+    const upperP = J.upper ?? J.torso ?? ground;
+    const U = chain(translate(c('upper.tx'), c('upper.ty')), rotateAt(c('upper.rot'), upperP[0], upperP[1]));
+    const torsoSy = c('torso.sy');
+    const Uup = chain(U, translate(0, -(torsoSy - 1) * this.torsoH));
+    this.write('Pelvis', U);
+    this.write('Torso', J.torso ? chain(U, scaleAt(1, torsoSy, J.torso[0], J.torso[1])) : U);
+    this.write('Neck', Uup);
+
+    const bodySx = Math.max(0.5, c('body.sx'));
+    const bodySy = Math.max(0.5, c('body.sy'));
+    for (const side of ['L', 'R'] as const) {
+      // Legs: solve length + angle from the moved hip to the planted foot; spread only while airborne.
+      const hip = J[`hip${side}`];
+      if (hip && this.rig.footPlantY !== undefined) {
+        const plantY = this.rig.footPlantY;
+        const L = plantY - hip[1];
+        // Foot target in Body space with the body squash undone, so soles never slide on the floor.
+        const footX = ground[0] + (hip[0] - ground[0]) / bodySx;
+        const footY = ground[1] + (plantY - ground[1]) / bodySy;
+        const [hx, hy] = apply(U, hip[0], hip[1]);
+        const rot = (Math.atan2(hx - footX, footY - hy) * 180) / Math.PI + c(`spread${side}`);
+        const sy2 = Math.hypot(footX - hx, footY - hy) / L;
+        const leg = chain(translate(hx - hip[0], hy - hip[1]), rotateAt(rot, hip[0], hip[1]), scaleAt(1, sy2, hip[0], hip[1]));
+        this.write(`Leg_${side}`, leg);
+        // Shoes live in world space: rigid (no body squash), hung on the leg's foot, toes about the heel.
+        const [fx, fy] = apply(B, ...apply(leg, hip[0], plantY));
+        const heel = J[`heel${side}`];
+        const shoeRot = c(`shoe${side}.rot`);
+        this.write(
+          `Shoe_${side}`,
+          chain(Binv, translate(fx - hip[0], fy - plantY), heel ? rotateAt(shoeRot, heel[0], heel[1]) : translate(0, 0))
+        );
+      }
+
+      // Arms: shoulder → elbow → wrist, hand drags behind fast arm swings.
+      const shoulder = J[`shoulder${side}`];
+      if (shoulder) {
+        const armRot = c(`arm${side}.rot`);
+        this.write(`Arm_${side}`, chain(Uup, rotateAt(armRot, shoulder[0], shoulder[1])));
+        const elbow = J[`elbow${side}`];
+        if (elbow) {
+          const elbowRot = c(`elbow${side}.rot`);
+          const fore = rotateAt(elbowRot, elbow[0], elbow[1]);
+          this.write(`Forearm_${side}`, fore);
+          const wf = this.wristFollow[side];
+          const swing = armRot + elbowRot;
+          if (still || !this.wristPrimed) {
+            wf.x = swing;
+            wf.v = 0;
+          } else followSpring(wf, swing, 3.5, 0.5, dt);
+          const drag = this.lod === 'L' && !still ? softClamp(0.5 * (wf.x - swing), 20) : 0;
+          const wrist = J[`wrist${side}`];
+          this.write(
+            `Hand_Mitten_${side}`,
+            wrist ? chain(fore, rotateAt(c(`wrist${side}.rot`) + drag, wrist[0], wrist[1])) : fore
+          );
+        }
+      }
+    }
+    this.wristPrimed = true;
+
+    const head = J.head;
+    const headM = head
+      ? chain(Uup, translate(headTx, headTy), rotateAt(headRot, head[0], head[1]))
+      : chain(Uup, translate(headTx, headTy));
+    this.write('Head_Group', headM);
+    const hairM = chain(Uup, translate(c('hairBack.tx') + hb.tx.x, c('hairBack.ty') + hb.ty.x));
+    this.write('Hair_Back', head ? chain(hairM, rotateAt(c('hairBack.rot') + hb.rot.x, head[0], head[1])) : hairM);
+
+    // ---------- face (children of Head_Group) ----------
+    const absU = Math.abs(u);
+    const near = 1 + 0.03 * absU;
+    const far = 1 - 0.04 * absU;
+    const P = this.pivots;
+    for (const side of ['L', 'R'] as const) {
+      const isFar = (side === 'L' && u < 0) || (side === 'R' && u > 0);
+      const eyeP = P[`eye${side}`];
+      const eyeScale = subLayers ? (u === 0 ? 1 : isFar ? far : near) : 1;
+      const eyeT = translate(sx * PARALLAX.eye[0], sy * PARALLAX.eye[1]);
+      this.write(
+        this.node(`Eye_${side}_Solo`) ? `Eye_${side}_Solo` : `Eye_${side}`,
+        eyeP ? chain(eyeT, scaleAt(eyeScale, 1, eyeP[0], eyeP[1])) : eyeT
+      );
+
+      const browP = P[`brow${side}`];
+      let browRot = c(`brow${side}.rot`);
+      if ((side === 'L' && browRot < 0) || (side === 'R' && browRot > 0)) browRot *= this.browDown;
+      const browT = translate(sx * PARALLAX.brow[0], sy * PARALLAX.brow[1] + c(`brow${side}.ty`));
+      this.write(`Eyebrow_${side}`, browP ? chain(browT, rotateAt(browRot, browP[0], browP[1])) : browT);
+
+      const blushP = P[`blush${side}`];
+      const blushT = translate(sx * PARALLAX.blush[0], sy * PARALLAX.blush[1]);
+      this.write(
+        `Blush_${side}`,
+        blushP && isFar && subLayers ? chain(blushT, scaleAt(1 - 0.1 * absU, 1, blushP[0], blushP[1])) : blushT
+      );
+
+      this.write(`Ear_${side}`, translate(sx * (isFar ? -0.25 : -0.15), sy * -0.35));
+    }
+    this.write('Nose', translate(sx * PARALLAX.nose[0], sy * PARALLAX.nose[1]));
+    this.write('Mole_L', translate(sx * PARALLAX.mole[0], sy * PARALLAX.mole[1]));
+    this.write('Chin_Goatee', translate(sx * PARALLAX.goatee[0], sy * PARALLAX.goatee[1]));
+    this.write('Glasses', translate(sx * PARALLAX.glasses[0], sy * PARALLAX.glasses[1]));
+    this.write(
+      'Hair_Front',
+      head
+        ? chain(translate(sx * PARALLAX.hairFront[0], sy * PARALLAX.hairFront[1]), rotateAt(frontDrag, head[0], head[1]))
+        : translate(sx * PARALLAX.hairFront[0], sy * PARALLAX.hairFront[1])
+    );
+
+    // Eyes: Solo swap, pupils, lids.
+    const eyes: EyeShape = clip.eyes;
+    if (eyes !== this.eyes) {
+      const happyOk = Boolean(this.node('Eye_L_Happy') && this.node('Eye_R_Happy'));
+      const showHappy = eyes === 'Happy_Arc' && happyOk;
+      for (const side of ['L', 'R'] as const) {
+        this.setAttr(`Eye_${side}`, 'display', showHappy ? 'none' : null);
+        this.setAttr(`Eye_${side}_Happy`, 'display', showHappy ? null : 'none');
+      }
+      this.eyes = eyes;
+    }
+    // Fixational micro-saccades (< 1 unit) only at LOD L; bigger idle darts at every size.
+    const sac = clip.saccade && (this.lod === 'L' || clip.saccade.rx >= 1) && eyes === 'Open' ? clip.saccade : null;
+    if (!still) this.saccades.update(now, sac);
+    const sacX = still ? 0 : this.saccades.x * this.scl;
+    const sacY = still ? 0 : this.saccades.y;
+    const gx = clamp(c('gaze.x') * this.scl + sacX + this.gazeLook.x.x, -this.pupilMax[0], this.pupilMax[0]);
+    const gy = clamp(c('gaze.y') + sacY + this.gazeLook.y.x, -this.pupilMax[1], this.pupilMax[1]);
+    const blink = !still && eyes === 'Open' ? this.blinker.value(now) : 0;
+    const lidBase = clamp(c('lid'), 0, 1);
+    const lidV = clamp(lidBase + blink * (1 - lidBase), 0, 1);
+    for (const side of ['L', 'R'] as const) {
+      this.write(`Pupil_${side}_Look`, translate(gx, gy));
+      const drop = translate(0, lidV * this.lidTravel[side]);
+      this.write(`Lid_${side}`, drop);
+      this.write(`Eyelid_${side}`, drop);
+    }
+
+    // Mouth: Solo swap with a 50 ms pop (§9.2).
+    const target = this.node(mouth === 'Idle_Smile' ? 'Mouth' : `Mouth_${mouth}`) ? mouth : 'Idle_Smile';
+    if (target !== this.mouth) {
+      this.setAttr(this.mouth === 'Idle_Smile' ? 'Mouth' : `Mouth_${this.mouth}`, 'display', 'none');
+      this.setAttr(target === 'Idle_Smile' ? 'Mouth' : `Mouth_${target}`, 'display', null);
+      if (this.stats.updates > 0 && !still) this.popStart = now;
+      this.mouth = target;
+    }
+    const popY = still ? 1 : 0.88 + 0.12 * EASES[2](clamp((now - this.popStart) / 50, 0, 1));
+    const mouthP = P.mouth;
+    const mouthT = translate(sx * PARALLAX.mouth[0], sy * PARALLAX.mouth[1]);
+    this.write(
+      this.node('Mouth_Solo') ? 'Mouth_Solo' : 'Mouth',
+      mouthP ? chain(mouthT, scaleAt(subLayers ? 1 - 0.03 * absU : 1, popY, mouthP[0], mouthP[1])) : mouthT
+    );
+
+    this.stats.updates += 1;
+  }
+}
+
+/** Binds a driver to normalized rig markup inside `root` (the inline `<svg>`). */
+export function createRigDriver(root: RigRoot, rig: CharacterRig, opts: DriverOptions = {}): RigDriver {
+  return new Driver(root, rig, opts);
+}

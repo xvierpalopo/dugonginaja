@@ -1,6 +1,6 @@
 /**
  * Pure string transforms that turn a deployed FigCraft mascot SVG into rig-ready inline markup.
- * No DOM and no imports, so it runs on server, client and under `node --test`.
+ * No DOM (only pure sibling modules), so it runs on server, client and under `node --test`.
  *
  * - Every `id` becomes `data-rig` (CSS rig hooks never touch global ids).
  * - Ids that are actually referenced (`url(#…)`, `href="#…"`) keep an id, prefixed with
@@ -12,16 +12,30 @@
  * - Each eye gets a skin-coloured lid (`<g data-rig="Lid_*">`, fill read from Face_Base), parked
  *   just above the sclera; blink slides it down. Its clip is the sclera grown 1 unit per side, so
  *   the closed lid also hides the white anti-alias fringe (outside the sclera it is skin on skin).
- *   `--mr-lid` on Eye_* holds the travel (sclera height + 2) and the lash line rides the lid edge.
- * - Layers that carry both a pose and a loop are split: `<g data-rig-pose="X"><g data-rig="X">`.
- *   Pose (individual rotate/translate/scale + transition) lives on the outer group, `transform`
- *   keyframes on the inner one. On a single element Chrome drops the pose at paint time.
+ *   `data-lid` on Eye_* holds the travel (sclera height + 2) and the lash line rides the lid edge.
+ * - v1.2 (MOTION_SPEC_V1_2): Shoe_L/R move out of Leg_L/R (same z-order) so feet can plant while
+ *   legs scale; Mouth and Eye_L/R become Solo groups with hidden variants (faceShapes.ts);
+ *   `data-box` carries measured bounds for face parts; Mole_L/R draw above the eyes (a blinking
+ *   lash passes under, never over the mole); the viewBox gains jump headroom (runtime only, the
+ *   SVG files stay 0 0 512 512). Every step is skipped when its layers are missing.
+ * - The rig engine writes the SVG `transform` attribute on these groups; no CSS transforms.
  */
+
+import { arcLimitFromMark, happyArc, mouthVariants, type MouthLip } from './faceShapes';
 
 export const RIG_SCOPE_TOKEN = '__mscope__';
 
+/**
+ * Extra user units above the artwork (and half of it on each side). The happy jump (32 up plus the
+ * 1.03 takeoff stretch) lifts the hair about 42 units; vanvan peaks at y ≈ -13, 6.9 below this edge
+ * (test/engine.test.ts keeps it ≥ 2 for all four).
+ */
+export const RIG_HEADROOM = 20;
+
 export interface NormalizedRigSvg {
+  /** Render viewBox: source plus RIG_HEADROOM (square stays square, bottom edge unchanged). */
   viewBox: string;
+  sourceViewBox: string;
   inner: string;
 }
 
@@ -86,33 +100,6 @@ function wrapBody(markup: string): string {
   );
 }
 
-/** Must match the pose selectors in MascotRig.module.css. */
-export const POSE_LOOP_LAYERS = [
-  'Hair_Back',
-  'Torso',
-  'Arm_L',
-  'Arm_R',
-  'Forearm_L',
-  'Hand_Mitten_L',
-  'Forearm_R',
-  'Hand_Mitten_R',
-  'Head_Group',
-  'Mouth',
-] as const;
-
-function wrapPose(markup: string, name: string): string {
-  const g = findGroup(markup, name);
-  if (!g) return markup;
-  const end = g.close + '</g>'.length;
-  return (
-    markup.slice(0, g.start) +
-    `<g data-rig-pose="${name}">` +
-    markup.slice(g.start, end) +
-    '</g>' +
-    markup.slice(end)
-  );
-}
-
 interface Box {
   x0: number;
   y0: number;
@@ -144,9 +131,19 @@ function cubicRange(p0: number, p1: number, p2: number, p3: number): [number, nu
   return [lo, hi];
 }
 
+type Affine = [number, number, number, number, number, number];
+
+function parseMatrix(attrs: string): Affine | null {
+  const m = /\stransform="([^"]*)"/.exec(attrs)?.[1];
+  if (!m) return [1, 0, 0, 1, 0, 0];
+  const n = /^matrix\(([^)]*)\)$/.exec(m.trim())?.[1].split(/[\s,]+/).map(Number);
+  return n && n.length === 6 && n.every(Number.isFinite) ? (n as Affine) : null;
+}
+
 /**
- * Bounds of `<path transform="matrix(1 0 0 1 tx ty)" d="…">` shapes using absolute M/L/C/Z only
- * (the FigCraft export format). Anything else returns null so the caller can skip the feature.
+ * Bounds of `<path transform="matrix(a b c d e f)" d="…">` shapes using absolute M/L/C/Q/Z only (the
+ * FigCraft export format; Q is raised to a cubic). Control points are mapped first, so rotated paths stay exact. Anything
+ * else returns null so the caller can skip the feature.
  */
 function shapesBox(shapes: string): Box | null {
   const box: Box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
@@ -154,28 +151,24 @@ function shapesBox(shapes: string): Box | null {
   if (paths.length === 0) return null;
   for (const [, attrs] of paths) {
     const d = /\sd="([^"]*)"/.exec(attrs)?.[1];
-    if (!d || /[^MLCZ0-9eE.,\s-]/.test(d)) return null;
-    const m = /\stransform="([^"]*)"/.exec(attrs)?.[1];
-    let tx = 0;
-    let ty = 0;
-    if (m) {
-      const n = /^matrix\(([^)]*)\)$/.exec(m.trim())?.[1].split(/[\s,]+/).map(Number);
-      if (!n || n.length !== 6 || n[0] !== 1 || n[1] !== 0 || n[2] !== 0 || n[3] !== 1) return null;
-      tx = n[4];
-      ty = n[5];
-    }
-    const tokens = d.match(/[MLCZ]|-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?/gi) ?? [];
+    if (!d || /[^MLCQZ0-9eE.,\s-]/.test(d)) return null;
+    const mt = parseMatrix(attrs);
+    if (!mt) return null;
+    const [a, b, c, dd, e, f] = mt;
+    const X = (x: number, y: number) => a * x + c * y + e;
+    const Y = (x: number, y: number) => b * x + dd * y + f;
+    const tokens = d.match(/[MLCQZ]|-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?/gi) ?? [];
     let cmd = '';
     let x = 0;
     let y = 0;
     const add = (px: number, py: number) => {
-      box.x0 = Math.min(box.x0, px + tx);
-      box.x1 = Math.max(box.x1, px + tx);
-      box.y0 = Math.min(box.y0, py + ty);
-      box.y1 = Math.max(box.y1, py + ty);
+      box.x0 = Math.min(box.x0, px);
+      box.x1 = Math.max(box.x1, px);
+      box.y0 = Math.min(box.y0, py);
+      box.y1 = Math.max(box.y1, py);
     };
     for (let i = 0; i < tokens.length; ) {
-      if (/^[MLCZ]$/i.test(tokens[i])) {
+      if (/^[MLCQZ]$/i.test(tokens[i])) {
         cmd = tokens[i].toUpperCase();
         i += 1;
         if (cmd === 'Z') continue;
@@ -184,16 +177,33 @@ function shapesBox(shapes: string): Box | null {
       if (cmd === 'M' || cmd === 'L') {
         x = num(0);
         y = num(1);
-        add(x, y);
+        add(X(x, y), Y(x, y));
         i += 2;
-      } else if (cmd === 'C') {
-        const [xa, xb] = cubicRange(x, num(0), num(2), num(4));
-        const [ya, yb] = cubicRange(y, num(1), num(3), num(5));
+      } else if (cmd === 'C' || cmd === 'Q') {
+        const q = cmd === 'Q';
+        const [ex, ey] = q ? [num(2), num(3)] : [num(4), num(5)];
+        const pts = q
+          ? [
+              [x, y],
+              [x + (2 / 3) * (num(0) - x), y + (2 / 3) * (num(1) - y)],
+              [ex + (2 / 3) * (num(0) - ex), ey + (2 / 3) * (num(1) - ey)],
+              [ex, ey],
+            ]
+          : [
+              [x, y],
+              [num(0), num(1)],
+              [num(2), num(3)],
+              [ex, ey],
+            ];
+        const px = pts.map(([u, v]) => X(u, v));
+        const py = pts.map(([u, v]) => Y(u, v));
+        const [xa, xb] = cubicRange(px[0], px[1], px[2], px[3]);
+        const [ya, yb] = cubicRange(py[0], py[1], py[2], py[3]);
         add(xa, ya);
         add(xb, yb);
-        x = num(4);
-        y = num(5);
-        i += 6;
+        x = ex;
+        y = ey;
+        i += q ? 4 : 6;
       } else {
         return null;
       }
@@ -236,7 +246,7 @@ function addLid(markup: string, side: 'L' | 'R', clipId: string, box: Box, skin:
   const at = lash && lash.start > eye.start && lash.close < eye.close ? lash.start : eye.close;
   const openTag = markup
     .slice(eye.start, eye.openEnd)
-    .replace(/>$/, ` style="--mr-lid:${travel}px">`);
+    .replace(/>$/, ` data-lid="${travel}">`);
   return (
     markup.slice(0, eye.start) +
     openTag +
@@ -278,6 +288,167 @@ function clipPupil(markup: string, side: 'L' | 'R', defs: string[], skin: string
   return addLid(out, side, lidClipId, box, skin);
 }
 
+/** Measured bounds the engine reads for face pivots, pupil range and breathing lift. */
+const BOX_LAYERS = [
+  'Face_Base',
+  'Torso',
+  'Sclera_L',
+  'Sclera_R',
+  'Pupil_L',
+  'Pupil_R',
+  'Eyebrow_L',
+  'Eyebrow_R',
+  'Blush_L',
+  'Blush_R',
+  'Nose',
+  'Mole_L',
+  'Chin_Goatee',
+  'Glasses',
+] as const;
+
+function groupBox(markup: string, name: string): Box | null {
+  const g = findGroup(markup, name);
+  return g ? shapesBox(markup.slice(g.openEnd, g.close)) : null;
+}
+
+function annotateBoxes(markup: string): string {
+  let out = markup;
+  for (const name of BOX_LAYERS) {
+    const g = findGroup(out, name);
+    const box = g && shapesBox(out.slice(g.openEnd, g.close));
+    if (!g || !box) continue;
+    const tag = out
+      .slice(g.start, g.openEnd)
+      .replace(/>$/, ` data-box="${round(box.x0)} ${round(box.y0)} ${round(box.x1)} ${round(box.y1)}">`);
+    out = out.slice(0, g.start) + tag + out.slice(g.openEnd);
+  }
+  return out;
+}
+
+/** Shoe_X is the last child of Leg_X in the export: re-parent it right after the leg (same paint order). */
+function liftShoe(markup: string, side: 'L' | 'R'): string {
+  const leg = findGroup(markup, `Leg_${side}`);
+  const shoe = findGroup(markup, `Shoe_${side}`);
+  if (!leg || !shoe || shoe.start < leg.openEnd || shoe.close > leg.close) return markup;
+  const shoeEnd = shoe.close + '</g>'.length;
+  if (markup.slice(shoeEnd, leg.close).trim() !== '') return markup;
+  const legEnd = leg.close + '</g>'.length;
+  return (
+    markup.slice(0, shoe.start) +
+    markup.slice(shoeEnd, legEnd) +
+    markup.slice(shoe.start, shoeEnd) +
+    markup.slice(legEnd)
+  );
+}
+
+/**
+ * Skin marks (Mole_L/R) move from Details to just above the eye Solo groups: a blinking lash sweeps
+ * down past the outer eye corner where the mole sits, and must pass under it, never over it.
+ * Only when Details is a plain group (no transform, clip or opacity to lose).
+ */
+function liftMarks(markup: string): string {
+  let out = markup;
+  for (const name of ['Mole_L', 'Mole_R']) {
+    const details = findGroup(out, 'Details');
+    const mark = findGroup(out, name);
+    const eyes = ['Eye_L_Solo', 'Eye_R_Solo'].map((n) => findGroup(out, n)).filter((g) => g !== null);
+    if (!details || !mark || eyes.length === 0) continue;
+    if (out.slice(details.start, details.openEnd) !== '<g data-rig="Details">') continue;
+    if (mark.start < details.openEnd || mark.close > details.close) continue;
+    const last = eyes.reduce((a, b) => (a.close > b.close ? a : b));
+    if (last.start > details.close) {
+      const markEnd = mark.close + '</g>'.length;
+      const eyeEnd = last.close + '</g>'.length;
+      out = out.slice(0, mark.start) + out.slice(markEnd, eyeEnd) + out.slice(mark.start, markEnd) + out.slice(eyeEnd);
+    }
+  }
+  return out;
+}
+
+/** Lip line of the single stroked Mouth path (chord between its first and last point). */
+function mouthLip(markup: string): MouthLip | null {
+  const g = findGroup(markup, 'Mouth');
+  if (!g) return null;
+  const paths = [...markup.slice(g.openEnd, g.close).matchAll(/<path\b([^>]*)>/g)];
+  if (paths.length !== 1) return null;
+  const attrs = paths[0][1];
+  const d = /\sd="([^"]*)"/.exec(attrs)?.[1];
+  const stroke = /\sstroke="(#[0-9A-Fa-f]{3,8})"/.exec(attrs)?.[1];
+  const width = Number(/\sstroke-width="([\d.]+)"/.exec(attrs)?.[1]);
+  const mt = parseMatrix(attrs);
+  if (!d || !stroke || !(width > 0) || !mt || /[^MLCZ0-9eE.,\s-]/.test(d)) return null;
+  const n = (d.match(/-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?/gi) ?? []).map(Number);
+  if (n.length < 4) return null;
+  const [a, b, c, dd, e, f] = mt;
+  const map = (x: number, y: number) => [a * x + c * y + e, b * x + dd * y + f];
+  let [x0, y0] = map(n[0], n[1]);
+  let [x1, y1] = map(n[n.length - 2], n[n.length - 1]);
+  if (x1 < x0) [x0, y0, x1, y1] = [x1, y1, x0, y0];
+  const chord = Math.hypot(x1 - x0, y1 - y0);
+  if (!(chord > 1)) return null;
+  return {
+    ax: (x0 + x1) / 2,
+    ay: (y0 + y1) / 2,
+    tilt: (Math.atan2(y1 - y0, x1 - x0) * 180) / Math.PI,
+    chord,
+    stroke,
+    width,
+  };
+}
+
+/** Mouth → `<g data-rig="Mouth_Solo">` holding the original (Idle_Smile) plus hidden variants. */
+function injectMouthSolo(markup: string, defs: string[]): string {
+  const lip = mouthLip(markup);
+  const g = findGroup(markup, 'Mouth');
+  if (!lip || !g) return markup;
+  const variants = mouthVariants(lip, T);
+  defs.push(...variants.defs);
+  const end = g.close + '</g>'.length;
+  return (
+    markup.slice(0, g.start) +
+    `<g data-rig="Mouth_Solo" data-pivot="${round(lip.ax)} ${round(lip.ay)}">` +
+    markup.slice(g.start, end) +
+    variants.groups +
+    '</g>' +
+    markup.slice(end)
+  );
+}
+
+/** Eye_X → `<g data-rig="Eye_X_Solo">` holding the open eye plus a hidden happy arc. */
+function injectEyeSolo(markup: string, side: 'L' | 'R'): string {
+  const eye = findGroup(markup, `Eye_${side}`);
+  const sclera = groupBox(markup, `Sclera_${side}`);
+  if (!eye || !sclera) return markup;
+  const lash = findGroup(markup, `Eyelid_${side}`);
+  const ink =
+    (lash && /\sfill="(#[0-9A-Fa-f]{3,8})"/.exec(markup.slice(lash.openEnd, lash.close))?.[1]) || '#3B241C';
+  let limit = Infinity;
+  for (const mark of ['Mole_L', 'Mole_R']) {
+    const box = groupBox(markup, mark);
+    if (box) limit = Math.min(limit, arcLimitFromMark(sclera, box));
+  }
+  const arc = happyArc(side, sclera, ink, limit);
+  const end = eye.close + '</g>'.length;
+  const cx = round((sclera.x0 + sclera.x1) / 2);
+  const cy = round((sclera.y0 + sclera.y1) / 2);
+  return (
+    markup.slice(0, eye.start) +
+    `<g data-rig="Eye_${side}_Solo" data-pivot="${cx} ${cy}">` +
+    markup.slice(eye.start, end) +
+    arc.group +
+    '</g>' +
+    markup.slice(end)
+  );
+}
+
+function withHeadroom(viewBox: string): string {
+  const n = viewBox.trim().split(/[\s,]+/).map(Number);
+  if (n.length !== 4 || !n.every(Number.isFinite) || n[2] <= 0 || n[3] <= 0) return viewBox;
+  const [x, y, w, h] = n;
+  const pad = (RIG_HEADROOM * h) / 512;
+  return `${round(x - pad / 2)} ${round(y - pad)} ${round(w + pad)} ${round(h + pad)}`;
+}
+
 export function normalizeRigSvg(source: string): NormalizedRigSvg | null {
   const root = /<svg\b([^>]*)>([\s\S]*)<\/svg>\s*$/i.exec(source.trim());
   if (!root) return null;
@@ -304,15 +475,18 @@ export function normalizeRigSvg(source: string): NormalizedRigSvg | null {
       referenced.has(id) ? `${attr}${q}#${T}${id}${q}` : m
     );
 
-  inner = wrapBody(inner);
+  inner = annotateBoxes(wrapBody(inner));
+  inner = liftShoe(liftShoe(inner, 'L'), 'R');
   const defs: string[] = [];
   const skin = faceFill(inner);
   inner = clipPupil(inner, 'L', defs, skin);
   inner = clipPupil(inner, 'R', defs, skin);
-  for (const name of POSE_LOOP_LAYERS) inner = wrapPose(inner, name);
+  inner = injectEyeSolo(injectEyeSolo(inner, 'L'), 'R');
+  inner = liftMarks(inner);
+  inner = injectMouthSolo(inner, defs);
   if (defs.length > 0) inner = `<defs>${defs.join('')}</defs>${inner}`;
 
-  return { viewBox, inner };
+  return { viewBox: withHeadroom(viewBox), sourceViewBox: viewBox, inner };
 }
 
 /** Swaps the scope token for a per-instance prefix (from toScopePrefix(useId())). */

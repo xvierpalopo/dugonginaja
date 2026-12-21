@@ -1,10 +1,12 @@
 'use client';
 
-import { useEffect, useId, useMemo, useRef, type CSSProperties } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef } from 'react';
 import type { MascotExpression, MascotId } from '../types';
+import { createRigDriver } from './engine/driver';
+import type { RigDriver } from './engine/types';
 import styles from './MascotRig.module.css';
 import { scopeRigMarkup, toScopePrefix, type NormalizedRigSvg } from './normalizeSvg';
-import { pivotVars } from './pivots';
+import { RIG_PROFILES } from './pivots';
 
 interface RigSvgProps {
   character: MascotId;
@@ -12,19 +14,15 @@ interface RigSvgProps {
   state: MascotExpression;
   label: string;
   reduced: boolean;
-  /** Hidden behind a loaded Rive canvas: pause loops and drop from the a11y tree. */
+  /** Hidden behind a loaded Rive canvas: stop the driver and drop from the a11y tree. */
   suspended: boolean;
+  /** Initial size in px for the level of detail (< 96 px ticks at 30 Hz); the rendered width wins. */
+  size?: number;
   lookX?: number;
   lookY?: number;
 }
 
-/** -1..1 from the 0–100 Rive input range (50 = centre). */
-function normalizedLook(value: number | undefined): number {
-  if (value === undefined || !Number.isFinite(value)) return 0;
-  return (Math.max(0, Math.min(100, value)) - 50) / 50;
-}
-
-/** FNV-1a, so every instance gets its own deterministic blink/loop phase. */
+/** FNV-1a, so every instance gets its own deterministic blink/saccade/fidget sequence. */
 function hash(input: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < input.length; i += 1) {
@@ -34,8 +32,11 @@ function hash(input: string): number {
   return h >>> 0;
 }
 
+const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+
 /**
- * Inline, per-instance scoped SVG with articulated CSS rig (see MascotRig.module.css).
+ * Inline, per-instance scoped SVG animated by the v1.2 rig engine (src/rig/engine): one shared
+ * rAF writes `transform="matrix(…)"` attributes directly, so React never re-renders per frame.
  * Rendered client-side only (after useRigSvg resolves), so useId-based scoping never hydrates.
  */
 export function RigSvg({
@@ -45,43 +46,70 @@ export function RigSvg({
   label,
   reduced,
   suspended,
+  size,
   lookX,
   lookY,
 }: RigSvgProps) {
   const reactId = useId();
   const ref = useRef<SVGSVGElement>(null);
+  const driver = useRef<RigDriver | null>(null);
+  // The memoized object keeps React from resetting innerHTML (and the driver's writes) on re-render.
   const html = useMemo(
     () => ({ __html: scopeRigMarkup(svg.inner, toScopePrefix(reactId)) }),
     [svg.inner, reactId]
   );
+  const initial = useRef({ state, reduced, size, lookX, lookY });
+  initial.current = { state, reduced, size, lookX, lookY };
 
-  const timing = useMemo(() => {
-    const h = hash(`${character}${reactId}`);
-    return {
-      '--mr-phase': `${-((h % 997) / 997) * 1.6}s`,
-      '--mr-blink-delay': `${-(((h >>> 10) % 991) / 991) * 4}s`,
-      '--mr-blink-dur': `${3.5 + ((h >>> 20) % 1000) / 1000}s`,
-    } as CSSProperties;
-  }, [character, reactId]);
+  // Bind before paint so the first frame already shows the state's pose.
+  useIsoLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const props = initial.current;
+    const d = createRigDriver(el, RIG_PROFILES[character], {
+      ...props,
+      seed: hash(`${character}${reactId}`),
+    });
+    driver.current = d;
+    return () => {
+      d.dispose();
+      driver.current = null;
+    };
+  }, [html, character, reactId]);
 
-  const style = {
-    ...pivotVars(character),
-    ...timing,
-    '--mr-nx': normalizedLook(lookX),
-    '--mr-ny': normalizedLook(lookY),
-  } as CSSProperties;
+  useIsoLayoutEffect(() => driver.current?.setState(state), [state]);
+  useIsoLayoutEffect(() => driver.current?.setReduced(reduced), [reduced]);
+  useEffect(() => driver.current?.setLook(lookX, lookY), [lookX, lookY]);
+  useEffect(() => driver.current?.setSize(size), [size]);
 
-  // Pause loops while off-screen (long learning paths render many mascots).
+  // LOD follows the rendered width: app CSS may scale the box away from the size prop.
   useEffect(() => {
     const el = ref.current;
-    if (!el || typeof IntersectionObserver === 'undefined') return;
-    const io = new IntersectionObserver(([entry]) => {
-      if (entry?.isIntersecting) el.removeAttribute('data-offscreen');
-      else el.setAttribute('data-offscreen', '');
+    const d = driver.current;
+    if (!el || !d || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(([entry]) => {
+      const width = entry?.contentRect.width ?? 0;
+      if (width > 0) d.setSize(width);
     });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [html, character, reactId]);
+
+  // Stop ticking off-screen (long learning paths render many mascots) or behind a Rive canvas.
+  useEffect(() => {
+    const el = ref.current;
+    const d = driver.current;
+    if (!el || !d) return;
+    if (suspended) {
+      d.setVisible(false);
+      return;
+    }
+    d.setVisible(true);
+    if (typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(([entry]) => d.setVisible(Boolean(entry?.isIntersecting)));
     io.observe(el);
     return () => io.disconnect();
-  }, []);
+  }, [suspended, html, character, reactId]);
 
   return (
     <svg
@@ -92,7 +120,6 @@ export function RigSvg({
       aria-hidden={suspended ? true : undefined}
       focusable="false"
       className={styles.rig}
-      style={style}
       data-character={character}
       data-state={state}
       data-reduced={reduced ? '' : undefined}

@@ -27,6 +27,16 @@
   pointer-events: none;
 }
 
+/*
+ * The inline rig draws in a taller viewBox (jump headroom, RIG_HEADROOM in normalizeSvg.ts), so the
+ * figure renders at 512/532 of the box anchored bottom-centre. The <img> fallback matches it to the
+ * pixel, so swapping img → rig never shifts the mascot.
+ */
+.artworkHeadroom {
+  transform: scale(0.96241);
+  transform-origin: 50% 100%;
+}
+
 .riveLayer {
   position: absolute;
   inset: 0;
