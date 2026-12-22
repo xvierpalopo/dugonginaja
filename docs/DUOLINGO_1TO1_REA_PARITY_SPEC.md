@@ -127,7 +127,7 @@ Yang diambil hanya perannya: garis pejal 2 px dan jarak terang antara latar, gar
 | Teori, contoh balasan, catatan bunyi | Pindah ke Panduan |
 | Tokoh diam saat diketuk | Diganti reaksi empat fase |
 | Satu tokoh diam per unit | Lima tokoh, masing-masing dengan kegiatannya |
-| Super, liga, toko di rel | Tidak dibuat |
+| Super, liga, toko di rel | Tidak dibuat di Fase 7. Liga ditambahkan di Fase 7C, lihat bagian 10 |
 | “Too easy / Too difficult / Report” | Tidak dibuat, tidak ada yang menerimanya |
 
 ## 8. Hasil penerapan
@@ -167,3 +167,63 @@ Yang berbeda dari Duolingo dan alasannya:
 | Jarak antarframe p95, CPU 4× | 16,7 ms di `/learn`, 16,8 ms di pelajaran dan DugonginAja |
 
 Belum diuji di ponsel fisik. Ukuran 390 px diperiksa lewat emulasi Chrome.
+
+## 10. Fase 7C: rel kanan, liga, dan misi
+
+### 10.1 Ukuran Duolingo
+
+Diukur 22 Desember 2026 di `/learn`, `/leaderboard`, dan `/quests`, jendela 1800×1009, tema gelap. Lebar rel tetap 368 px, sama dengan ukuran di 1440 dan 1024 px pada bagian 1. Bagian ini tidak diukur ulang di tema terang atau 390 px.
+
+| Bagian | Ukuran |
+| --- | --- |
+| Kartu | Lebar 368 px, garis 2 px, sudut 16 px, padding 18 px, jarak antarkartu 16 px |
+| Kartu sorotan | Tinggi 233 px: judul 19/700, teks 17/400, tombol selebar kartu 15/700 |
+| Kartu liga | Tinggi 178 px: judul 19/700, tautan 15/700, peringkat 17/700 |
+| Misi | Tinggi 371 px: tiga baris berjarak 103 px, angka 14/700 di tengah bar, peti di ujung bar |
+| Tautan kecil | 13/700 huruf besar, dua baris berjarak 32 px |
+| Halaman liga | Judul 25/700, keterangan 19/400, sisa hari 17/700, baris 64 px, avatar 48 px |
+
+### 10.2 Gerak
+
+| Gerak | Duolingo | Kita |
+| --- | --- | --- |
+| Balon “Mulai” | 1000 ms bolak-balik, `ease-out`, 8 px | Sama (`start-bob`) |
+| Maskot jalur muncul | Memudar 600 ms | Sama (`fade-in`) |
+| Balon muncul | Memudar 400 ms | Pegas, memudar 120 ms |
+| Peti siap dibuka | Tidak terlihat saat pengukuran | Goyang tiap 2000 ms, buka 460 ms |
+| Peringkat naik | Tidak terlihat saat pengukuran | Baris bergeser dengan pegas setelah 800 ms |
+
+### 10.3 Yang dibuat
+
+- Rel empat blok di `components/layout/RightRail.tsx`: sorotan, liga, misi, tautan kecil. Pas di 1440×900 tanpa digulir.
+- Kartu sorotan membuka lagu di DugonginAja. Untuk bahasa yang belum punya lagu, kartunya mengarah ke Latihan.
+- Liga di `lib/league.ts` dan `/leaderboard`: 7 tingkat, 15 peserta, 5 teratas naik, 4 terbawah turun, mulai lagi tiap Senin. XP semua bahasa dijumlahkan.
+- Liga berjalan di perangkat. 14 peserta lain adalah teman latihan otomatis dengan jadwal tetap, dan halamannya mengatakan itu.
+- XP pelajaran: dasar, ditambah akurasi (3 atau 5), jawaban beruntun (2 atau 5), dan streak (sampai 5).
+- Misi: XP harian, skor 90%, lima jawaban benar beruntun. Peti perunggu, perak, dan emas dibuka dengan ketukan.
+- Halaman `/tentang`, `/panduan`, `/privasi`, `/bantuan`.
+- Liga dan misi ikut dalam berkas cadangan.
+
+### 10.4 Aset Google Flow
+
+Tiga perintah, enam gambar, 0 kredit. Tiga lembar dipakai dan dipotong menjadi 20 berkas WebP transparan (264 KB) di `apps/english-app/public/assets/flow/`.
+
+| Lembar | Berkas |
+| --- | --- |
+| Perisai liga | `liga-perunggu`, `-perak`, `-emas`, `-safir`, `-rubi`, `-zamrud`, `-berlian` |
+| Peti | `peti-perunggu`, `-perak`, `-emas`, masing-masing juga `-buka` |
+| Dugong dan ikon | `dugong-karaoke`, `petir`, `target`, `api`, `hati`, `hati-patah`, `piala` |
+
+`hati`, `hati-patah`, dan `piala` sudah tersedia tetapi belum dipakai di layar.
+
+### 10.5 Hasil uji
+
+| Uji | Hasil |
+| --- | --- |
+| Tes | 311 lulus |
+| `npm run typecheck` | Bersih |
+| Build produksi kedua app di salinan terpisah | 0 error |
+| 17 halaman × 3 ukuran × terang, gelap, gerak dikurangi (153 tampilan) | 0 error konsol, 0 respons 4xx/5xx, 0 `.riv`, tidak ada geser samping |
+| Jarak antarframe p95, CPU 4× | 16,7 ms, DugonginAja di 390 px 16,8 ms |
+| Dua pelajaran sampai selesai, tiga tokoh | XP 47 lalu 64, peringkat 7 lalu 6, peti menambah 20 XP |
+| Suara di Chrome, macOS | Lima tokoh memakai suara atau nada berbeda; tombol pelan 0,65 |

@@ -167,6 +167,10 @@
 - Teori unit ada di `components/UnitGuide.tsx`.
 - Maskot: kegiatan dan reaksi ketuk, `packages/mascot/docs/MOTION_SPEC_V1_5.md`.
 - Fase 7B: mulut dan lip-sync, `packages/mascot/docs/MOTION_SPEC_V1_6.md`. Suara di english-app lewat `voiceLips` di `lib/speech.ts`; maskot yang ikut bicara diberi prop `voice`.
+- Fase 7C: rel empat blok, liga, dan misi, bagian 10 di spec paritas. Logika liga di `lib/league.ts`, XP selalu lewat `earn` di `lib/progress.ts`.
+- Fase 7C: lengan maskot, `packages/mascot/docs/MOTION_SPEC_V1_7.md`. Kalimat maskot ada di `packages/mascot/src/dialogue.ts` dan ikut aturan `CHARACTER_VOICE_BIBLE.md`.
+- Fase 7C: suara per tokoh di `lib/character-voice.ts`. `speakText` sekarang meminta tokoh sebagai argumen pertama.
+- Liga belum tersambung ke server. Untuk peringkat antarorang perlu akun dan penyimpanan bersama.
 - Belum: uji di ponsel fisik, pemeriksaan arti kata oleh penutur asli.
 
 ## Verification Status
