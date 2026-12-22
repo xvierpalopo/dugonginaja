@@ -246,8 +246,8 @@ export function formatClock(totalSeconds: number): string {
   return `${mins}:${secs.toString().padStart(2, '0')}`;
 }
 
+/** "+0,3 dtk", "−1,5 dtk" */
 export function formatOffset(offsetSec: number): string {
   const rounded = Math.round(offsetSec * 10) / 10;
-  const sign = rounded >= 0 ? '+' : '';
-  return `${sign}${rounded.toFixed(1)}s`;
+  return `${rounded < 0 ? '−' : '+'}${Math.abs(rounded).toFixed(1).replace('.', ',')} dtk`;
 }

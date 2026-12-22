@@ -36,6 +36,7 @@ export function useSoramimi(
   const [error, setError] = useState<string | null>(null);
   const [variantIndex, setVariantIndex] = useState<number>(0);
   const seqRef = useRef<number>(0);
+  const shownForRef = useRef('');
 
   const linesKey = useMemo(() => lines.join('\n'), [lines]);
   const hasAnyText = useMemo(() => lines.some((l) => l.trim().length > 0), [lines]);
@@ -62,6 +63,11 @@ export function useSoramimi(
       return;
     }
 
+    // Plesetan of the previous song would sit under the new lines until the new one is ready.
+    if (shownForRef.current !== linesKey) {
+      shownForRef.current = linesKey;
+      setLineResults([]);
+    }
     setStatus('loading');
     setError(null);
 

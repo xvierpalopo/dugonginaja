@@ -49,7 +49,7 @@ function trackToQueueItem(track: RecommendedTrack): QueueTrackItem {
 }
 
 export function HomeRecommendations({ onRequestConnect }: HomeRecommendationsProps) {
-  const { historyItems, setSelectedLang } = usePreferences();
+  const { historyItems } = usePreferences();
   const {
     isConnected,
     capability,
@@ -107,9 +107,6 @@ export function HomeRecommendations({ onRequestConnect }: HomeRecommendationsPro
   );
 
   const handleOpenTrack = (track: RecommendedTrack, shelfTracks: RecommendedTrack[]) => {
-    if (track.lang && track.lang !== 'auto') {
-      setSelectedLang(track.lang);
-    }
     const queueItems = shelfTracks.map(trackToQueueItem);
     if (track.youtubeVideoId) {
       void handleSelectYouTubeResult(
@@ -138,7 +135,7 @@ export function HomeRecommendations({ onRequestConnect }: HomeRecommendationsPro
         artworkUrl: track.artworkUrl,
         spotifyUri: track.spotifyUri ?? null,
       },
-      { queueItems, openStage: true }
+      { queueItems, lang: track.lang, openStage: true }
     );
   };
 

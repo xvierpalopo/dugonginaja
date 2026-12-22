@@ -13,10 +13,12 @@ interface MobileSheetProps {
   label: string;
   isLight: boolean;
   sheetRef?: RefObject<HTMLDivElement | null>;
+  /** Lower and with a clear backdrop, so what is being adjusted stays in view above it. */
+  peek?: boolean;
   children: ReactNode;
 }
 
-function useIsPhone(): boolean {
+export function useIsPhone(): boolean {
   const [isPhone, setIsPhone] = useState(false);
   useEffect(() => {
     const query = window.matchMedia('(max-width: 767px)');
@@ -35,6 +37,7 @@ export default function MobileSheet({
   label,
   isLight,
   sheetRef,
+  peek = false,
   children,
 }: MobileSheetProps) {
   const dragControls = useDragControls();
@@ -57,7 +60,7 @@ export default function MobileSheet({
             animate={{ opacity: 1, transition: MODAL_ENTER }}
             exit={{ opacity: 0, pointerEvents: 'none', transition: MODAL_EXIT }}
             onClick={onClose}
-            className="fixed inset-0 z-50 bg-black/60 md:hidden"
+            className={`fixed inset-0 z-50 md:hidden ${peek ? 'bg-black/10' : 'bg-black/60'}`}
             aria-hidden="true"
           />
           <motion.div
@@ -83,7 +86,7 @@ export default function MobileSheet({
               if (info.offset.y > 90 || info.velocity.y > 500) onClose();
             }}
             onClick={(e) => e.stopPropagation()}
-            className={`fixed inset-x-0 bottom-0 z-50 max-h-[82dvh] overflow-y-auto overscroll-contain rounded-t-3xl border-t px-6 pl-[max(1.5rem,env(safe-area-inset-left))] pr-[max(1.5rem,env(safe-area-inset-right))] pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl outline-none md:hidden ${
+            className={`fixed inset-x-0 bottom-0 z-50 overflow-y-auto overscroll-contain rounded-t-3xl border-t px-6 pl-[max(1.5rem,env(safe-area-inset-left))] pr-[max(1.5rem,env(safe-area-inset-right))] pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl outline-none md:hidden ${peek ? 'max-h-[60dvh]' : 'max-h-[82dvh]'} ${
               isLight
                 ? 'border-[var(--border)] bg-[#FFFDF9] text-[#071B2B]'
                 : 'border-white/15 bg-[#0B0D13] text-[#F8FAFC]'

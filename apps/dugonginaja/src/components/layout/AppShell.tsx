@@ -43,7 +43,7 @@ const InteractiveParticleField = dynamic(
  * - `/karaoke/[videoId]`     Stage: bottom player only (the stage draws its own ambient halo)
  * - everything else          full chrome
  *
- * NOTE: never call useKaraokeTime() here or in TopBar. It ticks ~10x/s and would re-render the shell.
+ * NOTE: never call `useKaraokeTime` here or in TopBar. It ticks ~10x/s and would re-render the shell.
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();

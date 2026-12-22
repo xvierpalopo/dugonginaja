@@ -1,0 +1,135 @@
+import assert from 'node:assert/strict';
+import { afterEach, test } from 'node:test';
+import { readSource, sourceFiles } from './helpers.mjs';
+
+const lib = '../apps/dugonginaja/src/lib';
+const layersLib = await import(`${lib}/karaoke-layers.ts`);
+const { findLyrics } = await import(`${lib}/lyrics/find-lyrics.ts`);
+const { formatOffset } = await import(`${lib}/lyrics/lrc-parser.ts`);
+const { practiceHrefFor } = await import(`${lib}/cross-app.ts`);
+
+const { DEFAULT_STAGE_PREFS, lyricBadge, parseStagePrefs, showReading, showSoramimi, toggleLayer } = layersLib;
+const src = (file) => readSource(`apps/dugonginaja/src/${file}`);
+
+// ── Layers and preferences ──────────────────────────────────────────────────────────────────────────
+
+test('layers: every layer can be switched, but the stage never ends up without lyrics', () => {
+  let layers = DEFAULT_STAGE_PREFS.layers;
+  layers = toggleLayer(layers, 'original');
+  assert.deepEqual([layers.original, layers.reading], [false, true]);
+  assert.equal(toggleLayer(layers, 'reading'), layers, 'the last layer with lyrics stays on');
+  layers = toggleLayer(layers, 'soramimi');
+  assert.equal(toggleLayer(layers, 'reading').reading, false);
+  assert.equal(toggleLayer(layers, 'words').words, false);
+});
+
+test('layers: the tabs switch the main layer and leave the others alone', () => {
+  const layers = { original: true, reading: true, soramimi: false, words: false };
+  assert.deepEqual(showSoramimi(layers), { original: true, reading: false, soramimi: true, words: false });
+  assert.deepEqual(showReading(showSoramimi(layers)), layers);
+});
+
+test('stage preferences: damaged or old data falls back instead of breaking the stage', () => {
+  assert.equal(parseStagePrefs(null), null);
+  assert.equal(parseStagePrefs('{oops'), null);
+  assert.equal(parseStagePrefs('null'), null);
+  assert.deepEqual(parseStagePrefs('{}'), DEFAULT_STAGE_PREFS);
+  assert.deepEqual(
+    parseStagePrefs(JSON.stringify({ layers: { original: false, reading: false, soramimi: false }, textScale: 99, background: 'x' })),
+    { ...DEFAULT_STAGE_PREFS, textScale: layersLib.MAX_TEXT_SCALE }
+  );
+  const own = { layers: { original: false, reading: true, soramimi: true, words: false }, textScale: 1.25, background: 'plain' };
+  assert.deepEqual(parseStagePrefs(JSON.stringify(own)), own);
+});
+
+test('badge: says where the lyrics come from and what to do with plain text', () => {
+  assert.equal(lyricBadge('lrclib', true).text, 'Lirik Sinkron');
+  assert.equal(lyricBadge('youtube-manual', true).text, 'Subtitle Resmi YouTube');
+  assert.equal(lyricBadge('youtube-asr', true).tone, 'warn');
+  for (const source of ['lrclib', 'manual', null]) {
+    assert.equal(lyricBadge(source, false).text, 'Lirik Teks — Ketuk baris untuk sinkron');
+  }
+});
+
+test('offset text: Indonesian decimals, a real minus sign, never "−0,0"', () => {
+  assert.deepEqual([0, 0.3, -1.5, -0.04].map(formatOffset), ['+0,0 dtk', '+0,3 dtk', '−1,5 dtk', '+0,0 dtk']);
+});
+
+test('"Latih kata ini" carries the line and the video of the song', () => {
+  const url = new URL(practiceHrefFor({ detectedLang: 'ko', sourceText: '사랑', readingText: 'sarang' }, { context: '사랑을 했다', videoId: 'gdZLi9oWNZg' }));
+  assert.deepEqual(
+    ['word', 'sourceLang', 'context', 'videoId'].map((key) => url.searchParams.get(key)),
+    ['사랑', 'ko', '사랑을 했다', 'gdZLi9oWNZg']
+  );
+});
+
+// ── Looking up lyrics from the browser ──────────────────────────────────────────────────────────────
+
+const realFetch = globalThis.fetch;
+afterEach(() => {
+  globalThis.fetch = realFetch;
+});
+const song = { title: 'Gajah', artist: 'Tulus', studioSec: 0 };
+const lyric = (id, syncedLyrics) => ({ id, trackName: 'x', artistName: 'y', duration: 1, syncedLyrics, plainLyrics: 'teks' });
+const answer = (body, status = 200) => new Response(JSON.stringify(body), { status });
+
+test('lyrics: the order of the server is kept, because it measured the timing against the video', async () => {
+  globalThis.fetch = async () => answer({ tracks: [lyric(2, null), lyric(1, '[00:01.00] a')] });
+  const { tracks } = await findLyrics(song, { queries: ['Tulus Gajah'], videoId: 'gdZLi9oWNZg', durationSec: 240 }, new AbortController().signal);
+  assert.deepEqual(tracks.map((t) => t.id), [2, 1]);
+});
+
+test('lyrics: the next search text is tried once, and equal ones only count once', async () => {
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    const q = new URL(url, 'http://x').searchParams.get('q');
+    asked.push(q);
+    return answer({ tracks: q === 'gajah' ? [lyric(1, '[00:01.00] a')] : [] });
+  };
+  const { tracks } = await findLyrics(song, { queries: ['Tulus Gajah', ' tulus gajah ', '', 'gajah'] }, new AbortController().signal);
+  assert.deepEqual([asked, tracks.length], [['Tulus Gajah', 'gajah'], 1]);
+});
+
+test('lyrics: changing the song aborts the request, and that is not reported as a failure', async () => {
+  const controller = new AbortController();
+  globalThis.fetch = (_url, { signal }) =>
+    new Promise((_, reject) => signal.addEventListener('abort', () => reject(new DOMException('x', 'AbortError'))));
+  const pending = findLyrics(song, { queries: ['Tulus Gajah'] }, controller.signal);
+  controller.abort();
+  await assert.rejects(pending, { name: 'AbortError' });
+});
+
+test('lyrics: a server error offers another try instead of saying "not found"', async () => {
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('lrclib.net')) throw new TypeError('Failed to fetch');
+    return answer({ error: 'x' }, 502);
+  };
+  const { tracks, error } = await findLyrics(song, { queries: ['Tulus Gajah'] }, new AbortController().signal);
+  assert.deepEqual(tracks, []);
+  assert.match(error, /Coba lagi/);
+});
+
+// ── Things that broke before ────────────────────────────────────────────────────────────────────────
+
+test('player: events of the YouTube player do not die with the first video', () => {
+  const player = src('components/YouTubeMiniPlayer.tsx');
+  const events = player.slice(player.indexOf('events: {'), player.indexOf('playerRef.current = player;'));
+  assert.doesNotMatch(events, /!active/, 'the effect of the first video ends when the second one is loaded');
+  assert.equal(events.match(/isCurrent\(player\)/g).length, 3);
+});
+
+test('stage: nothing that renders the lyrics listens to the 10x per second clock', () => {
+  const listeners = sourceFiles('apps/dugonginaja/src', /\.tsx$/)
+    .filter((file) => /useKaraokeTime\(\)/.test(readSource(file)))
+    .map((file) => file.split('/').pop())
+    .sort();
+  assert.deepEqual(listeners, ['GlobalBottomPlayer.tsx', 'InterludeCountdown.tsx', 'KaraokePlayerProvider.tsx']);
+});
+
+test('stage: one way to open a song, so every path aborts the previous one', () => {
+  const hook = src('hooks/usePersistentKaraokePlayer.ts');
+  const opener = hook.slice(hook.indexOf('const openSong = useCallback('), hook.indexOf('const handleSelectLrclibTrack'));
+  for (const step of ['songRequest.cancel()', 'videoRequest.cancel()', 'stopAllPlayback()', 'clearLyrics()', 'loadSync(']) {
+    assert.ok(opener.includes(step), step);
+  }
+});

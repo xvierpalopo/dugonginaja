@@ -11,6 +11,8 @@ export interface TranslationsState {
   error: string | null;
 }
 
+const NOTHING_YET: TranslationsState = { translations: [], status: 'loading', error: null };
+
 const CLIENT_CACHE_LIMIT = 500;
 const CHUNK_SIZE = 40;
 const clientCache = new Map<string, string>();
@@ -49,12 +51,15 @@ export function useTranslations(
     error: null,
   });
   const reqSeqRef = useRef(0);
+  /** Lines the current state belongs to. */
+  const shownFor = useRef('');
 
   // Content key prevents spurious re-fetches when parent creates new arrays with identical lines
   const contentKey = useMemo(() => lines.join('\u0001'), [lines]);
 
   useEffect(() => {
     const seq = ++reqSeqRef.current;
+    shownFor.current = contentKey;
     if (!enabled) {
       setState({ translations: [], status: 'idle', error: null });
       return;
@@ -164,5 +169,6 @@ export function useTranslations(
     };
   }, [enabled, contentKey, sourceLang, targetLang, isOnline]);
 
-  return state;
+  // One render can still hold the answer for the previous song: never show it under the new lines.
+  return shownFor.current === contentKey ? state : NOTHING_YET;
 }

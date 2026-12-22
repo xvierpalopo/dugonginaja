@@ -6,45 +6,45 @@ import type { WordPlayState } from '@/lib/lyrics/word-timing';
 
 interface KaraokeWordSpanProps {
   word: AlignedWord;
-  /** `idle` = word of a non-active line (inherits the line styling) */
+  /** `idle` = no highlight (inherits the line styling) */
   state: WordPlayState | 'idle';
   isLight: boolean;
-  onEdit: (word: AlignedWord, el: HTMLElement) => void;
+  /** Without it the word is plain text and a tap belongs to the line. */
+  onEdit?: (word: AlignedWord, el: HTMLElement) => void;
 }
 
 // Weight stays constant across states so a word lighting up never re-wraps the line.
-const STATE_CLASS: Record<WordPlayState, { dark: string; light: string }> = {
-  past: { dark: 'text-white font-semibold opacity-95', light: 'text-[#071B2B] font-semibold opacity-95' },
-  active: { dark: 'text-[#38BDF8] font-semibold', light: 'text-[#167D8D] font-semibold' },
-  future: { dark: 'text-slate-500/70 font-semibold', light: 'text-slate-500/70 font-semibold' },
+const STATE_CLASS: Record<WordPlayState | 'idle', string> = {
+  idle: '',
+  past: 'text-[var(--ink)]',
+  active: 'text-[var(--accent)]',
+  future: 'text-[var(--ink)]/55',
 };
 
 function KaraokeWordSpanImpl({ word, state, isLight, onEdit }: KaraokeWordSpanProps) {
-  const isActive = state === 'active';
-  const colorClass = state === 'idle' ? 'font-semibold' : STATE_CLASS[state][isLight ? 'light' : 'dark'];
-
   return (
     <span
-      onClick={(e) => {
-        e.stopPropagation();
-        onEdit(word, e.currentTarget);
-      }}
-      title={`Klik kata untuk ubah ejaan "${word.sourceText}"`}
+      onClick={
+        onEdit
+          ? (e) => {
+              e.stopPropagation();
+              onEdit(word, e.currentTarget);
+            }
+          : undefined
+      }
+      title={onEdit ? `Ubah ejaan atau latih "${word.sourceText}"` : undefined}
       data-word-state={state}
       style={{
-        display: 'inline-block',
         transformOrigin: '50% 80%',
-        transform: isActive ? 'scale(1.04)' : 'scale(1)',
+        transform: state === 'active' ? 'scale(1.04)' : undefined,
         transition:
-          'transform 120ms cubic-bezier(0, 0, 0.2, 1), opacity 120ms cubic-bezier(0, 0, 0.2, 1), color 120ms cubic-bezier(0, 0, 0.2, 1)',
+          'transform 120ms cubic-bezier(0, 0, 0.2, 1), color 120ms cubic-bezier(0, 0, 0.2, 1)',
       }}
-      className={`rounded-md px-0.5 -mx-0.5 motion-reduce:transition-none motion-reduce:transform-none ${colorClass} ${
-        isLight ? 'hover:bg-[#0E6370]/15' : 'hover:bg-white/[0.08]'
+      className={`-mx-0.5 inline-block rounded-md px-0.5 font-semibold motion-reduce:!transform-none motion-reduce:!transition-none ${STATE_CLASS[state]} ${
+        onEdit ? (isLight ? 'hover:bg-[#0E6370]/15' : 'hover:bg-white/[0.12]') : ''
       } ${
         word.isCustomOverride
-          ? isLight
-            ? 'underline decoration-[#0E6370] decoration-dotted underline-offset-4'
-            : 'underline decoration-[#38BDF8] decoration-dotted underline-offset-4'
+          ? 'underline decoration-[var(--accent)] decoration-dotted underline-offset-4'
           : ''
       }`}
     >

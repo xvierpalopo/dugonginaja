@@ -1,81 +1,16 @@
 'use client';
 
-import type { ReactNode } from 'react';
-import { ArrowUpRight, ChevronDown, Download, LogOut, X } from 'lucide-react';
+import { ArrowUpRight, Download, LogOut, X } from 'lucide-react';
 import { SORAMIMI_TARGET_CHOICES, isValidSoramimiLang } from '@dugongin/phonetic-engine/phonetics/soramimi';
 import { LEARN_APP_URL } from '@/lib/cross-app';
 import { ArtworkImage } from './ArtworkImage';
 import { ProfileIcon } from './icons/AppIcons';
 import { SpotifyIcon } from './icons/SpotifyIcon';
 import { ArcModalDialog } from './MotionPrimitives';
+import { Choice, Section, SelectField, Toggle } from './SettingsControls';
 import { SpotifyCapabilityBadge } from './SpotifyCapabilityBadge';
 import { usePreferences } from './providers/PreferencesProvider';
 import { useSpotify } from './providers/SpotifyProvider';
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="space-y-2">
-      <h3 className="text-sm font-bold text-[var(--ink)]">{title}</h3>
-      {children}
-    </section>
-  );
-}
-
-function Choice<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: T;
-  options: readonly { id: T; label: string }[];
-  onChange: (next: T) => void;
-}) {
-  return (
-    <div role="group" aria-label={label} className="grid grid-cols-2 gap-1 rounded-full bg-[var(--surface-subtle)] p-1">
-      {options.map((opt) => (
-        <button
-          key={opt.id}
-          type="button"
-          aria-pressed={value === opt.id}
-          onClick={() => onChange(opt.id)}
-          className={`min-h-11 cursor-pointer whitespace-nowrap rounded-full px-3 text-sm font-semibold ${
-            value === opt.id ? 'ocean-active-pill' : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
-          }`}
-        >
-          {opt.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function Toggle({ label, on, onToggle }: { label: string; on: boolean; onToggle: () => void }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      onClick={onToggle}
-      className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-2xl bg-[var(--surface-subtle)] px-4 text-left text-sm font-medium text-[var(--ink)]"
-    >
-      <span>{label}</span>
-      <span
-        aria-hidden="true"
-        className={`flex h-7 w-12 shrink-0 items-center rounded-full p-1 ${
-          on ? 'bg-[#0D9488] dark:bg-[#38BDF8]' : 'bg-[var(--border-strong)]'
-        }`}
-      >
-        <span
-          className={`h-5 w-5 rounded-full bg-white transition-transform duration-150 ease-[cubic-bezier(0,0,0.2,1)] motion-reduce:transition-none ${
-            on ? 'translate-x-5' : ''
-          }`}
-        />
-      </span>
-    </button>
-  );
-}
 
 const THEMES = [
   { id: 'light', label: 'Terang' },
@@ -184,26 +119,14 @@ export function SettingsDialog({
         <Section title="Bacaan">
           <Choice label="Jenis bacaan" value={prefs.displayMode} options={MODES} onChange={prefs.setDisplayMode} />
           {prefs.displayMode === 'soramimi' ? (
-            <label className="relative block">
-              <span className="sr-only">Plesetkan ke bahasa</span>
-              <select
-                value={prefs.soramimiTargetLang}
-                onChange={(e) => {
-                  if (isValidSoramimiLang(e.target.value)) prefs.setSoramimiTargetLang(e.target.value);
-                }}
-                className="min-h-12 w-full cursor-pointer appearance-none rounded-2xl bg-[var(--surface-subtle)] pr-10 pl-4 text-base font-medium text-[var(--ink)] sm:text-sm"
-              >
-                {SORAMIMI_TARGET_CHOICES.map((opt) => (
-                  <option key={opt.id} value={opt.id}>
-                    Plesetan {opt.label}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown
-                aria-hidden="true"
-                className="pointer-events-none absolute top-1/2 right-4 h-4 w-4 -translate-y-1/2 text-[var(--ink-muted)]"
-              />
-            </label>
+            <SelectField
+              label="Plesetkan ke bahasa"
+              value={prefs.soramimiTargetLang}
+              options={SORAMIMI_TARGET_CHOICES.map(({ id, label }) => ({ id, label: `Plesetan ${label}` }))}
+              onChange={(next) => {
+                if (isValidSoramimiLang(next)) prefs.setSoramimiTargetLang(next);
+              }}
+            />
           ) : (
             <Choice label="Gaya baca" value={prefs.readingStyle} options={STYLES} onChange={prefs.setReadingStyle} />
           )}

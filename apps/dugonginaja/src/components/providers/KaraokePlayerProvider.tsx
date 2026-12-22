@@ -9,11 +9,9 @@ import {
   useMemo,
   useRef,
   useState,
-  type Dispatch,
-  type MutableRefObject,
+  useSyncExternalStore,
   type ReactNode,
-  type RefObject,
-  type SetStateAction,
+  type SyntheticEvent,
 } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -29,21 +27,16 @@ import {
   stageSegmentFromPath,
 } from '@/lib/routes';
 import { DEFAULT_KARAOKE_TRACK } from '@/lib/lyrics/samples';
-import YouTubeMiniPlayer, { type YouTubePlayerHandle } from '../YouTubeMiniPlayer';
+import YouTubeMiniPlayer from '../YouTubeMiniPlayer';
 import { usePreferences } from './PreferencesProvider';
 import { useSpotify } from './SpotifyProvider';
 
 /**
- * Two contexts on purpose (anti render storm):
- * - KaraokePlayerContext: metadata, queue, lyrics, status and action callbacks. Its value keeps the
- *   same identity until one of those fields really changes, so TopBar & co. never re-render on ticks.
- * - KaraokeTimeContext: only `playbackTime`, which changes ~10x/second. Subscribe to it only where
- *   the playhead is actually drawn (lyrics highlight, seek bar).
+ * Metadata, queue, lyrics, status and action callbacks. The value keeps the same identity until one of
+ * those fields really changes. The playhead is not in here: `useKaraokeTime` reads it from the sync
+ * engine, so nothing but the seek bar and the like renders while a song plays.
  */
-export type KaraokePlayerContextValue = Omit<
-  PersistentKaraokePlayer,
-  'playbackTime' | 'setPlaybackTime'
-> & {
+export type KaraokePlayerContextValue = PersistentKaraokePlayer & {
   /** Bump to make the player enter Spotify companion mode (TopBar "Ikuti yang Sedang Diputar"). */
   followCurrentlyPlaying: () => void;
   /** Load a saved Karaoke history entry into the player. */
@@ -56,58 +49,59 @@ export type KaraokePlayerContextValue = Omit<
   closeStage: () => void;
 };
 
-export interface KaraokeTimeContextValue {
-  playbackTime: number;
-}
-
 const KaraokePlayerContext = createContext<KaraokePlayerContextValue | null>(null);
-const KaraokeTimeContext = createContext<KaraokeTimeContextValue | null>(null);
 
-interface MediaHostProps {
-  audioUrl: string | null;
-  audioRef: RefObject<HTMLAudioElement | null>;
-  ytPlayerRef: MutableRefObject<YouTubePlayerHandle | null>;
-  ytDurationRef: MutableRefObject<number>;
-  ytVideoId: string;
-  title: string;
-  volume: number;
-  muted: boolean;
-  theme: 'light' | 'dark';
-  pipVisible: boolean;
-  setPlaybackTime: (sec: number) => void;
-  setDurationSec: (sec: number) => void;
-  setIsPlaying: (playing: boolean) => void;
-  setYtVisible: Dispatch<SetStateAction<boolean>>;
-  setYtError: (msg: string | null) => void;
-  onPlayerError: (code: number, wasPlaying?: boolean) => void;
-}
+type MediaHostProps = Pick<
+  PersistentKaraokePlayer,
+  | 'audioUrl'
+  | 'audioRef'
+  | 'ytPlayerRef'
+  | 'ytVideoId'
+  | 'volume'
+  | 'muted'
+  | 'setYtVisible'
+  | 'setYtError'
+  | 'reportAudio'
+  | 'reportYouTube'
+  | 'handlePlayingChange'
+  | 'handleYtPlayingChange'
+  | 'handleMediaDuration'
+  | 'handleYtPlayerError'
+> & { title: string; pipVisible: boolean };
 
-/** Persistent <audio> + YouTube iframe host. Memoized so playback ticks do not re-render it. */
+/** Persistent <audio> + YouTube iframe host. Memoized so other changes do not re-render it. */
 const MediaHost = memo(function MediaHost({
   audioUrl,
   audioRef,
   ytPlayerRef,
-  ytDurationRef,
   ytVideoId,
   title,
   volume,
   muted,
-  theme,
   pipVisible,
-  setPlaybackTime,
-  setDurationSec,
-  setIsPlaying,
   setYtVisible,
   setYtError,
-  onPlayerError,
+  reportAudio,
+  reportYouTube,
+  handlePlayingChange,
+  handleYtPlayingChange,
+  handleMediaDuration,
+  handleYtPlayerError,
 }: MediaHostProps) {
   const handleToggleVisible = useCallback(() => setYtVisible((v) => !v), [setYtVisible]);
-  const handleDuration = useCallback(
-    (dur: number) => {
-      ytDurationRef.current = dur;
-      setDurationSec(dur);
+  const handleAudio = useCallback(
+    (e: SyntheticEvent<HTMLAudioElement>) => {
+      const el = e.currentTarget;
+      const playing = !el.paused && !el.ended;
+      handlePlayingChange('audio', playing);
+      reportAudio({
+        positionMs: el.currentTime * 1000,
+        playing,
+        buffering: playing && el.readyState < HTMLMediaElement.HAVE_FUTURE_DATA,
+        playbackRate: el.playbackRate,
+      });
     },
-    [ytDurationRef, setDurationSec]
+    [handlePlayingChange, reportAudio]
   );
 
   return (
@@ -117,14 +111,15 @@ const MediaHost = memo(function MediaHost({
         <audio
           ref={audioRef}
           src={audioUrl}
-          onLoadedMetadata={(e) => {
-            const dur = e.currentTarget.duration;
-            if (Number.isFinite(dur) && dur > 0) setDurationSec(dur);
-          }}
-          onTimeUpdate={(e) => setPlaybackTime(e.currentTarget.currentTime)}
-          onEnded={() => setIsPlaying(false)}
-          onPause={() => setIsPlaying(false)}
-          onPlay={() => setIsPlaying(true)}
+          onLoadedMetadata={(e) => handleMediaDuration(e.currentTarget.duration)}
+          onTimeUpdate={handleAudio}
+          onPlaying={handleAudio}
+          onPlay={handleAudio}
+          onPause={handleAudio}
+          onEnded={handleAudio}
+          onWaiting={handleAudio}
+          onSeeked={handleAudio}
+          onRateChange={handleAudio}
         />
       ) : null}
 
@@ -135,14 +130,13 @@ const MediaHost = memo(function MediaHost({
         title={title}
         volume={volume}
         muted={muted}
-        theme={theme}
         visible={pipVisible}
         onToggleVisible={handleToggleVisible}
-        onTimeUpdate={setPlaybackTime}
-        onPlayingChange={setIsPlaying}
-        onDurationChange={handleDuration}
+        onReport={reportYouTube}
+        onPlayingChange={handleYtPlayingChange}
+        onDurationChange={handleMediaDuration}
         onErrorMessage={setYtError}
-        onPlayerError={onPlayerError}
+        onPlayerError={handleYtPlayerError}
       />
     </>
   );
@@ -150,7 +144,6 @@ const MediaHost = memo(function MediaHost({
 
 export function KaraokePlayerProvider({ children }: { children: ReactNode }) {
   const {
-    theme,
     selectedLang,
     setSelectedLang,
     readingStyle,
@@ -219,7 +212,6 @@ export function KaraokePlayerProvider({ children }: { children: ReactNode }) {
     demoOnStage: routeSegment === DEFAULT_KARAOKE_TRACK.youtubeVideoId,
   });
 
-  const { playbackTime, setPlaybackTime, ...playerRest } = player;
   const { ytVideoId, setYtVisible, handleLoadYouTube } = player;
 
   // Latest values for effects that must not re-run when they change.
@@ -288,7 +280,7 @@ export function KaraokePlayerProvider({ children }: { children: ReactNode }) {
 
   // Constant key set => constant dependency count; identity only changes when a field changes.
   const apiFields: KaraokePlayerContextValue = {
-    ...playerRest,
+    ...player,
     followCurrentlyPlaying,
     restoreHistory,
     isStage,
@@ -297,8 +289,6 @@ export function KaraokePlayerProvider({ children }: { children: ReactNode }) {
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const api = useMemo(() => apiFields, Object.values(apiFields));
-
-  const timeValue = useMemo<KaraokeTimeContextValue>(() => ({ playbackTime }), [playbackTime]);
 
   const pipVisible =
     isStage &&
@@ -309,27 +299,25 @@ export function KaraokePlayerProvider({ children }: { children: ReactNode }) {
 
   return (
     <KaraokePlayerContext.Provider value={api}>
-      <KaraokeTimeContext.Provider value={timeValue}>
-        {children}
-        <MediaHost
-          audioUrl={player.audioUrl}
-          audioRef={player.audioRef}
-          ytPlayerRef={player.ytPlayerRef}
-          ytDurationRef={player.ytDurationRef}
-          ytVideoId={player.ytVideoId}
-          title={player.trackMeta.title}
-          volume={player.volume}
-          muted={player.muted}
-          theme={theme}
-          pipVisible={pipVisible}
-          setPlaybackTime={setPlaybackTime}
-          setDurationSec={player.setDurationSec}
-          setIsPlaying={player.setIsPlaying}
-          setYtVisible={player.setYtVisible}
-          setYtError={player.setYtError}
-          onPlayerError={player.handleYtPlayerError}
-        />
-      </KaraokeTimeContext.Provider>
+      {children}
+      <MediaHost
+        audioUrl={player.audioUrl}
+        audioRef={player.audioRef}
+        ytPlayerRef={player.ytPlayerRef}
+        ytVideoId={player.ytVideoId}
+        title={player.trackMeta.title}
+        volume={player.volume}
+        muted={player.muted}
+        pipVisible={pipVisible}
+        setYtVisible={player.setYtVisible}
+        setYtError={player.setYtError}
+        reportAudio={player.reportAudio}
+        reportYouTube={player.reportYouTube}
+        handlePlayingChange={player.handlePlayingChange}
+        handleYtPlayingChange={player.handleYtPlayingChange}
+        handleMediaDuration={player.handleMediaDuration}
+        handleYtPlayerError={player.handleYtPlayerError}
+      />
     </KaraokePlayerContext.Provider>
   );
 }
@@ -340,9 +328,8 @@ export function useKaraokePlayer(): KaraokePlayerContextValue {
   return ctx;
 }
 
-/** High-frequency playhead. Do NOT call this from shells/toolbars; only where time is rendered. */
+/** Playhead in seconds, about 10x per second. Only for components that draw it. */
 export function useKaraokeTime(): number {
-  const ctx = useContext(KaraokeTimeContext);
-  if (!ctx) throw new Error('useKaraokeTime must be used inside <KaraokePlayerProvider>');
-  return ctx.playbackTime;
+  const { subscribeTime, getTime } = useKaraokePlayer();
+  return useSyncExternalStore(subscribeTime, getTime, () => 0);
 }

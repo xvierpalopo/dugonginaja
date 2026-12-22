@@ -198,7 +198,7 @@ export function ElasticScrubber({
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onKeyDown={handleKeyDown}
-      className={`group relative flex touch-none select-none items-center py-2 ${
+      className={`group relative flex touch-none select-none items-center py-2 before:absolute before:inset-x-0 before:-inset-y-[11px] before:content-[''] ${
         disabled ? 'cursor-not-allowed opacity-45' : 'cursor-pointer'
       } ${className}`}
     >
@@ -240,8 +240,8 @@ export function ElasticScrubber({
         }}
       >
         <span
-          className="block h-3.5 w-3.5 rounded-full shadow-md ring-2 ring-white/85 dark:ring-[#090A0F]/85"
-          style={{ backgroundColor: '#F8FAFC' }}
+          className="block h-3.5 w-3.5 rounded-full shadow-md ring-2 ring-white dark:ring-[#090A0F]"
+          style={{ backgroundColor: isLight ? activeColor : '#F8FAFC' }}
         />
       </div>
     </div>

@@ -39,6 +39,10 @@ declare namespace YT {
     cueVideoById(videoId: string, startSeconds?: number): void;
     getCurrentTime(): number;
     getDuration(): number;
+    /** Not in the public reference, so it may be missing. */
+    getVideoData?(): { video_id?: string } | undefined;
+    getPlaybackRate(): number;
+    setPlaybackRate(rate: number): void;
     getPlayerState(): PlayerState;
     setVolume(volume: number): void;
     getVolume(): number;

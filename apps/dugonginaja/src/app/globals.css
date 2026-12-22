@@ -225,9 +225,9 @@ button:not(:disabled):active,
 }
 
 .ocean-active-pill {
-  background: #0D9488;
+  background: #0F766E;
   color: #F8FAFC;
-  box-shadow: 0 6px 20px -6px rgba(13, 148, 136, 0.45);
+  box-shadow: 0 6px 20px -6px rgba(15, 118, 110, 0.45);
 }
 
 [data-theme="dark"] .ocean-active-pill {
@@ -239,7 +239,7 @@ button:not(:disabled):active,
 /* Main buttons are solid and 4 px thick: a tap presses them down, like in DugonginBahasa. */
 .ocean-pill-btn.ocean-active-pill,
 .ocean-pill-btn.tactile-ghost {
-  --lip: #0B5F59;
+  --lip: #0A4F4A;
   border-radius: 1rem;
   box-shadow: 0 4px 0 var(--lip);
 }

@@ -2,11 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { YouTubePlayerHandle } from '@/components/YouTubeMiniPlayer';
-import {
-  findClosestYouTubeTrack,
-  useSmartAudioPlayer,
-} from '@/hooks/useSmartAudioPlayer';
 import { useEngineEpoch } from '@/hooks/useEngineState';
+import { useKaraokeSync } from '@/hooks/useKaraokeSync';
+import { fetchVideoCandidates, useSmartAudioPlayer } from '@/hooks/useSmartAudioPlayer';
 import { applyCustomDictToTokens, type CustomDictMap } from '@/lib/custom-dict';
 import {
   buildFavoriteTrackKey,
@@ -16,23 +14,15 @@ import {
   type FavoriteTrackRecord,
 } from '@/lib/favorites';
 import type { HistoryItem } from '@/lib/history';
-import {
-  processLyricsInBatches,
-  type BatchCancelToken,
-} from '@/lib/lyrics/batch-phonetics';
-import {
-  extractYouTubeVideoId,
-  findActiveLineIndex,
-  parseLrcLyrics,
-} from '@/lib/lyrics/lrc-parser';
+import type { LyricsResult, YoutubeCandidate } from '@/lib/karaoke-contracts';
+import { LatestRequest, songOffsetKey, type PlayerReport } from '@/lib/karaoke-sync-engine';
+import { processLyricsInBatches, type BatchCancelToken } from '@/lib/lyrics/batch-phonetics';
+import { detectSmartYouTubeId, findLyrics, type SongInfo } from '@/lib/lyrics/find-lyrics';
+import { extractYouTubeVideoId, parseLrcLyrics } from '@/lib/lyrics/lrc-parser';
 import { detectMusicPlatformUrl } from '@/lib/lyrics/music-url';
-import {
-  DEFAULT_KARAOKE_TRACK,
-  type DemoLrcTrack,
-} from '@/lib/lyrics/samples';
+import { DEFAULT_KARAOKE_TRACK, type DemoLrcTrack } from '@/lib/lyrics/samples';
 import { cleanYouTubeTitle } from '@/lib/lyrics/youtube-title';
-import { isMobileClient, lyricWaitMs } from '@/lib/mobile';
-import { describeNetworkError } from '@/lib/network-errors';
+import { lyricWaitMs } from '@/lib/mobile';
 import type {
   KaraokeSyncSource,
   LrclibTrack,
@@ -52,227 +42,7 @@ import type {
 const KARAOKE_VOLUME_KEY = 'dugongin-karaoke-volume';
 const KARAOKE_MUTED_KEY = 'dugongin-karaoke-muted';
 
-export interface SearchOutcome {
-  tracks: LrclibTrack[];
-  error: string | null;
-  sourceLabel?: string;
-  tier?: number;
-}
-
-export function detectSmartYouTubeId(raw: string): string | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-
-  if (/^[A-Za-z0-9_-]{11}$/.test(trimmed)) {
-    const looksLikeId =
-      /[0-9_-]/.test(trimmed) || (/[a-z]/.test(trimmed) && /[A-Z]/.test(trimmed));
-    return looksLikeId ? trimmed : null;
-  }
-
-  return extractYouTubeVideoId(trimmed);
-}
-
-function normalizeMatchField(raw: string): string {
-  return raw
-    .toLowerCase()
-    .replace(
-      /[\(\[\{][^)\]}]*(official|lyric|lyrics|video|audio|ver\.?|version|mv|live)[^)\]}]*[\)\]\}]/gi,
-      ' '
-    )
-    .replace(/[^a-z0-9\p{L}\p{N}]+/gu, ' ')
-    .trim();
-}
-
-export function scoreTrackMatch(
-  track: LrclibTrack,
-  targetTitle: string,
-  targetArtist: string,
-  targetDurationSec?: number
-): number {
-  let score = 0;
-  const hasRealSync = Boolean(
-    track.syncedLyrics && /\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]/.test(track.syncedLyrics)
-  );
-  if (hasRealSync) score += 1000;
-  else if (track.plainLyrics) score += 0;
-  if (track.instrumental) score -= 2000;
-
-  const tLower = normalizeMatchField(track.trackName);
-  const aLower = normalizeMatchField(track.artistName);
-  const qTitle = normalizeMatchField(targetTitle);
-  const qArtist = normalizeMatchField(targetArtist);
-
-  let normalMatch = 0;
-  if (qTitle && tLower) {
-    if (tLower === qTitle) normalMatch += 45;
-    else if (tLower.includes(qTitle) || qTitle.includes(tLower)) normalMatch += 28;
-  }
-  if (qArtist && aLower) {
-    if (aLower === qArtist) normalMatch += 35;
-    else if (aLower.includes(qArtist) || qArtist.includes(aLower)) normalMatch += 22;
-  }
-
-  let swappedMatch = 0;
-  if (qTitle && aLower && qArtist && tLower) {
-    const titleMatchesArtist =
-      aLower === qTitle || aLower.includes(qTitle) || qTitle.includes(aLower);
-    const artistMatchesTitle =
-      tLower === qArtist || tLower.includes(qArtist) || qArtist.includes(tLower);
-    if (titleMatchesArtist && artistMatchesTitle) {
-      swappedMatch += 60;
-    }
-  }
-
-  const combinedQuery = `${qArtist} ${qTitle}`.trim();
-  if (normalMatch === 0 && swappedMatch === 0 && combinedQuery) {
-    if (tLower && combinedQuery.includes(tLower)) normalMatch += 20;
-    if (aLower && combinedQuery.includes(aLower)) normalMatch += 20;
-  }
-
-  if (track.trackName.includes(' - ')) {
-    score -= 12;
-  }
-
-  score += Math.max(normalMatch, swappedMatch);
-
-  if (targetDurationSec && targetDurationSec > 0) {
-    const dur = track.duration;
-    if (typeof dur === 'number' && dur > 0) {
-      if (dur < 20 || dur > Math.max(900, targetDurationSec * 2.5)) {
-        score -= 120;
-      } else {
-        const diff = Math.abs(dur - targetDurationSec);
-        if (diff <= 5) score += 80;
-        else if (diff <= 10) score += 55;
-        else if (diff <= 20) score += 25;
-        else if (diff <= 35) score += 5;
-        else score -= 50;
-      }
-    } else {
-      score -= 15;
-    }
-  }
-  return score;
-}
-
-export async function fetchLyricsResilient(
-  query: string,
-  opts?: {
-    signal?: AbortSignal;
-    artistGuess?: string;
-    titleGuess?: string;
-    durationSec?: number;
-    videoId?: string;
-  }
-): Promise<SearchOutcome> {
-  const trimmed = query.trim();
-  const validVideoId = opts?.videoId && /^[A-Za-z0-9_-]{11}$/.test(opts.videoId)
-    ? opts.videoId
-    : '';
-  if (!trimmed && !validVideoId) return { tracks: [], error: null };
-
-  let serverErrorMsg: string | null = null;
-  const mobile = isMobileClient();
-  const timeoutCtrl = new AbortController();
-  let timedOut = false;
-  const timeoutId = setTimeout(() => {
-    timedOut = true;
-    timeoutCtrl.abort();
-  }, lyricWaitMs());
-
-  const forwardCallerAbort = () => timeoutCtrl.abort();
-  opts?.signal?.addEventListener('abort', forwardCallerAbort, { once: true });
-
-  try {
-    const params = new URLSearchParams();
-    if (trimmed) params.set('q', trimmed);
-    if (opts?.titleGuess?.trim()) params.set('title', opts.titleGuess.trim());
-    if (opts?.artistGuess?.trim()) params.set('artist', opts.artistGuess.trim());
-    if (opts?.durationSec && opts.durationSec > 0) {
-      params.set('duration', String(Math.round(opts.durationSec)));
-    }
-    if (validVideoId) params.set('videoId', validVideoId);
-    if (mobile) params.set('mobile', '1');
-
-    const res = await fetch(`/api/lyrics/resolve?${params.toString()}`, {
-      signal: timeoutCtrl.signal,
-    });
-    const data = (await res.json()) as {
-      tracks?: LrclibTrack[];
-      error?: string;
-      sourceLabel?: string;
-      tier?: number;
-    };
-
-    if (res.ok) {
-      const tracks = (data.tracks ?? []).filter((t) =>
-        Boolean(t.syncedLyrics || t.plainLyrics)
-      );
-      if (tracks.length > 0) {
-        return {
-          tracks,
-          error: null,
-          sourceLabel: data.sourceLabel,
-          tier: data.tier,
-        };
-      }
-      return { tracks: [], error: null, sourceLabel: data.sourceLabel, tier: 0 };
-    }
-    serverErrorMsg = data.error ?? `Status ${res.status}`;
-  } catch (err) {
-    if (opts?.signal?.aborted) throw err;
-    // Desktop gives up quietly; mobile still tries LRCLIB directly below before giving up.
-    if (timedOut && !mobile) {
-      return { tracks: [], error: null };
-    }
-    serverErrorMsg = timedOut
-      ? 'Koneksi lambat'
-      : describeNetworkError(err, 'Koneksi terputus');
-  } finally {
-    clearTimeout(timeoutId);
-    opts?.signal?.removeEventListener('abort', forwardCallerAbort);
-  }
-
-  // Browser direct LRCLIB fallback if proxy failed fast (or, on mobile, also when it timed out)
-  if (serverErrorMsg && trimmed && (!timedOut || mobile)) {
-    const directCtrl = new AbortController();
-    const directTimer = setTimeout(() => directCtrl.abort(), mobile ? 4000 : 1200);
-    opts?.signal?.addEventListener('abort', () => directCtrl.abort(), { once: true });
-    try {
-      const directRes = await fetch(
-        `https://lrclib.net/api/search?q=${encodeURIComponent(trimmed)}`,
-        {
-          headers: {
-            'X-User-Agent': 'DugonginAja/1.0.0 (https://dugonginaja.vercel.app)',
-            Accept: 'application/json',
-          },
-          signal: directCtrl.signal,
-        }
-      );
-      if (directRes.ok) {
-        const raw = (await directRes.json()) as LrclibTrack[];
-        const tracks = (Array.isArray(raw) ? raw : []).filter((t) =>
-          Boolean(t.syncedLyrics || t.plainLyrics)
-        );
-        if (tracks.length > 0) {
-          return { tracks, error: null, sourceLabel: 'LRCLIB', tier: 2 };
-        }
-        serverErrorMsg = null;
-      }
-    } catch (err) {
-      if (opts?.signal?.aborted) throw err;
-    } finally {
-      clearTimeout(directTimer);
-    }
-  }
-
-  return {
-    tracks: [],
-    error: serverErrorMsg
-      ? 'Liriknya belum bisa dimuat. Coba lagi, atau tempel lirikmu sendiri.'
-      : null,
-  };
-}
+export const PLAYBACK_RATES = [0.75, 0.85, 1, 1.15, 1.25] as const;
 
 interface UsePersistentKaraokePlayerOptions {
   selectedLang: SourceLanguageSelection;
@@ -298,13 +68,40 @@ interface UsePersistentKaraokePlayerOptions {
   onRequestKaraokeStage?: () => void;
   /**
    * True while the URL is the stage of the bundled demo song. Its Japanese lyrics are only read once somebody opens
-   * that stage or presses play: they would otherwise download the 17 MB Japanese dictionary for every other song.
+   * that stage or presses play: they would otherwise download the Japanese dictionary for every other song.
    */
   demoOnStage: boolean;
 }
 
-/** Embed-blocked videos skipped automatically before asking the user (best + 4 alternatives). */
-const YT_MAX_AUTO_FALLBACKS = 4;
+interface TrackMeta {
+  id: number | null;
+  title: string;
+  artist: string;
+  isSynced: boolean;
+  /** Length of the recording the lyrics were timed for, when that is worth comparing with the audio. */
+  lrcDurationSec: number | null;
+  source: LyricSourceId | null;
+  artworkUrl: string | null;
+  spotifyUri: string | null;
+}
+
+export type VideoChoicesStatus = 'idle' | 'loading' | 'ready' | 'error';
+
+const watchUrl = (id: string) => `https://www.youtube.com/watch?v=${id}`;
+const coverUrl = (id: string) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+
+const BLOCKED_TEXT = 'Video ini tidak bisa diputar di sini. Pindah ke video lain…';
+const NO_VIDEO_TEXT = 'Belum ada video yang bisa diputar.';
+const OFFLINE_TEXT = 'Tidak ada koneksi internet. Sambungkan dulu, lalu coba lagi.';
+
+/** These time their lines against the very video that plays, so its length says nothing about the tempo. */
+const TIMED_ON_VIDEO: ReadonlySet<LyricSourceId> = new Set([
+  'youtube-manual',
+  'youtube-asr',
+  'youtube-description',
+  'manual',
+]);
 
 export function usePersistentKaraokePlayer({
   selectedLang,
@@ -327,62 +124,62 @@ export function usePersistentKaraokePlayer({
 }: UsePersistentKaraokePlayerOptions) {
   const initialDemo = DEFAULT_KARAOKE_TRACK;
 
-  const [stageBackground, setStageBackground] = useState<'video_blur' | 'ambient' | 'plain'>('video_blur');
   const [stageOverlayOpen, setStageOverlayOpen] = useState(false);
-  const [showOriginalAbove, setShowOriginalAbove] = useState(true);
 
+  // ── What is on stage ──────────────────────────────────────────────────────────────────────────────
   const [rawLyricsText, setRawLyricsText] = useState<string>(initialDemo.lrc);
-  const [trackMeta, setTrackMeta] = useState<{
-    id: number | null;
-    title: string;
-    artist: string;
-    isSynced: boolean;
-    durationSec: number;
-    lrcDurationSec: number | null;
-    source?: LyricSourceId | null;
-    sourceLabel: string | null;
-    artworkUrl: string | null;
-    spotifyUri: string | null;
-  }>({
+  const rawLyricsRef = useRef(rawLyricsText);
+  const [trackMeta, setTrackMeta] = useState<TrackMeta>({
     id: initialDemo.lrclibId ?? null,
     title: initialDemo.title,
     artist: initialDemo.artist,
     isSynced: true,
-    durationSec: initialDemo.durationSec,
     lrcDurationSec: initialDemo.lrcDurationSec ?? initialDemo.durationSec,
     source: 'demo',
-    sourceLabel: initialDemo.youtubeVideoId ? 'LRCLIB · YouTube Audio' : 'Demo',
     artworkUrl: initialDemo.artworkUrl ?? null,
     spotifyUri: null,
   });
+  const trackMetaRef = useRef(trackMeta);
+  trackMetaRef.current = trackMeta;
 
   const [versionMatches, setVersionMatches] = useState<LrclibTrack[]>([]);
-  const [parsedLines, setParsedLines] = useState<ParsedLyricLine[]>(() =>
-    parseLrcLyrics(initialDemo.lrc, initialDemo.durationSec).lines
+  const [parsedLines, setParsedLines] = useState<ParsedLyricLine[]>(
+    () => parseLrcLyrics(initialDemo.lrc, initialDemo.durationSec).lines
   );
   // The untouched demo lines of the first render: while `parsedLines` is still this exact array, nobody picked a track.
   const [initialDemoLines] = useState(parsedLines);
-  const [processedLines, setProcessedLines] = useState<ProcessedLyricLine[]>([]);
-  const [batchProgress, setBatchProgress] = useState<{ done: number; total: number } | null>(
-    null
-  );
+  /** `of` names the lines this reading belongs to, so a reading never shows up under another song. */
+  const [processed, setProcessed] = useState<{ of: ParsedLyricLine[]; lines: ProcessedLyricLine[] } | null>(null);
+  const [batchProgress, setBatchProgress] = useState<{ done: number; total: number } | null>(null);
 
-  const [syncSource, setSyncSource] = useState<KaraokeSyncSource>(
+  const [syncSource, setSyncSourceState] = useState<KaraokeSyncSource>(
     initialDemo.youtubeVideoId ? 'youtube' : 'timer'
   );
-  const [playbackTime, setPlaybackTime] = useState(0);
-  // Read inside callbacks so their identity does not change on every playback tick (~10x/s).
-  const playbackTimeRef = useRef(0);
-  playbackTimeRef.current = playbackTime;
+  /** Reports of a player that is no longer the active one are dropped by comparing with this. */
+  const syncSourceRef = useRef(syncSource);
+  const setSyncSource = useCallback((next: KaraokeSyncSource) => {
+    syncSourceRef.current = next;
+    setSyncSourceState(next);
+  }, []);
+
   const [durationSec, setDurationSec] = useState(initialDemo.durationSec);
+  const durationSecRef = useRef(durationSec);
+  durationSecRef.current = durationSec;
   const [isPlaying, setIsPlaying] = useState(false);
+  const isPlayingRef = useRef(isPlaying);
+  isPlayingRef.current = isPlaying;
+  const [playbackRate, setPlaybackRate] = useState<number>(1);
+
+  const sync = useKaraokeSync(isPlaying);
+  const { engine, load: loadSync, seek: seekSync, report: reportSync, setOffsetSec, offsetSec } = sync;
+
   // Latched: once the demo was opened or played, its reading keeps running when navigating elsewhere.
   const [demoWanted, setDemoWanted] = useState(false);
   useEffect(() => {
     if (demoOnStage || isPlaying) setDemoWanted(true);
   }, [demoOnStage, isPlaying]);
   const shouldProcessLyrics = demoWanted || parsedLines !== initialDemoLines;
-  const [offsetSec, setOffsetSec] = useState(0);
+
   const [autoTempoScale, setAutoTempoScale] = useState(false);
   const [activeVideoTitle, setActiveVideoTitle] = useState(
     initialDemo.youtubeVideoId ? `${initialDemo.artist} - ${initialDemo.title}` : ''
@@ -413,59 +210,64 @@ export function usePersistentKaraokePlayer({
   const [queueIndex, setQueueIndex] = useState<number>(initialDemo.youtubeVideoId ? 0 : -1);
   const [favorites, setFavorites] = useState<FavoriteTrackRecord[]>([]);
 
-  const timerStartRef = useRef<number>(0);
-  const timerBaseSecRef = useRef<number>(0);
-  const timerRafRef = useRef<number | null>(null);
-
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [audioFileName, setAudioFileName] = useState<string | null>(null);
 
+  // ── Video ─────────────────────────────────────────────────────────────────────────────────────────
   const ytPlayerRef = useRef<YouTubePlayerHandle | null>(null);
-  const [ytSourceUrl, setYtSourceUrl] = useState(
-    initialDemo.youtubeVideoId
-      ? `https://www.youtube.com/watch?v=${initialDemo.youtubeVideoId}`
-      : ''
-  );
-  const [ytVideoId, setYtVideoId] = useState(initialDemo.youtubeVideoId ?? '');
+  const [ytVideoId, setYtVideoIdState] = useState(initialDemo.youtubeVideoId ?? '');
+  const ytVideoIdRef = useRef(ytVideoId);
+  const setYtVideoId = useCallback((id: string) => {
+    ytVideoIdRef.current = id;
+    setYtVideoIdState(id);
+  }, []);
   const [ytVisible, setYtVisible] = useState(false);
   const [ytError, setYtError] = useState<string | null>(null);
   const [ytStatus, setYtStatus] = useState<string | null>(null);
-  // Embed-fallback queue: ranked alternatives for the active video, tried in order when
-  // YouTube refuses to embed it (player errors 100/101/150).
-  const ytCandidatesRef = useRef<YouTubeSearchResult[]>([]);
-  const ytFailedIdsRef = useRef<Set<string>>(new Set());
-  const ytAutoFallbackCountRef = useRef(0);
-  const ytLazySearchAllowedRef = useRef(true);
-  const ytFallbackSeqRef = useRef(0);
-  const ytVideoIdRef = useRef(ytVideoId);
-  ytVideoIdRef.current = ytVideoId;
-  const trackMetaRef = useRef(trackMeta);
-  trackMetaRef.current = trackMeta;
   const [ytSourceFailed, setYtSourceFailed] = useState(false);
   const [ytFallbackNotice, setYtFallbackNotice] = useState<string | null>(null);
+  /** The three ranked videos of this song: the list under "Sumber Video" and the queue when one cannot play. */
+  const [videoChoices, setVideoChoices] = useState<{ status: VideoChoicesStatus; items: YoutubeCandidate[] }>({
+    status: 'idle',
+    items: [],
+  });
+  const videoChoicesRef = useRef(videoChoices);
+  const videoChoicesTask = useRef<Promise<YoutubeCandidate[] | null> | null>(null);
+  const updateVideoChoices = useCallback((next: { status: VideoChoicesStatus; items: YoutubeCandidate[] }) => {
+    videoChoicesRef.current = next;
+    setVideoChoices(next);
+  }, []);
+  const [failedVideoIds, setFailedVideoIds] = useState<ReadonlySet<string>>(new Set());
+  const failedIdsRef = useRef<Set<string>>(new Set());
+  /** A pasted link failed before its title was known: move on as soon as there is something to search for. */
+  const failedBeforeMetaRef = useRef<{ wasPlaying: boolean } | null>(null);
+
   const [resolvingLink, setResolvingLink] = useState(false);
   const [lyricsLoading, setLyricsLoading] = useState(false);
   const [lyricsSelectError, setLyricsSelectError] = useState<string | null>(null);
   /** Set when a lyrics lookup failed because of the network; `run` repeats just that lookup (no playback reset). */
   const [lyricsRetry, setLyricsRetry] = useState<{ message: string; run: () => void } | null>(null);
 
-  const ytDurationRef = useRef<number>(initialDemo.durationSec);
-  const resolveSeqRef = useRef<number>(0);
-  const activeResolvedRef = useRef<{
-    title: string;
-    artist: string;
-    durationSeconds: number;
-    artworkUrl: string | null;
-    spotifyUri: string | null;
-  } | null>(null);
+  /** Real length of the video or file that plays, 0 while unknown. */
+  const mediaDurationRef = useRef<number>(initialDemo.durationSec);
+  /** One slot each: starting another song aborts whatever was still loading for the previous one. */
+  const [songRequest] = useState(() => new LatestRequest());
+  const [videoRequest] = useState(() => new LatestRequest());
+  const songRef = useRef<SongInfo & { queries: string[] }>({
+    title: initialDemo.title,
+    artist: initialDemo.artist,
+    studioSec: initialDemo.durationSec,
+    queries: [`${initialDemo.artist} ${initialDemo.title}`],
+  });
   const companionTrackIdRef = useRef<string | null>(null);
   const lastFollowNonceRef = useRef<number>(0);
   const restoredSeqRef = useRef<string | null>(null);
 
-  // Restore saved volume, mute, and favorites on mount
+  // Restore saved volume, mute, favorites and the offset of the bundled song on mount
   useEffect(() => {
     setFavorites(loadFavoriteTracks());
+    loadSync(songOffsetKey(initialDemo.youtubeVideoId, 'demo'), initialDemo.durationSec);
     try {
       const savedVol = window.localStorage.getItem(KARAOKE_VOLUME_KEY);
       const savedMuted = window.localStorage.getItem(KARAOKE_MUTED_KEY);
@@ -481,7 +283,15 @@ export function usePersistentKaraokePlayer({
     } catch {
       // Ignore storage errors
     }
-  }, []);
+  }, [initialDemo, loadSync]);
+
+  useEffect(
+    () => () => {
+      songRequest.cancel();
+      videoRequest.cancel();
+    },
+    [songRequest, videoRequest]
+  );
 
   // Persist volume & sync HTML5 audio element
   useEffect(() => {
@@ -497,12 +307,7 @@ export function usePersistentKaraokePlayer({
     }
   }, [volume, muted, audioUrl]);
 
-  useEffect(() => {
-    return () => {
-      if (timerRafRef.current !== null) cancelAnimationFrame(timerRafRef.current);
-    };
-  }, []);
-
+  // Owns the object URL: replacing or clearing the file releases it.
   useEffect(() => {
     return () => {
       if (audioUrl) URL.revokeObjectURL(audioUrl);
@@ -520,7 +325,7 @@ export function usePersistentKaraokePlayer({
     if (!shouldProcessLyrics) return;
 
     if (parsedLines.length === 0) {
-      setProcessedLines([]);
+      setProcessed(null);
       setBatchProgress(null);
       return;
     }
@@ -541,9 +346,9 @@ export function usePersistentKaraokePlayer({
       convertEnglishInMixed,
       targetScript
     )
-      .then((res) => {
+      .then((lines) => {
         if (cancelToken.cancelled) return;
-        setProcessedLines(res);
+        setProcessed({ of: parsedLines, lines });
         setBatchProgress(null);
       })
       .catch(() => {
@@ -566,57 +371,56 @@ export function usePersistentKaraokePlayer({
     engineEpoch,
   ]);
 
-  // Timer RAF loop
-  useEffect(() => {
-    if (syncSource !== 'timer' || !isPlaying) {
-      if (timerRafRef.current !== null) cancelAnimationFrame(timerRafRef.current);
-      return;
-    }
+  // ── Clock feeds ───────────────────────────────────────────────────────────────────────────────────
 
-    timerStartRef.current = performance.now();
-
-    const tick = (now: number) => {
-      const elapsed = (now - timerStartRef.current) / 1000;
-      const next = timerBaseSecRef.current + elapsed;
-      if (next >= durationSec) {
-        setPlaybackTime(durationSec);
-        timerBaseSecRef.current = durationSec;
-        setIsPlaying(false);
-        return;
-      }
-      setPlaybackTime(next);
-      timerRafRef.current = requestAnimationFrame(tick);
-    };
-
-    timerRafRef.current = requestAnimationFrame(tick);
-    return () => {
-      if (timerRafRef.current !== null) cancelAnimationFrame(timerRafRef.current);
-    };
-  }, [syncSource, isPlaying, durationSec]);
-
-  // HTML5 audio time sync
-  useEffect(() => {
-    if (syncSource !== 'audio' || !isPlaying) return;
-    const interval = setInterval(() => {
-      if (audioRef.current) {
-        setPlaybackTime(audioRef.current.currentTime);
-      }
-    }, 100);
-    return () => clearInterval(interval);
-  }, [syncSource, isPlaying]);
-
-  const resetYtFallback = useCallback(
-    (candidates: YouTubeSearchResult[] = [], allowLazySearch = true) => {
-      ytFallbackSeqRef.current += 1;
-      ytCandidatesRef.current = candidates;
-      ytFailedIdsRef.current = new Set();
-      ytAutoFallbackCountRef.current = 0;
-      ytLazySearchAllowedRef.current = allowLazySearch;
-      setYtSourceFailed(false);
-      setYtFallbackNotice(null);
+  /** Every player talks to the clock through here; only the active one is heard. */
+  const reportFrom = useCallback(
+    (source: KaraokeSyncSource, report: PlayerReport) => {
+      if (syncSourceRef.current === source) reportSync(report);
     },
-    []
+    [reportSync]
   );
+  const reportYouTube = useCallback((report: PlayerReport) => reportFrom('youtube', report), [reportFrom]);
+  const reportAudio = useCallback((report: PlayerReport) => reportFrom('audio', report), [reportFrom]);
+  const reportSpotify = useCallback((report: PlayerReport) => reportFrom('spotify', report), [reportFrom]);
+
+  const handlePlayingChange = useCallback((source: KaraokeSyncSource, playing: boolean) => {
+    if (syncSourceRef.current === source) setIsPlaying(playing);
+  }, []);
+  const handleYtPlayingChange = useCallback(
+    (playing: boolean) => handlePlayingChange('youtube', playing),
+    [handlePlayingChange]
+  );
+
+  const handleMediaDuration = useCallback((seconds: number) => {
+    if (!Number.isFinite(seconds) || seconds <= 0) return;
+    mediaDurationRef.current = seconds;
+    setDurationSec(seconds);
+  }, []);
+
+  useEffect(() => {
+    engine.setDuration(durationSec * 1000);
+    sync.publish();
+    // `sync.publish` is stable
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engine, durationSec, sync.loadCount]);
+
+  // Without audio the clock itself is the player: stop it at the end of the song.
+  sync.onFrameRef.current = ({ mediaMs }) => {
+    if (syncSourceRef.current !== 'timer' || mediaMs < durationSecRef.current * 1000) return;
+    engine.clock.pause();
+    seekSync(durationSecRef.current);
+    setIsPlaying(false);
+  };
+
+  // Speed: the video and the file follow; Spotify has no such control.
+  useEffect(() => {
+    ytPlayerRef.current?.setPlaybackRate(playbackRate);
+    if (audioRef.current) audioRef.current.playbackRate = playbackRate;
+    if (syncSource === 'timer') engine.clock.setPlaybackRate(playbackRate);
+  }, [engine, playbackRate, syncSource, audioUrl, sync.loadCount]);
+
+  // ── Video fallback ────────────────────────────────────────────────────────────────────────────────
 
   // Fade the lightweight fallback notice once playback resumes (or after a few seconds).
   useEffect(() => {
@@ -625,71 +429,55 @@ export function usePersistentKaraokePlayer({
     return () => clearTimeout(timer);
   }, [ytFallbackNotice, isPlaying]);
 
-  /** Swaps the iframe to the next untried candidate. 'stale' = user moved to another track meanwhile. */
-  const advanceYtCandidate = useCallback(
-    async (message: string, resumePlayback: boolean): Promise<'applied' | 'none' | 'stale'> => {
-      const seq = ytFallbackSeqRef.current;
-      const pickNext = () =>
-        ytCandidatesRef.current.find(
-          (c) => !ytFailedIdsRef.current.has(c.videoId) && c.videoId !== ytVideoIdRef.current
-        );
+  /** Asks for the three videos of the current song once. `null` = another song took over meanwhile. */
+  const loadVideoChoices = useCallback((): Promise<YoutubeCandidate[] | null> => {
+    if (videoChoicesRef.current.status === 'ready') return Promise.resolve(videoChoicesRef.current.items);
+    // The settings panel and a failing video may ask at the same time: both get the same answer.
+    if (videoChoicesTask.current) return videoChoicesTask.current;
+    const { title, artist, studioSec } = songRef.current;
+    if (!title) return Promise.resolve([]);
 
-      let next = pickNext();
-      if (!next && ytLazySearchAllowedRef.current) {
-        // Queue exhausted (or never filled, e.g. popular cards): search once more by track metadata.
-        ytLazySearchAllowedRef.current = false;
-        const info = activeResolvedRef.current;
-        const meta = trackMetaRef.current;
-        const title = info?.title || meta.title;
-        if (title) {
-          setYtFallbackNotice('Mencari video lain…');
-          const match = await findClosestYouTubeTrack(
-            info?.artist || meta.artist,
-            title,
-            info?.durationSeconds || meta.lrcDurationSec || 0
-          );
-          if (seq !== ytFallbackSeqRef.current) return 'stale';
-          if (match) {
-            const known = new Set(ytCandidatesRef.current.map((c) => c.videoId));
-            ytCandidatesRef.current = [
-              ...ytCandidatesRef.current,
-              ...match.candidates.filter((c) => !known.has(c.videoId)),
-            ];
-          }
-          next = pickNext();
+    updateVideoChoices({ status: 'loading', items: [] });
+    const task = videoRequest
+      .run((signal) => fetchVideoCandidates(artist, title, studioSec, signal))
+      .then(
+        (result) => {
+          if (result.stale) return null;
+          updateVideoChoices({ status: 'ready', items: result.value });
+          return result.value;
+        },
+        () => {
+          updateVideoChoices({ status: 'error', items: [] });
+          return [];
         }
-      }
-      if (!next) return 'none';
+      )
+      .finally(() => {
+        if (videoChoicesTask.current === task) videoChoicesTask.current = null;
+      });
+    videoChoicesTask.current = task;
+    return task;
+  }, [updateVideoChoices, videoRequest]);
 
+  /** Puts a video under the current lyrics. The clock starts over, with the offset saved for that video. */
+  const attachVideo = useCallback(
+    (video: YoutubeCandidate) => {
+      const previousId = ytVideoIdRef.current;
       setYtError(null);
       setYtSourceFailed(false);
-      setYtFallbackNotice(message);
-      // Keep playing if the user was; if the browser blocks autoplay the video just stays cued.
-      if (resumePlayback) ytPlayerRef.current?.armAutoplay();
+      setIsPlaying(false);
       setSyncSource('youtube');
-      const prevYtId = ytVideoIdRef.current;
-      setYtVideoId(next.videoId);
-      setYtSourceUrl(`https://www.youtube.com/watch?v=${next.videoId}`);
-      setActiveVideoTitle(next.title);
-      setTrackMeta((prev) => {
-        const isYtArt = !prev.artworkUrl || (prevYtId && prev.artworkUrl.includes(`/vi/${prevYtId}/`));
-        return isYtArt && !prev.spotifyUri
-          ? {
-              ...prev,
-              artworkUrl:
-                next.hqThumbnail ||
-                next.thumbnail ||
-                `https://i.ytimg.com/vi/${next.videoId}/hqdefault.jpg`,
-            }
-          : prev;
-      });
-      setPlaybackTime(0);
-      timerBaseSecRef.current = 0;
-      ytDurationRef.current = next.durationSeconds;
-      if (next.durationSeconds > 0) setDurationSec(next.durationSeconds);
-      return 'applied';
+      setYtVideoId(video.videoId);
+      setActiveVideoTitle(video.title);
+      mediaDurationRef.current = video.durationSec;
+      if (video.durationSec > 0) setDurationSec(video.durationSec);
+      setTrackMeta((prev) =>
+        !prev.artworkUrl || (previousId && prev.artworkUrl.includes(`/vi/${previousId}/`))
+          ? { ...prev, artworkUrl: video.thumbnailUrl || coverUrl(video.videoId) }
+          : prev
+      );
+      loadSync(songOffsetKey(video.videoId, ''), video.durationSec);
     },
-    []
+    [loadSync, setSyncSource, setYtVideoId]
   );
 
   const failYtSource = useCallback((message: string) => {
@@ -698,79 +486,208 @@ export function usePersistentKaraokePlayer({
     setYtError(message);
   }, []);
 
-  /** Called by the iframe host with the raw YT.PlayerError code. */
-  const handleYtPlayerError = useCallback(
-    (code: number, wasPlaying = false) => {
-      const failedId = ytVideoIdRef.current;
-      if (!failedId || ytFailedIdsRef.current.has(failedId)) return;
-      ytFailedIdsRef.current.add(failedId);
-      setIsPlaying(false);
+  const clearLyrics = useCallback(() => {
+    rawLyricsRef.current = '';
+    setRawLyricsText('');
+    setVersionMatches([]);
+    setParsedLines([]);
+  }, []);
 
-      const embedBlocked = code === 100 || code === 101 || code === 150;
-      if (embedBlocked) {
-        if (ytAutoFallbackCountRef.current < YT_MAX_AUTO_FALLBACKS) {
-          ytAutoFallbackCountRef.current += 1;
-          void advanceYtCandidate(
-            'Video ini tidak bisa diputar di sini. Mencari yang lain…',
-            wasPlaying
-          ).then((outcome) => {
-            if (outcome === 'none') {
-              failYtSource('Belum ada video yang bisa diputar.');
-            }
-          });
-        } else {
-          failYtSource('Belum ada video yang bisa diputar.');
-        }
-        return;
+  /** Lyrics only: the song, the clock and the player stay as they are. */
+  const showLyrics = useCallback(
+    (
+      raw: string,
+      info: {
+        id?: number | null;
+        source: LyricSourceId;
+        durationSec?: number | null;
+        lrcDurationSec?: number | null;
+        title?: string;
+        artist?: string;
       }
-
-      failYtSource(
-        code === 2
-          ? 'Tautan video YouTube tidak valid.'
-          : code === 5
-            ? 'Pemutar YouTube mengalami gangguan. Coba sumber lain.'
-            : 'Video YouTube tidak dapat diputar.'
-      );
+    ) => {
+      const parsed = parseLrcLyrics(raw, info.durationSec);
+      // The same text again (looked up for another video) must not read every line anew.
+      if (raw !== rawLyricsRef.current) {
+        rawLyricsRef.current = raw;
+        setRawLyricsText(raw);
+        setParsedLines(parsed.lines);
+      }
+      setTrackMeta((prev) => ({
+        ...prev,
+        id: info.id ?? null,
+        title: info.title || prev.title,
+        artist: info.artist || prev.artist,
+        isSynced: parsed.isSynced,
+        lrcDurationSec: info.lrcDurationSec ?? null,
+        source: info.source,
+      }));
+      setDurationSec((prev) => (prev > 0 ? prev : parsed.estimatedDurationSec));
     },
-    [advanceYtCandidate, failYtSource]
+    []
   );
 
-  /** "Coba Sumber Lain": manual retry with the next untried candidate. */
-  const handleTryOtherYtSource = useCallback(async () => {
-    ytAutoFallbackCountRef.current = 0;
-    // Triggered by a button press (user gesture), so autoplay is expected to be allowed.
-    const outcome = await advanceYtCandidate('Mencari video lain…', true);
-    if (outcome === 'none') {
-      failYtSource('Tidak ada video lain. Coba cari sendiri.');
-    }
-  }, [advanceYtCandidate, failYtSource]);
+  const showLyricsOf = useCallback(
+    (track: LrclibTrack, keepNames: boolean) => {
+      const source = track.source ?? 'lrclib';
+      showLyrics(track.syncedLyrics || track.plainLyrics || '', {
+        id: track.id,
+        source,
+        durationSec: track.duration,
+        lrcDurationSec: TIMED_ON_VIDEO.has(source) ? null : track.duration || null,
+        ...(keepNames ? {} : { title: track.trackName, artist: track.artistName }),
+      });
+    },
+    [showLyrics]
+  );
 
-  const handleSmartFallbackToYouTube = useCallback(async () => {
-    const info = activeResolvedRef.current;
-    if (!info) return;
-    setYtStatus('Mencari video musik terdekat...');
-    const match = await findClosestYouTubeTrack(
-      info.artist,
-      info.title,
-      info.durationSeconds
-    );
-    if (match) {
-      const { best } = match;
-      resetYtFallback(match.candidates);
-      setSyncSource('youtube');
-      setYtVideoId(best.videoId);
-      setYtSourceUrl(`https://www.youtube.com/watch?v=${best.videoId}`);
-      setYtVisible(false);
-      ytDurationRef.current = best.durationSeconds;
-      if (!info.durationSeconds && best.durationSeconds > 0) {
-        setDurationSec(best.durationSeconds);
+  /**
+   * Looks up the lyrics of `songRef` and puts them on stage. In the background (after a change of video)
+   * the lyrics that are there stay until better ones arrive.
+   */
+  const lookupLyrics = useCallback(
+    async ({ background = false, keepNames = false } = {}) => {
+      const song = songRef.current;
+      const retry = () => void lookupLyrics({ keepNames });
+      setLyricsRetry(null);
+      if (!background) {
+        setYtStatus(`Mencari lirik "${song.title}"...`);
+        setLyricsLoading(true);
+        clearLyrics();
       }
-      setYtStatus(null);
+      const slow = setTimeout(() => setLyricsLoading(false), lyricWaitMs() + 500);
+      try {
+        const result = await songRequest.run((signal) =>
+          findLyrics(
+            song,
+            {
+              videoId: ytVideoIdRef.current || undefined,
+              durationSec: mediaDurationRef.current,
+              queries: song.queries,
+            },
+            signal
+          )
+        );
+        if (result.stale) return;
+        const { tracks, error } = result.value;
+        setLyricsLoading(false);
+        if (tracks.length > 0) {
+          setYtStatus(null);
+          // A worse answer for the new video is no reason to take timed lyrics away.
+          if (background && trackMetaRef.current.isSynced && !tracks[0].syncedLyrics) return;
+          setVersionMatches(tracks);
+          showLyricsOf(tracks[0], keepNames);
+        } else if (!background) {
+          setYtStatus(error ? null : `Lirik "${song.title}" belum ditemukan.`);
+          if (error) setLyricsRetry({ message: error, run: retry });
+        }
+      } catch {
+        setLyricsLoading(false);
+        if (!background) {
+          setYtStatus(null);
+          setLyricsRetry({ message: 'Gagal mencari lirik lagu ini.', run: retry });
+        }
+      } finally {
+        clearTimeout(slow);
+      }
+    },
+    [clearLyrics, showLyricsOf, songRequest]
+  );
+
+  /** Changes the video of the current song and measures the lyrics against the new one. */
+  const switchVideo = useCallback(
+    (video: YoutubeCandidate, resume: boolean) => {
+      // Keep playing if the user was; if the browser blocks autoplay the video just stays cued.
+      if (resume) ytPlayerRef.current?.armAutoplay();
+      attachVideo(video);
+      const { source } = trackMetaRef.current;
+      if (source === 'manual') return;
+      const hasLyrics = source !== null;
+      void lookupLyrics({ background: hasLyrics, keepNames: true });
+    },
+    [attachVideo, lookupLyrics]
+  );
+
+  /** Moves on to the next video that has not failed yet. */
+  const advanceVideo = useCallback(
+    async (message: string, resume: boolean): Promise<'switched' | 'none' | 'stale'> => {
+      if (isOffline()) {
+        failYtSource(OFFLINE_TEXT);
+        return 'none';
+      }
+      setYtFallbackNotice(message);
+      const items = await loadVideoChoices();
+      if (items === null) return 'stale';
+      const next = items.find((c) => !failedIdsRef.current.has(c.videoId) && c.videoId !== ytVideoIdRef.current);
+      if (next) {
+        switchVideo(next, resume);
+        return 'switched';
+      }
+      failYtSource(NO_VIDEO_TEXT);
+      return 'none';
+    },
+    [failYtSource, loadVideoChoices, switchVideo]
+  );
+
+  /** Called by the iframe host: 101/150 = not allowed here, 100 = gone, 2/5 = cannot be loaded. */
+  const handleYtPlayerError = useCallback(
+    (_code: number, wasPlaying = false) => {
+      const failedId = ytVideoIdRef.current;
+      if (!failedId || syncSourceRef.current !== 'youtube' || failedIdsRef.current.has(failedId)) return;
+      setIsPlaying(false);
+      // Without internet every video fails; none of them is to blame.
+      if (isOffline()) {
+        failYtSource(OFFLINE_TEXT);
+        return;
+      }
+      failedIdsRef.current.add(failedId);
+      setFailedVideoIds(new Set(failedIdsRef.current));
+      if (!songRef.current.title) {
+        failedBeforeMetaRef.current = { wasPlaying };
+        return;
+      }
+      void advanceVideo(BLOCKED_TEXT, wasPlaying);
+    },
+    [advanceVideo, failYtSource]
+  );
+
+  /** "Coba video lain": everything that failed gets another chance once the list has run out. */
+  const handleTryOtherYtSource = useCallback(async () => {
+    if (videoChoicesRef.current.items.every((c) => failedIdsRef.current.has(c.videoId))) {
+      failedIdsRef.current = new Set();
+      setFailedVideoIds(new Set());
+    }
+    // Triggered by a button press (user gesture), so autoplay is expected to be allowed.
+    await advanceVideo('Mencari video lain…', true);
+  }, [advanceVideo]);
+
+  /** "Ganti Sumber Video": the user picks one of the three. */
+  const handleSelectVideo = useCallback(
+    (video: YoutubeCandidate) => {
+      if (syncSourceRef.current === 'youtube' && video.videoId === ytVideoIdRef.current) return;
+      failedIdsRef.current.delete(video.videoId);
+      setFailedVideoIds(new Set(failedIdsRef.current));
+      const resume = isPlayingRef.current;
+      if (syncSourceRef.current !== 'youtube') stopAllPlaybackRef.current();
+      setAudioUrl(null);
+      setAudioFileName(null);
+      switchVideo(video, resume);
+    },
+    [switchVideo]
+  );
+
+  const handleSpotifyToYouTube = useCallback(async (resume = isPlayingRef.current) => {
+    setYtStatus('Mencari video musik terdekat...');
+    const items = await loadVideoChoices();
+    if (items === null) return;
+    setYtStatus(null);
+    if (items.length > 0) {
+      switchVideo(items[0], resume);
     } else {
       setSyncSource('timer');
-      setYtStatus('Audio otomatis belum ditemukan. Anda tetap bisa bernyanyi dengan timer.');
+      setYtStatus('Lagunya belum ditemukan. Liriknya tetap jalan sendiri.');
     }
-  }, [resetYtFallback]);
+  }, [loadVideoChoices, setSyncSource, switchVideo]);
 
   const smartPlayer = useSmartAudioPlayer({
     isSpotifyConnected,
@@ -778,89 +695,126 @@ export function usePersistentKaraokePlayer({
     active: syncSource === 'spotify',
     volume,
     muted,
-    onTimeUpdate: setPlaybackTime,
-    onPlayingChange: setIsPlaying,
-    onDurationChange: (dur) => {
-      if (dur > 0) setDurationSec(dur);
+    onReport: reportSpotify,
+    onPlayingChange: (playing) => handlePlayingChange('spotify', playing),
+    onDurationChange: (seconds) => {
+      if (syncSourceRef.current === 'spotify') handleMediaDuration(seconds);
     },
-    onSilentFallbackToYouTube: handleSmartFallbackToYouTube,
+    onSilentFallbackToYouTube: () => void handleSpotifyToYouTube(),
     onSdkFailed: onSpotifySdkFailed,
   });
 
   const stopAllPlayback = useCallback(() => {
     setIsPlaying(false);
-    if (audioRef.current) {
-      audioRef.current.pause();
-    }
+    engine.clock.pause();
+    audioRef.current?.pause();
     ytPlayerRef.current?.pause();
-    smartPlayer.pause();
-  }, [smartPlayer]);
+    void smartPlayer.pause();
+  }, [engine, smartPlayer]);
+  const stopAllPlaybackRef = useRef(stopAllPlayback);
+  stopAllPlaybackRef.current = stopAllPlayback;
 
-  const loadRawLyrics = useCallback(
-    (
-      raw: string,
-      title: string,
-      artist: string,
-      fallbackDuration?: number | null,
-      trackId: number | null = null,
-      preserveExternalPlayback = false,
-      extraMeta?: {
-        artworkUrl?: string | null;
-        spotifyUri?: string | null;
-        lrcDurationSec?: number | null;
-        source?: LyricSourceId | null;
-        sourceLabel?: string | null;
-      }
-    ) => {
-      if (!preserveExternalPlayback) {
-        stopAllPlayback();
-        setPlaybackTime(0);
-        timerBaseSecRef.current = 0;
-        setOffsetSec(0);
-        setAutoTempoScale(false);
-        setActiveVideoTitle('');
-      }
-      const parsed = parseLrcLyrics(raw, fallbackDuration);
-      setRawLyricsText(raw);
-      setParsedLines(parsed.lines);
-      setTrackMeta((prev) => ({
-        id: trackId,
-        title,
-        artist,
-        isSynced: parsed.isSynced,
-        durationSec: parsed.estimatedDurationSec,
-        lrcDurationSec:
-          extraMeta?.lrcDurationSec !== undefined
-            ? extraMeta.lrcDurationSec
-            : fallbackDuration && fallbackDuration > 0
-              ? fallbackDuration
-              : null,
-        source: extraMeta?.source ?? null,
-        sourceLabel: extraMeta?.sourceLabel ?? null,
-        artworkUrl:
-          extraMeta?.artworkUrl !== undefined
-            ? extraMeta.artworkUrl
-            : preserveExternalPlayback
-              ? prev.artworkUrl
-              : null,
-        spotifyUri:
-          extraMeta?.spotifyUri !== undefined
-            ? extraMeta.spotifyUri
-            : preserveExternalPlayback
-              ? prev.spotifyUri
-              : null,
-      }));
-      if (!preserveExternalPlayback || durationSec <= 0) {
-        setDurationSec(parsed.estimatedDurationSec);
-      }
+  // ── Opening a song ────────────────────────────────────────────────────────────────────────────────
+
+  /**
+   * The one way onto the stage. Aborts what was still loading, stops every player and clears everything
+   * the previous song left behind, so nothing of it can turn up in the next one.
+   */
+  const openSong = useCallback(
+    (next: {
+      title: string;
+      artist: string;
+      source: KaraokeSyncSource;
+      videoId?: string;
+      videoTitle?: string;
+      durationSec?: number;
+      /** Length according to a music store; leave out when it is only the length of a video. */
+      studioSec?: number;
+      queries?: string[];
+      artworkUrl?: string | null;
+      spotifyUri?: string | null;
+      lang?: SourceLanguageSelection;
+      openStage?: boolean;
+    }) => {
+      songRequest.cancel();
+      videoRequest.cancel();
+      stopAllPlayback();
+      setAudioUrl(null);
+      setAudioFileName(null);
+
+      setResolvingLink(false);
+      setLyricsLoading(false);
+      setLyricsRetry(null);
+      setLyricsSelectError(null);
+      setYtStatus(null);
+      setYtError(null);
+      setYtSourceFailed(false);
+      setYtFallbackNotice(null);
+      setYtVisible(false);
+      setAutoTempoScale(false);
+      clearLyrics();
+      videoChoicesTask.current = null;
+      updateVideoChoices({ status: 'idle', items: [] });
+      failedIdsRef.current = new Set();
+      setFailedVideoIds(new Set());
+      failedBeforeMetaRef.current = null;
+      companionTrackIdRef.current = null;
+
+      const videoId = next.videoId ?? '';
+      const seconds = next.durationSec ?? 0;
+      songRef.current = {
+        title: next.title,
+        artist: next.artist,
+        studioSec: next.studioSec ?? 0,
+        lang: next.lang && next.lang !== 'auto' ? next.lang : undefined,
+        queries: next.queries ?? [`${next.artist} ${next.title}`, next.title],
+      };
+      // A language picked for the previous song would read this one wrong.
+      onSelectLang(next.lang ?? 'auto');
+      setSyncSource(next.source);
+      // The same video again: the player sees no change, so take it back to the start by hand.
+      if (videoId && videoId === ytVideoIdRef.current && engine.clock.position() > 0) ytPlayerRef.current?.seekTo(0);
+      setYtVideoId(videoId);
+      setActiveVideoTitle(next.videoTitle ?? '');
+      mediaDurationRef.current = seconds;
+      setDurationSec(seconds);
+      setTrackMeta({
+        id: null,
+        title: next.title,
+        artist: next.artist,
+        isSynced: true,
+        lrcDurationSec: null,
+        source: null,
+        artworkUrl: next.artworkUrl ?? (videoId ? coverUrl(videoId) : null),
+        spotifyUri: next.spotifyUri ?? null,
+      });
+      loadSync(
+        songOffsetKey(
+          videoId,
+          buildFavoriteTrackKey({ spotifyUri: next.spotifyUri, title: next.title, artist: next.artist })
+        ),
+        seconds
+      );
+      if (next.openStage !== false) onRequestKaraokeStage?.();
     },
-    [stopAllPlayback, durationSec]
+    [
+      clearLyrics,
+      engine,
+      loadSync,
+      onRequestKaraokeStage,
+      onSelectLang,
+      setSyncSource,
+      setYtVideoId,
+      songRequest,
+      stopAllPlayback,
+      updateVideoChoices,
+      videoRequest,
+    ]
   );
 
+  /** `preservePlayback`: another version of the lyrics for the song that is playing. */
   const handleSelectLrclibTrack = useCallback(
     (track: LrclibTrack, allVersions?: LrclibTrack[], preservePlayback = false) => {
-      onRequestKaraokeStage?.();
-      setLyricsSelectError(null);
       const raw = track.syncedLyrics || track.plainLyrics || '';
       if (!raw.trim()) {
         setLyricsSelectError(
@@ -870,55 +824,25 @@ export function usePersistentKaraokePlayer({
         );
         return;
       }
-      if (!preservePlayback) {
-        setYtVideoId('');
-        setYtSourceUrl('');
-        setYtStatus(null);
-        setYtError(null);
-        if (audioUrl) {
-          URL.revokeObjectURL(audioUrl);
-          setAudioUrl(null);
-        }
-        setAudioFileName(null);
-        setSyncSource('timer');
+      if (preservePlayback) {
+        // The choice of the user beats a lookup that is still running.
+        songRequest.cancel();
+        setLyricsLoading(false);
+        setLyricsSelectError(null);
+        onRequestKaraokeStage?.();
+      } else {
+        openSong({
+          title: track.trackName,
+          artist: track.artistName,
+          source: 'timer',
+          durationSec: track.duration ?? 0,
+          studioSec: track.duration ?? 0,
+        });
       }
-      if (allVersions) {
-        setVersionMatches(allVersions);
-      }
-      loadRawLyrics(
-        raw,
-        track.trackName,
-        track.artistName,
-        track.duration,
-        track.id,
-        preservePlayback,
-        {
-          lrcDurationSec:
-            track.source === 'youtube-manual' ||
-            track.source === 'youtube-asr' ||
-            track.source === 'youtube-description' ||
-            track.sourceLabel === 'YouTube Captions' ||
-            track.sourceLabel === 'YouTube Auto-Captions'
-              ? null
-              : track.duration && track.duration > 0
-                ? track.duration
-                : null,
-          source:
-            track.source ??
-            (track.sourceLabel === 'YouTube Auto-Captions'
-              ? 'youtube-asr'
-              : track.sourceLabel === 'YouTube Captions'
-                ? 'youtube-manual'
-                : track.sourceLabel === 'NetEase Cloud Music'
-                  ? 'netease'
-                  : 'lrclib'),
-          sourceLabel:
-            track.sourceLabel ??
-            (track.syncedLyrics ? 'LRCLIB' : 'LRCLIB (Teks Polos)'),
-        }
-      );
+      if (allVersions) setVersionMatches(allVersions);
+      showLyricsOf(track, preservePlayback);
     },
-    [loadRawLyrics, audioUrl, onRequestKaraokeStage]
+    [onRequestKaraokeStage, openSong, showLyricsOf, songRequest]
   );
 
   const handleSelectYouTubeResult = useCallback(
@@ -929,227 +853,53 @@ export function usePersistentKaraokePlayer({
         queueItems?: QueueTrackItem[];
         rawSearchQuery?: string;
         lang?: SourceLanguageSelection;
-        /** Other ranked results (e.g. the search list); used as fallback if this video can't be embedded. */
-        candidates?: YouTubeSearchResult[];
+        /** Keep the music going, e.g. "next song" while one is playing. */
+        autoplay?: boolean;
       }
     ) => {
-      stopAllPlayback();
-      if (audioUrl) {
-        URL.revokeObjectURL(audioUrl);
-        setAudioUrl(null);
-      }
-      setAudioFileName(null);
-      if (opts?.lang) {
-        onSelectLang(opts.lang);
-      }
-      if (opts?.openStage !== false) {
-        onRequestKaraokeStage?.();
-      }
-      setSyncSource('youtube');
-      setYtError(null);
-      resetYtFallback([
-        item,
-        ...(opts?.candidates ?? []).filter((c) => c.videoId !== item.videoId),
-      ]);
-      setLyricsSelectError(null);
-      setYtSourceUrl(`https://www.youtube.com/watch?v=${item.videoId}`);
-      setYtVideoId(item.videoId);
-      setYtVisible(false);
-      setActiveVideoTitle(item.title);
-      setOffsetSec(0);
-      setAutoTempoScale(false);
-      setPlaybackTime(0);
-      timerBaseSecRef.current = 0;
-      ytDurationRef.current = item.durationSeconds;
-      if (item.durationSeconds > 0) {
-        setDurationSec(item.durationSeconds);
-      }
-
       const cleaned = cleanYouTubeTitle(item.title, item.author);
-      const targetTitle = cleaned.titleGuess || cleaned.cleanedTitle || item.title;
-      const targetArtist = cleaned.artistGuess || item.author || 'YouTube';
-      const primaryQuery = cleaned.cleanedQuery || cleaned.cleanedTitle || item.title;
+      const title = cleaned.titleGuess || cleaned.cleanedTitle || item.title;
+      const artist = cleaned.artistGuess || item.author || 'YouTube';
+      const artworkUrl = item.hqThumbnail || item.thumbnail || null;
 
-      const artUrl = item.hqThumbnail || item.thumbnail || null;
-      setTrackMeta({
-        id: null,
-        title: targetTitle,
-        artist: targetArtist,
-        isSynced: true,
-        durationSec: item.durationSeconds > 0 ? item.durationSeconds : 180,
-        lrcDurationSec: null,
-        sourceLabel: null,
-        artworkUrl: artUrl,
-        spotifyUri: null,
+      openSong({
+        title,
+        artist,
+        source: 'youtube',
+        videoId: item.videoId,
+        videoTitle: item.title,
+        durationSec: item.durationSeconds,
+        queries: [cleaned.cleanedQuery || cleaned.cleanedTitle || item.title, opts?.rawSearchQuery ?? ''],
+        artworkUrl,
+        lang: opts?.lang,
+        openStage: opts?.openStage,
       });
+      if (opts?.autoplay) ytPlayerRef.current?.armAutoplay();
 
-      if (opts?.queueItems && opts.queueItems.length > 0) {
-        setQueue(opts.queueItems);
-        const foundIdx = opts.queueItems.findIndex(
-          (q) => q.youtubeVideoId === item.videoId
-        );
-        setQueueIndex(foundIdx >= 0 ? foundIdx : 0);
-      } else {
-        setQueue((prev) => {
-          const idx = prev.findIndex((q) => q.youtubeVideoId === item.videoId);
-          if (idx >= 0) {
-            setQueueIndex(idx);
-            return prev;
-          }
-          const single: QueueTrackItem = {
-            key: `yt:${item.videoId}`,
-            title: targetTitle,
-            artist: targetArtist,
-            durationSeconds: item.durationSeconds,
-            artworkUrl: artUrl,
-            youtubeVideoId: item.videoId,
-            lang: opts?.lang,
-          };
-          setQueueIndex(0);
-          return [single];
-        });
-      }
+      const list = opts?.queueItems?.length
+        ? opts.queueItems
+        : queueRef.current.some((q) => q.youtubeVideoId === item.videoId)
+          ? queueRef.current
+          : [
+              {
+                key: `yt:${item.videoId}`,
+                title,
+                artist,
+                durationSeconds: item.durationSeconds,
+                artworkUrl,
+                youtubeVideoId: item.videoId,
+                lang: opts?.lang,
+              },
+            ];
+      setQueue(list);
+      setQueueIndex(Math.max(0, list.findIndex((q) => q.youtubeVideoId === item.videoId)));
 
-      const lookupLyrics = async () => {
-        setLyricsRetry(null);
-        setYtStatus(`Mencari lirik "${primaryQuery}"...`);
-        setLyricsLoading(true);
-        setVersionMatches([]);
-        setParsedLines([]);
-        setRawLyricsText('');
-        const resolveSeq = ++resolveSeqRef.current;
-        const fallbackTimer = setTimeout(() => {
-          if (resolveSeqRef.current !== resolveSeq) return;
-          setLyricsLoading(false);
-        }, lyricWaitMs() + 500);
-
-        try {
-          let outcome = await fetchLyricsResilient(primaryQuery, {
-            artistGuess: targetArtist,
-            titleGuess: targetTitle,
-            durationSec: item.durationSeconds || undefined,
-            videoId: item.videoId,
-          });
-          if (resolveSeqRef.current !== resolveSeq) return;
-
-          const rawQ = (opts?.rawSearchQuery ?? '').trim();
-          if (
-            outcome.tracks.length === 0 &&
-            rawQ &&
-            rawQ.toLowerCase() !== primaryQuery.toLowerCase()
-          ) {
-            outcome = await fetchLyricsResilient(rawQ, {
-              artistGuess: targetArtist,
-              titleGuess: targetTitle,
-              durationSec: item.durationSeconds || undefined,
-              videoId: item.videoId,
-            });
-            if (resolveSeqRef.current !== resolveSeq) return;
-          }
-
-          if (outcome.tracks.length === 0) {
-            setVersionMatches([]);
-            setParsedLines([]);
-            setRawLyricsText('');
-            setYtStatus(
-              outcome.error ??
-                `Lirik untuk "${targetTitle}" belum ditemukan. Anda tetap bisa memutar audio atau tempel lirik manual.`
-            );
-            if (outcome.error) setLyricsRetry({ message: outcome.error, run: lookupLyrics });
-            return;
-          }
-
-          const sorted = [...outcome.tracks].sort(
-            (a, b) =>
-              scoreTrackMatch(
-                b,
-                targetTitle,
-                targetArtist,
-                item.durationSeconds || undefined
-              ) -
-              scoreTrackMatch(
-                a,
-                targetTitle,
-                targetArtist,
-                item.durationSeconds || undefined
-              )
-          );
-          handleSelectLrclibTrack(sorted[0], sorted, true);
-          setYtStatus(null);
-        } catch {
-          if (resolveSeqRef.current === resolveSeq) {
-            const message = 'Gagal mencari lirik untuk video ini. Coba tempel lirik manual.';
-            setYtStatus(message);
-            setLyricsRetry({ message, run: lookupLyrics });
-          }
-        } finally {
-          clearTimeout(fallbackTimer);
-          if (resolveSeqRef.current === resolveSeq) {
-            setLyricsLoading(false);
-          }
-        }
-      };
       await lookupLyrics();
     },
-    [
-      stopAllPlayback,
-      audioUrl,
-      onSelectLang,
-      onRequestKaraokeStage,
-      handleSelectLrclibTrack,
-      resetYtFallback,
-    ]
+    [lookupLyrics, openSong]
   );
-
-  const fetchAndApplyLyricsForMeta = useCallback(
-    async (
-      artist: string,
-      title: string,
-      durationSeconds: number,
-      artworkUrl: string | null,
-      spotifyUri: string | null,
-      fallbackVideoId?: string
-    ) => {
-      const queryMain = `${artist} ${title}`.trim();
-      let outcome = await fetchLyricsResilient(queryMain, {
-        artistGuess: artist,
-        titleGuess: title,
-        durationSec: durationSeconds > 0 ? durationSeconds : undefined,
-        videoId: fallbackVideoId,
-      });
-
-      if (outcome.tracks.length === 0 && title) {
-        outcome = await fetchLyricsResilient(title, {
-          artistGuess: artist,
-          titleGuess: title,
-          durationSec: durationSeconds > 0 ? durationSeconds : undefined,
-          videoId: fallbackVideoId,
-        });
-      }
-
-      if (outcome.tracks.length === 0) {
-        setVersionMatches([]);
-        setParsedLines([]);
-        setRawLyricsText('');
-        return false;
-      }
-
-      const sorted = [...outcome.tracks].sort(
-        (a, b) =>
-          scoreTrackMatch(b, title, artist, durationSeconds || undefined) -
-          scoreTrackMatch(a, title, artist, durationSeconds || undefined)
-      );
-
-      handleSelectLrclibTrack(sorted[0], sorted, true);
-      setTrackMeta((prev) => ({
-        ...prev,
-        artworkUrl: artworkUrl ?? prev.artworkUrl,
-        spotifyUri: spotifyUri ?? prev.spotifyUri,
-      }));
-      return true;
-    },
-    [handleSelectLrclibTrack]
-  );
+  const queueRef = useRef(queue);
+  queueRef.current = queue;
 
   const handlePlayTrackThroughRouter = useCallback(
     async (
@@ -1160,155 +910,58 @@ export function usePersistentKaraokePlayer({
         artworkUrl: string | null;
         spotifyUri: string | null;
       },
-      opts?: { openStage?: boolean; queueItems?: QueueTrackItem[] }
+      opts?: {
+        openStage?: boolean;
+        queueItems?: QueueTrackItem[];
+        lang?: SourceLanguageSelection;
+        autoplay?: boolean;
+      }
     ) => {
-      stopAllPlayback();
-      if (audioUrl) {
-        URL.revokeObjectURL(audioUrl);
-        setAudioUrl(null);
-      }
-      setAudioFileName(null);
-      setYtVideoId('');
-      setYtSourceUrl('');
-      setYtError(null);
-      setLyricsSelectError(null);
-      setOffsetSec(0);
-      setAutoTempoScale(false);
-      setActiveVideoTitle('');
-      setPlaybackTime(0);
-      timerBaseSecRef.current = 0;
-      ytDurationRef.current = resolved.durationSeconds;
-      activeResolvedRef.current = resolved;
-      companionTrackIdRef.current = null;
-
-      if (opts?.openStage !== false) {
-        onRequestKaraokeStage?.();
-      }
-      if (resolved.artworkUrl) {
-        setStageBackground('video_blur');
-      }
-      setTrackMeta({
-        id: null,
+      const viaSpotify = smartPlayer.canUseSpotifyPlayback && Boolean(resolved.spotifyUri);
+      openSong({
         title: resolved.title,
         artist: resolved.artist,
-        isSynced: true,
-        durationSec: resolved.durationSeconds > 0 ? resolved.durationSeconds : 180,
-        lrcDurationSec: null,
-        sourceLabel: null,
+        source: viaSpotify ? 'spotify' : 'timer',
+        durationSec: resolved.durationSeconds,
+        studioSec: resolved.durationSeconds,
         artworkUrl: resolved.artworkUrl,
         spotifyUri: resolved.spotifyUri,
+        lang: opts?.lang,
+        openStage: opts?.openStage,
       });
-      if (resolved.durationSeconds > 0) {
-        setDurationSec(resolved.durationSeconds);
-      }
-
       if (opts?.queueItems && opts.queueItems.length > 0) {
         setQueue(opts.queueItems);
         const key = buildFavoriteTrackKey(resolved);
-        const idx = opts.queueItems.findIndex((q) => q.key === key);
-        setQueueIndex(idx >= 0 ? idx : 0);
+        setQueueIndex(Math.max(0, opts.queueItems.findIndex((q) => q.key === key)));
       }
 
-      setYtStatus(`Menyiapkan "${resolved.title}"...`);
-      setLyricsLoading(true);
-      setVersionMatches([]);
-      setParsedLines([]);
-      setRawLyricsText('');
-      const resolveSeq = ++resolveSeqRef.current;
-      let streamLocked = false;
-      const nonBlockingTimer = setTimeout(() => {
-        if (resolveSeqRef.current !== resolveSeq) return;
-        setResolvingLink(false);
-        setLyricsLoading(false);
-        if (!streamLocked) {
-          setSyncSource('timer');
-        }
-      }, lyricWaitMs() + 500);
+      // Playing the song and finding its lyrics do not have to wait for each other.
+      void lookupLyrics({ keepNames: true });
 
-      try {
-        const lyricsTask = fetchAndApplyLyricsForMeta(
-          resolved.artist,
-          resolved.title,
-          resolved.durationSeconds,
-          resolved.artworkUrl,
-          resolved.spotifyUri
-        );
-
-        let playedViaSpotify = false;
-        let resolvedYtVideoId = '';
-        if (smartPlayer.canUseSpotifyPlayback && resolved.spotifyUri) {
-          setSyncSource('spotify');
-          setStageBackground('video_blur');
-          setYtStatus('Memutar lewat Spotify...');
-          playedViaSpotify = await smartPlayer.playSpotifyUri(resolved.spotifyUri);
-          if (playedViaSpotify) streamLocked = true;
+      if (viaSpotify && resolved.spotifyUri) {
+        const song = songRef.current;
+        const started = await smartPlayer.playSpotifyUri(resolved.spotifyUri);
+        if (songRef.current !== song) {
+          // Another song was opened while Spotify was starting this one.
+          if (started && syncSourceRef.current !== 'spotify') void smartPlayer.pause();
+          return;
         }
-
-        if (resolveSeqRef.current !== resolveSeq) return;
-
-        if (!playedViaSpotify) {
-          setYtStatus('Mencari audio yang paling cocok...');
-          const ytMatch = await findClosestYouTubeTrack(
-            resolved.artist,
-            resolved.title,
-            resolved.durationSeconds
-          );
-          if (resolveSeqRef.current !== resolveSeq) return;
-          if (ytMatch) {
-            const { best } = ytMatch;
-            streamLocked = true;
-            resolvedYtVideoId = best.videoId;
-            resetYtFallback(ytMatch.candidates);
-            setSyncSource('youtube');
-            setYtVideoId(best.videoId);
-            setYtSourceUrl(`https://www.youtube.com/watch?v=${best.videoId}`);
-            setYtVisible(false);
-            setActiveVideoTitle(best.title);
-            ytDurationRef.current = best.durationSeconds;
-            if (!resolved.durationSeconds && best.durationSeconds > 0) {
-              setDurationSec(best.durationSeconds);
-            }
-          } else {
-            setSyncSource('timer');
-          }
-        }
-
-        let foundLyrics = await lyricsTask;
-        if (resolveSeqRef.current !== resolveSeq) return;
-        if (!foundLyrics && resolvedYtVideoId) {
-          foundLyrics = await fetchAndApplyLyricsForMeta(
-            resolved.artist,
-            resolved.title,
-            resolved.durationSeconds || ytDurationRef.current,
-            resolved.artworkUrl,
-            resolved.spotifyUri,
-            resolvedYtVideoId
-          );
-          if (resolveSeqRef.current !== resolveSeq) return;
-        }
-
-        if (!foundLyrics) {
-          setYtStatus(
-            `Lirik untuk "${resolved.title}" belum ditemukan. Anda tetap bisa menempel lirik manual.`
-          );
-        } else {
-          setYtStatus(null);
-        }
-      } finally {
-        clearTimeout(nonBlockingTimer);
-        if (resolveSeqRef.current === resolveSeq) {
-          setLyricsLoading(false);
-        }
+        if (started) return;
+        setSyncSource('timer');
       }
+
+      const items = await loadVideoChoices();
+      if (items === null) return;
+      if (items.length === 0) {
+        failYtSource(isOffline() ? OFFLINE_TEXT : NO_VIDEO_TEXT);
+        return;
+      }
+      if (opts?.autoplay) ytPlayerRef.current?.armAutoplay();
+      attachVideo(items[0]);
+      // The first lookup did not know the video yet; its captions may have what the others did not.
+      void lookupLyrics({ background: trackMetaRef.current.source !== null, keepNames: true });
     },
-    [
-      stopAllPlayback,
-      audioUrl,
-      onRequestKaraokeStage,
-      fetchAndApplyLyricsForMeta,
-      smartPlayer,
-      resetYtFallback,
-    ]
+    [attachVideo, failYtSource, loadVideoChoices, lookupLyrics, openSong, setSyncSource, smartPlayer]
   );
 
   const handleRetryLyrics = useCallback(() => {
@@ -1322,27 +975,23 @@ export function usePersistentKaraokePlayer({
     async (rawUrl: string) => {
       const detected = detectMusicPlatformUrl(rawUrl);
       if (!detected) return;
-
+      const store = detected.provider === 'spotify' ? 'Spotify' : 'Apple Music';
+      openSong({ title: `Lagu dari ${store}`, artist: '', source: 'timer' });
       setResolvingLink(true);
-      onRequestKaraokeStage?.();
-      setYtError(null);
-      setLyricsSelectError(null);
-      setLyricsRetry(null);
-      setYtStatus(
-        detected.provider === 'spotify'
-          ? 'Membaca tautan Spotify...'
-          : 'Membaca tautan Apple Music...'
-      );
+      setYtStatus(`Membaca tautan ${store}...`);
 
       try {
-        const res = await fetch(
-          `/api/music/resolve?url=${encodeURIComponent(detected.url)}`
-        );
-        const data = (await res.json()) as ResolvedMusicTrack & { error?: string };
-        if (!res.ok || !data.title) {
-          setYtStatus(
-            data.error ?? 'Tautan lagu belum bisa dibaca. Coba cari judulnya di atas.'
-          );
+        const result = await songRequest.run(async (signal) => {
+          const res = await fetch(`/api/music/resolve?url=${encodeURIComponent(detected.url)}`, { signal });
+          const data = (await res.json()) as ResolvedMusicTrack & { error?: string };
+          return res.ok && data.title ? { data, error: null } : { data: null, error: data.error ?? '' };
+        });
+        if (result.stale) return;
+        setResolvingLink(false);
+        const { data, error } = result.value;
+        if (!data) {
+          setYtStatus(null);
+          setLyricsSelectError(error || 'Tautan lagu belum bisa dibaca. Coba cari judulnya.');
           return;
         }
         await handlePlayTrackThroughRouter({
@@ -1353,19 +1002,20 @@ export function usePersistentKaraokePlayer({
           spotifyUri: data.spotifyUri,
         });
       } catch {
-        const message = 'Gagal membaca tautan lagu. Periksa koneksi lalu coba lagi.';
-        setYtStatus(message);
-        setLyricsRetry({ message, run: () => void handleResolveMusicUrl(rawUrl) });
-      } finally {
         setResolvingLink(false);
+        setYtStatus(null);
+        setLyricsRetry({
+          message: isOffline() ? OFFLINE_TEXT : 'Gagal membaca tautan lagu.',
+          run: () => void handleResolveMusicUrl(rawUrl),
+        });
       }
     },
-    [onRequestKaraokeStage, handlePlayTrackThroughRouter]
+    [handlePlayTrackThroughRouter, openSong, songRequest]
   );
 
   const handleSelectSpotifyTrack = useCallback(
     (track: SpotifyTrackItem, queueList?: SpotifyTrackItem[]) => {
-      const mappedQueue: QueueTrackItem[] | undefined = queueList?.map((t) => ({
+      const queueItems: QueueTrackItem[] | undefined = queueList?.map((t) => ({
         key: buildFavoriteTrackKey({ spotifyUri: t.uri, title: t.title, artist: t.artist }),
         title: t.title,
         artist: t.artist,
@@ -1373,7 +1023,7 @@ export function usePersistentKaraokePlayer({
         artworkUrl: t.artworkUrl,
         spotifyUri: t.uri,
       }));
-      handlePlayTrackThroughRouter(
+      void handlePlayTrackThroughRouter(
         {
           title: track.title,
           artist: track.artist,
@@ -1381,348 +1031,208 @@ export function usePersistentKaraokePlayer({
           artworkUrl: track.artworkUrl,
           spotifyUri: track.uri,
         },
-        { queueItems: mappedQueue }
+        { queueItems }
       );
     },
     [handlePlayTrackThroughRouter]
   );
 
   const handleSwitchSpotifyToYouTube = useCallback(async () => {
+    const resume = isPlayingRef.current;
     await smartPlayer.pause();
-    await handleSmartFallbackToYouTube();
-  }, [smartPlayer, handleSmartFallbackToYouTube]);
+    await handleSpotifyToYouTube(resume);
+  }, [smartPlayer, handleSpotifyToYouTube]);
+
+  // ── Spotify companion: lyrics for what plays in the Spotify app ───────────────────────────────────
 
   const handleEnterCompanionMode = useCallback(
-    async (snapshot?: SpotifyCurrentlyPlaying | null) => {
-      const target =
-        snapshot ?? spotifyCurrentlyPlaying ?? (await onRefreshSpotifyPlaying());
+    async (snapshot?: SpotifyCurrentlyPlaying | null, openStage = true) => {
+      const target = snapshot ?? spotifyCurrentlyPlaying ?? (await onRefreshSpotifyPlaying());
       if (!target) {
         onRequestKaraokeStage?.();
         setYtStatus('Belum ada lagu yang sedang diputar di aplikasi Spotify kamu.');
         return;
       }
-
-      stopAllPlayback();
-      if (audioUrl) {
-        URL.revokeObjectURL(audioUrl);
-        setAudioUrl(null);
-      }
-      setAudioFileName(null);
-      setYtVideoId('');
-      setYtSourceUrl('');
-      setYtError(null);
-      setLyricsSelectError(null);
-
-      companionTrackIdRef.current = target.track.id;
-      activeResolvedRef.current = {
-        title: target.track.title,
-        artist: target.track.artist,
-        durationSeconds: target.track.durationSeconds,
-        artworkUrl: target.track.artworkUrl,
-        spotifyUri: target.track.uri,
-      };
-
-      setSyncSource('spotify_companion');
-      onRequestKaraokeStage?.();
-      if (target.track.artworkUrl) {
-        setStageBackground('video_blur');
-      }
-      setIsPlaying(target.isPlaying);
-      setPlaybackTime(target.progressMs / 1000);
-      setDurationSec(
-        target.track.durationSeconds > 0 ? target.track.durationSeconds : 180
-      );
-      setTrackMeta({
-        id: null,
-        title: target.track.title,
-        artist: target.track.artist,
-        isSynced: true,
-        durationSec:
-          target.track.durationSeconds > 0 ? target.track.durationSeconds : 180,
-        lrcDurationSec: null,
-        sourceLabel: null,
-        artworkUrl: target.track.artworkUrl,
-        spotifyUri: target.track.uri,
+      const { track } = target;
+      openSong({
+        title: track.title,
+        artist: track.artist,
+        source: 'spotify_companion',
+        durationSec: track.durationSeconds,
+        studioSec: track.durationSeconds,
+        artworkUrl: track.artworkUrl,
+        spotifyUri: track.uri,
+        openStage,
       });
-      setYtStatus(`Menyinkronkan lirik "${target.track.title}"...`);
-      setLyricsLoading(true);
-      try {
-        const ok = await fetchAndApplyLyricsForMeta(
-          target.track.artist,
-          target.track.title,
-          target.track.durationSeconds,
-          target.track.artworkUrl,
-          target.track.uri
-        );
-        setYtStatus(
-          ok
-            ? null
-            : `Lirik untuk "${target.track.title}" belum ditemukan. Anda bisa menempel lirik manual.`
-        );
-      } finally {
-        setLyricsLoading(false);
-      }
+      companionTrackIdRef.current = track.id;
+      seekSync(target.progressMs / 1000);
+      await lookupLyrics({ keepNames: true });
     },
-    [
-      spotifyCurrentlyPlaying,
-      onRefreshSpotifyPlaying,
-      onRequestKaraokeStage,
-      stopAllPlayback,
-      audioUrl,
-      fetchAndApplyLyricsForMeta,
-    ]
+    [spotifyCurrentlyPlaying, onRefreshSpotifyPlaying, onRequestKaraokeStage, openSong, seekSync, lookupLyrics]
   );
 
   // React to TopBar / Account "Ikuti yang Sedang Diputar" trigger
   useEffect(() => {
     if (followSpotifyNonce > 0 && followSpotifyNonce !== lastFollowNonceRef.current) {
       lastFollowNonceRef.current = followSpotifyNonce;
-      handleEnterCompanionMode();
+      void handleEnterCompanionMode();
     }
   }, [followSpotifyNonce, handleEnterCompanionMode]);
 
-  // Companion 60fps progress interpolation
+  // Every answer from Spotify re-anchors the clock; between two answers the clock runs on its own.
   useEffect(() => {
     if (syncSource !== 'spotify_companion' || !spotifyCurrentlyPlaying) return;
-
     const current = spotifyCurrentlyPlaying;
+    if (companionTrackIdRef.current && current.track.id !== companionTrackIdRef.current) {
+      // The next song started in Spotify: change the lyrics, but leave the user on the page they are on.
+      void handleEnterCompanionMode(current, false);
+      return;
+    }
+    if (current.track.durationSeconds > 0) setDurationSec(current.track.durationSeconds);
+    const elapsedMs = current.isPlaying ? Date.now() - current.fetchedAtMs : 0;
+    reportSync({ positionMs: Math.max(0, current.progressMs + elapsedMs), playing: current.isPlaying });
     setIsPlaying(current.isPlaying);
-    if (current.track.durationSeconds > 0) {
-      setDurationSec(current.track.durationSeconds);
-    }
+  }, [syncSource, spotifyCurrentlyPlaying, handleEnterCompanionMode, reportSync]);
 
-    if (
-      companionTrackIdRef.current &&
-      current.track.id !== companionTrackIdRef.current
-    ) {
-      handleEnterCompanionMode(current);
-      return;
-    }
+  // ── Links, samples, own lyrics and files ──────────────────────────────────────────────────────────
 
-    if (!current.isPlaying) {
-      setPlaybackTime(current.progressMs / 1000);
-      return;
-    }
-
-    let rafId: number | null = null;
-    const tick = () => {
-      const elapsedMs = Date.now() - current.fetchedAtMs;
-      setPlaybackTime(Math.max(0, (current.progressMs + elapsedMs) / 1000));
-      rafId = requestAnimationFrame(tick);
-    };
-    rafId = requestAnimationFrame(tick);
-
-    return () => {
-      if (rafId !== null) cancelAnimationFrame(rafId);
-    };
-  }, [syncSource, spotifyCurrentlyPlaying, handleEnterCompanionMode]);
-
-  const autoFetchLyricsForYouTube = useCallback(
+  const loadVideoInfoAndLyrics = useCallback(
     async (videoId: string) => {
-      const attempt = async () => {
-        setLyricsRetry(null);
+      setLyricsRetry(null);
+      setLyricsLoading(true);
       setYtStatus('Mengambil info lagu...');
-        setLyricsLoading(true);
-        setVersionMatches([]);
-        setParsedLines([]);
-        setRawLyricsText('');
-        try {
-          const metaRes = await fetch(
-            `/api/youtube/meta?videoId=${encodeURIComponent(videoId)}`
-          );
-          if (!metaRes.ok) {
-            setYtStatus('Video siap. Cari judul lagu di atas jika lirik belum muncul.');
-            return;
-          }
-          const meta = (await metaRes.json()) as {
+      try {
+        const result = await songRequest.run(async (signal) => {
+          const res = await fetch(`/api/youtube/meta?videoId=${encodeURIComponent(videoId)}`, { signal });
+          if (!res.ok) return null;
+          return (await res.json()) as {
             title?: string;
             cleanedQuery: string;
             cleanedTitle: string;
             artistGuess: string;
             titleGuess: string;
           };
-
-          const query = meta.cleanedQuery || meta.cleanedTitle;
-          if (meta.title) {
-            setActiveVideoTitle(meta.title);
-          }
-          if (!query && !videoId) {
-            setYtStatus('Video siap. Cari judul lagu di atas.');
-            return;
-          }
-
-          setTrackMeta((prev) => ({
-            ...prev,
-            title: meta.titleGuess || meta.cleanedTitle || prev.title,
-            artist: meta.artistGuess || 'YouTube',
-            artworkUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
-          }));
-          setYtStatus(`Mencari lirik "${query || videoId}"...`);
-
-          const outcome = await fetchLyricsResilient(query, {
-            artistGuess: meta.artistGuess,
-            titleGuess: meta.titleGuess || meta.cleanedTitle,
-            durationSec: ytDurationRef.current || undefined,
-            videoId,
-          });
-
-          if (outcome.tracks.length === 0) {
-            setYtStatus(
-              outcome.error ??
-                `Lirik untuk "${query}" belum ditemukan. Coba tempel lirik di Pengaturan.`
-            );
-            if (outcome.error) setLyricsRetry({ message: outcome.error, run: attempt });
-            return;
-          }
-
-          const sorted = [...outcome.tracks].sort(
-            (a, b) =>
-              scoreTrackMatch(
-                b,
-                meta.titleGuess || meta.cleanedTitle,
-                meta.artistGuess,
-                ytDurationRef.current || undefined
-              ) -
-              scoreTrackMatch(
-                a,
-                meta.titleGuess || meta.cleanedTitle,
-                meta.artistGuess,
-                ytDurationRef.current || undefined
-              )
-          );
-
-          handleSelectLrclibTrack(sorted[0], sorted, true);
-          setYtStatus(null);
-        } catch {
-          const message = 'Gagal mengambil lirik otomatis dari tautan YouTube.';
-        setYtStatus(message);
-        setLyricsRetry({ message, run: attempt });
-        } finally {
-          setLyricsLoading(false);
+        });
+        if (result.stale) return;
+        const meta = result.value;
+        const title = meta?.titleGuess || meta?.cleanedTitle || '';
+        if (meta && title) {
+          songRef.current = {
+            title,
+            artist: meta.artistGuess,
+            studioSec: 0,
+            queries: [meta.cleanedQuery || meta.cleanedTitle],
+          };
+          setActiveVideoTitle(meta.title ?? '');
+          setTrackMeta((prev) => ({ ...prev, title, artist: meta.artistGuess || 'YouTube' }));
         }
-    
-      };
-      await attempt();
+        const failed = failedBeforeMetaRef.current;
+        failedBeforeMetaRef.current = null;
+        if (failed && !title) failYtSource('Video ini tidak bisa diputar di sini.');
+        if (failed && title) {
+          const outcome = await advanceVideo(BLOCKED_TEXT, failed.wasPlaying);
+          // A new video brings its own lookup.
+          if (outcome !== 'none') return;
+        }
+        // Without a title the captions of the video can still have the lyrics.
+        await lookupLyrics();
+      } catch {
+        setLyricsLoading(false);
+        setYtStatus(null);
+        setLyricsRetry({
+          message: isOffline() ? OFFLINE_TEXT : 'Info lagunya belum bisa diambil.',
+          run: () => void loadVideoInfoAndLyrics(videoId),
+        });
+      }
     },
-    [handleSelectLrclibTrack]
+    [advanceVideo, failYtSource, lookupLyrics, songRequest]
   );
 
   const handleLoadYouTube = useCallback(
     (rawInput: string) => {
       const id = detectSmartYouTubeId(rawInput);
       if (!id) return;
-
-      stopAllPlayback();
-      if (audioUrl) {
-        URL.revokeObjectURL(audioUrl);
-        setAudioUrl(null);
-      }
-      setAudioFileName(null);
-      setSyncSource('youtube');
-      setYtError(null);
-      // Pasted link = the exact video the user wants; never substitute another song.
-      resetYtFallback([], false);
-      setYtSourceUrl(rawInput.trim());
-      setYtVideoId(id);
-      setYtVisible(false);
-      setOffsetSec(0);
-      setAutoTempoScale(false);
-      setActiveVideoTitle('');
-      setPlaybackTime(0);
-      timerBaseSecRef.current = 0;
-      ytDurationRef.current = 0;
-      setTrackMeta((prev) => ({
-        ...prev,
-        artworkUrl: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
-        spotifyUri: null,
-      }));
-      autoFetchLyricsForYouTube(id);
+      openSong({ title: 'Video YouTube', artist: '', source: 'youtube', videoId: id, openStage: false });
+      // Not a name to search for: the real one comes from YouTube.
+      songRef.current = { title: '', artist: '', studioSec: 0, queries: [] };
+      void loadVideoInfoAndLyrics(id);
     },
-    [stopAllPlayback, audioUrl, autoFetchLyricsForYouTube, resetYtFallback]
+    [loadVideoInfoAndLyrics, openSong]
   );
 
   const handleLoadDemo = useCallback(
     (demo: DemoLrcTrack) => {
-      onRequestKaraokeStage?.();
-      onSelectLang(demo.lang);
-      setVersionMatches([]);
-      setYtVideoId('');
-      setYtSourceUrl('');
-      setYtStatus(null);
-      setYtError(null);
-      if (audioUrl) {
-        URL.revokeObjectURL(audioUrl);
-        setAudioUrl(null);
-      }
-      setAudioFileName(null);
-      setSyncSource('timer');
-      loadRawLyrics(demo.lrc, demo.title, demo.artist, demo.durationSec, null, false, {
-        artworkUrl: demo.artworkUrl ?? null,
+      openSong({
+        title: demo.title,
+        artist: demo.artist,
+        source: demo.youtubeVideoId ? 'youtube' : 'timer',
+        videoId: demo.youtubeVideoId,
+        durationSec: demo.durationSec,
+        studioSec: demo.durationSec,
+        artworkUrl: demo.artworkUrl,
+        lang: demo.lang,
+      });
+      showLyrics(demo.lrc, {
         source: 'demo',
-        sourceLabel: demo.youtubeVideoId ? 'LRCLIB · YouTube Audio' : 'Demo',
+        durationSec: demo.durationSec,
+        lrcDurationSec: demo.lrcDurationSec ?? demo.durationSec,
       });
     },
-    [audioUrl, loadRawLyrics, onRequestKaraokeStage, onSelectLang]
+    [openSong, showLyrics]
   );
 
   const handleApplyPaste = useCallback(
     (pasteText: string) => {
       if (!pasteText.trim()) return;
-      onRequestKaraokeStage?.();
-      onSelectLang('auto');
-      setVersionMatches([]);
-      setYtStatus(null);
-      setLyricsRetry(null);
-      const keepExternal =
-        (syncSource === 'youtube' && Boolean(ytVideoId)) ||
-        (syncSource === 'audio' && Boolean(audioUrl)) ||
-        (syncSource === 'spotify' && Boolean(trackMetaRef.current.spotifyUri));
-      const existing = trackMetaRef.current;
-      loadRawLyrics(
-        pasteText,
-        keepExternal && existing.title ? existing.title : 'Lirik Kustom',
-        keepExternal && existing.artist ? existing.artist : 'Tempel Manual',
-        keepExternal ? durationSec || null : null,
-        null,
-        keepExternal,
-        {
-          source: 'manual',
-          sourceLabel: 'Lirik Manual',
-          lrcDurationSec: null,
-        }
-      );
+      const source = syncSourceRef.current;
+      const hasMusic =
+        (source === 'youtube' && Boolean(ytVideoIdRef.current)) ||
+        (source === 'audio' && Boolean(audioUrl)) ||
+        source === 'spotify' ||
+        source === 'spotify_companion';
+      if (hasMusic) {
+        // Own lyrics for the song that is playing: a lookup still on its way must not replace them.
+        songRequest.cancel();
+        setLyricsLoading(false);
+        setLyricsRetry(null);
+        setYtStatus(null);
+        setVersionMatches([]);
+        onSelectLang('auto');
+        onRequestKaraokeStage?.();
+      } else {
+        openSong({ title: 'Lirik Kustom', artist: 'Tempel Manual', source: 'timer' });
+      }
+      showLyrics(pasteText, { source: 'manual', durationSec: hasMusic ? durationSecRef.current : null });
     },
-    [audioUrl, durationSec, loadRawLyrics, onRequestKaraokeStage, onSelectLang, syncSource, ytVideoId]
+    [audioUrl, onRequestKaraokeStage, onSelectLang, openSong, showLyrics, songRequest]
   );
 
   const handleLoadAudioFile = useCallback(
     (file: File | undefined) => {
       if (!file) return;
       stopAllPlayback();
-      if (audioUrl) URL.revokeObjectURL(audioUrl);
-      const nextUrl = URL.createObjectURL(file);
+      videoRequest.cancel();
       setYtVideoId('');
-      setYtSourceUrl('');
       setYtStatus(null);
       setYtError(null);
-      setAudioUrl(nextUrl);
+      setYtSourceFailed(false);
+      setAudioUrl(URL.createObjectURL(file));
       setAudioFileName(file.name);
       setSyncSource('audio');
-      setPlaybackTime(0);
-      setIsPlaying(false);
+      mediaDurationRef.current = 0;
+      loadSync(`file:${file.name}:${file.size}`);
     },
-    [audioUrl, stopAllPlayback]
+    [loadSync, setSyncSource, setYtVideoId, stopAllPlayback, videoRequest]
   );
 
   const handleClearAudioFile = useCallback(() => {
     stopAllPlayback();
-    if (audioUrl) URL.revokeObjectURL(audioUrl);
     setAudioUrl(null);
     setAudioFileName(null);
     setSyncSource('timer');
-    setPlaybackTime(0);
-    timerBaseSecRef.current = 0;
-  }, [audioUrl, stopAllPlayback]);
+    const { title, artist } = trackMetaRef.current;
+    loadSync(buildFavoriteTrackKey({ title, artist }), durationSecRef.current);
+  }, [loadSync, setSyncSource, stopAllPlayback]);
 
   // Restore saved history item
   useEffect(() => {
@@ -1731,30 +1241,18 @@ export function usePersistentKaraokePlayer({
     if (restoredSeqRef.current === tokenKey) return;
     restoredSeqRef.current = tokenKey;
 
-    const historyVid = restoredHistory.youtubeUrl
-      ? extractYouTubeVideoId(restoredHistory.youtubeUrl)
-      : null;
-    onRequestKaraokeStage?.();
-    loadRawLyrics(
-      restoredHistory.sourceText,
-      restoredHistory.title,
-      'Riwayat Tersimpan',
-      null,
-      null,
-      false,
-      historyVid ? { artworkUrl: `https://i.ytimg.com/vi/${historyVid}/hqdefault.jpg` } : undefined
-    );
-    if (typeof restoredHistory.syncOffsetSec === 'number') {
-      setOffsetSec(restoredHistory.syncOffsetSec);
-    }
-    if (historyVid && restoredHistory.youtubeUrl) {
-      resetYtFallback([], false);
-      setSyncSource('youtube');
-      setYtSourceUrl(restoredHistory.youtubeUrl);
-      setYtVideoId(historyVid);
-      setYtVisible(false);
-    }
-  }, [restoredHistory, loadRawLyrics, resetYtFallback, onRequestKaraokeStage]);
+    const videoId = restoredHistory.youtubeUrl ? extractYouTubeVideoId(restoredHistory.youtubeUrl) : null;
+    openSong({
+      title: restoredHistory.title,
+      artist: '',
+      source: videoId ? 'youtube' : 'timer',
+      videoId: videoId ?? undefined,
+      lang: restoredHistory.sourceLang,
+    });
+    showLyrics(restoredHistory.sourceText, { source: 'manual' });
+    // Entries from before offsets were saved per video.
+    if (restoredHistory.syncOffsetSec && engine.state().offsetMs === 0) setOffsetSec(restoredHistory.syncOffsetSec);
+  }, [restoredHistory, engine, openSong, setOffsetSec, showLyrics]);
 
   // Auto-save Karaoke track to Riwayat
   useEffect(() => {
@@ -1771,7 +1269,7 @@ export function usePersistentKaraokePlayer({
       onRecordHistory({
         title: `${trackMeta.title}${trackMeta.artist ? ` - ${trackMeta.artist}` : ''}`,
         sourceText: rawLyricsText,
-        youtubeUrl: ytVideoId ? ytSourceUrl || `https://youtu.be/${ytVideoId}` : undefined,
+        youtubeUrl: ytVideoId ? watchUrl(ytVideoId) : undefined,
         syncOffsetSec: offsetSec,
       });
     }, 1200);
@@ -1782,81 +1280,73 @@ export function usePersistentKaraokePlayer({
     trackMeta.title,
     trackMeta.artist,
     ytVideoId,
-    ytSourceUrl,
     offsetSec,
     initialDemo.lrc,
     initialDemo.youtubeVideoId,
   ]);
 
-  const handleTogglePlay = useCallback(() => {
-    if (syncSource === 'timer') {
-      const nowSec = playbackTimeRef.current;
-      if (isPlaying) {
-        timerBaseSecRef.current = nowSec;
-        setIsPlaying(false);
-      } else {
-        if (nowSec >= durationSec - 0.1) {
-          timerBaseSecRef.current = 0;
-          setPlaybackTime(0);
-        } else {
-          timerBaseSecRef.current = nowSec;
-        }
-        setIsPlaying(true);
-      }
-      return;
-    }
+  // ── Transport ─────────────────────────────────────────────────────────────────────────────────────
 
-    if (syncSource === 'audio') {
-      const audio = audioRef.current;
-      if (!audio || !audioUrl) return;
-      if (isPlaying) {
-        audio.pause();
-        setIsPlaying(false);
-      } else {
-        audio.play().catch(() => {});
-        setIsPlaying(true);
-      }
-      return;
-    }
-
-    if (syncSource === 'youtube') {
-      if (!ytVideoId) return;
-      if (isPlaying) {
-        ytPlayerRef.current?.pause();
-      } else {
-        ytPlayerRef.current?.play();
-      }
-      return;
-    }
-
-    if (syncSource === 'spotify') {
-      smartPlayer.togglePlay();
-    }
-  }, [syncSource, isPlaying, durationSec, audioUrl, ytVideoId, smartPlayer]);
-
-  const handleSeekToTime = useCallback(
-    (targetPlaybackSec: number) => {
-      if (syncSource === 'spotify_companion') return;
-      const clamped = Math.max(0, Math.min(durationSec, targetPlaybackSec));
-      setPlaybackTime(clamped);
-
-      if (syncSource === 'timer') {
-        timerBaseSecRef.current = clamped;
-        timerStartRef.current = performance.now();
-      } else if (syncSource === 'audio' && audioRef.current) {
-        audioRef.current.currentTime = clamped;
-      } else if (syncSource === 'youtube') {
-        ytPlayerRef.current?.seekTo(clamped);
-      } else if (syncSource === 'spotify') {
-        smartPlayer.seekTo(clamped);
+  const setPlaying = useCallback(
+    (play: boolean) => {
+      const source = syncSourceRef.current;
+      if (source === 'timer') {
+        if (play && durationSecRef.current <= 0) return;
+        if (play && engine.clock.position() >= durationSecRef.current * 1000 - 100) seekSync(0);
+        if (play) engine.clock.play();
+        else engine.clock.pause();
+        setIsPlaying(play);
+      } else if (source === 'audio') {
+        const audio = audioRef.current;
+        if (play) audio?.play().catch(() => {});
+        else audio?.pause();
+      } else if (source === 'youtube') {
+        if (play) ytPlayerRef.current?.play();
+        else ytPlayerRef.current?.pause();
+      } else if (source === 'spotify' && play !== isPlayingRef.current) {
+        void smartPlayer.togglePlay();
       }
     },
-    [durationSec, syncSource, smartPlayer]
+    [engine, seekSync, smartPlayer]
+  );
+
+  const handleTogglePlay = useCallback(() => setPlaying(!isPlayingRef.current), [setPlaying]);
+
+  const handleSeekToTime = useCallback(
+    (targetSec: number) => {
+      const source = syncSourceRef.current;
+      if (source === 'spotify_companion') return;
+      const end = durationSecRef.current;
+      const clamped = Math.max(0, end > 0 ? Math.min(end, targetSec) : targetSec);
+      seekSync(clamped);
+      if (source === 'audio' && audioRef.current) audioRef.current.currentTime = clamped;
+      else if (source === 'youtube') ytPlayerRef.current?.seekTo(clamped);
+      else if (source === 'spotify') void smartPlayer.seekTo(clamped);
+    },
+    [seekSync, smartPlayer]
   );
 
   const handleSeekRelative = useCallback(
-    (deltaSec: number) => handleSeekToTime(playbackTimeRef.current + deltaSec),
-    [handleSeekToTime]
+    (deltaSec: number) => handleSeekToTime(engine.clock.position() / 1000 + deltaSec),
+    [engine, handleSeekToTime]
+  );
+
+  /** Jumps to the first word of a line, with the offset of the user taken into account. */
+  const seekToLine = useCallback(
+    (index: number) => {
+      const target = engine.seekTargetFor(index);
+      if (target !== null) handleSeekToTime(target / 1000);
+    },
+    [engine, handleSeekToTime]
+  );
+
+  /** "Ulangi baris": back to the start of the line and sing it again. */
+  const handleRepeatLine = useCallback(
+    (index: number) => {
+      seekToLine(index);
+      if (!isPlayingRef.current) setPlaying(true);
+    },
+    [seekToLine, setPlaying]
   );
 
   const handleToggleMute = useCallback(() => {
@@ -1880,9 +1370,9 @@ export function usePersistentKaraokePlayer({
 
   const playQueueItem = useCallback(
     (item: QueueTrackItem, keepCurrentView = true) => {
-      const openStage = !keepCurrentView;
+      const opts = { openStage: !keepCurrentView, lang: item.lang, autoplay: isPlayingRef.current };
       if (item.spotifyUri) {
-        handlePlayTrackThroughRouter(
+        void handlePlayTrackThroughRouter(
           {
             title: item.title,
             artist: item.artist,
@@ -1890,27 +1380,24 @@ export function usePersistentKaraokePlayer({
             artworkUrl: item.artworkUrl,
             spotifyUri: item.spotifyUri,
           },
-          { openStage }
+          opts
         );
       } else if (item.youtubeVideoId) {
-        handleSelectYouTubeResult(
+        const cover = item.artworkUrl || coverUrl(item.youtubeVideoId);
+        void handleSelectYouTubeResult(
           {
             videoId: item.youtubeVideoId,
-            title: `${item.artist} - ${item.title}`,
+            title: item.title.includes(item.artist) ? item.title : `${item.artist} - ${item.title}`,
             author: item.artist,
             durationText: '',
             durationSeconds: item.durationSeconds,
-            views: 1000000,
-            viewsText: 'Antrean',
-            thumbnail:
-              item.artworkUrl ||
-              `https://i.ytimg.com/vi/${item.youtubeVideoId}/hqdefault.jpg`,
-            hqThumbnail:
-              item.artworkUrl ||
-              `https://i.ytimg.com/vi/${item.youtubeVideoId}/hqdefault.jpg`,
+            views: 0,
+            viewsText: '',
+            thumbnail: cover,
+            hqThumbnail: cover,
             isOfficial: true,
           },
-          { openStage, lang: item.lang }
+          opts
         );
       }
     },
@@ -1923,9 +1410,8 @@ export function usePersistentKaraokePlayer({
   const handlePrevTrack = useCallback(
     (keepCurrentView = true) => {
       if (!canPrevTrack) return;
-      const nextIdx = queueIndex - 1;
-      setQueueIndex(nextIdx);
-      playQueueItem(queue[nextIdx], keepCurrentView);
+      setQueueIndex(queueIndex - 1);
+      playQueueItem(queue[queueIndex - 1], keepCurrentView);
     },
     [canPrevTrack, queueIndex, queue, playQueueItem]
   );
@@ -1933,9 +1419,8 @@ export function usePersistentKaraokePlayer({
   const handleNextTrack = useCallback(
     (keepCurrentView = true) => {
       if (!canNextTrack) return;
-      const nextIdx = queueIndex + 1;
-      setQueueIndex(nextIdx);
-      playQueueItem(queue[nextIdx], keepCurrentView);
+      setQueueIndex(queueIndex + 1);
+      playQueueItem(queue[queueIndex + 1], keepCurrentView);
     },
     [canNextTrack, queueIndex, queue, playQueueItem]
   );
@@ -1960,9 +1445,7 @@ export function usePersistentKaraokePlayer({
     const res = toggleFavoriteTrack({
       title: trackMeta.title,
       artist: trackMeta.artist,
-      artworkUrl:
-        trackMeta.artworkUrl ||
-        (ytVideoId ? `https://i.ytimg.com/vi/${ytVideoId}/hqdefault.jpg` : null),
+      artworkUrl: trackMeta.artworkUrl || (ytVideoId ? coverUrl(ytVideoId) : null),
       durationSeconds: durationSec,
       spotifyUri: trackMeta.spotifyUri,
       youtubeVideoId: ytVideoId || null,
@@ -1970,55 +1453,27 @@ export function usePersistentKaraokePlayer({
     setFavorites(res.list);
   }, [trackMeta, ytVideoId, durationSec]);
 
+  // ── Tempo: sped-up or slowed audio under lyrics of the normal version ─────────────────────────────
+
   const adaptiveSyncInfo = useMemo(() => {
     const isTempoModifiedTrack =
       /\b(tiktok|tik\s*tok|speed\s*up|sped\s*up|slowed|nightcore|daycore|pitch\s*shifted)\b/i.test(
         activeVideoTitle
       );
-    const ytAudioDur =
-      syncSource === 'youtube'
-        ? ytDurationRef.current > 0
-          ? ytDurationRef.current
-          : durationSec
-        : syncSource === 'audio'
-          ? durationSec
-          : 0;
-    const lrcMetaDur = trackMeta.lrcDurationSec ?? 0;
-    const durationDiffSec = ytAudioDur > 0 && lrcMetaDur > 0 ? ytAudioDur - lrcMetaDur : 0;
-    const rawRatio = ytAudioDur > 0 && lrcMetaDur > 0 ? ytAudioDur / lrcMetaDur : 1;
-    const recommendedScale = Number(Math.max(0.55, Math.min(1.65, rawRatio)).toFixed(3));
-    const hasDurationMismatch =
-      trackMeta.isSynced &&
-      (syncSource === 'youtube' || syncSource === 'audio') &&
-      ytAudioDur > 0 &&
-      lrcMetaDur > 0 &&
-      Math.abs(durationDiffSec) > 8 &&
-      trackMeta.source !== 'youtube-manual' &&
-      trackMeta.source !== 'youtube-asr' &&
-      trackMeta.source !== 'youtube-description' &&
-      trackMeta.source !== 'manual' &&
-      trackMeta.sourceLabel !== 'YouTube Captions' &&
-      trackMeta.sourceLabel !== 'YouTube Auto-Captions';
-    const activeTempoScale =
-      autoTempoScale && hasDurationMismatch ? recommendedScale : 1;
-
+    const audioSec = syncSource === 'youtube' || syncSource === 'audio' ? durationSec : 0;
+    const lyricSec = trackMeta.lrcDurationSec ?? 0;
+    const comparable = trackMeta.isSynced && audioSec > 0 && lyricSec > 0;
+    const hasDurationMismatch = comparable && Math.abs(audioSec - lyricSec) > 8;
+    const recommendedScale = comparable
+      ? Number(Math.max(0.55, Math.min(1.65, audioSec / lyricSec)).toFixed(3))
+      : 1;
     return {
       isTempoModifiedTrack,
       hasDurationMismatch,
-      durationDiffSec: Math.round(durationDiffSec),
-      recommendedScale,
-      activeTempoScale,
+      activeTempoScale: autoTempoScale && hasDurationMismatch ? recommendedScale : 1,
     };
-  }, [
-    activeVideoTitle,
-    syncSource,
-    durationSec,
-    trackMeta.isSynced,
-    trackMeta.lrcDurationSec,
-    trackMeta.source,
-    trackMeta.sourceLabel,
-    autoTempoScale,
-  ]);
+  }, [activeVideoTitle, syncSource, durationSec, trackMeta.isSynced, trackMeta.lrcDurationSec, autoTempoScale]);
+  const { activeTempoScale } = adaptiveSyncInfo;
 
   // Automatically enable tempo scaling when a speed-up/slowed audio track has >8s mismatch
   const autoArmedTrackKeyRef = useRef<string>('');
@@ -2040,35 +1495,47 @@ export function usePersistentKaraokePlayer({
     adaptiveSyncInfo.hasDurationMismatch,
   ]);
 
-  const displayLines = useMemo(
-    () =>
-      processedLines.map((line) => ({
-        ...line,
-        timeSec:
-          adaptiveSyncInfo.activeTempoScale !== 1
-            ? Math.round(line.timeSec * adaptiveSyncInfo.activeTempoScale * 100) / 100
-            : line.timeSec,
-        ...(line.wordTimings && adaptiveSyncInfo.activeTempoScale !== 1
-          ? {
-              wordTimings: line.wordTimings.map((t) => ({
-                startSec: t.startSec * adaptiveSyncInfo.activeTempoScale,
-                endSec: t.endSec * adaptiveSyncInfo.activeTempoScale,
-              })),
-            }
-          : {}),
-        tokens: applyCustomDictToTokens(line.tokens, customDict),
-      })),
-    [processedLines, customDict, adaptiveSyncInfo.activeTempoScale]
-  );
+  // The engine gets the lines as soon as they are known; their reading may still be on its way.
+  const { setLyrics: setSyncLyrics, loadCount } = sync;
+  useEffect(() => {
+    const synced = trackMeta.isSynced;
+    const lyrics: LyricsResult | null =
+      parsedLines.length === 0
+        ? null
+        : {
+            source: synced ? 'lrclib' : 'plain_fallback',
+            synced,
+            matchConfidence: synced ? 'exact' : 'plain',
+            lines: parsedLines.map((line) => ({
+              id: line.id,
+              startMs: synced ? line.timeSec * activeTempoScale * 1000 : null,
+              text: line.originalLine,
+            })),
+          };
+    setSyncLyrics(lyrics);
+  }, [parsedLines, trackMeta.isSynced, activeTempoScale, loadCount, setSyncLyrics]);
 
-  const shiftOffsetSec = useCallback((deltaSec: number) => {
-    setOffsetSec((prev) => Math.round((prev + deltaSec) * 10) / 10);
-  }, []);
-
-  const activeLineIdx = useMemo(
-    () => (trackMeta.isSynced ? findActiveLineIndex(displayLines, playbackTime, offsetSec) : -1),
-    [trackMeta.isSynced, displayLines, playbackTime, offsetSec]
-  );
+  /** Lines with their reading. Until the reading is ready (or if it fails) `tokens` is empty. */
+  const displayLines = useMemo<ProcessedLyricLine[]>(() => {
+    if (!shouldProcessLyrics) return [];
+    const readings = processed?.of === parsedLines ? processed.lines : [];
+    const scale = activeTempoScale;
+    return parsedLines.map((line, idx) => ({
+      ...line,
+      timeSec: Math.round(line.timeSec * scale * 100) / 100,
+      ...(line.wordTimings
+        ? {
+            wordTimings: line.wordTimings.map((t) => ({
+              startSec: t.startSec * scale,
+              endSec: t.endSec * scale,
+            })),
+          }
+        : {}),
+      tokens: applyCustomDictToTokens(readings[idx]?.tokens ?? [], customDict),
+      ipaText: readings[idx]?.ipaText ?? '',
+      hasForeignSound: readings[idx]?.hasForeignSound ?? false,
+    }));
+  }, [shouldProcessLyrics, processed, parsedLines, customDict, activeTempoScale]);
 
   const dockSourceBadge: 'Spotify Premium' | 'YouTube Audio' | 'File Lokal' | 'Timer Lirik' =
     syncSource === 'spotify' || syncSource === 'spotify_companion'
@@ -2082,45 +1549,47 @@ export function usePersistentKaraokePlayer({
   const canPlayPause =
     syncSource !== 'spotify_companion' &&
     !(syncSource === 'audio' && !audioUrl) &&
-    !(syncSource === 'youtube' && !ytVideoId);
+    !(syncSource === 'youtube' && !ytVideoId) &&
+    !(syncSource === 'timer' && durationSec <= 0);
 
   return {
-    stageBackground,
-    setStageBackground,
     stageOverlayOpen,
     setStageOverlayOpen,
-    showOriginalAbove,
-    setShowOriginalAbove,
     rawLyricsText,
     trackMeta,
     currentTrackKey,
     versionMatches,
-    setVersionMatches,
-    parsedLines,
-    processedLines,
     displayLines,
-    activeLineIdx,
     batchProgress,
     syncSource,
-    playbackTime,
-    setPlaybackTime,
     durationSec,
-    setDurationSec,
     isPlaying,
-    setIsPlaying,
+    playbackRate,
+    setPlaybackRate,
+    // Sync engine
+    activeLineIdx: sync.activeLineIdx,
     offsetSec,
     setOffsetSec,
-    shiftOffsetSec,
+    shiftOffsetSec: sync.shiftOffsetSec,
+    tapLine: sync.tapLine,
+    subscribeTime: sync.subscribeTime,
+    subscribeFrame: sync.subscribeFrame,
+    getTime: sync.getTime,
     autoTempoScale,
     setAutoTempoScale,
     adaptiveSyncInfo,
+    // Players
     volume,
     muted,
     audioRef,
     audioUrl,
     audioFileName,
+    reportAudio,
+    reportYouTube,
+    handlePlayingChange,
+    handleYtPlayingChange,
+    handleMediaDuration,
     ytPlayerRef,
-    ytSourceUrl,
     ytVideoId,
     ytVisible,
     setYtVisible,
@@ -2128,21 +1597,21 @@ export function usePersistentKaraokePlayer({
     setYtError,
     ytSourceFailed,
     ytFallbackNotice,
+    videoChoices,
+    failedVideoIds,
+    loadVideoChoices,
+    handleSelectVideo,
     handleYtPlayerError,
     handleTryOtherYtSource,
     ytStatus,
-    setYtStatus,
     resolvingLink,
     lyricsLoading,
     lyricsSelectError,
     setLyricsSelectError,
     lyricsRetry,
     handleRetryLyrics,
-    ytDurationRef,
     queue,
-    setQueue,
     queueIndex,
-    setQueueIndex,
     canPrevTrack,
     canNextTrack,
     handlePrevTrack,
@@ -2151,8 +1620,6 @@ export function usePersistentKaraokePlayer({
     handleToggleFavorite,
     dockSourceBadge,
     canPlayPause,
-    stopAllPlayback,
-    loadRawLyrics,
     handleSelectLrclibTrack,
     handleSelectYouTubeResult,
     handlePlayTrackThroughRouter,
@@ -2168,6 +1635,8 @@ export function usePersistentKaraokePlayer({
     handleTogglePlay,
     handleSeekToTime,
     handleSeekRelative,
+    seekToLine,
+    handleRepeatLine,
     handleToggleMute,
     handleVolumeSlider,
   };

@@ -141,7 +141,7 @@ function EngineNotice() {
 export function StatusNotices({ engineEnabled }: { engineEnabled: boolean }) {
   const online = useOnlineStatus();
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-[calc(env(safe-area-inset-top,0px)+4.75rem)] z-[60] flex flex-col items-center gap-2 px-3">
+    <div className="pointer-events-none fixed inset-x-0 top-[var(--stage-head-h,calc(env(safe-area-inset-top,0px)+4.75rem))] z-[60] flex flex-col items-center gap-2 px-3">
       {online ? null : <OfflineNotice />}
       {engineEnabled ? <EngineNotice /> : null}
     </div>

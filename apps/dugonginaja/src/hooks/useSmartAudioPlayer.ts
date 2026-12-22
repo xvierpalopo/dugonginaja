@@ -2,64 +2,39 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { YoutubeCandidate, YoutubeResolveResponse } from '@/lib/karaoke-contracts';
+import type { PlayerReport } from '@/lib/karaoke-sync-engine';
 import { getValidSpotifyToken } from '@/lib/spotify-auth';
 import {
   detectEmeSupport,
   detectIsDesktopBrowser as detectDesktopCapability,
 } from '@/lib/spotify-capability';
-import type { YouTubeSearchResult } from '@/lib/types';
 import type { SpotifyWebPlaybackPlayer } from '@/types/spotify-player';
 
 export function detectIsDesktopBrowser(): boolean {
   return detectDesktopCapability();
 }
 
-export interface YouTubeTrackMatch {
-  /** Best candidate. */
-  best: YouTubeSearchResult;
-  /** Ordered playback queue starting with `best`; used for auto-fallback when embedding fails. */
-  candidates: YouTubeSearchResult[];
-}
-
-/** How many ranked candidates are kept as embed-fallback queue. */
-export const YT_CANDIDATE_QUEUE_SIZE = 6;
+/** The best video plus two to fall back on. */
+export const YT_CANDIDATE_COUNT = 3;
 
 /**
  * Best videos for one song. The server has already ranked them (studio audio, lyric video, music video),
  * compared their length with the studio recording and left out the ones that cannot be embedded.
+ * Throws when YouTube could not be reached; an empty list means there is no such video.
  */
-export async function findClosestYouTubeTrack(
+export async function fetchVideoCandidates(
   artist: string,
   title: string,
-  targetDurationSec: number,
+  studioSec: number,
   signal?: AbortSignal
-): Promise<YouTubeTrackMatch | null> {
-  if (!title.trim()) return null;
-  const params = new URLSearchParams({ title, artist, limit: String(YT_CANDIDATE_QUEUE_SIZE) });
-  if (targetDurationSec > 0) params.set('duration', String(Math.round(targetDurationSec)));
-  try {
-    const res = await fetch(`/api/youtube/resolve?${params}`, { signal });
-    if (!res.ok) return null;
-    const { candidates } = (await res.json()) as YoutubeResolveResponse;
-    const videos = candidates.map(toSearchResult);
-    return videos.length > 0 ? { best: videos[0], candidates: videos } : null;
-  } catch {
-    return null;
-  }
+): Promise<YoutubeCandidate[]> {
+  if (!title.trim()) return [];
+  const params = new URLSearchParams({ title, artist, limit: String(YT_CANDIDATE_COUNT) });
+  if (studioSec > 0) params.set('duration', String(Math.round(studioSec)));
+  const res = await fetch(`/api/youtube/resolve?${params}`, { signal });
+  if (!res.ok) throw new Error(`Status ${res.status}`);
+  return ((await res.json()) as YoutubeResolveResponse).candidates;
 }
-
-const toSearchResult = (candidate: YoutubeCandidate): YouTubeSearchResult => ({
-  videoId: candidate.videoId,
-  title: candidate.title,
-  author: candidate.channelName,
-  thumbnail: candidate.thumbnailUrl,
-  hqThumbnail: candidate.thumbnailUrl,
-  durationSeconds: candidate.durationSec,
-  durationText: '',
-  views: 0,
-  viewsText: '',
-  isOfficial: candidate.category !== 'fallback',
-});
 
 let sdkLoadPromise: Promise<void> | null = null;
 
@@ -107,7 +82,7 @@ interface UseSmartAudioPlayerOptions {
   active: boolean;
   volume: number;
   muted: boolean;
-  onTimeUpdate: (seconds: number) => void;
+  onReport: (report: PlayerReport) => void;
   onPlayingChange: (playing: boolean) => void;
   onDurationChange: (seconds: number) => void;
   onSilentFallbackToYouTube: () => void;
@@ -120,7 +95,7 @@ export function useSmartAudioPlayer({
   active,
   volume,
   muted,
-  onTimeUpdate,
+  onReport,
   onPlayingChange,
   onDurationChange,
   onSilentFallbackToYouTube,
@@ -135,20 +110,15 @@ export function useSmartAudioPlayer({
   const deviceIdRef = useRef<string | null>(null);
   const initPromiseRef = useRef<Promise<string | null> | null>(null);
 
-  const syncPosSecRef = useRef(0);
-  const syncTimestampRef = useRef(0);
-  const syncPlayingRef = useRef(false);
-  const rafRef = useRef<number | null>(null);
-
   const callbacksRef = useRef({
-    onTimeUpdate,
+    onReport,
     onPlayingChange,
     onDurationChange,
     onSilentFallbackToYouTube,
     onSdkFailed,
   });
   callbacksRef.current = {
-    onTimeUpdate,
+    onReport,
     onPlayingChange,
     onDurationChange,
     onSilentFallbackToYouTube,
@@ -174,24 +144,6 @@ export function useSmartAudioPlayer({
 
   const canUseSpotifyPlayback =
     isSpotifyConnected && isPremium && isDesktop && emeSupported && !spotifyFailed;
-
-  const stopRaf = useCallback(() => {
-    if (rafRef.current !== null) {
-      cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
-    }
-  }, []);
-
-  const startRaf = useCallback(() => {
-    stopRaf();
-    const tick = () => {
-      if (!syncPlayingRef.current) return;
-      const elapsed = (performance.now() - syncTimestampRef.current) / 1000;
-      callbacksRef.current.onTimeUpdate(Math.max(0, syncPosSecRef.current + elapsed));
-      rafRef.current = requestAnimationFrame(tick);
-    };
-    rafRef.current = requestAnimationFrame(tick);
-  }, [stopRaf]);
 
   const ensureInitialized = useCallback(async (): Promise<string | null> => {
     if (!canUseSpotifyPlayback) return null;
@@ -249,19 +201,11 @@ export function useSmartAudioPlayer({
 
           player.addListener('player_state_changed', (state) => {
             if (!state) return;
-            syncPosSecRef.current = state.position / 1000;
-            syncTimestampRef.current = performance.now();
             const playing = !state.paused;
-            syncPlayingRef.current = playing;
-            callbacksRef.current.onTimeUpdate(state.position / 1000);
+            callbacksRef.current.onReport({ positionMs: state.position, playing });
             callbacksRef.current.onPlayingChange(playing);
             if (state.duration > 0) {
               callbacksRef.current.onDurationChange(Math.round(state.duration / 1000));
-            }
-            if (playing) {
-              startRaf();
-            } else {
-              stopRaf();
             }
           });
 
@@ -280,7 +224,7 @@ export function useSmartAudioPlayer({
     })();
 
     return initPromiseRef.current;
-  }, [canUseSpotifyPlayback, muted, volume, startRaf, stopRaf, markFailed]);
+  }, [canUseSpotifyPlayback, muted, volume, markFailed]);
 
   const playSpotifyUri = useCallback(
     async (spotifyUri: string): Promise<boolean> => {
@@ -324,18 +268,23 @@ export function useSmartAudioPlayer({
     playerRef.current.setVolume(target).catch(() => {});
   }, [active, volume, muted, playerReady]);
 
-  // Stop interpolation loop when leaving Spotify mode
+  // The player only speaks up when something changes; asking once a second keeps the lyrics from drifting.
   useEffect(() => {
-    if (!active) {
-      syncPlayingRef.current = false;
-      stopRaf();
-    }
-  }, [active, stopRaf]);
+    if (!active || !playerReady) return;
+    const interval = setInterval(() => {
+      void playerRef.current
+        ?.getCurrentState()
+        .then((state) => {
+          if (state) callbacksRef.current.onReport({ positionMs: state.position, playing: !state.paused });
+        })
+        .catch(() => {});
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [active, playerReady]);
 
   // Disconnect player cleanly on unmount
   useEffect(() => {
     return () => {
-      stopRaf();
       try {
         playerRef.current?.disconnect();
       } catch {
@@ -344,23 +293,18 @@ export function useSmartAudioPlayer({
       playerRef.current = null;
       deviceIdRef.current = null;
     };
-  }, [stopRaf]);
+  }, []);
 
   const togglePlay = useCallback(async () => {
     await playerRef.current?.togglePlay().catch(() => {});
   }, []);
 
   const pause = useCallback(async () => {
-    syncPlayingRef.current = false;
-    stopRaf();
     await playerRef.current?.pause().catch(() => {});
-  }, [stopRaf]);
+  }, []);
 
   const seekTo = useCallback(async (seconds: number) => {
-    const safeSec = Math.max(0, seconds);
-    syncPosSecRef.current = safeSec;
-    syncTimestampRef.current = performance.now();
-    await playerRef.current?.seek(Math.round(safeSec * 1000)).catch(() => {});
+    await playerRef.current?.seek(Math.round(Math.max(0, seconds) * 1000)).catch(() => {});
   }, []);
 
   // Stable identity: consumers put this object in useCallback/useMemo dependency lists.
