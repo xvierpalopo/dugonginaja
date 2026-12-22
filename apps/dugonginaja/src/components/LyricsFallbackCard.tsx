@@ -86,11 +86,7 @@ export function LyricsFallbackCard({
       <button
         type="button"
         onClick={onPaste}
-        className={`ocean-pill-btn inline-flex h-11 cursor-pointer items-center gap-2 border whitespace-nowrap px-4 text-xs font-semibold ${
-          isLight
-            ? 'border-[#0E6370]/30 bg-[#0E6370]/10 text-[#0E6370] hover:bg-[#0E6370]/20'
-            : 'border-[#38BDF8]/30 bg-[#38BDF8]/10 text-[#38BDF8] hover:bg-[#38BDF8]/20'
-        }`}
+        className="ocean-pill-btn ocean-active-pill mt-1 inline-flex h-12 cursor-pointer items-center gap-2 px-5 text-sm font-bold whitespace-nowrap"
       >
         <FileText size={14} />
         <span>Tempel Lirik Sendiri</span>

@@ -7,7 +7,6 @@ import { ArrowRight } from 'lucide-react';
 import {
   DETAILS_SETTLE_DELAY_SEC,
   EASE_OUT,
-  PRESS_SCALE,
 } from '@/lib/motion';
 import { announceNavigation } from '@/hooks/usePendingPath';
 import { MODE_PATHS } from '@/lib/routes';
@@ -97,36 +96,33 @@ export function WelcomeView() {
           }}
           className="mt-9 flex w-full flex-col items-center justify-center gap-3.5 sm:w-auto sm:flex-row"
         >
-          <motion.button
+          <button
             type="button"
-            whileTap={{ scale: PRESS_SCALE }}
             onClick={() => onEnterWorkspace('karaoke')}
-            className="ocean-pill-btn ocean-active-pill flex w-full cursor-pointer whitespace-nowrap items-center justify-center gap-2 px-8 py-3.5 text-sm font-bold sm:w-auto"
+            className="ocean-pill-btn ocean-active-pill flex w-full cursor-pointer whitespace-nowrap items-center justify-center gap-2 h-13 px-8 text-base font-bold sm:w-auto"
           >
             <span>Mulai bernyanyi</span>
             <ArrowRight className="h-4 w-4" />
-          </motion.button>
+          </button>
 
           {spotifyProfile ? (
-            <motion.button
+            <button
               type="button"
-              whileTap={{ scale: PRESS_SCALE }}
-              onClick={() => onEnterWorkspace('karaoke')}
-              className="ocean-glass ocean-pill-btn flex w-full cursor-pointer whitespace-nowrap items-center justify-center gap-2.5 px-7 py-3.5 text-sm font-semibold text-[var(--ink)] hover:border-[#0E6370]/45 dark:hover:border-[#38BDF8]/50 sm:w-auto"
+                onClick={() => onEnterWorkspace('karaoke')}
+              className="ocean-pill-btn tactile-ghost flex w-full cursor-pointer whitespace-nowrap items-center justify-center gap-2.5 h-13 px-7 text-base font-bold text-[var(--ink)] sm:w-auto"
             >
               <SpotifyIcon className="h-5 w-5" />
               <span className="truncate">Lanjut sebagai {spotifyProfile.displayName}</span>
-            </motion.button>
+            </button>
           ) : (
-            <motion.button
+            <button
               type="button"
-              whileTap={{ scale: PRESS_SCALE }}
-              onClick={() => setConnectOpen(true)}
-              className="ocean-glass ocean-pill-btn flex w-full cursor-pointer whitespace-nowrap items-center justify-center gap-2 px-7 py-3.5 text-sm font-semibold text-[var(--ink)] hover:border-[#0E6370]/45 dark:hover:border-[#38BDF8]/50 sm:w-auto"
+                onClick={() => setConnectOpen(true)}
+              className="ocean-pill-btn tactile-ghost flex w-full cursor-pointer whitespace-nowrap items-center justify-center gap-2 h-13 px-7 text-base font-bold text-[var(--ink)] sm:w-auto"
             >
               <SpotifyIcon className="h-5 w-5" />
               <span>Hubungkan Spotify</span>
-            </motion.button>
+            </button>
           )}
         </motion.div>
 

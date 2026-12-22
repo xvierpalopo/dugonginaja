@@ -19,15 +19,15 @@ export function StatusScreen({ eyebrow, title, description, mood = 'retry', chil
         fullPage ? 'min-h-dvh' : 'min-h-[60dvh]'
       }`}
     >
-      <div className="ocean-glass w-full max-w-[420px] space-y-4 rounded-3xl p-7 text-center">
+      <div className="w-full max-w-[420px] space-y-4 text-center">
         <div className="flex justify-center">
-          <Mascot character="dugong" state={mood} size={136} />
+          <Mascot character="dugong" state={mood} size={168} />
         </div>
         {eyebrow ? (
           <p className="text-[11px] font-bold tracking-wide text-[var(--accent)] uppercase">{eyebrow}</p>
         ) : null}
-        <h1 className="font-display text-lg font-bold text-[var(--ink)]">{title}</h1>
-        <p className="text-[13px] leading-relaxed text-[var(--ink-muted)]">{description}</p>
+        <h1 className="font-display text-2xl font-bold text-[var(--ink)]">{title}</h1>
+        <p className="text-base leading-relaxed text-[var(--ink-muted)]">{description}</p>
         {children ? <div className="flex flex-wrap items-center justify-center gap-2 pt-1">{children}</div> : null}
       </div>
     </main>
@@ -35,6 +35,6 @@ export function StatusScreen({ eyebrow, title, description, mood = 'retry', chil
 }
 
 export const PRIMARY_BUTTON =
-  'ocean-pill-btn ocean-active-pill inline-flex h-11 cursor-pointer items-center justify-center px-5 whitespace-nowrap text-xs font-semibold';
+  'ocean-pill-btn ocean-active-pill inline-flex h-12 cursor-pointer items-center justify-center px-5 whitespace-nowrap text-sm font-bold';
 export const SECONDARY_BUTTON =
-  'ocean-pill-btn inline-flex h-11 cursor-pointer items-center justify-center whitespace-nowrap border border-[var(--border-strong)] bg-[var(--surface-low)] px-5 text-xs font-semibold text-[var(--ink)] hover:border-[var(--accent)]';
+  'ocean-pill-btn tactile-ghost inline-flex h-12 cursor-pointer items-center justify-center whitespace-nowrap px-5 text-sm font-bold text-[var(--ink)]';
