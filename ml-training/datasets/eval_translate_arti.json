@@ -1,0 +1,97 @@
+[
+  { "id": "fr-mon-amour-plain", "sourceLang": "auto", "targetLang": "id", "lines": ["mon amour"], "expectLangs": ["fr"], "accept": [["cintaku", "sayangku", "kekasihku"]], "reject": [["bersenang", "asmara", "please select", "mon amour"]] },
+  { "id": "fr-mon-amour-cap", "sourceLang": "auto", "targetLang": "id", "lines": ["Mon Amour"], "expectLangs": ["fr"], "accept": [["cintaku", "sayangku", "kekasihku"]], "reject": [["bersenang", "asmara", "mon amour"]] },
+  { "id": "fr-mon-amour-allcaps", "sourceLang": "auto", "targetLang": "id", "lines": ["MON AMOUR"], "expectLangs": ["fr"], "accept": [["cintaku", "sayangku", "kekasihku"]], "reject": [["bersenang", "asmara", "mon amour"]] },
+  { "id": "fr-mon-amour-stale-ja", "sourceLang": "ja", "targetLang": "id", "lines": ["mon amour"], "expectLangs": ["fr"], "accept": [["cintaku", "sayangku", "kekasihku"]], "reject": [["bersenang", "asmara", "mon amour"]] },
+  { "id": "fr-mon-amour-stale-en", "sourceLang": "en-us", "targetLang": "id", "lines": ["mon amour"], "expectLangs": ["fr"], "accept": [["cintaku", "sayangku", "kekasihku"]], "reject": [["bersenang", "asmara", "mon amour"]] },
+  { "id": "fr-mon-amour-stale-id", "sourceLang": "id", "targetLang": "id", "lines": ["mon amour"], "expectLangs": ["fr"], "accept": [["cintaku", "sayangku", "kekasihku"]], "reject": [["bersenang", "asmara", "please select", "mon amour"]] },
+  { "id": "fr-oh-mon-amour", "sourceLang": "auto", "targetLang": "id", "lines": ["Oh mon amour"], "expectLangs": ["fr"], "accept": [["cintaku", "sayangku", "kekasihku"]], "reject": [["ya ampun", "bersenang", "asmara"]] },
+  { "id": "fr-je-taime", "sourceLang": "auto", "targetLang": "id", "lines": ["Je t'aime"], "expectLangs": ["fr"], "accept": [["cinta", "sayang"]], "reject": [["je t"]] },
+  { "id": "fr-cest-la-vie", "sourceLang": "auto", "targetLang": "id", "lines": ["C'est la vie"], "expectLangs": ["fr"], "accept": [["hidup", "kehidupan"]], "reject": [["c'est"]] },
+  { "id": "fr-merci-beaucoup", "sourceLang": "auto", "targetLang": "id", "lines": ["Merci beaucoup"], "expectLangs": ["fr"], "accept": [["terima kasih"]], "reject": [["merci"]] },
+  { "id": "fr-bonne-nuit", "sourceLang": "auto", "targetLang": "id", "lines": ["Bonne nuit"], "expectLangs": ["fr"], "accept": [["selamat malam", "selamat tidur"]], "reject": [["bonne"]] },
+  { "id": "fr-sans-toi", "sourceLang": "auto", "targetLang": "id", "lines": ["Sans toi"], "expectLangs": ["fr"], "accept": [["tanpamu", "tanpa kamu", "tanpa dirimu"]], "reject": [["sans"]] },
+  { "id": "fr-mon-amour-to-en", "sourceLang": "auto", "targetLang": "en", "lines": ["mon amour"], "expectLangs": ["fr"], "accept": [["my love"]], "reject": [["have fun", "mon amour"]] },
+
+  { "id": "mix-en-fr-batch", "sourceLang": "auto", "targetLang": "id", "lines": ["Hello darkness", "mon amour", "Good night"], "expectLangs": ["en", "fr", "en"], "accept": [["halo", "gelap", "kegelapan"], ["cintaku", "sayangku", "kekasihku"], ["selamat malam"]], "reject": [[], ["asmara", "bersenang", "mon amour"], []] },
+  { "id": "mix-ko-fr-en-batch", "sourceLang": "auto", "targetLang": "id", "lines": ["사랑해", "mon amour", "Don't let go"], "expectLangs": ["ko", "fr", "en"], "accept": [["cinta", "sayang"], ["cintaku", "sayangku", "kekasihku"], ["jangan", "lepas", "biarkan"]], "reject": [[], ["asmara", "bersenang", "mon amour"], []] },
+  { "id": "mix-ja-en-batch", "sourceLang": "auto", "targetLang": "id", "lines": ["愛してる", "Stay with me", "ありがとう"], "expectLangs": ["ja", "en", "ja"], "accept": [["cinta", "sayang"], ["tetap", "tinggal", "bersamaku"], ["terima kasih"]], "reject": [[], [], []] },
+  { "id": "mix-id-fr-batch", "sourceLang": "auto", "targetLang": "id", "lines": ["Aku rindu kamu", "mon amour"], "expectLangs": ["id", "fr"], "accept": [["aku rindu kamu"], ["cintaku", "sayangku", "kekasihku"]], "reject": [["please select"], ["asmara", "bersenang", "mon amour"]] },
+
+  { "id": "ja-sukidayo", "sourceLang": "auto", "targetLang": "id", "lines": ["好きだよ"], "expectLangs": ["ja"], "accept": [["suka kamu", "menyukaimu", "suka padamu", "aku suka"]], "reject": [["menyukainya"]] },
+  { "id": "ja-aishiteru", "sourceLang": "auto", "targetLang": "id", "lines": ["愛してる"], "expectLangs": ["ja"], "accept": [["cinta", "sayang"]], "reject": [["愛"]] },
+  { "id": "ja-arigatou", "sourceLang": "auto", "targetLang": "id", "lines": ["ありがとう"], "expectLangs": ["ja"], "accept": [["terima kasih"]], "reject": [["あり"]] },
+  { "id": "ja-daijoubu", "sourceLang": "auto", "targetLang": "id", "lines": ["大丈夫だよ"], "expectLangs": ["ja"], "accept": [["tidak apa", "baik-baik", "aman", "tenang"]], "reject": [["大"]] },
+  { "id": "ja-sayounara", "sourceLang": "auto", "targetLang": "id", "lines": ["さようなら"], "expectLangs": ["ja"], "accept": [["selamat tinggal", "sampai jumpa"]], "reject": [["さよ"]] },
+  { "id": "ja-aitai", "sourceLang": "auto", "targetLang": "id", "lines": ["会いたい"], "expectLangs": ["ja"], "accept": [["ingin bertemu", "kangen", "rindu", "mau ketemu"]], "reject": [["会"]] },
+  { "id": "ja-mata-ne", "sourceLang": "auto", "targetLang": "id", "lines": ["またね"], "expectLangs": ["ja"], "accept": [["sampai jumpa", "sampai ketemu", "nanti"]], "reject": [["また"]] },
+
+  { "id": "ko-saranghae", "sourceLang": "auto", "targetLang": "id", "lines": ["사랑해"], "expectLangs": ["ko"], "accept": [["cinta", "sayang"]], "reject": [["사랑"]] },
+  { "id": "ko-bogosipeo", "sourceLang": "auto", "targetLang": "id", "lines": ["보고 싶어"], "expectLangs": ["ko"], "accept": [["rindu", "kangen", "ingin melihat"]], "reject": [["보고"]] },
+  { "id": "ko-gwaenchana", "sourceLang": "auto", "targetLang": "id", "lines": ["괜찮아"], "expectLangs": ["ko"], "accept": [["tidak apa", "gak apa", "baik-baik saja", "tak apa"]], "reject": [["apakah kamu"]] },
+  { "id": "ko-mianhae", "sourceLang": "auto", "targetLang": "id", "lines": ["미안해"], "expectLangs": ["ko"], "accept": [["maaf"]], "reject": [["미안"]] },
+  { "id": "ko-gajima", "sourceLang": "auto", "targetLang": "id", "lines": ["가지 마"], "expectLangs": ["ko"], "accept": [["jangan pergi"]], "reject": [["가지"]] },
+  { "id": "ko-gomawo", "sourceLang": "auto", "targetLang": "id", "lines": ["고마워"], "expectLangs": ["ko"], "accept": [["terima kasih"]], "reject": [["고마"]] },
+  { "id": "ko-annyeong", "sourceLang": "auto", "targetLang": "id", "lines": ["안녕"], "expectLangs": ["ko"], "accept": [["halo", "hai", "selamat tinggal"]], "reject": [["안녕"]] },
+
+  { "id": "en-miss-you", "sourceLang": "auto", "targetLang": "id", "lines": ["I miss you"], "expectLangs": ["en"], "accept": [["rindu", "kangen"]], "reject": [["miss"]] },
+  { "id": "en-hold-on", "sourceLang": "auto", "targetLang": "id", "lines": ["Hold on"], "expectLangs": ["en"], "accept": [["tunggu", "bertahan", "pegang"]], "reject": [["hold"]] },
+  { "id": "en-never-mind", "sourceLang": "auto", "targetLang": "id", "lines": ["Never mind"], "expectLangs": ["en"], "accept": [["tidak apa", "sudahlah", "lupakan", "abaikan"]], "reject": [["pikiran"]] },
+  { "id": "en-let-me-go", "sourceLang": "auto", "targetLang": "id", "lines": ["Let me go"], "expectLangs": ["en"], "accept": [["biarkan aku pergi", "lepaskan aku"]], "reject": [["let me"]] },
+  { "id": "en-dont-give-up", "sourceLang": "auto", "targetLang": "id", "lines": ["Don't give up"], "expectLangs": ["en"], "accept": [["jangan menyerah"]], "reject": [["give up"]] },
+  { "id": "en-stay-with-me", "sourceLang": "auto", "targetLang": "id", "lines": ["Stay with me"], "expectLangs": ["en"], "accept": [["tetap bersamaku", "tinggal bersamaku", "tetaplah bersamaku"]], "reject": [["stay"]] },
+  { "id": "en-take-my-hand", "sourceLang": "auto", "targetLang": "id", "lines": ["Take my hand"], "expectLangs": ["en"], "accept": [["genggam tanganku", "pegang tanganku", "ambil tanganku"]], "reject": [["hand"]] },
+
+  { "id": "es-mi-amor", "sourceLang": "auto", "targetLang": "id", "lines": ["Mi amor"], "expectLangs": ["es"], "accept": [["cintaku", "sayangku", "kekasihku"]], "reject": [["mi amor", "bersenang"]] },
+  { "id": "es-te-quiero", "sourceLang": "auto", "targetLang": "id", "lines": ["Te quiero"], "expectLangs": ["es"], "accept": [["cinta", "sayang"]], "reject": [["quiero"]] },
+  { "id": "es-lo-siento", "sourceLang": "auto", "targetLang": "id", "lines": ["Lo siento"], "expectLangs": ["es"], "accept": [["maaf"]], "reject": [["siento"]] },
+  { "id": "es-sin-ti", "sourceLang": "auto", "targetLang": "id", "lines": ["Sin ti"], "expectLangs": ["es"], "accept": [["tanpamu", "tanpa kamu", "tanpa dirimu"]], "reject": [["sin ti"]] },
+  { "id": "es-buenas-noches", "sourceLang": "auto", "targetLang": "id", "lines": ["Buenas noches"], "expectLangs": ["es"], "accept": [["selamat malam"]], "reject": [["buenas"]] },
+  { "id": "es-hasta-manana", "sourceLang": "auto", "targetLang": "id", "lines": ["Hasta mañana"], "expectLangs": ["es"], "accept": [["sampai besok", "sampai jumpa besok"]], "reject": [["hasta"]] },
+
+  { "id": "de-guten-tag-lower", "sourceLang": "auto", "targetLang": "id", "lines": ["guten tag"], "expectLangs": ["de"], "accept": [["selamat siang", "halo", "selamat pagi", "selamat sore"]], "reject": [["selamat tinggal"]] },
+  { "id": "de-ich-liebe-dich", "sourceLang": "auto", "targetLang": "id", "lines": ["Ich liebe dich"], "expectLangs": ["de"], "accept": [["cinta", "sayang"]], "reject": [["liebe"]] },
+  { "id": "de-ich-vermisse-dich", "sourceLang": "auto", "targetLang": "id", "lines": ["Ich vermisse dich"], "expectLangs": ["de"], "accept": [["rindu", "kangen"]], "reject": [["vermisse"]] },
+  { "id": "de-es-tut-mir-leid", "sourceLang": "auto", "targetLang": "id", "lines": ["Es tut mir leid"], "expectLangs": ["de"], "accept": [["maaf"]], "reject": [["leid"]] },
+
+  { "id": "it-ti-amo", "sourceLang": "auto", "targetLang": "id", "lines": ["Ti amo"], "expectLangs": ["it"], "accept": [["cinta", "sayang"]], "reject": [["ti amo"]] },
+  { "id": "it-mi-manchi", "sourceLang": "auto", "targetLang": "id", "lines": ["Mi manchi"], "expectLangs": ["it"], "accept": [["rindu", "kangen"]], "reject": [["manchi"]] },
+  { "id": "it-buongiorno", "sourceLang": "auto", "targetLang": "id", "lines": ["Buongiorno"], "expectLangs": ["it"], "accept": [["selamat pagi"]], "reject": [["buongiorno"]] },
+  { "id": "it-grazie-mille", "sourceLang": "auto", "targetLang": "id", "lines": ["Grazie mille"], "expectLangs": ["it"], "accept": [["terima kasih"]], "reject": [["grazie"]] },
+
+  { "id": "zh-wo-ai-ni", "sourceLang": "auto", "targetLang": "id", "lines": ["我爱你"], "expectLangs": ["zh-CN"], "accept": [["cinta", "sayang"]], "reject": [["我"]] },
+  { "id": "zh-mei-guanxi", "sourceLang": "auto", "targetLang": "id", "lines": ["没关系"], "expectLangs": ["zh-CN"], "accept": [["tidak apa", "tidak masalah", "tak apa"]], "reject": [["没"]] },
+  { "id": "zh-zaijian", "sourceLang": "auto", "targetLang": "id", "lines": ["再见"], "expectLangs": ["zh-CN"], "accept": [["selamat tinggal", "sampai jumpa"]], "reject": [["再"]] },
+  { "id": "zh-wo-xiang-ni", "sourceLang": "auto", "targetLang": "id", "lines": ["我想你"], "expectLangs": ["zh-CN"], "accept": [["rindu", "kangen", "memikirkanmu"]], "reject": [["想"]] },
+
+  { "id": "th-chan-rak-thoe", "sourceLang": "auto", "targetLang": "id", "lines": ["ฉันรักเธอ"], "expectLangs": ["th"], "accept": [["cinta", "sayang"]], "reject": [["ฉัน"]] },
+  { "id": "th-mai-pen-rai", "sourceLang": "auto", "targetLang": "id", "lines": ["ไม่เป็นไร"], "expectLangs": ["th"], "accept": [["tidak apa", "tak apa", "sudahlah", "tidak masalah"]], "reject": [["ไม่"]] },
+  { "id": "th-khit-thueng", "sourceLang": "auto", "targetLang": "id", "lines": ["คิดถึงเธอ"], "expectLangs": ["th"], "accept": [["rindu", "kangen"]], "reject": [["คิด"]] },
+
+  { "id": "tl-mahal-kita", "sourceLang": "auto", "targetLang": "id", "lines": ["Mahal kita"], "expectLangs": ["tl"], "accept": [["cinta", "sayang"]], "reject": [["mahal"]] },
+  { "id": "tl-salamat", "sourceLang": "auto", "targetLang": "id", "lines": ["Maraming salamat"], "expectLangs": ["tl"], "accept": [["terima kasih"]], "reject": [["salamat"]] },
+  { "id": "tl-kamusta", "sourceLang": "auto", "targetLang": "id", "lines": ["Kamusta ka"], "expectLangs": ["tl"], "accept": [["apa kabar"]], "reject": [["kamusta"]] },
+
+  { "id": "ar-uhibbuk", "sourceLang": "auto", "targetLang": "id", "lines": ["أحبك"], "expectLangs": ["ar"], "accept": [["cinta", "sayang"]], "reject": [["أحبك"]] },
+  { "id": "ar-shukran", "sourceLang": "auto", "targetLang": "id", "lines": ["شكراً جزيلاً"], "expectLangs": ["ar"], "accept": [["terima kasih"]], "reject": [["شكراً"]] },
+  { "id": "ar-habibi", "sourceLang": "auto", "targetLang": "id", "lines": ["يا حبيبي"], "expectLangs": ["ar"], "accept": [["sayang", "cinta", "kekasih"]], "reject": [["حبيبي"]] },
+
+  { "id": "ru-ya-tebya-lyublyu", "sourceLang": "auto", "targetLang": "id", "lines": ["Я тебя люблю"], "expectLangs": ["ru"], "accept": [["cinta", "sayang"]], "reject": [["люблю"]] },
+  { "id": "ru-spasibo", "sourceLang": "auto", "targetLang": "id", "lines": ["Спасибо"], "expectLangs": ["ru"], "accept": [["terima kasih"]], "reject": [["спасибо"]] },
+  { "id": "ru-skuchayu", "sourceLang": "auto", "targetLang": "id", "lines": ["Я скучаю по тебе"], "expectLangs": ["ru"], "accept": [["rindu", "kangen"]], "reject": [["скучаю"]] },
+
+  { "id": "pt-eu-te-amo", "sourceLang": "auto", "targetLang": "id", "lines": ["Eu te amo"], "expectLangs": ["pt"], "accept": [["cinta", "sayang"]], "reject": [["eu te"]] },
+  { "id": "pt-tudo-bem", "sourceLang": "auto", "targetLang": "id", "lines": ["Tudo bem"], "expectLangs": ["pt"], "accept": [["baik-baik", "tidak apa", "semuanya baik", "oke"]], "reject": [["tudo"]] },
+  { "id": "pt-saudade", "sourceLang": "auto", "targetLang": "id", "lines": ["Saudade"], "expectLangs": ["pt"], "accept": [["rindu", "kerinduan", "kangen"]], "reject": [["saudade"]] },
+
+  { "id": "nl-ik-hou-van-jou", "sourceLang": "auto", "targetLang": "id", "lines": ["Ik hou van jou"], "expectLangs": ["nl"], "accept": [["cinta", "sayang"]], "reject": [["hou"]] },
+  { "id": "nl-ik-mis-je", "sourceLang": "auto", "targetLang": "id", "lines": ["Ik mis je"], "expectLangs": ["nl"], "accept": [["rindu", "kangen"]], "reject": [["mis je"]] },
+  { "id": "nl-dank-je-wel", "sourceLang": "auto", "targetLang": "id", "lines": ["Dank je wel"], "expectLangs": ["nl"], "accept": [["terima kasih"]], "reject": [["dank"]] },
+
+  { "id": "vi-anh-yeu-em", "sourceLang": "auto", "targetLang": "id", "lines": ["Anh yêu em"], "expectLangs": ["vi"], "accept": [["cinta", "sayang"]], "reject": [["anh yêu"]] },
+  { "id": "vi-xin-chao", "sourceLang": "auto", "targetLang": "id", "lines": ["Xin chào"], "expectLangs": ["vi"], "accept": [["halo", "hai", "salam"]], "reject": [["xin chào"]] },
+  { "id": "vi-cam-on", "sourceLang": "auto", "targetLang": "id", "lines": ["Cảm ơn bạn"], "expectLangs": ["vi"], "accept": [["terima kasih"]], "reject": [["cảm ơn"]] },
+
+  { "id": "id-passthrough", "sourceLang": "auto", "targetLang": "id", "lines": ["Jangan pernah menyerah"], "expectLangs": ["id"], "accept": [["jangan pernah menyerah"]], "reject": [["please select"]] },
+  { "id": "id-to-en", "sourceLang": "auto", "targetLang": "en", "lines": ["Aku sayang kamu"], "expectLangs": ["id"], "accept": [["i love you"]], "reject": [["aku sayang"]] }
+]

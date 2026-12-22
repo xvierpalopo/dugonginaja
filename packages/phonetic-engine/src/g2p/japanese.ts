@@ -485,7 +485,7 @@ export async function phonemizeJapaneseParagraph(
 const EASY_KANA_DIGRAPHS: Record<string, string> = {
   キャ: 'kya', キュ: 'kyu', キョ: 'kyo',
   ギャ: 'gya', ギュ: 'gyu', ギョ: 'gyo',
-  シャ: 'sya', シュ: 'syu', シェ: 'sye', ショ: 'syo',
+  シャ: 'sha', シュ: 'shu', シェ: 'she', ショ: 'sho',
   ジャ: 'ja', ジュ: 'ju', ジェ: 'je', ジョ: 'jo',
   チャ: 'cha', チュ: 'chu', チェ: 'che', チョ: 'cho',
   ヂャ: 'ja', ヂュ: 'ju', ヂョ: 'jo',

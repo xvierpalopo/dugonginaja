@@ -508,7 +508,7 @@ function parseThaiWordToSyllables(rawWord: string): ThaiSyllableResult[] {
         SONORANTS.has(c2) &&
         !hasExplicitVowelMarkAfterConsonant(chars, pos + 1) &&
         !hasExplicitVowelMarkAfterConsonant(chars, pos + 2) &&
-        (chars[pos + 3] === 'อ' || chars[pos + 3] === 'ย' || TONE_MARKS.has(chars[pos + 3]) || (lead === 'แ' && isThaiConsonant(chars[pos + 3])))
+        (chars[pos + 3] === 'อ' || chars[pos + 3] === 'ย' || TONE_MARKS.has(chars[pos + 3]) || (lead === 'แ' && isCodaBoundaryConsonant(chars, pos + 3)))
       ) {
         const prefixEasy = INITIAL_EASY_MAP[c1] ?? '';
         const prefixIpa = INITIAL_IPA_MAP[c1] ?? '';

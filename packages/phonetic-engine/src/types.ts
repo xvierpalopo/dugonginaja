@@ -10,7 +10,12 @@ export type SourceLanguageCode =
   | 'ja'
   | 'zh'
   | 'th'
-  | 'tl';
+  | 'tl'
+  | 'ar'
+  | 'ru'
+  | 'pt'
+  | 'nl'
+  | 'vi';
 
 export type SourceLanguageSelection = 'auto' | SourceLanguageCode;
 

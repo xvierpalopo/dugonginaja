@@ -1,4 +1,3 @@
-import type { InferenceSession } from 'onnxruntime-web';
 import { cachedFetchArrayBuffer, cachedFetchJson } from '../asset-cache';
 import { ACTIVE_TARGET_PROFILE } from '../language-profiles';
 import type {
@@ -8,7 +7,7 @@ import type {
   TargetReaderEngineProfile,
 } from '../types';
 import { parseIpaWord, type ParsedPhonemeToken } from './ipa-parser';
-import { loadOrt } from './ort-runtime';
+import { loadOrt, type OrtSession } from './ort-runtime';
 
 export interface PhonemeMeta {
   version: string;
@@ -26,7 +25,7 @@ export interface PhonemeMeta {
 
 interface LoadedOnnxModel {
   meta: PhonemeMeta;
-  session: InferenceSession;
+  session: OrtSession;
   sortedPhonemeKeys: string[];
   vowelSet: Set<string>;
   langToId: Record<string, number>;
@@ -89,21 +88,36 @@ export async function inferPhonemesBatch(
   const { meta, session, sortedPhonemeKeys, vowelSet, langToId } = await loadOnnxModel(profile);
   const ort = await loadOrt();
 
-  const parsedPerWord: { tokens: ParsedPhonemeToken[]; langIdx: bigint }[] = ipaItems.map(
-    (item) => {
-      if (item.lang === 'id' || !item.ipa) {
-        return { tokens: [], langIdx: BigInt(0) };
-      }
-      return {
-        tokens: parseIpaWord(item.ipa, meta.phoneme_to_id, sortedPhonemeKeys),
-        langIdx: BigInt(langToId[item.lang] ?? 0),
-      };
+  // Deduplicate repeated (lang, ipa) words (songs repeat choruses heavily) for 2x+ faster batch inference.
+  const uniqueKeyToIdx = new Map<string, number>();
+  const uniqueItems: BatchIpaInput[] = [];
+  const itemToUniqueIdx = new Int32Array(ipaItems.length);
+  for (let i = 0; i < ipaItems.length; i++) {
+    const item = ipaItems[i];
+    if (item.lang === 'id' || !item.ipa) {
+      itemToUniqueIdx[i] = -1;
+      continue;
     }
+    const key = `${item.lang}\0${item.ipa}`;
+    let uIdx = uniqueKeyToIdx.get(key);
+    if (uIdx === undefined) {
+      uIdx = uniqueItems.length;
+      uniqueKeyToIdx.set(key, uIdx);
+      uniqueItems.push(item);
+    }
+    itemToUniqueIdx[i] = uIdx;
+  }
+
+  const parsedPerWord: { tokens: ParsedPhonemeToken[]; langIdx: bigint }[] = uniqueItems.map(
+    (item) => ({
+      tokens: parseIpaWord(item.ipa, meta.phoneme_to_id, sortedPhonemeKeys),
+      langIdx: BigInt(langToId[item.lang] ?? 0),
+    })
   );
 
   const totalPhonemes = parsedPerWord.reduce((acc, w) => acc + w.tokens.length, 0);
   if (totalPhonemes === 0) {
-    return parsedPerWord.map(() => []);
+    return ipaItems.map(() => []);
   }
 
   const featureDim = meta.feature_dim; // 25
@@ -181,7 +195,7 @@ export async function inferPhonemesBatch(
   const foreignData = outputs.foreignness_score.data as Float32Array;
   const numClasses = meta.id_to_grapheme.length;
 
-  const result: PhonemePrediction[][] = [];
+  const uniqueResults: PhonemePrediction[][] = [];
   let cursor = 0;
 
   for (const { tokens } of parsedPerWord) {
@@ -224,8 +238,11 @@ export async function inferPhonemesBatch(
 
       cursor += 1;
     }
-    result.push(wordPreds);
+    uniqueResults.push(wordPreds);
   }
 
-  return result;
+  return ipaItems.map((_, i) => {
+    const uIdx = itemToUniqueIdx[i];
+    return uIdx >= 0 ? uniqueResults[uIdx] : [];
+  });
 }

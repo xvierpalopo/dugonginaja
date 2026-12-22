@@ -16,8 +16,12 @@ const CHUNK_SIZE = 40;
 const clientCache = new Map<string, string>();
 
 function cacheKey(sourceLang: string, targetLang: TranslateTargetLang, text: string): string {
-  return `${sourceLang}:${targetLang}:${text.trim()}`;
+  const normalized = text.replace(/[’‘`]/g, "'").replace(/\s+/g, ' ').trim().toLowerCase();
+  return `${sourceLang}:${targetLang}:${normalized}`;
 }
+
+const INVALID_CLIENT_TRANSLATION_RE =
+  /(?:PLEASE SELECT TWO DISTINCT LANGUAGES|MYMEMORY WARNING|QUERY LENGTH LIMIT)/i;
 
 function cacheSet(key: string, value: string): void {
   if (clientCache.has(key)) clientCache.delete(key);
@@ -128,8 +132,8 @@ export function useTranslations(
           }
           if (Array.isArray(data.translations)) {
             for (let j = 0; j < sliceIdx.length; j++) {
-              const val = typeof data.translations[j] === 'string' ? data.translations[j] : '';
-              if (val) {
+              const val = typeof data.translations[j] === 'string' ? data.translations[j].trim() : '';
+              if (val && !INVALID_CLIENT_TRANSLATION_RE.test(val)) {
                 updated[sliceIdx[j]] = val;
                 cacheSet(cacheKey(sourceLang, targetLang, sliceTexts[j]), val);
               }

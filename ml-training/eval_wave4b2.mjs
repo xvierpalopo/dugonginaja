@@ -28,7 +28,8 @@ const ROOT = process.cwd();
 const GOLD_PATH = path.join(ROOT, 'ml-training', 'datasets', 'eval_multilang_gold.json');
 const META_PATH = path.join(ROOT, 'apps', 'dugonginaja', 'public', 'models', 'phoneme_meta.json');
 const REPORT_PATH = path.join(ROOT, 'ml-training', 'datasets', 'wave4b2_eval_report.json');
-const WASM_PATH = path.join(ROOT, 'apps', 'dugonginaja', 'public', 'ort', 'ort-wasm-simd-threaded.wasm');
+const WASM_DIR = path.join(ROOT, 'node_modules', 'onnxruntime-web', 'dist');
+const WASM_PATH = path.join(WASM_DIR, 'ort-wasm-simd-threaded.wasm');
 
 const CANDIDATES = [
   { id: 'promoted', label: 'Promoted INT8 (Wave 4C)', path: path.join(ROOT, 'apps', 'dugonginaja', 'public', 'models', 'ipa_to_indo.onnx') },
@@ -58,7 +59,7 @@ async function loadSyllabifier() {
 async function initOrtWasm() {
   const ort = await import('onnxruntime-web/wasm');
   const wasmBinary = fs.readFileSync(WASM_PATH);
-  ort.env.wasm.wasmPaths = `${pathToFileURL(path.join(ROOT, 'apps', 'dugonginaja', 'public', 'ort')).href}/`;
+  ort.env.wasm.wasmPaths = `${pathToFileURL(WASM_DIR).href}/`;
   ort.env.wasm.wasmBinary = new Uint8Array(wasmBinary);
   ort.env.wasm.numThreads = 1;
   ort.env.wasm.proxy = false;

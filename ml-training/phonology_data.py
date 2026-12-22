@@ -426,7 +426,7 @@ def _default_grapheme(
             return "ei"
         return "e"
     if phoneme == "aʊ":
-        return "aw" if next_p in ("n", "m", "ŋ") else "au"
+        return "aw" if (lang in ("en-us", "en-gb") and next_p in ("n", "m", "ŋ")) else "au"
     if phoneme in ("ɑː", "ɑ"):
         if lang == "en-gb":
             return "a"

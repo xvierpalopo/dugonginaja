@@ -12,7 +12,12 @@ export type G2PEngineId =
   | 'kuromoji-kana'
   | 'zh-rules'
   | 'th-rules'
-  | 'tl-rules';
+  | 'tl-rules'
+  | 'ar-rules'
+  | 'ru-rules'
+  | 'pt-rules'
+  | 'nl-rules'
+  | 'vi-rules';
 
 export interface LanguageEngineProfile {
   code: SourceLanguageCode;
@@ -150,6 +155,41 @@ export const LANGUAGE_ENGINE_PROFILES: LanguageEngineProfile[] = [
     espeakVoice: 'tl',
     speechLocale: 'fil-PH',
     g2pEngineId: 'tl-rules',
+  },
+  {
+    code: 'ar',
+    shortCode: 'AR',
+    espeakVoice: 'ar',
+    speechLocale: 'ar-SA',
+    g2pEngineId: 'ar-rules',
+  },
+  {
+    code: 'ru',
+    shortCode: 'RU',
+    espeakVoice: 'ru',
+    speechLocale: 'ru-RU',
+    g2pEngineId: 'ru-rules',
+  },
+  {
+    code: 'pt',
+    shortCode: 'PT',
+    espeakVoice: 'pt-br',
+    speechLocale: 'pt-BR',
+    g2pEngineId: 'pt-rules',
+  },
+  {
+    code: 'nl',
+    shortCode: 'NL',
+    espeakVoice: 'nl',
+    speechLocale: 'nl-NL',
+    g2pEngineId: 'nl-rules',
+  },
+  {
+    code: 'vi',
+    shortCode: 'VI',
+    espeakVoice: 'vi',
+    speechLocale: 'vi-VN',
+    g2pEngineId: 'vi-rules',
   },
 ];
 

@@ -27,7 +27,8 @@ const MODELS_DIR = path.join(ROOT, 'apps', 'dugonginaja', 'public', 'models');
 const ONNX_PATH = path.join(MODELS_DIR, 'ipa_to_indo.onnx');
 const META_PATH = path.join(MODELS_DIR, 'phoneme_meta.json');
 const GOLD_PATH = path.join(ROOT, 'ml-training', 'datasets', 'eval_multilang_gold.json');
-const WASM_PATH = path.join(ROOT, 'apps', 'dugonginaja', 'public', 'ort', 'ort-wasm-simd-threaded.wasm');
+const WASM_DIR = path.join(ROOT, 'node_modules', 'onnxruntime-web', 'dist');
+const WASM_PATH = path.join(WASM_DIR, 'ort-wasm-simd-threaded.wasm');
 
 function walkFiles(dir) {
   const out = [];
@@ -218,7 +219,7 @@ function decodeWordPreds(outputs, parsed, meta) {
 
 async function checkWasmInference(meta) {
   const ort = await import('onnxruntime-web/wasm');
-  ort.env.wasm.wasmPaths = `${pathToFileURL(path.join(ROOT, 'apps', 'dugonginaja', 'public', 'ort')).href}/`;
+  ort.env.wasm.wasmPaths = `${pathToFileURL(WASM_DIR).href}/`;
   ort.env.wasm.wasmBinary = new Uint8Array(fs.readFileSync(WASM_PATH));
   ort.env.wasm.numThreads = 1;
   ort.env.wasm.proxy = false;

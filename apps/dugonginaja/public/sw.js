@@ -8,7 +8,7 @@
  *  - SHELL_CACHE: app pages, Next.js static chunks and small static files. Safe to bump on any SW change
  *    without making users re-download the engine assets.
  */
-const ASSET_CACHE = 'dugonginaja-assets-v2';
+const ASSET_CACHE = 'dugonginaja-assets-v3';
 const SHELL_CACHE = 'dugonginaja-shell-v2';
 const OUR_CACHES = [ASSET_CACHE, SHELL_CACHE];
 const LEGACY_IDB_NAME = 'dugonginaja-asset-db';

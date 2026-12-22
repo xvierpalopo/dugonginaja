@@ -1,7 +1,101 @@
+import { cachedFetchArrayBuffer } from '../asset-cache';
+import { ENGINE_ASSET_PATHS } from '../asset-url';
 import type { ReadingStyle } from '../types';
 
 const HANZI_RE = /[\u4E00-\u9FFF\u3400-\u4DBF々]/;
 const KANA_RE = /[\u3040-\u30FF\u31F0-\u31FF]/;
+
+interface ZhPinyinRange {
+  start: number;
+  count: number;
+  low: Uint8Array;
+  high: Uint8Array;
+}
+
+interface ZhPinyinTable {
+  syllables: string[];
+  ranges: ZhPinyinRange[];
+}
+
+let lazyPinyinTable: ZhPinyinTable | null = null;
+let lazyPinyinPromise: Promise<ZhPinyinTable | null> | null = null;
+
+function parseZhPinyinBinary(buf: ArrayBuffer): ZhPinyinTable | null {
+  if (buf.byteLength < 12) return null;
+  const view = new DataView(buf);
+  const bytes = new Uint8Array(buf);
+  if (
+    bytes[0] !== 0x5a || // Z
+    bytes[1] !== 0x48 || // H
+    bytes[2] !== 0x50 || // P
+    bytes[3] !== 0x59 || // Y
+    view.getUint16(4, true) !== 1
+  ) {
+    return null;
+  }
+  const syllableCount = view.getUint16(6, true);
+  const rangeCount = view.getUint16(8, true);
+  const blobBytes = view.getUint16(10, true);
+  let offset = 12;
+  if (offset + blobBytes > buf.byteLength) return null;
+
+  let blobStr = '';
+  for (let i = 0; i < blobBytes; i++) {
+    blobStr += String.fromCharCode(bytes[offset + i]);
+  }
+  const syllables = blobStr ? blobStr.split('\0') : [];
+  if (syllables.length !== syllableCount) return null;
+  offset += blobBytes;
+
+  const ranges: ZhPinyinRange[] = [];
+  for (let r = 0; r < rangeCount; r++) {
+    if (offset + 8 > buf.byteLength) return null;
+    const start = view.getUint32(offset, true);
+    const count = view.getUint32(offset + 4, true);
+    offset += 8;
+    const highLen = Math.ceil(count / 8);
+    if (offset + count + highLen > buf.byteLength) return null;
+    const low = new Uint8Array(buf, offset, count);
+    offset += count;
+    const high = new Uint8Array(buf, offset, highLen);
+    offset += highLen;
+    ranges.push({ start, count, low, high });
+  }
+  return { syllables, ranges };
+}
+
+/** Lazily loads the compact 32 KB binary Pinyin table for Hanzi outside CHAR_TO_PINYIN. */
+export async function loadMandarinPinyinTable(): Promise<boolean> {
+  if (lazyPinyinTable) return true;
+  if (typeof fetch === 'undefined') return false;
+  if (!lazyPinyinPromise) {
+    lazyPinyinPromise = cachedFetchArrayBuffer(ENGINE_ASSET_PATHS.zhPinyinBin)
+      .then((buf) => {
+        lazyPinyinTable = parseZhPinyinBinary(buf);
+        return lazyPinyinTable;
+      })
+      .catch(() => {
+        lazyPinyinPromise = null;
+        return null;
+      });
+  }
+  const loaded = await lazyPinyinPromise;
+  return loaded !== null;
+}
+
+export function lookupLazyHanziPinyin(ch: string): string | null {
+  if (!lazyPinyinTable) return null;
+  const cp = ch.codePointAt(0);
+  if (cp === undefined) return null;
+  for (const r of lazyPinyinTable.ranges) {
+    if (cp >= r.start && cp < r.start + r.count) {
+      const idx = cp - r.start;
+      const id = r.low[idx] | (((r.high[idx >> 3] >> (idx & 7)) & 1) << 8);
+      return id > 0 ? (lazyPinyinTable.syllables[id - 1] ?? null) : null;
+    }
+  }
+  return null;
+}
 
 export function hasHanzi(text: string): boolean {
   return HANZI_RE.test(text);
@@ -13,7 +107,7 @@ export function hasKana(text: string): boolean {
 
 export function hasUnknownHanzi(text: string): boolean {
   for (const ch of text) {
-    if (HANZI_RE.test(ch) && !CHAR_TO_PINYIN[ch]) {
+    if (HANZI_RE.test(ch) && !CHAR_TO_PINYIN[ch] && !lookupLazyHanziPinyin(ch)) {
       return true;
     }
   }
@@ -460,7 +554,7 @@ const PINYIN_TO_HANZI_GROUPS: [string, string][] = [
 
 /** Characters listed under more than one syllable above: the reading that songs use most. */
 const CHAR_TO_PINYIN: Record<string, string> = {
-  呢: 'ne', 那: 'na', 还: 'hai', 行: 'xing', 觉: 'jue', 着: 'zhe', 重: 'zhong', 谁: 'shei', 伤: 'shang',
+  呢: 'ne', 那: 'na', 还: 'hai', 行: 'xing', 觉: 'jue', 着: 'zhe', 重: 'zhong', 谁: 'shui', 伤: 'shang',
   追: 'zhui', 蓝: 'lan', 绿: 'lv', 软: 'ruan', 血: 'xue', 露: 'lu', 圈: 'quan', 校: 'xiao', 恶: 'e',
   曾: 'ceng', 称: 'cheng',
 };
@@ -527,7 +621,7 @@ export function pinyinSyllableToIndonesian(rawSyllable: string): string {
   } else if (s.startsWith('c')) {
     ini = 'ts';
     fin = s.slice(1);
-  } else if (/^[bpmfdtnlgkhjzr]/.test(s)) {
+  } else if (/^[bpmfdtnlgkhjzrs]/.test(s)) {
     ini = s[0];
     fin = s.slice(1);
   }
@@ -537,11 +631,16 @@ export function pinyinSyllableToIndonesian(rawSyllable: string): string {
   else if (fin === 'ian') fin = 'yan';
   else if (fin === 'iang') fin = 'yang';
   else if (fin === 'iong') fin = 'yong';
+  else if (fin === 'ia') fin = 'ya';
   else if (fin === 'iu') fin = 'yu';
   else if (fin === 'ie') fin = 'ye';
   else if (fin === 'ao') fin = 'au';
   else if (fin === 'ui') fin = 'wei';
   else if (fin === 'uo') fin = 'wo';
+  else if (fin === 'uai') fin = 'wai';
+  else if (fin === 'uan') fin = 'wan';
+  else if (fin === 'uang') fin = 'wang';
+  else if (fin === 'ua') fin = 'wa';
   else if (fin === 'v' || fin === 've' || fin === 'van' || fin === 'vn') {
     if (ini === 'l' || ini === 'n') {
       fin = fin === 'v' ? 'yu' : fin === 've' ? 'ywe' : 'yu';
@@ -686,7 +785,7 @@ export function extractMandarinPinyinSyllables(text: string): string[] | null {
     if (matched) continue;
 
     const ch = text[idx];
-    const charPy = CHAR_TO_PINYIN[ch];
+    const charPy = CHAR_TO_PINYIN[ch] ?? lookupLazyHanziPinyin(ch);
     if (charPy) {
       syllables.push(normalizePinyinAscii(charPy).replace(/[1-5]/g, ''));
     } else if (HANZI_RE.test(ch)) {
