@@ -1,6 +1,6 @@
 # Kronologi evolusi AI dan ML DugonginAja
 
-Catatan ini merekam perjalanan sistem AI, fonetik, dan pemrosesan bahasa DugonginAja dari commit awal 1 Desember 2026 sampai optimasi ML v2 pada 22 Desember 2026. Semua angka, contoh output, dan hash commit ditarik langsung dari riwayat git, kode sumber, serta hasil evaluasi lokal.
+Catatan ini merekam perjalanan sistem AI, fonetik, dan pemrosesan bahasa DugonginAja dari commit awal 1 Desember 2026 sampai optimasi ML v2.1 pada 22 Desember 2026. Semua angka, contoh output, dan hash commit ditarik langsung dari riwayat git, kode sumber, serta hasil evaluasi lokal.
 
 ## 1. Ringkasan eksekutif dan peta komponen AI
 
@@ -10,7 +10,7 @@ Path di bagian 2 sampai 5 ditulis sesuai tata letak saat entri itu dibuat. Sejak
 
 Komponen aktif aplikasi ini:
 
-- Model fonetik utama: public/models/ipa_to_indo.onnx v2.1.0 pure residual 1D-CNN terkuantisasi int8 berukuran 346,4 KB atau 354.734 bytes raw (256,9 KB Brotli), turun 66,8% raw dan 70,8% Brotli dari model BiGRU 1.068.817 bytes. Jumlah parameter turun dari 1.031.351 menjadi 327.799 lewat distilasi logit berbobot margin dari guru 1,03M. Dieksekusi di browser oleh runtime pure-TS mini-ort.ts tanpa mengunduh biner WebAssembly ort-wasm-simd-threaded.wasm 14,85 MB.
+- Model fonetik utama: public/models/ipa_to_indo.onnx v2.1.0 pure residual 1D-CNN terkuantisasi int8 berukuran 346,4 KiB atau 354.734 bytes raw (255,3 KB Brotli), turun 66,8% raw dan 71,0% Brotli dari model BiGRU 1.068.817 bytes. Jumlah parameter turun dari 1.031.351 menjadi 327.799 dan dilatih ulang dengan hybrid loss (ground-truth CE + soft logit guru 1,03M + augmentasi struktural dengan 0 kebocoran eval), melampaui akurasi mentah guru BiGRU lama (193/216 vs 187/216 Gold 216). Dieksekusi di browser oleh runtime pure-TS mini-ort.ts tanpa mengunduh biner WebAssembly ort-wasm-simd-threaded.wasm 14,85 MB.
 - Post-pass ortografi dan aturan bunyi: applyEnUsOrthographyPostPass dan applySoundRules di packages/phonetic-engine/src/ml/syllabifier.ts, bebas React dan Next.js.
 - Klasifikator akronim dan inisialisme: public/models/acronym_clf.onnx berukuran 18,9 KB, bekerja bersama kamus pengecualian src/lib/acronym-dict.json dan kode src/lib/ml/acronym-classifier.ts.
 - Pelindung entitas dan nama diri: public/models/entity_ner.onnx berukuran 16,4 KB, bekerja bersama src/lib/protected-entities.json dan 5.990 kata sehari-hari di src/lib/ner/entity-protector.ts.
@@ -19,16 +19,15 @@ Komponen aktif aplikasi ini:
 - Mode Soramimi atau plesetan offline: src/lib/phonetics/soramimi.ts berbasis beam search lintas batas kata dengan 11 kamus frekuensi di public/models/soramimi/.
 - Terjemahan lirik opsional: endpoint POST /api/translate memakai src/lib/translate/provider.ts dengan deteksi bahasa per baris, normalisasi input, Gemini 3.5 Flash Lite kontekstual saat GEMINI_API_KEY aktif, lalu fallback ke Google Translate gtx dan MyMemory.
 
-Papan skor evolusi komponen utama:
+Papan skor evolusi komponen utama (`4696a65` vs `10a106a` vs `7a6ddb7`):
 
-| Komponen | Kondisi awal | Kondisi sekarang, 22 Desember 2026 (ML v2) | Target berikutnya |
+| Komponen | Baseline (`4696a65`) | ML v2 (`10a106a`) | ML v2.1 (`7a6ddb7`) |
 | --- | --- | --- | --- |
-| ipa_to_indo.onnx dan runtime inti | Validasi sintetis 99,92%, probe unseen 62,3%, inti ML 14,78 MB Brotli (4,92 MB pasca Fase 5) | Pure CNN 328k INT8 354.734 bytes (256,9 KB Brotli) + pure-TS mini-ort.ts (0 B WASM ORT); inti ML total 3,73 MB raw / 1,49 MB Brotli. Gold 216: 187 raw / 190 post / 204 runtime (CER 1,2%). Silver 2.424: 2.035 raw / 2.022 runtime. 136 baris: 122/136. Set steril baru 16 bahasa: 375/386 (97,2%, CER 0,4%) | Uji dengar penutur asli pada 5 bahasa baru dan bersihkan head foreignness_score di versi mayor |
-| acronym_clf.onnx | Raw 70,0% atau 21/30, non-kamus 7/11 | Raw 90,6% atau 29/32, runtime 100,0% atau 32/32, ukuran 18,9 KB | Jaga akurasi di atas 95% pada token karaoke baru tanpa menambah ukuran di atas 40 KB |
-| entity_ner.onnx | Raw tanpa kamus 76,9% atau 20/26, runtime 20/26 | Raw tanpa kamus 96,7% atau 29/30, runtime 100,0% atau 30/30, ukuran 16,4 KB; kapital awal baris en/pt/nl/vi/tl tidak membeku | Pantau nama entitas baru di lirik non-Latin |
-| Voice en-gb eSpeak | Kode en-gb mengembalikan error 2 dan diam-diam jatuh ke voice en-us | Dipetakan ke en-gb-x-rp kode 0, IPA British RP aktif di runtime dan exporter | Pertahankan 0 regresi British RP |
-| Kamus lazy Mandarin dan Jepang | eSpeak cmn 1,57 MB (436 KB Brotli) dan Kuromoji 17,79 MB | Mandarin zh_pinyin_v1.bin 32,0 KB raw / 28,3 KB Brotli (25.230 hanzi); Kuromoji padat 7,29 MB (paritas 71/71 lagu demo) | Pantau kata serapan baru J-Pop dan C-Pop |
-| /api/translate (Arti) | Literal per baris, rentan salah bahasa saat sourceLang tertinggal (`mon amour`) | Deteksi per baris, normalisasi input, reset bahasa saat Tempel Lirik; benchmark live 79/79 kasus (86/86 baris) | Verifikasi live di produksi saat GEMINI_API_KEY aktif |
+| ipa_to_indo.onnx dan runtime inti | BiGRU 1,03M (1,07 MB raw / 879,8 KB Br) + ORT WASM 14,87 MB; inti ML 19,32 MB raw / 4,92 MB Br. Gold 216: 187 raw / 190 post / 204 runtime. Silver 2.424: 2.032 raw / 2.019 runtime. 136 baris: 118/136. Steril 386: 218/386 (56,5%) | Pure CNN 328k INT8 (354.734 B raw / 256,9 KB Br) + mini-ort.ts (0 B ORT WASM); inti ML 3,73 MB raw / 1,49 MB Br. Gold 216: 187 raw / 190 post / 204 runtime. Silver 2.424: 2.035 raw / 2.022 runtime (-13). 136 baris: 122/136. Steril 386: 375/386 (97,2%) | Pure CNN 328k INT8 Hybrid Loss (354.734 B raw / 255,3 KB Br) + mini-ort.ts (1.076/1.076 exact parity); inti ML 3,73 MB raw / 1,49 MB Br (1.485.554 B). Gold 216: 193 raw / 196 post / 205 runtime (CER 1,1%). Silver 2.424: 2.032 raw / 2.036 runtime (+4). 136 baris: 125/136. Steril 386: 381/386 (98,7%, CER 0,2%) |
+| 5 bahasa lemah (`ar/ru/pt/nl/vi`) | Belum didukung; Steril 10/140 (7,1%) | 5 modul G2P baru; Steril 139/140 (99,3%), uji adversarial 100 item dunia nyata 56/100 (56,0%, CER 4,9%) | Perbaikan struktural wazan/klitik Arab, stres/proklitik Rusia, nasal/kontraksi Portugis, sufiks/diminutif Belanda; Steril 139/140 (99,3%), adversarial 91/100 (91,0%, CER 0,8%) |
+| acronym_clf.onnx & entity_ner.onnx | acronym 29/32 raw / 32/32 runtime (18,9 KB); NER 29/30 raw / 30/30 runtime (16,4 KB) | Kapital awal baris `en/pt/nl/vi/tl` diperbaiki agar tidak membeku | Tetap 100% runtime; 0 regresi |
+| Kamus lazy Mandarin dan Jepang | eSpeak cmn 1,57 MB (436 KB Br) dan Kuromoji 17,79 MB | Mandarin `zh_pinyin_v1.bin` 32,7 KB (29,0 KB Br, 25.230 hanzi); Kuromoji Lite 7,29 MB (7,18 MB Br, 71/71 demo) | Audit 100 baris J-Pop/anime unseen di luar lagu demo: 100/100 (100,0%) Easy & Katakana parity vs Kuromoji penuh; ukuran tetap 7,29 MB served / 7,18 MB Br (<= 8,0 MB) |
+| /api/translate (Arti) | 68/79 kasus (86,1%), rentan salah bahasa saat sourceLang tertinggal | Deteksi per baris, normalisasi input, reset bahasa saat Tempel Lirik; 79/79 kasus (86/86 baris) | Tetap 79/79 kasus (86/86 baris, avg 64,5 ms), bacaan `mon amour -> mong amur` dan Arti `Cintaku` terverifikasi live |
 
 ## 2. Titik awal: kondisi awal yang bermasalah dan ilusi akurasi
 
@@ -183,6 +182,16 @@ Tahap ini menambahkan benchmark steril baru 16 bahasa (`eval_heldout_v2_sterile.
 - Kamus lazy Jepang Kuromoji dipadatkan dari 17,79 MB menjadi 7,29 MB (-59,0%) lewat `scripts/build-kuromoji-lite.mjs` dengan paritas bacaan 71/71 pada lagu demo dan `eval_16lang`.
 - Lima modul fonologi baru (`ar`, `ru`, `pt`, `nl`, `vi`), perbaikan kapital awal baris di `entity-protector.ts`, final Pinyin tambahan di `chinese.ts`, dan partikel `의` di `korean.ts` menaikkan skor set steril 16 bahasa dari 218/386 (56,5%, CER 68,7%) menjadi 375/386 (97,2%, CER 0,4%), `eval_16lang` dari 118 ke 122/136, dan 2.424 silver dari 2.019 ke 2.022 Full Runtime (2.035 raw) tanpa regresi pada 216 gold (204/216).
 - Fitur Arti diperbaiki lewat deteksi bahasa per baris, normalisasi input, reset bahasa otomatis saat Tempel Lirik, dan penyaringan respons error MyMemory: benchmark live `eval_translate_arti.json` naik dari 68/79 (86,1%) menjadi 79/79 kasus (100,0%, 86/86 baris), termasuk `"mon amour" -> "Cintaku"` terverifikasi live di Chrome pada `/teks` dan `/karaoke`.
+
+### Optimasi ML v2.1 pada cabang `ml/optimize-translate-v2` (commit `7a6ddb7`, 22 Desember 2026)
+Tahap v2.1 menaikkan akurasi model utama melampaui guru BiGRU 1,03M lama tanpa menambah ukuran biner, menghapus regresi post-processing pada Silver Corpus, membedah error struktural di Lyric 136 dan Sterile Core 12, serta menguji 5 bahasa lemah dan Kuromoji Lite dengan suite adversarial dunia nyata. Rincian 3 kolom lengkap (`4696a65` vs `10a106a` vs `7a6ddb7`) tersedia di `docs/ML_OPTIMIZATION_V2_REPORT.md`.
+
+- **Anti-leakage & CNN v2.1 Hybrid Loss (`ml-training/audit_dataset_leakage.py`, `ml-training/train_v21_hybrid.py`):** 0 irisan NFC/loose/Gold-pseq antara seluruh split latih/validasi dan Gold 216, Lyric 136, serta Sterile 386. Pelatihan hybrid loss (ground-truth CE + soft logit guru BiGRU 1,03M + 715 augmentasi struktural EN/DE/FR/kontraksi pop) pada arsitektur `PureCNNNet` 327.799 parameter (354.734 B raw / 255,3 KB Brotli) menaikkan Gold 216 Raw ONNX dari 187/216 menjadi 193/216 (89,4%, CER 2,2%), +PostPass dari 190 menjadi 196/216, dan Full Runtime dari 204 menjadi 205/216 (94,9%, CER 1,1%) dengan 1.076/1.076 exact argmax parity pada `mini-ort.ts`.
+- **Regresi post-pass Silver teratasi (`syllabifier.ts`):** penghapusan entri override usang, perbaikan aturan luncur `aɪ/eɪ/ɔɪ` sebelum `ɚ` dan `yy` ganda, penyempitan `aʊ` ke posisi akhir kata `en-us`, penyempitan devoicing Jerman ke `d` sebelum `ç`, dan geminat Italia `bː` membalikkan regresi Silver Corpus dari 2.035 raw -> 2.022 runtime (-13) menjadi 2.032 raw -> 2.036 runtime (+4; naik +14 kata Full Runtime).
+- **Perbaikan struktural lintas bahasa (`syllabifier.ts`, `chinese.ts`, `thai.ts`, `detector.ts`, `japanese.ts`):** penjatuhan `n` liaison nasal Prancis (`Mon amour -> Mong amur`), linking-R & `for-` `en-gb`, `aʊ -> au` Jerman, inisial `s` Mandarin (`岁月如歌`), batas koda `แ` Thailand (`แสงจันทร์`), override eksplisit Tagalog (`Bituin sa langit`), dan keseragaman Hepburn `sha/shu/sho` Jepang (`一緒に歩こう`). Sterile Core 12 naik dari 236/246 (95,9%) menjadi 242/246 (98,4%, 10/12 bahasa 100%), total Sterile 386 naik ke 381/386 (98,7%, CER 0,2%), dan Lyric 136 naik dari 122 ke 125/136.
+- **Uji adversarial 5 bahasa lemah (`eval_adversarial_5lang.json`, 100 item dunia nyata):** skor jujur naik dari 56/100 (56,0%, CER 4,9%) menjadi 91/100 (91,0%, CER 0,8%) lewat wazan & klitik Arab (`3/20 -> 14/20`), stres morfologis & proklitik Rusia (`8/20 -> 17/20`), nasal/kontraksi/akhiran verba Portugis (`13/20 -> 20/20`), sufiks `-lijk`/`-dt`/`-tje` Belanda (`12/20 -> 20/20`), dan retensi Vietnam (`20/20`).
+- **Audit Kuromoji Lite (`eval_kuromoji_audit.mjs`):** 100/100 (100,0%) exact Easy Lyrics & Katakana parity pada 100 baris lirik J-Pop/anime unseen di luar lagu demo dengan ukuran tetap 7,29 MB served (7,18 MB Brotli-9, di bawah batas 8,0 MB).
+- **Verifikasi penuh 5 gate:** `npm test` 419/419, `npm run verify:all` 100%, `npm run typecheck` 5/5 tsconfig exit 0, build `dugonginaja` (15/15) & `english-app` (83/83) 0 error, serta live Chrome CDP QA port 3099 lintas Desktop/Mobile, Terang/Gelap, dan reduced motion dengan 0 error dan 0 aset pensiun.
 
 ## 4. Galeri sebelum vs sesudah
 
