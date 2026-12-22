@@ -39,6 +39,8 @@ export interface LyricsRequest {
   /** Length of the video or track being played. */
   durationSec?: number;
   videoId?: string;
+  /** Language the song is sung in ("ja"), when the caller knows it. */
+  language?: string;
 }
 
 export type LyricsOrigin =
@@ -85,6 +87,25 @@ const compareHits = (a: LyricsHit, b: LyricsHit): number =>
   CONFIDENCE_ORDER.indexOf(a.confidence) - CONFIDENCE_ORDER.indexOf(b.confidence) ||
   (a.diffSec ?? 99) - (b.diffSec ?? 99) ||
   b.titleSimilarity - a.titleSimilarity;
+
+const NATIVE_SCRIPTS: Array<[languages: string[], script: RegExp]> = [
+  [['ja'], /[\u3040-\u30ff]/g],
+  [['ko'], /[\uac00-\ud7af]/g],
+  [['th'], /[\u0e00-\u0e7f]/g],
+  [['zh', 'yue'], /[\u3400-\u9fff]/g],
+];
+const ENGLISH_WORDS = /\b(?:the|you|and|my|it|is|your|that|for|with|this|what|don't|i'm|it's|we|of)\b/gi;
+
+/** Languages of the script these lyrics are written in, or `latin` / `english`. */
+function writingOf(hit: LyricsHit): string[] {
+  const text = (hit.synced ?? hit.plain ?? '').replace(/[[<][^\]>]*[\]>]/g, ' ');
+  // K-pop and J-pop mix in a lot of English, so a tenth of the letters is enough.
+  const enough = Math.max(8, (text.match(/\p{L}/gu)?.length ?? 0) / 10);
+  const native = NATIVE_SCRIPTS.find(([, script]) => (text.match(script)?.length ?? 0) >= enough);
+  if (native) return native[0];
+  const words = text.match(/[\p{L}']+/gu)?.length ?? 0;
+  return [(text.match(ENGLISH_WORDS)?.length ?? 0) > words * 0.08 ? 'english' : 'latin'];
+}
 
 /** Rejects other songs, then rates how far the timestamps can be trusted. */
 function rate(
@@ -280,14 +301,16 @@ class Waterfall {
       played ??= studio?.durationSec ?? null;
     }
 
-    const catalogue = await this.lrclib(song, played);
-    if (catalogue[0]?.confidence === 'exact') return this.finish(song, await this.settleTiming(catalogue));
+    const catalogue = await this.inSungLanguage(await this.lrclib(song, played));
+    if (catalogue[0]?.confidence === 'exact' && !this.isInWrongWriting(catalogue[0])) {
+      return this.finish(song, await this.settleTiming(catalogue));
+    }
 
     const others = this.asianCatalogues(song, played);
     const captions = await this.captions(song, played, studio);
     if (captions) return this.finish(song, [captions, ...catalogue]);
 
-    const found = [...catalogue, ...(await others)].sort(compareHits);
+    const found = await this.inSungLanguage([...catalogue, ...(await others)].sort(compareHits));
     if (found[0]) {
       found[0] = await this.withOffsetHint(found[0]);
       return this.finish(song, found);
@@ -380,7 +403,10 @@ class Waterfall {
     const payload = await this.playerPayload();
     if (!payload?.tracks.some((t) => t.kind !== 'asr')) return null;
     const texts = [`${song.title} ${song.artist} ${song.raw}`, payload.title, payload.author, payload.shortDescription];
-    let languages = guessSongLanguages(texts, studio?.genre);
+    let languages = this.request.language ? [this.request.language] : guessSongLanguages(texts, studio?.genre);
+    // A name in Han characters may be Japanese. Then a Chinese track next to other languages is a translation.
+    const written = new Set(payload.tracks.filter((t) => t.kind !== 'asr').map((t) => t.languageCode?.split('-')[0]));
+    if (languages.includes('zh') && languages.includes('ja') && written.size > 1) languages = ['ja'];
     if (languages.length === 0 && !payload.tracks.some((t) => t.kind === 'asr') && payload.tracks.length > 1) {
       const genre = studio?.genre ?? (await fetchStudioTrack(song, this.http, Math.max(0, this.budget(1500))))?.genre;
       languages = guessSongLanguages([], genre);
@@ -462,6 +488,45 @@ class Waterfall {
     return track?.cues ?? [];
   }
 
+  /** Romanised or translated lyrics of a song that is known to be, say, Japanese: worth asking the others. */
+  private isInWrongWriting(hit: LyricsHit): boolean {
+    const { language } = this.request;
+    const hasOwnScript = NATIVE_SCRIPTS.some(([languages]) => languages.includes(language ?? ''));
+    return hasOwnScript && !writingOf(hit).includes(language!);
+  }
+
+  /**
+   * Catalogues file romanised lyrics and English versions under the same title and length. Romanised ones
+   * are no use here, because the reading is made from the original writing. Between the original and an
+   * English version the caller or the speech YouTube heard decides; without either the order stays.
+   */
+  private async inSungLanguage(hits: LyricsHit[]): Promise<LyricsHit[]> {
+    const top = hits.filter((hit) => hit.confidence === hits[0].confidence);
+    const writings = new Map(top.map((hit) => [hit, writingOf(hit)]));
+    const isLatin = (hit: LyricsHit) => ['latin', 'english'].includes(writings.get(hit)![0]);
+    const original = top.find((hit) => !isLatin(hit));
+    if (!original || !top.some(isLatin)) return hits;
+
+    const languages = writings.get(original)!;
+    let sung = this.request.language;
+    if (!sung && top.some((hit) => writings.get(hit)![0] === 'english')) {
+      const heard = (await this.playerPayload())?.tracks.find((t) => t.kind === 'asr');
+      sung = heard?.languageCode?.toLowerCase().split('-')[0];
+    }
+    const known = sung === 'en' || (sung && languages.includes(sung)) || this.request.language ? sung : undefined;
+    // One Japanese record next to twenty Spanish ones is a translation of a Spanish song.
+    const translated = !known && top.filter((hit) => !isLatin(hit)).length * 4 < top.length;
+    if (translated) return hits;
+    const rank = (hit: LyricsHit) => {
+      const writing = writings.get(hit)![0];
+      if (!known) return writing === 'latin' ? 2 : 1;
+      if (languages.includes(known)) return isLatin(hit) ? 2 : 1;
+      if (!isLatin(hit)) return 2;
+      return known === 'en' && writing === 'latin' ? 1 : 0;
+    };
+    return [...top.sort((a, b) => rank(a) - rank(b)), ...hits.filter((hit) => !writings.has(hit))];
+  }
+
   /**
    * Catalogue records of the right length still carry the timing of another cut now and then (studio
    * lyrics filed under the music video, or the reverse). When records disagree, the video itself
@@ -471,6 +536,8 @@ class Waterfall {
     const timed = hits
       .filter((hit) => hit.confidence === 'exact' && hit.synced)
       .slice(0, 12)
+      // Only versions in the same writing can be compared line by line.
+      .filter((hit, _, all) => writingOf(hit)[0] === writingOf(all[0])[0])
       .map((hit) => ({ hit, lines: toLines(hit.synced ?? '', hit.durationSec) }));
     const agrees = (a: LyricLine[], b: LyricLine[]) => (timingGapMs(a, b) ?? 0) <= 1000;
     const rated = timed.map(({ hit, lines }) => ({
@@ -545,6 +612,7 @@ export async function resolveLyrics(
     foldText(request.query ?? ''),
     Math.round(request.durationSec ?? 0),
     request.videoId ?? '',
+    request.language ?? '',
   ]);
   const load = () =>
     new Waterfall(request, deps.http ?? ipv4Http, deps.budgetMs ?? TOTAL_BUDGET_MS).run().catch((err): LyricsOutcome => {

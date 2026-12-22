@@ -58,6 +58,7 @@ export async function GET(request: Request) {
     artist: textParam(searchParams, 'artist'),
     durationSec,
     videoId,
+    language: /^[a-z]{2,3}$/.exec(textParam(searchParams, 'lang'))?.[0],
   });
   return NextResponse.json(
     {

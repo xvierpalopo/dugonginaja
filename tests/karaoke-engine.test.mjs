@@ -130,6 +130,9 @@ test('video: "Official" in the name of a fan channel does not make it official',
   assert.equal(category(video('c', "IVE 아이브 'REBEL HEART' MV", 'STARSHIP and IVE', 193, { collaborators: ['STARSHIP', 'IVE'] })), 'official_mv');
   // Topic upload shown under the artist's own channel.
   assert.equal(category(video('d', '01. REBEL HEART', 'IVE', 189, { artistBadge: true })), 'official_audio');
+  const yoru = target('Yoru ni Kakeru', 'YOASOBI', 261);
+  assert.equal(scoreVideo(video('d2', '夜に駆ける', 'YOASOBI', 262, { artistBadge: true }), yoru).category, 'official_audio');
+  assert.equal(scoreVideo(video('d3', 'YOASOBI「夜に駆ける」 Official Music Video', 'YOASOBI', 262, { artistBadge: true }), yoru).category, 'official_mv');
   assert.equal(category(video('e', 'Rebel Heart (Official Audio)', 'Atlantic Records', 189)), 'fallback', 'the artist is nowhere to be seen');
 });
 
@@ -145,6 +148,9 @@ test('video: unwanted versions are rejected, unless they were asked for', () => 
       assert.equal(scoreVideo(hit, target('', '', 240, query)).rejected, null, query);
     }
   }
+  // "BTS" is a band; only footage of the recording is unwanted.
+  assert.equal(scoreVideo(video('z', 'Ayumu Imazu - 告白 [Recording BTS]', 'Ayumu Imazu', 218), target('告白', 'Ayumu Imazu', 218)).rejected, 'unwanted_version');
+  assert.equal(scoreVideo(video('z', 'BTS - Dynamite (Official Audio)', 'HYBE LABELS', 199), target('Dynamite', 'BTS', 199)).rejected, null);
   const both = [video('studio00000', 'Gajah', 'Tulus - Topic', 240), video('karaoke0000', 'Tulus - Gajah (Karaoke Version)', 'Kanal Nyanyi', 244)];
   assert.equal(order(both, target('', '', 240, 'gajah tulus karaoke'))[0][0], 'karaoke0000');
   assert.deepEqual(order(both, target('Gajah', 'Tulus', 240)).map(([id]) => id), ['studio00000']);
@@ -242,6 +248,15 @@ test('resolver: the backup search helps when YouTube fails; only a total failure
   assert.deepEqual((await resolveYoutubeCandidates({ title: 'Lagu Lima', artist: 'Biduan', durationSec: 9 }, { http: nothing, backupSearch: async () => [] })).candidates, []);
 });
 
+test('resolver: an answer without YouTube Music is marked, so nobody keeps it for hours', async () => {
+  const web = json(webSearch(webVideo('lyricpart00', 'Biduan - Lagu Enam (Lyrics)', 'Kanal Lain', '3:20')));
+  const routes = { itunes: json({ results: [] }), 'music.youtube.com': timeout, 'youtubei/v1/search': web, oembed: json({}) };
+  const ask = (title, over) =>
+    resolveYoutubeCandidates({ title, artist: 'Biduan', durationSec: 200 }, { http: fakeHttp({ ...routes, ...over }) });
+  assert.equal((await ask('Lagu Enam', {})).partial, true);
+  assert.equal((await ask('Lagu Enam Lengkap', { 'music.youtube.com': json(musicSearch()) })).partial, false);
+});
+
 test('studio length: only the right song counts, and Apple being down is not an error', async () => {
   const ask = (title, route) => fetchStudioTrack(parseSongQuery({ title, artist: 'Biduan' }), fakeHttp({ itunes: route }));
   assert.equal((await ask('Lagu Studio', itunes('Lagu Studio', 'Biduan', 201))).durationSec, 201);
@@ -330,6 +345,29 @@ test('lyrics 1: a record with the timing of another cut loses against the majori
   assert.equal((await resolveLyrics({ title: 'Judul', artist: 'Penyanyi', durationSec: 200, query: 'majority' }, { http })).best.id, '2');
 });
 
+test('lyrics 1: the original writing beats romanised lyrics; an English version only wins when it is sung', async () => {
+  const romaji = lrc(10, ['yume naraba dore hodo', 'imada ni anata no koto', 'wasureta mono wo tori ni', 'furubita omoide no hokori']);
+  const kana = lrc(10, ['ゆめならばどれほど', 'いまだにあなたのこと', 'わすれたものをとりに', 'ふるびたおもいでのほこり']);
+  const english = lrc(10, ['you are the light of my life', 'and it is what you want', 'this is for you and for me', 'with the love that you give']);
+  let n = 0;
+  const ask = async (texts, over = {}, routes = {}) => {
+    const http = fakeHttp({ 'lrclib.net/api/search': json(texts.map((syncedLyrics, i) => record(i + 1, { syncedLyrics }))), ...routes });
+    return (await resolveLyrics({ title: 'Judul', artist: 'Penyanyi', durationSec: 200, query: `tulisan ${n++}`, ...over }, { http })).best.id;
+  };
+  const heard = (code) => ({ 'youtubei/v1/player': captionPlayer([track(code, 'asr')]), timedtext: json({ events: [] }) });
+  assert.equal(await ask([romaji, romaji, kana]), '3');
+  assert.equal(await ask([english, english, kana], { language: 'ja' }), '3', 'the card knows the language');
+  assert.equal(await ask([english, english, kana], { videoId: 'didengarja0' }, heard('ja')), '3');
+  assert.equal(await ask([kana, kana, english], { videoId: 'didengaren0' }, heard('en')), '3');
+  assert.equal(await ask([english, kana]), '1', 'no evidence, no change');
+  assert.equal(await ask([romaji, kana], { language: 'id' }), '1', 'a translation of an Indonesian song');
+  assert.equal(await ask([kana, romaji, romaji, romaji, romaji]), '1', 'the order stays when one record stands alone');
+  // LRCLIB only knows the romanised one: the next catalogue is asked.
+  const other = netease([neteaseSong('Judul', 'Penyanyi', 200)], kana);
+  assert.equal(await ask([romaji], { language: 'ja' }, other), '5');
+  assert.equal(await ask([romaji], {}, other), '1');
+});
+
 test('lyrics 1: … and the video itself overrules a majority that is wrong', async () => {
   const http = fakeHttp({
     'lrclib.net/api/search': json([record(1), record(2), record(3, { duration: 201, syncedLyrics: lrc(28) })]),
@@ -349,6 +387,11 @@ test('lyrics 2: a new song gets the captions of its own video, in its own langua
   const result = toLyricsResult(best);
   assert.deepEqual([result.source, result.synced, result.matchConfidence], ['youtube_cc', true, 'exact']);
   assert.deepEqual(result.lines[0], { id: 0, startMs: 3000, text: '시작은 항상' });
+});
+
+test('lyrics 2: a Chinese translation is not taken for the lyrics of a Japanese artist', async () => {
+  const http = fakeHttp({ 'youtubei/v1/player': captionPlayer([track('zh-Hans'), track('en'), track('ko')], { title: '米津玄師 - Lemon' }), timedtext: json3(5) });
+  assert.equal((await resolveLyrics({ title: 'Lemon', artist: '米津玄師', durationSec: 200, videoId: 'terjemahan0' }, { http })).best, null);
 });
 
 test('lyrics 3: NetEase and Kugou fill in, Kugou alone when NetEase is down', async () => {

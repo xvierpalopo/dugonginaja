@@ -20,6 +20,8 @@ export interface VideoSearchOutcome {
   hits: VideoHit[];
   /** Set only when every search failed, as opposed to finding nothing. */
   error: Error | null;
+  /** One of the searches failed: better videos may exist than the ones found. */
+  partial: boolean;
 }
 
 /** Runs all searches side by side; one failing source never hides what the others found. */
@@ -34,13 +36,14 @@ export async function searchVideos(
     ...queries.map((q) => searchWeb(q, http, SEARCH_TIMEOUT_MS)),
   ]);
   const found = settled.flatMap((s) => (s.status === 'fulfilled' ? s.value : []));
-  if (found.length > 0) return { hits: found, error: null };
+  const partial = settled.some((s) => s.status === 'rejected');
+  if (found.length > 0) return { hits: found, error: null, partial };
 
   try {
-    return { hits: await (deps.backupSearch ?? searchBackup)(queries[0], SEARCH_TIMEOUT_MS), error: null };
+    return { hits: await (deps.backupSearch ?? searchBackup)(queries[0], SEARCH_TIMEOUT_MS), error: null, partial };
   } catch (err) {
     const failed = settled.every((s) => s.status === 'rejected');
-    return { hits: [], error: failed ? (err instanceof Error ? err : new Error(String(err))) : null };
+    return { hits: [], error: failed ? (err instanceof Error ? err : new Error(String(err))) : null, partial };
   }
 }
 
@@ -93,7 +96,7 @@ export async function resolveYoutubeCandidates(
   const http = deps.http ?? ipv4Http;
   const limit = Math.max(1, Math.min(MAX_LIMIT, Math.floor(request.limit ?? DEFAULT_LIMIT)));
   const song = parseSongQuery(request);
-  if (!song.title) return { candidates: [], anchorDurationSec: null, studio: null };
+  if (!song.title) return { candidates: [], anchorDurationSec: null, studio: null, partial: false };
 
   const load = async (): Promise<YoutubeResolveResponse> => {
     const text = [song.artist, song.title].filter(Boolean).join(' ');
@@ -118,11 +121,15 @@ export async function resolveYoutubeCandidates(
       candidates: verified.slice(0, limit).map(({ video, embeddable }) => toCandidate(video, embeddable)),
       anchorDurationSec: target.durationSec,
       studio,
+      partial: search.partial,
     };
   };
 
   const key = JSON.stringify([song.raw, request.artist ?? '', Math.round(request.durationSec ?? 0), limit]).toLowerCase();
-  return cache.remember(key, load, ({ candidates }) =>
-    candidates.length === 0 ? 0 : candidates.every((c) => c.embeddable) ? 6 * HOUR : HOUR / 12
-  );
+  return cache.remember(key, load, ({ candidates, partial }) => {
+    if (candidates.length === 0) return 0;
+    // An answer without YouTube Music in it often misses the studio audio: ask again soon.
+    if (partial) return HOUR / 60;
+    return candidates.every((c) => c.embeddable) ? 6 * HOUR : HOUR / 12;
+  });
 }

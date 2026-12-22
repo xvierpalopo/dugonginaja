@@ -61,6 +61,8 @@ const UNWANTED: RegExp[] = [
   /\b(?:audio edit|edit audio)\b/,
   /\b(?:bass boosted|lofi|lo fi|pitch shifted)\b/,
   /\b(?:teaser|trailer|tutorial|interview|podcast|behind the scenes?|making of)\b/,
+  // "BTS" alone is a band; with these words in front it is footage of the recording.
+  /\b(?:recording|shooting|studio|mv|video) bts\b/,
   /\b(?:playlist|full album|compilation)\b/,
   // Same melody, other words: the lyrics would not fit.
   /\b(?:japanese|korean|english|chinese|spanish|indonesian?) ver(?:sion)?\b/,
@@ -205,7 +207,12 @@ export function scoreVideo(hit: VideoHit, target: VideoTarget, position = 0): Sc
   const mergedTopic =
     kind === 'artist' &&
     (/provided to youtube by/i.test(hit.description ?? '') ||
-      (diff !== null && diff <= 2 && title.replace(/^\d{1,2} /, '') === songTitle));
+      (diff !== null &&
+        diff <= 2 &&
+        // The title in its own script ("夜に駆ける" for "Yoru ni Kakeru") can only be recognised by what it lacks.
+        (title.replace(/^\d{1,2} /, '') === songTitle ||
+          (titleFit < 0.7 && ![LYRIC_TITLE_RE, VIDEO_TITLE_RE, ...OTHER_TAKE].some((re) => re.test(title)) &&
+            !artists.some((a) => containsPhrase(title, foldText(a)))))));
 
   let category: YoutubeCandidateCategory = 'fallback';
   if (!artistSeen) category = 'fallback'; // Same title, unknown singer: possible, never official.

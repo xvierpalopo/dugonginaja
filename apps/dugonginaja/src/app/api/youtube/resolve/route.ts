@@ -19,7 +19,8 @@ export async function GET(request: Request) {
       durationSec: numberParam(searchParams, 'duration'),
       limit: numberParam(searchParams, 'limit'),
     });
-    const verified = result.candidates.length > 0 && result.candidates.every((c) => c.embeddable);
+    const verified =
+      !result.partial && result.candidates.length > 0 && result.candidates.every((c) => c.embeddable);
     return NextResponse.json(result, { headers: cacheHeader(verified ? 3600 : 0) });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

@@ -35,6 +35,7 @@ const toResult = ({ hit, category }: ScoredVideo): YouTubeSearchResult => ({
   views: hit.views ?? 0,
   viewsText: viewsText(hit.views ?? 0),
   isOfficial: category !== 'fallback',
+  category,
 });
 
 /** Search list for browsing. `/api/youtube/resolve` picks the video for one known song. */
@@ -49,7 +50,7 @@ export async function GET(request: Request) {
   }
 
   const plainQuery = query.replace(/\s+official\s+audio$/i, '');
-  const { hits, error } = await searchVideos(
+  const { hits, error, partial } = await searchVideos(
     ALREADY_SPECIFIC_RE.test(query) ? [query] : [query, `${query} official audio`],
     plainQuery
   );
@@ -75,5 +76,5 @@ export async function GET(request: Request) {
   const listed = ranked.filter((v) => v.hit.durationSec >= 40 && v.hit.durationSec <= 900);
   const checked = await verifyEmbeds(listed, CHECKED_RESULTS, ipv4Http, EMBED_TIMEOUT_MS);
   const results = [...checked.map(({ video }) => video), ...listed.slice(CHECKED_RESULTS)].slice(0, MAX_RESULTS);
-  return NextResponse.json({ results: results.map(toResult) }, { headers: cacheHeader(results.length > 0 ? 300 : 0) });
+  return NextResponse.json({ results: results.map(toResult) }, { headers: cacheHeader(results.length > 0 && !partial ? 300 : 0) });
 }

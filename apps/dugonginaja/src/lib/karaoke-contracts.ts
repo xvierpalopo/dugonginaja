@@ -45,6 +45,8 @@ export interface YoutubeResolveResponse {
   /** Duration the ranking was anchored to, or `null` when no source knew it. */
   anchorDurationSec: number | null;
   studio: StudioTrack | null;
+  /** True when one of the searches failed, so a retry may find better videos. Never cached for long. */
+  partial: boolean;
 }
 
 export interface LyricWord {

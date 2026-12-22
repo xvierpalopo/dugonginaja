@@ -1,5 +1,6 @@
 export * from '@dugongin/phonetic-engine/types';
 
+import type { YoutubeCandidateCategory } from './karaoke-contracts';
 import type {
   OutputToken,
   SourceLanguageCode,
@@ -163,4 +164,5 @@ export interface YouTubeSearchResult {
   views: number;
   viewsText: string;
   isOfficial: boolean;
+  category?: YoutubeCandidateCategory;
 }
