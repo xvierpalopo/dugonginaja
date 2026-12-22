@@ -2,6 +2,8 @@
 
 DugonginAja mengubah lirik, kutipan, atau paragraf bahasa asing menjadi panduan cara baca santai dalam ejaan bahasa Indonesia alami langsung di peramban — tanpa LLM, tanpa server backend berbayar, dan tanpa kunci API.
 
+Aplikasi saudaranya, **DugonginBahasa** (`apps/english-app`), berisi latihan pendek untuk 16 bahasa. Mengetuk kata di karaoke bisa langsung membuka latihannya di sana.
+
 ## Fitur Utama
 
 - **Gaya Baca Alami (`Santai` & `Rapi`):** Menghasilkan ejaan baca santai 26 huruf Latin tanpa tanda hubung, tanpa kapitalisasi suku kata, dan tanpa simbol teknis IPA, dengan penyambungan wicara kasual (`want to -> wona`, `going to -> gona`, `give me -> gimi`, liaison Prancis) di mode `Santai` serta pemisahan kata rapi di mode `Rapi`.

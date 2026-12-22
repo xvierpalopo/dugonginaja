@@ -1,6 +1,6 @@
 # Kronologi evolusi AI dan ML DugonginAja
 
-Catatan ini merekam perjalanan sistem AI, fonetik, dan pemrosesan bahasa DugonginAja dari commit awal 1 Desember 2026 sampai Fase 5 pada 22 Desember 2026. Semua angka, contoh output, dan hash commit ditarik langsung dari riwayat git, kode sumber, serta hasil evaluasi lokal.
+Catatan ini merekam perjalanan sistem AI, fonetik, dan pemrosesan bahasa DugonginAja dari commit awal 1 Desember 2026 sampai Fase 6 pada 22 Desember 2026. Semua angka, contoh output, dan hash commit ditarik langsung dari riwayat git, kode sumber, serta hasil evaluasi lokal.
 
 ## 1. Ringkasan eksekutif dan peta komponen AI
 
@@ -23,7 +23,7 @@ Papan skor evolusi komponen utama:
 
 | Komponen | Kondisi awal | Kondisi sekarang, 22 Desember 2026 | Target berikutnya |
 | --- | --- | --- | --- |
-| ipa_to_indo.onnx | Validasi sintetis 99,92%, probe unseen 62,3% atau 33/53 kata, en-gb 1/5 | INT8 v2.1.0 dengan bobot GRU INT8, 1,02 MB atau 1.068.817 bytes, latensi 300 kata WASM 517,7 ms sampai 549,6 ms. Raw ONNX held-out 216 kata: Word EM 86,6% atau 187/216, CER 2,7%. Dengan post-pass en-us tanpa override: Word EM 88,0% atau 190/216, CER 2,3%. Full Runtime syllabifier.ts: Word EM 88,9% atau 192/216, CER 2,2%, en-gb 30/36 atau 83,3%, en-us 30/36 atau 83,3% | Tambah data silver untuk en-us dan fr-fr; evaluasi kecenderungan Italian j menjadi i |
+| ipa_to_indo.onnx | Validasi sintetis 99,92%, probe unseen 62,3% atau 33/53 kata, en-gb 1/5 | INT8 v2.1.0 dengan bobot GRU INT8, 1,02 MB atau 1.068.817 bytes, latensi 300 kata WASM 517,7 ms sampai 549,6 ms. Raw ONNX held-out 216 kata: Word EM 86,6% atau 187/216, CER 2,7%. Dengan post-pass en-us tanpa override: Word EM 88,0% atau 190/216, CER 2,3%. Full Runtime syllabifier.ts sejak Fase 6: Word EM 94,4% atau 204/216, CER 1,2%, en-gb 35/36, en-us 32/36. Benchmark lirik 118/136 baris | Rapikan label silver fr-fr dan it yang bertentangan sebelum melatih ulang |
 | acronym_clf.onnx | Raw 70,0% atau 21/30, non-kamus 7/11 | Raw 90,6% atau 29/32, runtime 100,0% atau 32/32, ukuran 18,9 KB | Jaga akurasi di atas 95% pada token karaoke baru tanpa menambah ukuran di atas 40 KB |
 | entity_ner.onnx | Raw tanpa kamus 76,9% atau 20/26, runtime 20/26 | Raw tanpa kamus 96,7% atau 29/30, runtime 100,0% atau 30/30, ukuran 16,4 KB | Uji pada korpus lirik asli multibahasa agar kata langka awal baris tidak ikut membeku |
 | Voice en-gb eSpeak | Kode en-gb mengembalikan error 2 dan diam-diam jatuh ke voice en-us | Dipetakan ke en-gb-x-rp kode 0, IPA British RP aktif di runtime dan exporter | Pastikan akurasi en-gb ikut naik di model fonetik baru |
@@ -146,7 +146,48 @@ Tahap ini mengecilkan unduhan tanpa melatih ulang. Akurasi held-out tetap, bukan
 - Unduhan ditunda: landing kedua aplikasi tidak mengambil aset mesin. Lagu contoh Jepang baru diproses saat dibuka atau diputar, jadi kamus Kuromoji 17 MB tidak lagi terunduh di /karaoke atau untuk lagu berbahasa lain.
 - english-app memakai bacaan Inggris US dan UK yang dibuat mesin ini. tests/readings.test.mjs mencocokkan keduanya. Bacaan ar, ru, pt, nl, dan vi ditulis tangan karena mesin belum mendukung bahasa itu, dan belum diperiksa penutur asli.
 
+### Fase 6 di commit 093a717 pada 22 Desember 2026
+Model tidak dilatih ulang. Yang berubah adalah aturan setelah model dan cara memperlakukan huruf kapital.
+
+- applySoundRules di packages/phonetic-engine/src/ml/syllabifier.ts: bunyi luncur y dan w di antara dua vokal Inggris, `to-` tanpa tekanan, ejaan `or`, konsonan Jerman yang mengeras di depan bunyi tak bersuara, serta huruf ganda dan `y` Italia.
+- Pelindung nama: kata berhuruf kapital di awal baris Prancis, Spanyol, dan Italia, serta kata benda Jerman, tidak lagi dianggap nama. Nama yang ada di daftar tetap utuh.
+- 何 dibaca `nan` di depan bunyi d, t, dan n.
+
+| | Sebelum | Sesudah |
+| --- | ---: | ---: |
+| Model raw | 1.068.817 bytes | sama |
+| Set inti raw | 19.319.798 bytes | sama |
+| Set inti gzip 9 | 6.034.697 bytes | sama |
+| Set inti Brotli 9 | 4.916.786 bytes | sama |
+| Held-out 216 kata | 192, CER 2,2% | **204, CER 1,2%** |
+| Benchmark 136 baris | 105 | **118** |
+
+Per bahasa, baris yang tepat dari 12 (Indonesia dari 4):
+
+| en-us | en-gb | fr | de | es | it | ko | ja | zh | th | tl | id |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 7 → 8 | 6 → 9 | 7 → 11 | 10 → 11 | 12 | 8 → 12 | 11 | 11 | 9 | 11 | 9 | 4 |
+
+Lima bahasa pelajaran tanpa mesin baca diaudit terhadap suara eSpeak. Lima belas kata meleset dan sudah dibetulkan: Rusia 1, Portugis 4, Belanda 3, Vietnam 7, Arab 0.
+
+Batas yang perlu diingat:
+
+- Aturan dirancang setelah melihat 24 kata yang gagal di set 216, jadi set itu tidak lagi buta. Benchmark 136 baris dibekukan sebelum mesin dijalankan padanya, tetapi ditulis oleh pembuat aturan yang sama.
+- Dua belas dari 24 kata sengaja dibiarkan karena label silver dan emasnya bertentangan.
+- Pada 2.424 label silver, yang cocok turun dari 2.022 menjadi 2.019: 4 kata membaik dan 7 memburuk.
+- Bacaan belum diperiksa penutur asli.
+
 ## 4. Galeri sebelum vs sesudah
+
+### Kapital dan bunyi luncur, Fase 6
+
+| Teks | Sebelum | Sesudah |
+| --- | --- | --- |
+| Perdón mi corazón | Perdón mi korason | Perdon mi korason |
+| flower (UK) | flaue | flauwe |
+| crying (US) | kraiing | kraying |
+| pioggia | pyoja | pyojja |
+
 
 ### Deteksi bahasa otomatis
 
@@ -262,6 +303,10 @@ Langkah berikutnya yang masih terbuka:
   - Ekspansi eval set manusia di luar 216 kata Latin termasuk sampel lirik Asia dan frasa campuran tiga bahasa.
   - Ajukan Extended Quota Mode di Spotify Developer Dashboard bila login publik dibutuhkan di luar batas 5 akun Development Mode.
   - Minta penutur asli memeriksa bacaan ar, ru, pt, nl, dan vi di english-app.
+
+Setelah Fase 6:
+- Tambah set kata baru yang belum pernah dilihat, karena set 216 tidak lagi buta.
+- Rincian autopsi dan benchmark ada di `docs/PHASE_6_FEEL_ACCURACY_REBRAND_SPEC.md`.
 
 ## 7. Aturan pemeliharaan dokumen
 

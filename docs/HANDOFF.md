@@ -13,13 +13,14 @@
 - Phase 4A checkpoint commit: `ae0a31f` (parameterized asset URLs, cache, worker config, and pure language profiles).
 - Phase 4B-1 (monorepo activation via `npm workspaces` + 3 shared packages): completed locally on `main` (not pushed).
 - Phase 4B-2 (`apps/english-app` CEFR A1–A2 PWA scaffold): completed locally on `main` (not pushed).
+- Fase 6 (22 Desember 2026, commit `093a717` sampai `5a8e791`): nama DugonginBahasa, bacaan 204/216, jembatan untuk semua bahasa, gerak maskot v1.4, layar tunggu. Rincian di `docs/PHASE_6_FEEL_ACCURACY_REBRAND_SPEC.md`.
 - Guardrails verified: `design/`, `MASKOT/`, `MAKARA/`, dan `ml-training/` tidak disentuh; `.env.local` tidak dibaca/disalin/dipindahkan; `packages/mascot/` diperlakukan read-only; `packages/phonetic-engine/src` 100% bebas impor `react`, `react-dom`, `next`, `framer-motion`, dan `node:*`; `apps/dugonginaja/src/lib` dan `src/workers` bebas impor React/Next.js; zero `soramimi` precache di `apps/dugonginaja/public/sw.js` maupun `apps/english-app/public/sw.js`; tidak ada penambahan kata `eval_multilang_gold.json` ke `EN_EASY_OVERRIDES`.
 - Note on pre-existing tracked file: `design/logo.jpeg` sudah ter-track di Git sebelum sesi ini dan dibiarkan utuh karena `design/` tidak boleh disentuh.
 
 ## Phase 4B-2 English App Summary (`apps/english-app`)
 - Perintah dev/build dari root:
   - DugonginAja (port `3000`): `npm run dev:dugong` dan `npm run build:dugong`
-  - Dugongin Inggris (port `3001`): `npm run dev:english` dan `npm run build:english`
+  - DugonginBahasa (port `3001`): `npm run dev:english` dan `npm run build:english`
   - Typecheck seluruh workspace (3 package + 2 app): `npm run typecheck`
 - Aset ringan di `scripts/copy-wasm-assets.mjs` dan `.gitignore`: `apps/english-app/public/` hanya menerima `ort/`, `espeak/`, serta 4 model inti (`ipa_to_indo.onnx`, `acronym_clf.onnx`, `entity_ner.onnx`, `phoneme_meta.json`). `dict/` (Kuromoji 17 MB), `models/soramimi/`, dan `models/ja_kanji_lexicon.json` sengaja dilewati.
 - Worker & PWA terisolasi: `src/workers/phonetic.worker.ts` memanggil `registerPhoneticWorker(self)`, `src/lib/phonetic-worker.ts` mengonfigurasi cache bucket `englishapp-assets-v1`, header dedupe `X-EnglishApp-Asset`, dan `legacyIdbName: null`. `public/sw.js` memakai dual-cache `englishapp-assets-v1` + `englishapp-shell-v1` dengan network-first timeout `4000 ms`, `public/manifest.json`, `public/offline.html`, serta ikon PNG lokal (`icon-192.png`, `icon-512.png`, `icon-maskable-512.png`).
@@ -47,7 +48,7 @@
   2. Ubah Vercel Project Setting -> Root Directory ke `apps/dugonginaja` (atau pastikan build command monorepo menjalankan `npm run build --workspace=apps/dugonginaja` dari root agar `packages/*` ter-resolve).
   3. Perbarui referensi path lama `src/lib/...` di `ml-training/train_ner.py` dan `ml-training/eval_wave4b2.mjs` pada sesi ML berikutnya (tidak disentuh pada Phase 4B-1 karena `ml-training/` terkunci).
   4. Hapus sisa folder lokal non-tracked lama (`public/ort`, `public/espeak`, `public/dict`, `.next`, `next-env.d.ts`, `tsconfig.tsbuildinfo`) di root bila sudah tidak dibutuhkan.
-  5. Phase 4B-2 (`apps/english-app`) sudah selesai secara lokal; langkah berikutnya adalah verifikasi end-to-end jembatan DugonginAja <-> Dugongin Inggris di perangkat asli dan konfigurasi `NEXT_PUBLIC_DUGONGINAJA_URL` saat deploy.
+  5. Phase 4B-2 (`apps/english-app`) sudah selesai secara lokal; langkah berikutnya adalah verifikasi end-to-end jembatan DugonginAja <-> DugonginBahasa di perangkat asli dan konfigurasi `NEXT_PUBLIC_DUGONGINAJA_URL` saat deploy.
 
 ## XERJ Note
 - Memory writes to namespace `dugonginaja` remain blocked by XERJ disk flood-stage watermark (`~23Gi` free / `95%` used on data volume). Do not force writes to XERJ; use `docs/HANDOFF.md` as tactical memory fallback until disk space is freed.
