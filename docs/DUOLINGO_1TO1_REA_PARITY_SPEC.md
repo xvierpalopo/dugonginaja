@@ -253,3 +253,27 @@ Layar streak meniru susunan Duolingo dari arahan produk. Ukurannya tidak diambil
 | Kerja per frame p95, CPU 4× | Joget 2,8 ms, layar streak 3,0 ms, komitmen 3,7 ms, DugonginAja di 390 px 5,5 ms |
 | Lagu di Chrome, macOS | Berbunyi 0,7 detik setelah ketukan, turun ke 22 saat maskot bicara, naik ke 60, lalu habis di 10,5 detik |
 | YouTube diblokir, internet mati | Nada cadangan main, joget tetap jalan |
+
+## 12. Fase 7G: video lagu, soal bicara, dan taruhan 2×
+
+| Bagian | Ukuran |
+| --- | --- |
+| Pelajaran selesai, 390 px | Satu kolom: maskot 200 px, tiga angka, video 354×200, lalu bonus dan liga |
+| Pelajaran selesai, mulai 1024 px | Dua kolom, 880 px. Maskot di kiri, angka dan video di kanan. Muat tanpa menggulir di 1440×900 |
+| Video | Rasio 16:9, tinggi minimal 200 px, lebar maksimal 356 px. Tombol jeda dan suara 48 px |
+| Tombol mikrofon | Selebar kolom, tinggi 64 px, merah dengan lima batang gelombang saat mendengarkan |
+
+Tautan “Putar di YouTube” hanya tampil saat videonya tidak ada. Tombol “Putar Ulang Joget” digantikan tombol putar di kartu lagu.
+
+### 12.1 Hasil uji
+
+| Uji | Hasil |
+| --- | --- |
+| Lima lagu lewat pelajaran sungguhan, Chrome macOS | Masing-masing 27,7 detik, tanpa suara maskot, 0 galat |
+| Lagu dengan pemutar yang belum siap saat ketukan terakhir | Berbunyi 0,8 detik setelah ketukan |
+| YouTube diblokir | Nada cadangan main, joget tetap jalan |
+| Mikrofon: penilaian otomatis, rekam mandiri, izin ditolak, tanpa perangkat, pengenal suara rusak | Semua bisa lanjut, mikrofon tertutup setelahnya. Perangkatnya disimulasikan |
+| Taruhan 7 hari dengan jam digeser | 303 ke 253 XP saat mulai, 333 ke 583 saat klaim, liga bertambah 200 |
+| Unduh cadangan, kosongkan, pulihkan | Tiga bahasa kembali |
+| 14 halaman × 4 mode (390 dan 1440, terang dan gelap, dengan dan tanpa gerak dikurangi) | 0 error konsol, 0 respons 4xx/5xx, 0 `.riv`, tidak ada geser samping |
+| Layar selesai, CPU 4× | Jarak antarframe p95 16,8 ms, kerja per frame rata-rata 3,8 ms |

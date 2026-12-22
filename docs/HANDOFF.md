@@ -183,13 +183,49 @@
 - Komitmen streak: aturan di `lib/commitment.ts`, XP di `startCommitment` dan `claimCommitment` pada `lib/progress.ts`, layarnya di `components/streak/`.
 - Satu Beku Streak menutup satu hari bolos. Hari yang diselamatkan tidak dihitung sebagai hari belajar. Toko menjual sampai 2, hadiah boleh menambah di atas itu.
 - Taruhan diambil dari XP bahasa yang sedang dipelajari. XP liga minggu itu tidak dikurangi.
-- Belum: uji lagu di iPhone fisik, dan keputusan soal pemutar 1×1 px (bagian 6 di `docs/AUDIO_SFX_SPEC.md`).
+- Belum: uji lagu di iPhone fisik. Pemutar 1×1 px sudah diganti di Fase 7G.
 
 ## Fase 7F, 22 Desember 2026
 - Dua layar penuh menggantikan sheet: `StreakStatus` (ketuk ikon api) dan `PromiseScreen` (pilih 7, 14, 30, atau 50 hari). Keduanya memakai `FullScreen` dan dibuka lewat `openStreak` dan `openPromise` di `lib/streak-screen.ts`.
 - Toggle taruhan hanya ada kalau XP cukup. Tempatnya selalu disisakan, jadi baris lain tidak bergeser.
 - Toko punya kartu Tantangan Taruhan XP.
 - `dayMarks` di profil mencatat dua minggu terakhir: hari belajar dan hari yang ditutup Beku Streak. Progres lama diisi dari panjang streak, jadi hari beku sebelum fase ini tampil sebagai hari belajar.
+
+## Fase 7G, 22 Desember 2026
+Joget: `packages/mascot/docs/MOTION_SPEC_V1_9.md`. Ukuran dan hasil uji: bagian 12 di `docs/DUOLINGO_1TO1_REA_PARITY_SPEC.md`.
+
+- Lagu kemenangan sekarang tampil sebagai video YouTube dan main sekitar 28 detik tanpa suara maskot. `docs/AUDIO_SFX_SPEC.md` masih menggambarkan pemutar 1×1 dan lagu 10 detik; yang berlaku `lib/victory-music.ts`.
+- Pemutarnya satu untuk seluruh aplikasi, di `components/victory/SoundHost.tsx`. Ia menempel di atas kotak kosong pada `SongCard` lewat `lib/song-slot.ts`. Jangan pindahkan iframe di DOM, karena videonya akan dimuat ulang.
+- YouTube menjawab galat 2 kalau diperintah main sebelum videonya terpasang. `VictoryMusic` menunggu status 5 dulu, dan galat 2 tidak dihitung sebagai penolakan.
+- Taruhan membayar taruhannya kembali ditambah dua kali hadiah Apresiasi: 250, 600, 1.400, dan 2.300 XP. Liga hanya menghitung kemenangannya.
+- Soal bicara selalu punya tombol mikrofon. `lib/speaking-check.ts` memilih penilaian otomatis atau rekam mandiri. Rekaman tinggal di memori halaman dan hilang saat pindah soal.
+- Browser yang punya pengenal suara tetapi menolak memakainya (`service-not-allowed`, `network`, tidak menjawab 12 detik) dipindah ke rekam mandiri.
+- Pelajaran yang dimuat ulang lanjut di soal yang sama. Datanya di `sessionStorage`, jadi tab baru mulai dari awal.
+
+Bug yang ditemukan dan diperbaiki, masing-masing punya tes di `tests/regressions.test.mjs`, `speaking.test.mjs`, atau `sound.test.mjs`:
+
+| Bug | Perbaikan |
+| --- | --- |
+| Soal bicara hilang diam-diam di browser tanpa pengenal suara, dan buntu di browser yang menolaknya | Rekam mandiri |
+| Mikrofon tetap menyala setelah pindah soal, menutup latihan, atau ganti bahasa; percobaan yang dibatalkan dianggap salah | `reset()` menutup mikrofon dan mengabaikan jawaban terlambat |
+| Ketuk ganda pada PERIKSA atau LANJUT melompati umpan balik atau layar selesai | Tombol diam 380 ms setelah berubah arti, 900 ms di layar selesai |
+| Satu kata bisa terpilih dua kali di soal susun kalimat | Pilihan ganda ditolak |
+| Muat ulang di tengah pelajaran mengulang dari awal | Lanjut di soal yang sama |
+| Tombol Back membuka lagi pelajaran yang sudah selesai | `router.replace` |
+| Nyawa hanya bisa berkurang atau dibeli | Penuh lagi tiap hari |
+| Aplikasi yang terbuka lewat tengah malam memakai misi, streak, dan liga kemarin; peti kemarin merayakan tanpa membayar | `rollDay` tiap 30 detik dan saat aplikasi dibuka lagi |
+| Dua tab saling menimpa progres | Tab lain memuat ulang saat ada yang menyimpan |
+| “Lewati” di Perlu diulang memberi XP dan permata | `dismissQuizMistake`, tanpa hadiah |
+| Taruhan yang kembali ikut dihitung sebagai XP liga | Dikurangkan sebelum masuk liga |
+| Jalur belajar menjanjikan XP penuh untuk pelajaran ulangan | `lessonXp`, seperempat |
+| Cadangan melewatkan bahasa yang baru punya catatan salah | Ikut disimpan |
+| Karaoke dari kalimat tersimpan mencari dengan bahasa Inggris | Memakai bahasa kalimatnya |
+| Pesan Toko hilang terlalu cepat kalau dua pembelian berdekatan | Satu timer |
+| Hasil liga tidak muncul kalau minggunya berakhir saat halaman terbuka | Halaman mengikuti hasil baru |
+| Menyalakan suara lagi tidak memulai nada cadangan | Nada mulai lagi |
+| Lagu gagal kalau pemutar baru siap setelah ketukan terakhir | Lagu menyusul begitu siap |
+
+Belum: uji mikrofon dan lagu di ponsel fisik.
 
 ## Verification Status
 - `npm run verify:all` (exit 0) mencakup keenam suite berikut:
