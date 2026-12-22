@@ -18,6 +18,10 @@ const TRAILING_NOISE_RE =
 
 const FEAT_RE = /\s*[\(\[]?\b(feat\.?|ft\.?|featuring)\b[^\)\]]*[\)\]]?/gi;
 
+/** Where a soundtrack song comes from: (From “Avengers: Doomsday”). The quoted part is the film, not the song. */
+const SOUNDTRACK_RE =
+  /\s*[-–—]?\s*[([]\s*(?:(?:music|theme|song)\s+)?from\s+(?:the\b|["'“‘「『])[^)\]]*[)\]]|\s+[-–—]\s+from\s+["“].*$/gi;
+
 export function cleanAuthorName(rawAuthor: string): string {
   return rawAuthor
     .replace(/\s*-\s*Topic$/i, '')
@@ -36,7 +40,10 @@ export function cleanYouTubeTitle(
 ): CleanedYouTubeMeta {
   const cleanedAuthor = cleanAuthorName(rawAuthor);
 
-  let working = rawTitle
+  // Label uploads carry the bare title, sometimes in two languages ("春が灯り - When Spring Glows").
+  const isTopic = /\s-\sTopic$/i.test(rawAuthor.trim());
+  let working = (isTopic ? rawTitle.split(/\s+[-–—]\s+/)[0] : rawTitle)
+    .replace(SOUNDTRACK_RE, ' ')
     .replace(BRACKETED_NOISE_RE, ' ')
     .replace(FEAT_RE, ' ')
     .replace(TRAILING_NOISE_RE, ' ')

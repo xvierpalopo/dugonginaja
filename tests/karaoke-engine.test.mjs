@@ -159,6 +159,22 @@ test('video: unwanted versions are rejected, unless they were asked for', () => 
   assert.equal(scoreVideo(video('y', 'Tulus - Gajah', 'Nightcore Zone', 240), target('Gajah', 'Tulus')).rejected, 'unwanted_version');
 });
 
+test('video: a free search does not take the cover of another musician for the original', () => {
+  const free = (query) => target('', '', null, query);
+  const badge = { artistBadge: true };
+  const yonezu = free('米津玄師 春が灯り');
+  assert.equal(scoreVideo(video('a', '【至って真面目に】米津玄師 "春が灯り" 歌いました', 'Ryoji Takarabe財部亮治', 234, badge), yonezu).rejected, 'unwanted_version');
+  assert.equal(scoreVideo(video('b', '米津玄師 - 春が灯り 歌ってみた！', 'りみー(RiMy)', 206, badge), yonezu).rejected, 'unwanted_version');
+  assert.equal(scoreVideo(video('c', '米津玄師 - 春が灯り', 'Ryoji Takarabe財部亮治', 206, badge), yonezu).category, 'fallback');
+  assert.equal(scoreVideo(video('d', '米津玄師 - 春が灯り', 'Kenshi Yonezu  米津玄師', 206, badge), yonezu).category, 'official_mv');
+  assert.equal(scoreVideo(video('e', 'YOASOBI Idol (Eng Ver.)', 'GMRGWorksSoundtracksVEVO', 216), free('yoasobi idol')).category, 'fallback');
+  // Only the title was typed: the owner is named in the title of the upload.
+  assert.equal(scoreVideo(video('f', 'TULUS - Gajah (Official Audio)', 'Tulus', 241, badge), free('gajah')).category, 'official_audio');
+  assert.equal(scoreVideo(video('g', 'Yellow', 'Coldplay - Topic', 267), free('yellow')).category, 'official_audio');
+  const both = { collaborators: ['SIENNA SPIRO', 'Marvel Entertainment'] };
+  assert.equal(scoreVideo(video('h', 'SIENNA SPIRO - The End Of The World', 'SIENNA SPIRO and Marvel Entertainment', 171, both), free('sienna spiro the end of the world')).category, 'official_mv');
+});
+
 test('video: a blacklisted word inside the song title is just the title', () => {
   const goal = target('Live Forever', 'Oasis', 277);
   assert.equal(scoreVideo(video('a', 'Oasis - Live Forever (Official Audio)', 'Oasis', 277), goal).category, 'official_audio');

@@ -276,6 +276,8 @@ Engine karaoke dari `feat/karaoke-engine` sudah menjadi satu-satunya jalur di pe
 | Lirik hilang kalau cara baca gagal dimuat | Lirik asli tetap tampil |
 | Lagu Jepang mendapat lirik romaji, versi Inggris, atau subtitle terjemahan Mandarin ("Lemon", "Idol") | Aksara asli didahulukan; bahasa kartu (`lang`) atau bahasa yang didengar YouTube menentukan. Kalau hanya ada romaji, sumber berikutnya ditanya |
 | Beranda memunculkan React #418 di produksi (rekomendasi harian dihitung saat build, jam UTC) | Render pertama memakai hari tetap, lalu beralih ke hari pengguna |
+| Lagu soundtrack `Judul (From “Film”)` dibaca berjudul nama filmnya, jadi liriknya tidak ketemu | Keterangan film dibuang sebelum judul dibaca |
+| Pencarian bebas menaruh cover Jepang (歌ってみた) di urutan teratas sebagai "Video Musik" | Istilah cover Jepang, Korea, dan Mandarin dikenali; kanal berlencana harus disebut di kueri atau judulnya |
 | Kartu populer memakai MV berintro atau unggahan penggemar | Semua kartu memakai audio studio "- Topic" |
 
 Tes: `tests/karaoke-engine.test.mjs` dan `tests/karaoke-stage.test.mjs`.

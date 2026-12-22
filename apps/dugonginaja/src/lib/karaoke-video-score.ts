@@ -46,7 +46,9 @@ const UNWANTED: RegExp[] = [
   /\b(?:8|16|32)\s?d\b/,
   /\b(?:karaoke|minus one|backing track|sing along)\b/,
   /\b(?:instrumental|inst|off vocal)\b/,
-  /\bcover(?:s|ed)?\b/,
+  /\bcover(?:s|e?d)?\b/,
+  // Written without spaces, so there is no word boundary to look for.
+  /歌ってみた|歌いました|歌わせて|弾いてみた|叩いてみた|演奏してみた|耳コピ|カバー|カラオケ|翻唱|커버|노래방/,
   /\b(?:reaction|reactions|reacts?|reacting)\b/,
   /\blive\b/,
   /\b(?:concert|konser)\b/,
@@ -96,18 +98,32 @@ const ownerName = (channel: string): string =>
  * Who uploaded it. The word "Official" proves nothing (fan channels use it), so an artist channel must
  * carry the artist's own name, YouTube's artist badge, or be part of an accepted collaboration.
  */
-function channelKind(hit: VideoHit, artists: string[]): ChannelKind {
+function channelKind(hit: VideoHit, artists: string[], raw: string): ChannelKind {
   const named = (name: string) => {
     const own = foldText(ownerName(name)).replace(/ /g, '');
     return own !== '' && artists.some((a) => foldText(ownerName(a)).replace(/ /g, '') === own);
   };
-  const matches = (name: string) => artists.length === 0 || artists.some((a) => matchArtist(a, name) === 'match');
+  // Free text names no artist. A badge only says "a musician", and musicians upload covers as well, so the
+  // channel has to be mentioned in the search or in its own title. Names come in two scripts at times.
+  const mentioned = (name: string) => {
+    const own = foldText(ownerName(name));
+    const latin = own.replace(/[^\u0000-\u024f]+/g, ' ').trim();
+    const native = own.replace(/[\u0000-\u024f]+/g, ' ').trim();
+    const texts = [foldText(raw), foldText(hit.title)];
+    return [own, latin, native].some((n) => n.length > 1 && texts.some((t) => containsPhrase(t, n)));
+  };
+  const matches = (name: string) =>
+    artists.length === 0 ? mentioned(name) : artists.some((a) => matchArtist(a, name) === 'match');
 
   if (hit.isStudioAudio || /\s-\sTopic$/i.test(hit.channelName)) {
-    return matches(ownerName(hit.channelName)) ? 'topic' : 'other';
+    return artists.length === 0 || matches(ownerName(hit.channelName)) ? 'topic' : 'other';
   }
   if (hit.artistBadge && matches(hit.channelName)) return 'artist';
   if (named(hit.channelName) || hit.collaborators?.some(named)) return 'artist';
+  if (artists.length === 0) {
+    if (/provided to youtube by/i.test(hit.description ?? '')) return 'artist';
+    if (hit.collaborators?.some(mentioned)) return 'artist';
+  }
   if (/vevo$/i.test(hit.channelName) && matches(ownerName(hit.channelName))) return 'artist';
   if (LABEL_RE.test(foldText(hit.channelName)) || isLabelChannelName(hit.channelName)) return 'label';
   return 'other';
@@ -173,7 +189,7 @@ export function scoreVideo(hit: VideoHit, target: VideoTarget, position = 0): Sc
     }
   }
 
-  const kind = channelKind(hit, artists);
+  const kind = channelKind(hit, artists, song.raw);
   const diff = target.durationSec && hit.durationSec ? Math.abs(hit.durationSec - target.durationSec) : null;
   const artistSeen =
     artists.length === 0 ||

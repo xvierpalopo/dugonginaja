@@ -6,6 +6,7 @@ const lib = '../apps/dugonginaja/src/lib';
 const layersLib = await import(`${lib}/karaoke-layers.ts`);
 const { findLyrics } = await import(`${lib}/lyrics/find-lyrics.ts`);
 const { formatOffset } = await import(`${lib}/lyrics/lrc-parser.ts`);
+const { cleanYouTubeTitle } = await import(`${lib}/lyrics/youtube-title.ts`);
 const { practiceHrefFor } = await import(`${lib}/cross-app.ts`);
 
 const { DEFAULT_STAGE_PREFS, lyricBadge, parseStagePrefs, showReading, showSoramimi, toggleLayer } = layersLib;
@@ -107,6 +108,22 @@ test('lyrics: a server error offers another try instead of saying "not found"', 
   const { tracks, error } = await findLyrics(song, { queries: ['Tulus Gajah'] }, new AbortController().signal);
   assert.deepEqual(tracks, []);
   assert.match(error, /Coba lagi/);
+});
+
+test('titles: the film a song comes from is not its title', () => {
+  const read = (title, author) => {
+    const { titleGuess, artistGuess } = cleanYouTubeTitle(title, author);
+    return [titleGuess, artistGuess];
+  };
+  const end = ['The End Of The World', 'SIENNA SPIRO'];
+  assert.deepEqual(read('The End Of The World (From “Avengers: Doomsday”)', 'SIENNA SPIRO - Topic'), end);
+  assert.deepEqual(read('SIENNA SPIRO - The End Of The World (From "Avengers: Doomsday")', 'SIENNA SPIRO and Marvel Entertainment'), end);
+  assert.deepEqual(read('The End Of The World - From “Avengers: Doomsday”', 'SIENNA SPIRO - Topic'), end);
+  assert.deepEqual(read('Let It Go (from the Motion Picture Frozen)', 'Idina Menzel - Topic'), ['Let It Go', 'Idina Menzel']);
+  assert.deepEqual(read('TWICE "The Feels" M/V', 'JYP Entertainment'), ['The Feels', 'TWICE'], 'quotes still mark a title');
+  assert.deepEqual(read('春が灯り - When Spring Glows', 'Kenshi Yonezu - Topic'), ['春が灯り', 'Kenshi Yonezu']);
+  assert.deepEqual(read('Tulus - Gajah', 'Tulus'), ['Gajah', 'Tulus']);
+  assert.equal(read('Letters From Home', 'Penyanyi - Topic')[0], 'Letters From Home');
 });
 
 // ── Things that broke before ────────────────────────────────────────────────────────────────────────
