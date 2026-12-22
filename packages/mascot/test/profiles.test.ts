@@ -177,16 +177,16 @@ test('quirks={false}: idle keeps breathing but never plays a quirk', () => {
   let widest = 0;
   run(30000, 1000 / 30, () => {
     assert.ok(!F.isVisible(root.rig('FX_Note')));
-    widest = Math.max(widest, Math.abs(rotationOf(root.rig('Forearm_R'))));
+    widest = Math.max(widest, Math.abs(rotationOf(root.rig('Hand_Mitten_R'))));
   });
-  assert.ok(widest <= 9.1, `forearm ${widest}`);
+  assert.ok(widest <= 24, `forearm ${widest}`);
 });
 
 test('a running quirk hands over to the next state without a pop or a stacked arm', () => {
   const ponder = MOTION_PROFILES.zazam.quirks.pool.find((q) => q.id === 'ponder')!;
   const { root, d, clock, run } = mount('zazam', { quirk: ponder });
   run(1500);
-  const fore = () => rotationOf(root.rig('Forearm_R'));
+  const fore = () => rotationOf(root.rig('Hand_Mitten_L'));
   const before = fore();
   assert.ok(Math.abs(before) > 100, `hand raised (${before})`);
   d.setState('happy');

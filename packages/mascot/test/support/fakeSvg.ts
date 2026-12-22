@@ -97,7 +97,7 @@ export function isVisible(el: El): boolean {
 }
 
 function samplePath(d: string, steps: number): Pt[] {
-  const toks = d.match(/[MLCQZmlcqz]|-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/g) ?? [];
+  const toks = d.match(/[MLCQAZmlcqaz]|-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/g) ?? [];
   const out: Pt[] = [];
   let i = 0;
   let cmd = '';
@@ -138,6 +138,16 @@ function samplePath(d: string, steps: number): Pt[] {
         );
       }
       cur = pts[n];
+    } else if (cmd === 'A') {
+      // Half circles only, the way the sleeves use them: the chord is a diameter.
+      const r = num();
+      i += 4;
+      const end: Pt = [num(), num()];
+      const mid: Pt = [(cur[0] + end[0]) / 2, (cur[1] + end[1]) / 2];
+      if (Math.abs(Math.hypot(cur[0] - mid[0], cur[1] - mid[1]) - r) > 0.2) throw new Error('arc is not a half circle');
+      const from = Math.atan2(cur[1] - mid[1], cur[0] - mid[0]);
+      for (let s = 1; s <= steps; s += 1) out.push([mid[0] + r * Math.cos(from - (Math.PI * s) / steps), mid[1] + r * Math.sin(from - (Math.PI * s) / steps)]);
+      cur = end;
     } else throw new Error(`path command ${cmd}`);
   }
   return out;

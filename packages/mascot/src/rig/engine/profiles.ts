@@ -5,7 +5,7 @@
  * - start phases are frac(n·φ⁻¹), which spreads them without clustering.
  */
 import type { MascotExpression, MascotId } from '../../types';
-import { CLIPS, ENTER_LEAN, ENTER_RAISE } from './clips';
+import { CLIPS, ENTER_LEAN } from './clips';
 import type { Channel, Clip, Key, MotionProfile, Poke, Quirk, Track } from './types';
 
 const INV_PHI = (Math.sqrt(5) - 1) / 2;
@@ -75,10 +75,10 @@ const nathIdle: Clip = {
     'hairBack.rot': loop(D_NATH, [[0, 2, 4], [0.25, 5.5, 1], [0.75, -1.5, 3], [1, 2]]),
     'hairBack.ty': loop(D_NATH, [[0, 1.2, 1], [0.25, -0.4, 1], [0.5, 1.2, 1], [0.75, -0.4, 1], [1, 1.2]]),
     'armL.rot': sway(D_NATH, 0, 4),
-    'elbowL.rot': sway(D_NATH, 2, 9),
+    'elbowL.rot': sway(D_NATH, -2, 4),
     'wristL.rot': sway(D_NATH, 0, 6),
     'armR.rot': sway(D_NATH, -4, 0),
-    'elbowR.rot': sway(D_NATH, -9, -2),
+    'elbowR.rot': sway(D_NATH, -4, 2),
     'wristR.rot': sway(D_NATH, -6, 0),
   },
 };
@@ -95,6 +95,19 @@ const nath: Partial<Record<MascotExpression, Clip>> = {
       'hairBack.rot': [[0, 0, 1], [470, 6, 1], [870, -5, 1], [1270, 4, 1], [1600, 0]],
     },
   }),
+};
+// The wave rolls from the elbow into the fingers; the other arm swings along a little.
+nath.encourage = {
+  ...CLIPS.encourage,
+  tracks: {
+    ...CLIPS.encourage.tracks,
+    'armR.rot': sway(2000, -112, -118),
+    'elbowR.rot': [[0, -4, 1], [250, -36, 1], [500, -4, 1], [750, -36, 1], [1000, -4, 1], [1250, -36, 1], [1500, -4, 1], [1750, -36, 1], [2000, -4]],
+    'wristR.rot': [[0, 12, 1], [70, 17, 1], [320, -15, 1], [570, 17, 1], [820, -15, 1], [1070, 17, 1], [1320, -15, 1], [1570, 17, 1], [1820, -15, 1], [2000, 12]],
+    'armL.rot': sway(2000, 3, 9),
+    'elbowL.rot': [[0, -2, 1], [1060, 5, 1], [2000, -2]],
+    'wristL.rot': [[0, 0, 1], [1120, 7, 1], [2000, 0]],
+  },
 };
 nath.streak = streakClip(1.25, { add: { 'fx.note': [[0, 0], [420, 0, 4], [1900, 1], [1901, 0], [3400, 0]] } });
 const NATH_QUIRKS: readonly Quirk[] = [
@@ -233,10 +246,10 @@ const vanvanIdle: Clip = {
     'hairBack.rot': sway(D_VANVAN, -2.8, -0.2),
     'hairBack.ty': sway(D_VANVAN, 0, 0.9),
     'armL.rot': sway(D_VANVAN, 0, 2.6),
-    'elbowL.rot': sway(D_VANVAN, 1, 5),
+    'elbowL.rot': sway(D_VANVAN, -1, 4),
     'wristL.rot': sway(D_VANVAN, 0, 4),
     'armR.rot': sway(D_VANVAN, -2.2, 0),
-    'elbowR.rot': sway(D_VANVAN, -4, -1),
+    'elbowR.rot': sway(D_VANVAN, -4, 1),
     'wristR.rot': sway(D_VANVAN, -3, 0),
   },
 };
@@ -340,8 +353,8 @@ const ZAZAM_QUIRKS: readonly Quirk[] = [
       'gaze.x': [[0, 0], [260, 0, 5], [340, 2.8], [2200, 2.8, 5], [2290, 0], [3000, 0]],
       'gaze.y': [[0, 0], [260, 0, 5], [340, -2.6], [2200, -2.6, 5], [2290, 0], [3000, 0]],
       'browL.ty': [[0, 0, 1], [500, -2.4], [2200, -2.4, 1], [2700, 0]],
-      'armR.rot': [[0, 0, 1], [650, -13], [2200, -13, 1], [2900, 0]],
-      'elbowR.rot': [[0, 0, 7], [760, 150], [2200, 150, 7], [3000, 0]],
+      'armL.rot': [[0, 0, 1], [650, 9], [2200, 9, 1], [2900, 0]],
+      'elbowL.rot': [[0, 0, 7], [760, -156], [2200, -156, 7], [3000, 0]],
     },
   },
   {
@@ -578,7 +591,7 @@ const dugong: Record<MascotExpression, Clip> = {
 };
 dugong.listening = { ...dugong.listening, enter: ENTER_LEAN };
 dugong.encourage = { ...dugong.encourage, enter: ENTER_LEAN };
-dugong.thinking = { ...dugong.thinking, enter: ENTER_RAISE };
+dugong.thinking = { ...dugong.thinking, enter: ENTER_LEAN };
 const wiggle = (amp: number, n: number, step: number): Track => {
   const keys: Key[] = [[0, 0, 1]];
   for (let i = 0; i < n; i += 1) keys.push([step * (i + 0.5), (i % 2 ? -amp : amp) * (1 - i / (n * 1.4)), 1]);
@@ -681,11 +694,11 @@ const jejesActivity: Clip = {
     'hairBack.rot': loop(D_FOCUS, [[0, 1.4], [0.46, 1.4, 1], [0.56, -2.4], [0.93, -2.4, 1], [1, 1.4]]),
     'head.ty': beats(D_FOCUS, 0.6, 4.6, NOD, 330),
     'hairBack.ty': later(beats(D_FOCUS, 0.6, 4.4, NOD, 330), 60, D_FOCUS),
-    'armL.rot': sway(D_FOCUS, 31, 29),
-    'elbowL.rot': sway(D_FOCUS, -72, -70),
+    'armL.rot': sway(D_FOCUS, 39, 37),
+    'elbowL.rot': sway(D_FOCUS, -87, -85),
     'wristL.rot': [[0, 18]],
-    'armR.rot': sway(D_FOCUS, -31, -29),
-    'elbowR.rot': sway(D_FOCUS, 72, 70),
+    'armR.rot': sway(D_FOCUS, -39, -37),
+    'elbowR.rot': sway(D_FOCUS, 87, 85),
     'wristR.rot': [[0, -18]],
     lid: loop(D_FOCUS, [[0, 0.1], [0.12, 0.1, 1], [0.18, 0.3], [0.4, 0.3, 1], [0.46, 0.1], [0.68, 0.1, 1], [0.73, 0.32], [0.92, 0.32, 1], [1, 0.1]]),
     'browL.ty': loop(D_FOCUS, [[0, 0], [0.12, 0, 1], [0.18, 1.6], [0.4, 1.6, 1], [0.46, 0], [0.68, 0, 1], [0.73, 1.6], [0.92, 1.6, 1], [1, 0]]),
@@ -718,8 +731,8 @@ const vanvanActivity: Clip = {
     'gaze.x': loop(D_CHILL, [[0, 0], [0.36, 0, 5], [0.375, -3], [0.64, -3, 5], [0.655, 0], [1, 0]]),
     'browR.ty': beats(D_CHILL, 0, -3, [0.41, 0.8], 560),
     'browL.ty': beats(D_CHILL, 0, -1.6, [0.42], 520),
-    'armL.rot': sway(D_CHILL, 34, 32),
-    'elbowL.rot': sway(D_CHILL, -76, -73),
+    'armL.rot': sway(D_CHILL, 40, 38),
+    'elbowL.rot': sway(D_CHILL, -88, -85),
     'wristL.rot': [[0, 18]],
     'armR.rot': sway(D_CHILL, -5, -2),
     'elbowR.rot': loop(D_CHILL, [[0, -8, 1], [0.4, -8, 1], [0.48, -26, 1], [0.6, -10, 1], [1, -8]]),
@@ -890,7 +903,7 @@ const profile = (
   n: number,
   period: number,
   clips: Partial<Record<MascotExpression, Clip>>,
-  rest: Pick<MotionProfile, 'reactMs' | 'blink' | 'follow' | 'quirks'>
+  rest: Pick<MotionProfile, 'reactMs' | 'blink' | 'follow' | 'quirks' | 'bend'>
 ): MotionProfile => ({ tempo: BASE_IDLE_MS / period, phase: phaseOf(n), clips: { ...CLIPS, ...clips }, activity: ACTIVITIES[id], poke: POKES[id], ...rest });
 
 export const MOTION_PROFILES: Readonly<Record<MascotId, MotionProfile>> = {
@@ -898,30 +911,35 @@ export const MOTION_PROFILES: Readonly<Record<MascotId, MotionProfile>> = {
     reactMs: 0,
     blink: { every: [2000, 4200], double: 0.22, stretch: 1 },
     follow: 1.15,
+    bend: 11,
     quirks: { every: [2800, 5600], pool: NATH_QUIRKS },
   }),
   jejes: profile('jejes', 2, D_JEJES, jejes, {
     reactMs: 110,
     blink: { every: [4200, 5600], double: 0.04, stretch: 1 },
     follow: 0.9,
+    bend: 8,
     quirks: { every: [6500, 11000], pool: JEJES_QUIRKS },
   }),
   vanvan: profile('vanvan', 3, D_VANVAN, vanvan, {
     reactMs: 50,
     blink: { every: [2600, 4800], double: 0.12, stretch: 1 },
     follow: 1.25,
+    bend: 12,
     quirks: { every: [3800, 7200], pool: VANVAN_QUIRKS },
   }),
   zazam: profile('zazam', 4, D_ZAZAM, zazam, {
     reactMs: 240,
     blink: { every: [3600, 7600], double: 0.08, stretch: 1.5 },
     follow: 0.8,
+    bend: 9,
     quirks: { every: [7000, 12000], pool: ZAZAM_QUIRKS },
   }),
   dugong: profile('dugong', 5, D_DUGONG, dugong, {
     reactMs: 80,
     blink: { every: [3000, 6500], double: 0.12, stretch: 1.35 },
     follow: 0.7,
+    bend: 0,
     quirks: { every: [4200, 8200], pool: DUGONG_QUIRKS },
   }),
 };

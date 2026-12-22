@@ -48,7 +48,8 @@ test('parts overlap: elbow and hand follow the shoulder, hair follows the head b
     const sign = clip === CLIPS.streak ? -1 : 1;
     const arm = peakTime(track(clip, clip === CLIPS.streak ? 'armR.rot' : 'armL.rot'), sign);
     const side = clip === CLIPS.streak ? 'R' : 'L';
-    const elbow = peakTime(track(clip, `elbow${side}.rot`), 1);
+    // Third key of a shrug or pump: past the pose. The pumping elbow stays folded, so its largest value is not the peak.
+    const elbow = track(clip, `elbow${side}.rot`)[2][0];
     const wrist = peakTime(track(clip, `wrist${side}.rot`), 1);
     assert.ok(elbow - arm >= 30 && elbow - arm <= 70, `elbow +${elbow - arm}`);
     assert.ok(wrist - elbow >= 30 && wrist - elbow <= 70, `hand +${wrist - elbow}`);

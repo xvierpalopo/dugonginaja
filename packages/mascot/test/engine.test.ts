@@ -263,7 +263,7 @@ test('inertialization: velocity carries through the switch (no kink), big pose c
     run(1234);
     // Joint angular velocity over 1 ms ticks either side of the switch (C1 continuity). The critical
     // spring's own acceleration adds ≤ y²·offset·dt ≈ 0.02°/ms; matrix rounding ≈ 0.006°/ms.
-    const joints = ['Arm_R', 'Forearm_R', 'Head_Group'];
+    const joints = ['Arm_R', 'Hand_Mitten_R', 'Head_Group'];
     const angles = () => joints.map((j) => rotationOf(root.rig(j)));
     run(1, 1);
     const a0 = angles();

@@ -150,6 +150,8 @@ export interface MotionProfile {
   readonly activity: Clip;
   readonly poke: Poke;
   readonly blink: BlinkConfig;
+  /** How far the elbow of a hanging arm bends, in degrees. */
+  readonly bend: number;
   /** Frequency factor of hair, wrist and tail springs. */
   readonly follow: number;
   readonly quirks: { readonly every: readonly [number, number]; readonly pool: readonly Quirk[] };

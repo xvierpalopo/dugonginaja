@@ -7,6 +7,7 @@
 import type { MascotExpression } from '../../types';
 import { MOUTH_SIZE, MOUTH_VARIANTS } from '../faceShapes';
 import { writeAquaticBody } from './aquatic';
+import { ARM_LIMITS, RELAX_OUT, hanging, limitJoint, sleevePath, sleeveRings, type ArmShape } from './arm';
 import { CLIPS } from './clips';
 import {
   EASES,
@@ -217,6 +218,8 @@ class Driver implements RigDriver {
   // Geometry read once from the normalized markup.
   private readonly scl: number;
   private readonly pupilMax: [number, number];
+  private readonly arms: { L: ArmShape | null; R: ArmShape | null };
+  private readonly bend: number;
   private readonly torsoH: number;
   private readonly lidTravel: { L: number; R: number };
   private readonly pivots: Record<string, Point | null>;
@@ -259,6 +262,12 @@ class Driver implements RigDriver {
     const torso = box('Torso');
     const torsoP = rig.joints.torso;
     this.torsoH = torso && torsoP ? torsoP[1] - torso[1] : 0;
+    const arm = (side: 'L' | 'R'): ArmShape | null => {
+      const a = parseNums(this.node(`Sleeve_${side}`)?.el.getAttribute('data-arm') ?? null, 5);
+      return a && { radii: [a[0], a[1], a[2]], cuff: [a[3], a[4]] };
+    };
+    this.arms = { L: arm('L'), R: arm('R') };
+    this.bend = motion?.bend ?? 0;
     const lid = (side: 'L' | 'R') => Number(this.node(`Eye_${side}`)?.el.getAttribute('data-lid') ?? 0) || 0;
     this.lidTravel = { L: lid('L'), R: lid('R') };
     this.pivots = {
@@ -703,28 +712,48 @@ class Driver implements RigDriver {
         );
       }
 
-      // Arms: shoulder → elbow → wrist, hand drags behind fast arm swings.
+      // Arms: one flexible sleeve per arm, the hand drags behind fast swings (engine/arm.ts).
       const shoulder = J[`shoulder${side}`];
-      if (shoulder) {
-        const armRot = c(`arm${side}.rot`);
-        this.write(`Arm_${side}`, chain(Uup, rotateAt(armRot, shoulder[0], shoulder[1])));
+      if (shoulder && this.aquatic) {
+        this.write(`Arm_${side}`, chain(Uup, rotateAt(c(`arm${side}.rot`), shoulder[0], shoulder[1])));
+      } else if (shoulder) {
+        const out = side === 'L' ? 1 : -1;
+        const armKey = out * c(`arm${side}.rot`);
+        const elbowKey = out * c(`elbow${side}.rot`);
+        // A hanging arm is never a plank: the elbow gives a little and the forearm falls inwards.
+        const relaxed = hanging(armKey, elbowKey);
+        const armOut = limitJoint(armKey + RELAX_OUT * this.bend * relaxed, ARM_LIMITS.shoulder);
+        const elbowOut = limitJoint(elbowKey - this.bend * relaxed, ARM_LIMITS.elbow);
+        const swingArm = rotateAt(out * armOut, shoulder[0], shoulder[1]);
+        this.write(`Arm_${side}`, chain(Uup, swingArm));
         const elbow = J[`elbow${side}`];
-        if (elbow) {
-          const elbowRot = c(`elbow${side}.rot`);
-          const fore = rotateAt(elbowRot, elbow[0], elbow[1]);
-          this.write(`Forearm_${side}`, fore);
+        const wrist = J[`wrist${side}`];
+        if (elbow && wrist) {
+          const fore = rotateAt(out * elbowOut, elbow[0], elbow[1]);
           const wf = this.wristFollow[side];
-          const swing = armRot + elbowRot;
+          const swing = armOut + elbowOut;
           if (still || !this.wristPrimed) {
             wf.x = swing;
             wf.v = 0;
           } else followSpring(wf, swing, 3.5 * this.follow, 0.5, dt);
           const drag = subLayers && !still ? softClamp(0.5 * (wf.x - swing), this.lod === 'L' ? 20 : 12) : 0;
-          const wrist = J[`wrist${side}`];
-          this.write(
-            `Hand_Mitten_${side}`,
-            wrist ? chain(fore, rotateAt(c(`wrist${side}.rot`) + drag, wrist[0], wrist[1])) : fore
-          );
+          const wristOut = limitJoint(out * c(`wrist${side}.rot`) + drag, ARM_LIMITS.wrist);
+          this.write(`Hand_Mitten_${side}`, chain(fore, rotateAt(out * wristOut, wrist[0], wrist[1])));
+
+          const shape = this.arms[side];
+          if (shape) {
+            const d = sleevePath(sleeveRings(shoulder, elbow, apply(fore, ...shape.cuff), shape.radii));
+            this.setAttr(`Sleeve_${side}`, 'd', d);
+            // Sleeve and jacket are the same yellow: a soft edge keeps the arm readable in front of it.
+            const shade = Math.max(0.1 * relaxed, clamp((-elbowOut - 45) / 35, 0, 1) * 0.2);
+            this.setAttr(`Arm_Shade_${side}`, 'display', shade > 0.01 ? null : 'none');
+            if (shade > 0.01) {
+              this.write(`Arm_Shade_${side}`, Uup);
+              this.write(`Arm_Shade_Line_${side}`, swingArm);
+              this.setAttr(`Arm_Shade_Line_${side}`, 'd', d);
+              this.setAttr(`Arm_Shade_Line_${side}`, 'stroke-opacity', shade.toFixed(2));
+            }
+          }
         }
       }
     }

@@ -21,6 +21,7 @@
  * - The rig engine writes the SVG `transform` attribute on these groups; no CSS transforms.
  */
 
+import { sleevePath, sleeveRings } from './engine/arm';
 import { arcLimitFromMark, happyArc, mouthVariants, type MouthLip } from './faceShapes';
 
 export const RIG_SCOPE_TOKEN = '__mscope__';
@@ -442,6 +443,60 @@ function injectEyeSolo(markup: string, side: 'L' | 'R'): string {
   );
 }
 
+/** Points of a FigCraft limb capsule (`M C C L …`), in the coordinates of the figure. */
+function limbPoints(markup: string, name: string): { at: (i: number) => [number, number]; count: number; fill: string } | null {
+  const g = findGroup(markup, name);
+  const paths = g ? [...markup.slice(g.openEnd, g.close).matchAll(/<path\b([^>]*)>/g)] : [];
+  if (paths.length !== 1) return null;
+  const attrs = paths[0][1];
+  const d = /\sd="([^"]*)"/.exec(attrs)?.[1] ?? '';
+  const fill = /\sfill="(#[0-9A-Fa-f]{3,8})"/.exec(attrs)?.[1];
+  const mt = parseMatrix(attrs);
+  const shape = d.replace(/[^A-Za-z]/g, '');
+  if (!mt || !fill || (shape !== 'MCCLCCLZ' && shape !== 'MCCLCLCLZ')) return null;
+  const nums = (d.match(/-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?/gi) ?? []).map(Number);
+  const [a, b, c, dd, e, f] = mt;
+  return {
+    at: (i) => [a * nums[2 * i] + c * nums[2 * i + 1] + e, b * nums[2 * i] + dd * nums[2 * i + 1] + f],
+    count: nums.length / 2,
+    fill,
+  };
+}
+
+/**
+ * Upper_Arm + Forearm → one flexible `Sleeve_*` (engine/arm.ts), measured from the two capsules.
+ * `Arm_Shade_*` is a soft edge on the jacket for when the forearm crosses it, clipped to the torso.
+ */
+function bendArms(markup: string, defs: string[]): string {
+  let out = markup;
+  const jacket = ['Jacket_Back', 'Inner_Shirt', 'Jacket_Front_L', 'Jacket_Front_R']
+    .map((name) => findGroup(out, name))
+    .flatMap((g) => (g ? [...out.slice(g.openEnd, g.close).matchAll(/<path\b[^>]*fill="#[^>]*>/g)].map((m) => m[0]) : []))
+    .join('');
+  const clipId = `${T}clip-Jacket`;
+  for (const side of ['L', 'R'] as const) {
+    const upper = limbPoints(out, `Upper_Arm_${side}`);
+    const fore = limbPoints(out, `Forearm_${side}`);
+    const arm = findGroup(out, `Arm_${side}`);
+    if (!upper || !fore || !arm || upper.count !== 15 || fore.count !== 16) continue;
+    const mid = (p: [number, number], q: [number, number]): [number, number] => [round((p[0] + q[0]) / 2), round((p[1] + q[1]) / 2)];
+    const half = (p: [number, number], q: [number, number]) => round(Math.hypot(p[0] - q[0], p[1] - q[1]) / 2);
+    const radii = [half(upper.at(0), upper.at(6)), half(fore.at(0), fore.at(6)), half(fore.at(7), fore.at(14))] as const;
+    const cuff = mid(fore.at(10), fore.at(11));
+    const d = sleevePath(sleeveRings(mid(upper.at(0), upper.at(6)), mid(fore.at(0), fore.at(6)), cuff, radii));
+    const from = findGroup(out, `Upper_Arm_${side}`)!;
+    const to = findGroup(out, `Forearm_${side}`)!;
+    if (out.slice(from.close + 4, to.start).trim() !== '') continue;
+    const sleeve = `<path data-rig="Sleeve_${side}" data-arm="${radii.join(' ')} ${cuff.join(' ')}" d="${d}" fill="${upper.fill}"/>`;
+    const shade = jacket
+      ? `<g data-rig="Arm_Shade_${side}" clip-path="url(#${clipId})" display="none"><path data-rig="Arm_Shade_Line_${side}" d="${d}" fill="none" stroke="#1B1300" stroke-width="6"/></g>`
+      : '';
+    out = out.slice(0, arm.start) + shade + out.slice(arm.start, from.start) + sleeve + out.slice(to.close + 4);
+  }
+  if (jacket && out.includes('data-rig="Arm_Shade_')) defs.push(`<clipPath id="${clipId}">${jacket}</clipPath>`);
+  return out;
+}
+
 /** Small music note beside the head; a quirk floats it up (v1.3 §4). */
 const NOTE =
   '<g data-rig="FX_Note" display="none">' +
@@ -531,7 +586,7 @@ export function normalizeRigSvg(source: string, character?: string): NormalizedR
   inner = clipPupil(inner, 'R', defs, skin);
   inner = injectEyeSolo(injectEyeSolo(inner, 'L'), 'R');
   inner = liftMarks(inner);
-  inner = injectFx(injectMouthSolo(inner, defs, character));
+  inner = bendArms(injectFx(injectMouthSolo(inner, defs, character)), defs);
   if (defs.length > 0) inner = `<defs>${defs.join('')}</defs>${inner}`;
 
   return { viewBox: withHeadroom(viewBox), sourceViewBox: viewBox, inner };

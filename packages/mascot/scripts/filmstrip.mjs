@@ -3,7 +3,7 @@
  * Filmstrip + performance QA for the inline-SVG rig (v1.3: five characters, quirks), in headless Chrome over the DevTools
  * protocol (no Playwright, no npm dependencies; Node ≥ 23 for TS stripping and global WebSocket).
  *
- *   node packages/mascot/scripts/filmstrip.mjs [--out=<dir>] [--only=nath,jejes] [--scale=2] [--skip-perf] [--webkit]
+ *   node packages/mascot/scripts/filmstrip.mjs [--out=<dir>] [--only=nath,jejes] [--scale=2] [--skip-perf] [--sheets-only] [--webkit]
  *
  * 1. Serves the package sources (TypeScript stripped on the fly) and the FigCraft SVGs from
  *    apps/english-app/public/mascot/svg on 127.0.0.1.
@@ -13,6 +13,7 @@
  *    headroom (figure ≥ 2 units inside the viewBox), exactly one mouth and one eye shape visible,
  *    every transform finite, Mole_L / Chin_Goatee on top at their own pixels (elementFromPoint),
  *    Glasses framing both eyes.
+ *    Then two sheets for all characters together: faces (every mouth) and poses (every state, activity, tap).
  * 3. Gate 7.5: five mascots (68, 72, 76, 76, 92 px) on the shared rAF scheduler, CPU throttled 4×,
  *    6 s trace: tick p95, frame interval p95, update rate (30 Hz below 96 px), main-thread time per
  *    second by phase (script, style, layout, paint/composite).
@@ -267,6 +268,36 @@ async function faces() {
   return { id: 'faces', theme: document.documentElement.dataset.theme, cells: problems.length, problems };
 }
 
+/** Contact sheet: every character in every pose, at the moment the pose reads best. */
+async function poses() {
+  const at = (state, ms) => [state, {}, (d, c) => { steps(d, c, 400); d.setState(state); steps(d, c, ms); }];
+  const cols = [
+    ['idle', {}, (d, c) => steps(d, c, 1400)], at('listening', 900), at('speaking', 750), at('happy', 400), at('encourage', 750), at('encourage', 1000),
+    at('retry', 550), at('thinking', 1200), at('oops', 500), at('streak', 700),
+    ['activity', { activity: true, quirks: false }, (d, c) => steps(d, c, 1200)],
+    ['tap', { activity: true, quirks: false }, (d, c) => { steps(d, c, 600); d.poke(); steps(d, c, 260); }],
+  ];
+  const problems = [];
+  for (const id of q.get('ids').split(',')) {
+    const norm = await load(id);
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = '<b>' + id + '</b>';
+    app.appendChild(row);
+    for (const [label, opts, run] of cols) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.innerHTML = '<div class="box"></div><span>' + label + '</span>';
+      row.appendChild(cell);
+      const clock = { now: 0 };
+      const { svg, d } = makeRig(cell.firstChild, id, norm, 168, { schedule: false, clock: () => clock.now, ...opts });
+      run(d, clock);
+      checkCell(id, svg, problems, id + ' / ' + label);
+    }
+  }
+  return { id: 'poses', theme: document.documentElement.dataset.theme, cells: cols.length, problems };
+}
+
 async function perf() {
   const sizes = (q.get('sizes') || '68,72,76,76,92').split(',').map(Number);
   const ids = ['nath', 'jejes', 'vanvan', 'zazam', 'dugong'];
@@ -304,7 +335,7 @@ async function perf() {
 }
 
 window.addEventListener('error', (e) => { window.qaResult = window.qaResult || { error: 'page: ' + e.message }; });
-window.qaReady = (mode === 'perf' ? perf() : mode === 'faces' ? faces() : strip(q.get('id'))).then((r) => { window.qaResult = r; return r; }, (e) => { window.qaResult = { error: String(e && e.stack || e) }; return window.qaResult; });
+window.qaReady = (mode === 'perf' ? perf() : mode === 'faces' ? faces() : mode === 'poses' ? poses() : strip(q.get('id'))).then((r) => { window.qaResult = r; return r; }, (e) => { window.qaResult = { error: String(e && e.stack || e) }; return window.qaResult; });
 </script></body></html>`;
 
 function serve() {
@@ -554,7 +585,7 @@ const cdp = await launchChrome();
 const report = { out: OUT, strips: [], perf: [], webkit: null };
 let failed = false;
 try {
-  for (const id of IDS) {
+  for (const id of argv.includes('--sheets-only') ? [] : IDS) {
     for (const theme of THEMES) {
       const page = await openPage(cdp, `${base}/?id=${id}&theme=${theme}`, 2400, 5200);
       const file = path.join(OUT, `${id}-${theme}.png`);
@@ -567,12 +598,12 @@ try {
       if (problems.length) failed = true;
     }
   }
-  for (const theme of THEMES) {
-    const page = await openPage(cdp, `${base}/?mode=faces&ids=${IDS.join(',')}&theme=${theme}`, 3200, 1400);
-    const file = path.join(OUT, `faces-${theme}.png`);
+  for (const sheet of ['faces', 'poses']) for (const theme of THEMES) {
+    const page = await openPage(cdp, `${base}/?mode=${sheet}&ids=${IDS.join(',')}&theme=${theme}`, 3200, 1400);
+    const file = path.join(OUT, `${sheet}-${theme}.png`);
     await screenshot(page, file);
     await page.close();
-    console.log(`${page.result.problems.length === 0 ? '✓' : '✗'} faces ${theme}: ${page.result.problems.length} problems → ${file}`);
+    console.log(`${page.result.problems.length === 0 ? '✓' : '✗'} ${sheet} ${theme}: ${page.result.problems.length} problems → ${file}`);
     for (const p of page.result.problems.slice(0, 12)) console.log(`    ${p}`);
     if (page.result.problems.length) failed = true;
   }

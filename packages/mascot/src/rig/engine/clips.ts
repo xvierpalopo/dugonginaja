@@ -225,10 +225,11 @@ const thinking: Clip = {
     'browR.ty': [[0, -0.6]],
     'gaze.x': [[0, 2.6], [2200, 2.6, 5], [2290, -2.2], [3700, -2.2, 5], [3790, 2.6], [4000, 2.6]],
     'gaze.y': [[0, -2.8]],
-    'armL.rot': [[0, 1]],
-    'elbowL.rot': [[0, 2]],
-    'armR.rot': [[0, -13, 1], [2000, -14, 1], [4000, -13]],
-    'elbowR.rot': [[0, 152, 1], [500, 155, 1], [1000, 152], [4000, 152]],
+    // The left arm: the emblem sits under the right one.
+    'armR.rot': [[0, -1]],
+    'elbowR.rot': [[0, -2]],
+    'armL.rot': [[0, 9, 1], [2000, 10, 1], [4000, 9]],
+    'elbowL.rot': [[0, -156, 1], [500, -152, 1], [1000, -156], [4000, -156]],
   },
 };
 
@@ -283,11 +284,11 @@ const streak: Clip = {
     'hairBack.rot': pump(-3.4, 7, 4, -1.6, 90),
     'browL.ty': pump(1, -5.5, -4.5, -1),
     'browR.ty': pump(1, -5.5, -4.5, -1, 15),
-    'armR.rot': pump(-34, -147, -138, 5),
-    'elbowR.rot': pump(-46, 12, 6, -6, 35),
+    'armR.rot': pump(-34, -126, -117, 5),
+    'elbowR.rot': pump(-46, -26, -38, -6, 35),
     'wristR.rot': pump(-8, 8, 0, 4, 65),
-    'armL.rot': pump(-4, 18, 13, 2, 15),
-    'elbowL.rot': pump(4, 40, 32, 5, 50),
+    'armL.rot': pump(-4, 30, 24, 2, 15),
+    'elbowL.rot': pump(4, -44, -34, 3, 50),
     'wristL.rot': pump(0, 10, 6, 0, 80),
     'shadow.sx': [[0, 1, 1], [150, 1.04, 4], [310, 0.83, 3], [480, 1.04, 1], [640, 1], [3400, 1]],
     'shadow.opacity': [[0, 1], [150, 1, 4], [310, 0.78, 3], [480, 1], [3400, 1]],
@@ -302,7 +303,7 @@ export const ENTER_LEAN: Shot = {
 };
 export const ENTER_RAISE: Shot = {
   duration: 640,
-  tracks: { 'upper.ty': settleIn(-2), 'head.rot': settleIn(2), 'head.ty': settleIn(-1.6, 20), 'hairBack.rot': settleIn(2, 70), 'armR.rot': settleIn(-7), 'elbowR.rot': settleIn(8, 35), 'wristR.rot': settleIn(-6, 65), 'browL.ty': settleIn(-1.6) },
+  tracks: { 'upper.ty': settleIn(-2), 'head.rot': settleIn(2), 'head.ty': settleIn(-1.6, 20), 'hairBack.rot': settleIn(2, 70), 'armL.rot': settleIn(7), 'elbowL.rot': settleIn(-8, 35), 'wristL.rot': settleIn(6, 65), 'browL.ty': settleIn(-1.6) },
 };
 
 export const CLIPS: Readonly<Record<MascotExpression, Clip>> = {
