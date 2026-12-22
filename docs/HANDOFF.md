@@ -246,6 +246,41 @@ Belum:
 - Pemeriksaan terjemahan dan kalimat oleh penutur asli. Semua terjemahan Inggris, Jepang, dan Korea serta kalimat 16 kursus ditulis tanpa penutur asli.
 - Izin suara `edge-tts` untuk pemakaian komersial.
 
+## Karaoke DugonginAja, 23 Desember 2026
+
+Engine karaoke dari `feat/karaoke-engine` sudah menjadi satu-satunya jalur di pemutar dan panggung.
+
+- `hooks/useKaraokeSync.ts` memegang `KaraokeSyncEngine`. Satu putaran 60 fps membaca jam, lalu membagikan baris aktif (state), detik (10x per detik, hanya untuk bar waktu), dan setiap frame (sorot kata). Komponen lirik tidak boleh memakai `useKaraokeTime`.
+- YouTube, file, dan Spotify melapor lewat `reportFrom`. Laporan dari pemutar yang tidak aktif dibuang. Tanpa audio, jam itu sendiri pemutarnya.
+- `openSong` di `usePersistentKaraokePlayer.ts` satu-satunya pintu untuk membuka lagu: membatalkan permintaan lama, menghentikan semua pemutar, dan membersihkan sisa lagu sebelumnya. Jalur baru harus lewat sini.
+- Urutan lirik dari `/api/lyrics/resolve` jangan disusun ulang di peramban. Server sudah mengukurnya terhadap videonya.
+- Video gagal (kode apa pun) pindah ke kandidat berikutnya dari `/api/youtube/resolve`. Kalau sedang offline, tidak ada video yang disalahkan.
+- Jawaban resolver yang `partial` (salah satu pencarian gagal) hanya disimpan satu menit. YouTube Music kadang tidak menjawab, dan hasilnya tanpa audio "- Topic".
+- UI panggung ada di `components/karaoke/`. Pengaturan: panel di samping lirik mulai 768 px, sheet di ponsel. Lapisan, ukuran teks, dan latar disimpan di `dugongin-karaoke-stage-v1`; geseran per video di `dugongin-karaoke-offsets-v1`.
+- Tinggi pemutar bawah diterbitkan sebagai `--dock-h`, tinggi header panggung sebagai `--stage-head-h`. Pakai itu, jangan angka tetap.
+
+| Bug | Perbaikan |
+| --- | --- |
+| Event pemutar YouTube mati setelah video pertama, jadi auto-fallback hanya sekali | Event tidak lagi terikat ke effect video pertama |
+| Ganti lagu sebelum pemutar siap melempar galat | Perintah ditahan sampai `onReady` |
+| Lirik lagu lama bisa muncul di lagu baru (tautan, contoh, tempel, riwayat) | `LatestRequest` di semua jalur |
+| Fallback mencari lagu Spotify sebelumnya, atau versi live dan cover dari daftar pencarian | Kandidat selalu milik lagu yang sedang di panggung |
+| Buffering dianggap jeda | Tetap dianggap main, jamnya ditahan |
+| Akun YouTube yang login mulai dari posisi tontonan terakhir | Pemutaran pertama selalu dari awal |
+| Ketuk baris di ponsel membuka editor kata, bukan pindah waktu | Kata hanya bisa diketuk di baris aktif |
+| Bahasa lagu sebelumnya terbawa ke lagu berikutnya | Kembali ke otomatis |
+| Arti dan plesetan lagu lama tampil sesaat di lagu baru | Dicocokkan dengan teks yang tampil |
+| "Latih kata ini" tidak membawa baris dan video | Dibawa |
+| Pencarian yang masih menunggu menarik pengguna keluar dari panggung | Dibatalkan saat panggung dibuka |
+| "Belum ada video" berkedip sebelum pencarian selesai; filter mencari dua kali | Diperbaiki |
+| Lirik hilang kalau cara baca gagal dimuat | Lirik asli tetap tampil |
+| Lagu Jepang mendapat lirik romaji, versi Inggris, atau subtitle terjemahan Mandarin ("Lemon", "Idol") | Aksara asli didahulukan; bahasa kartu (`lang`) atau bahasa yang didengar YouTube menentukan. Kalau hanya ada romaji, sumber berikutnya ditanya |
+| Tujuh kartu populer memakai MV berintro atau unggahan penggemar | Audio "- Topic" atau lyric video resmi |
+
+Tes: `tests/karaoke-engine.test.mjs` dan `tests/karaoke-stage.test.mjs`.
+
+Belum: Spotify Premium dan ponsel fisik belum diuji. Rilisan Korea yang sangat baru sering belum punya unggahan resmi, jadi yang terpilih unggahan lain dengan durasi sama.
+
 ## Verification Status
 - `npm run verify:all` (exit 0) mencakup keenam suite berikut:
   - `node scripts/verify-wave2.mjs`: exit 0 (`resolveEspeakVoice` aktif, `en-gb -> en-gb-x-rp` ret=0, `ipa_to_indo.onnx` `1.801.947` bytes).
