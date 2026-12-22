@@ -4,6 +4,7 @@ import { PRIMARY_BUTTON, SECONDARY_BUTTON, StatusScreen } from '@/components/Sta
 export default function NotFound() {
   return (
     <StatusScreen
+      mood="thinking"
       eyebrow="404"
       title="Halaman tidak ditemukan"
       description="Alamat yang kamu tuju tidak ada atau sudah dipindahkan. Yuk, lanjut nyanyi dari beranda."

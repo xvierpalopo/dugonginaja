@@ -57,3 +57,17 @@ test('no leftover promises: nothing says "coming soon"', () => {
     );
   assert.deepEqual(hits, []);
 });
+
+test('one name for the learning app: DugonginBahasa', () => {
+  const files = [
+    ...sourceFiles('apps/dugonginaja/src'),
+    ...sourceFiles('apps/english-app/src'),
+    ...sourceFiles('packages/mascot/src'),
+    'apps/english-app/public/manifest.json',
+    'apps/english-app/public/offline.html',
+  ];
+  // "short_name" stays short: phones cut home-screen labels at about 12 letters.
+  const old = /Dugongin Inggris|\bDugongin\b(?!")/;
+  assert.deepEqual(files.filter((file) => old.test(readSource(file))), []);
+  assert.equal(JSON.parse(readSource('apps/english-app/public/manifest.json')).name, 'DugonginBahasa');
+});

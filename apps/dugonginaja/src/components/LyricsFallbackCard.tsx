@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { FileText } from 'lucide-react';
+import { Mascot } from '@dugongin/mascot';
 import { tokensToReadingLine } from '@/lib/export/subtitles';
 import { useEngineEpoch } from '@/hooks/useEngineState';
 import { runPhoneticPipelineViaWorker } from '@/lib/phonetic-worker';
@@ -65,6 +66,7 @@ export function LyricsFallbackCard({
           : 'border-white/[0.08] bg-white/[0.04] text-[#F8FAFC]'
       }`}
     >
+      <Mascot character="dugong" state="retry" size={104} />
       <p className="font-display text-xl font-bold">{title || 'Lagu'}</p>
       {artist ? (
         <p className={`text-sm ${isLight ? 'text-[#071B2B]/65' : 'text-[#94A3B8]'}`}>{artist}</p>
@@ -84,7 +86,7 @@ export function LyricsFallbackCard({
       <button
         type="button"
         onClick={onPaste}
-        className={`ocean-pill-btn inline-flex h-9 cursor-pointer items-center gap-2 border px-4 text-xs font-semibold ${
+        className={`ocean-pill-btn inline-flex h-11 cursor-pointer items-center gap-2 border whitespace-nowrap px-4 text-xs font-semibold ${
           isLight
             ? 'border-[#0E6370]/30 bg-[#0E6370]/10 text-[#0E6370] hover:bg-[#0E6370]/20'
             : 'border-[#38BDF8]/30 bg-[#38BDF8]/10 text-[#38BDF8] hover:bg-[#38BDF8]/20'

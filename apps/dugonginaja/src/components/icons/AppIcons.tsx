@@ -1,6 +1,6 @@
 import type { ReactNode, SVGProps } from 'react';
 
-/** Flat, filled colour icons (24-unit grid), drawn in the same style as Dugongin Inggris. */
+/** Flat, filled colour icons (24-unit grid), drawn in the same style as DugonginBahasa. */
 type IconProps = Omit<SVGProps<SVGSVGElement>, 'children'>;
 
 function icon(name: string, art: ReactNode) {

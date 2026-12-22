@@ -1,5 +1,7 @@
 'use client';
 
+import { SingerLoadingScreen } from '@/components/SingerLoadingScreen';
+import { usePendingPath } from '@/hooks/usePendingPath';
 import { useCallback, useEffect, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { usePathname, useRouter } from 'next/navigation';
@@ -72,6 +74,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     clearHistory,
   } = usePreferences();
   const { text, setText } = useDocument();
+  const pendingPath = usePendingPath();
   const { followCurrentlyPlaying, restoreHistory, openStage, closeStage } = useKaraokePlayer();
 
   // Service worker (production only).
@@ -165,7 +168,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         {/* Offline notice + phonetic-engine download progress / recoverable error. Fixed, never grows the page. */}
         <StatusNotices engineEnabled={inWorkArea} />
 
-        {children}
+        <div className="relative flex flex-1 flex-col">
+          {children}
+          {pendingPath ? (
+            <div className="absolute inset-0 z-20 flex">
+              <SingerLoadingScreen />
+            </div>
+          ) : null}
+        </div>
 
         {showBottomDock ? (
           <GlobalBottomPlayer

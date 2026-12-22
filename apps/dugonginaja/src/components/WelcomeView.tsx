@@ -9,9 +9,11 @@ import {
   EASE_OUT,
   PRESS_SCALE,
 } from '@/lib/motion';
+import { announceNavigation } from '@/hooks/usePendingPath';
 import { MODE_PATHS } from '@/lib/routes';
 import type { AppMode } from '@/lib/types';
 import { SpotifyIcon } from './icons/SpotifyIcon';
+import { SingerLineup } from './SingerLineup';
 import { HomeRecommendations } from './HomeRecommendations';
 import { SpotifyCapabilityBadge } from './SpotifyCapabilityBadge';
 import { SpotifyConnectDialog } from './SpotifyConnectDialog';
@@ -20,12 +22,15 @@ import { useSpotify } from './providers/SpotifyProvider';
 export function WelcomeView() {
   const router = useRouter();
   const { profile: spotifyProfile, capability } = useSpotify();
-  const onEnterWorkspace = (targetMode: AppMode = 'karaoke') => router.push(MODE_PATHS[targetMode]);
+  const onEnterWorkspace = (targetMode: AppMode = 'karaoke') => {
+    announceNavigation(MODE_PATHS[targetMode]);
+    router.push(MODE_PATHS[targetMode]);
+  };
   const [connectOpen, setConnectOpen] = useState(false);
 
   return (
     <div className="relative z-10 flex min-h-dvh flex-col overflow-x-clip px-4 sm:px-6">
-      <div className="flex min-h-[78svh] flex-col items-center justify-center py-14 sm:py-16">
+      <div className="flex min-h-[78svh] flex-col items-center justify-center py-8 sm:py-12">
       <motion.div
         initial={{ opacity: 0, y: 12 }}
         animate={{
@@ -36,7 +41,7 @@ export function WelcomeView() {
         className="mx-auto flex w-full max-w-4xl flex-col items-center text-center"
       >
         {/* Emblem + Wordmark */}
-        <div className="mb-8 flex items-center gap-3.5">
+        <div className="mb-5 flex items-center gap-3.5">
           <img
             src="/logo.jpeg"
             alt="Logo DugonginAja"
@@ -51,6 +56,8 @@ export function WelcomeView() {
             </span>
           </div>
         </div>
+
+        <SingerLineup />
 
         {/* Full-Width Airy Editorial Headline */}
         <h1 className="font-display max-w-3xl text-4xl font-extrabold tracking-tight text-balance text-[var(--ink)] sm:text-6xl sm:leading-[1.08]">

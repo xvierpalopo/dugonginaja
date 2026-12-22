@@ -111,6 +111,10 @@ console.log(
 );
 
 if (fs.existsSync(englishAppDir)) {
+  // Mascot artwork lives in the learning app; DugonginAja serves a copy.
+  const mascotDir = path.join('mascot', 'svg');
+  syncFiles(path.join(englishPublicDir, mascotDir), path.join(appPublicDir, mascotDir), (name) => name.endsWith('.svg'));
+
   const enOrtCount = syncFiles(ortSrc, path.join(englishPublicDir, 'ort'), (name) =>
     ORT_RUNTIME_FILES.has(name)
   );
