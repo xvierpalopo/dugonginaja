@@ -447,8 +447,30 @@ const NOTE =
   '<path d="M356 92L388 84L388 96L362 102.5L362 132L356 132Z" fill="#F59E0B"/><path d="M382 90L388 88L388 124L382 124Z" fill="#F59E0B"/>' +
   '<ellipse cx="353" cy="132" rx="9" ry="7" fill="#F59E0B"/><ellipse cx="379" cy="124" rx="9" ry="7" fill="#F59E0B"/></g>';
 
-/** Hidden decorations that quirks switch on. Humanoid exports only (they carry Head_Group). */
+/** Open book seen from behind, held at the chest (v1.5 §2). */
+const BOOK =
+  '<g data-rig="Prop_Book" display="none">' +
+  '<path d="M256 250L204 237Q200 236 200 240L200 293Q200 296 204 297L256 309L308 297Q312 296 312 293L312 240Q312 236 308 237Z" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2"/>' +
+  '<path d="M256 257L207 245Q203 244 203 248L203 299Q203 302 207 303L253 314Q256 315 259 314L305 303Q309 302 309 299L309 248Q309 244 305 245Z" fill="#7C5CE0"/>' +
+  '<path d="M256 257L309 246L309 299Q309 302 305 303L259 314Q256 315 256 314Z" fill="#6D4BD1"/>' +
+  '<path d="M253 257L259 257L259 314L253 314Z" fill="#5B3CBB"/>' +
+  '<path d="M271 268L296 262.5L296 272L271 277.5Z" fill="#FDCB00"/></g>';
+
+/** Air bubbles beside the snout of the dugong. */
+const BUBBLES = [[418, 176, 9], [434, 190, 6], [410, 196, 5]]
+  .map(
+    ([x, y, r], i) =>
+      `<g data-rig="FX_Bubble_${i + 1}" display="none"><circle cx="${x}" cy="${y}" r="${r}" fill="#BAE6FD" fill-opacity="0.55" stroke="#38BDF8" stroke-width="2.5"/><circle cx="${x - r * 0.35}" cy="${y - r * 0.35}" r="${round(r * 0.24)}" fill="#FFFFFF"/></g>`
+  )
+  .join('');
+
+/** Hidden decorations that activities, quirks and taps switch on. */
 function injectFx(markup: string): string {
+  const swimmer = findGroup(markup, 'Body_Group');
+  if (swimmer) {
+    const at = swimmer.close + '</g>'.length;
+    return markup.slice(0, at) + BUBBLES + markup.slice(at);
+  }
   const head = findGroup(markup, 'Head_Group');
   const body = findGroup(markup, 'Body');
   if (!head || !body) return markup;
@@ -462,7 +484,7 @@ function injectFx(markup: string): string {
     glint = `<g data-rig="FX_Glint" data-pivot="${x} ${y}" display="none"><path d="${star}" fill="#FFFFFF"/></g>`;
   }
   const at = body.close + '</g>'.length;
-  return markup.slice(0, head.close) + glint + markup.slice(head.close, at) + NOTE + markup.slice(at);
+  return markup.slice(0, head.close) + glint + markup.slice(head.close, body.close) + BOOK + markup.slice(body.close, at) + NOTE + markup.slice(at);
 }
 
 function withHeadroom(viewBox: string): string {

@@ -49,6 +49,10 @@ export interface MascotProps {
   lookY?: number;
   /** Spontaneous idle quirks (default true). Turn off where the mascot must not distract. */
   quirks?: boolean;
+  /** While idle, show what this character likes to do: read, hum, swim, focus, chill. */
+  activity?: boolean;
+  /** Count of taps; every change plays the four-phase reaction. */
+  poke?: number;
   rigConfig?: Partial<MascotRigConfig>;
 }
 

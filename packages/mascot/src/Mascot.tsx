@@ -224,6 +224,8 @@ export function Mascot({
   lookX,
   lookY,
   quirks = true,
+  activity = false,
+  poke = 0,
   rigConfig,
 }: MascotProps) {
   const systemReduced = usePrefersReducedMotion();
@@ -326,6 +328,8 @@ export function Mascot({
             lookX={lookX}
             lookY={lookY}
             quirks={quirks}
+            activity={activity}
+            poke={poke}
           />
         ) : showSvgAsset ? (
           <img

@@ -56,6 +56,9 @@ export const CHANNELS = [
   // Effects: 0 = hidden, 0..1 = progress of one play
   'fx.note',
   'fx.glint',
+  'fx.bubble',
+  // Book held in both hands: 0 = put away, 1 = open
+  'prop',
 ] as const;
 export type Channel = (typeof CHANNELS)[number];
 
@@ -112,6 +115,13 @@ export interface Quirk extends Shot {
   /** ms before the same quirk may play again. */
   readonly cooldown: number;
 }
+/** Answer to a tap: wind-up, stretch, overshoot, settle, on top of whatever is playing (v1.5 §3). */
+export interface Poke extends Shot {
+  readonly mouth: MouthShape;
+  /** The mouth and the happy eyes show inside this window, in ms. */
+  readonly face: readonly [number, number];
+  readonly smileEyes?: boolean;
+}
 export interface BlinkConfig {
   readonly every: readonly [number, number];
   /** Chance of a double blink. */
@@ -128,6 +138,9 @@ export interface MotionProfile {
   /** Delay before reacting to a new state (applied by RigSvg, not by the driver). */
   readonly reactMs: number;
   readonly clips: Readonly<Record<MascotExpression, Clip>>;
+  /** What the character is busy with beside the path; replaces `idle` when `activity` is on. */
+  readonly activity: Clip;
+  readonly poke: Poke;
   readonly blink: BlinkConfig;
   /** Frequency factor of hair, wrist and tail springs. */
   readonly follow: number;
@@ -202,6 +215,8 @@ export interface DriverOptions {
   readonly clock?: () => number;
   /** false = never join the shared rAF scheduler (caller drives tick()). */
   readonly schedule?: boolean;
+  /** Idle shows the character's own activity instead of just standing there. */
+  readonly activity?: boolean;
   /** false = no spontaneous idle quirks. */
   readonly quirks?: boolean;
 }
@@ -215,6 +230,8 @@ export interface DriverStats {
 
 export interface RigDriver {
   setState(next: MascotExpression): void;
+  /** Reacts to a tap right away; the state stays as it is. Nothing happens with reduced motion. */
+  poke(): void;
   /** 0..100 like the Rive inputs; undefined = centre. */
   setLook(x?: number, y?: number): void;
   setReduced(reduced: boolean): void;

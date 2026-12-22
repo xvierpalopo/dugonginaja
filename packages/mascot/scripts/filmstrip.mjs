@@ -122,6 +122,14 @@ function rows(id) {
       label: Math.round(f * quirk.duration) + 'ms', opts: { quirk }, run(d, c) { steps(d, c, 20 + f * quirk.duration); },
     }))]);
   }
+  const activity = RIG_PROFILES[id].motion.activity.duration;
+  const phase = RIG_PROFILES[id].motion.phase;
+  out.push(['activity', [0, 0.1, 0.2, 0.3, 0.42, 0.5, 0.56, 0.7, 0.84, 0.95].map((f) => ({
+    label: Math.round(f * 100) + '%', opts: { activity: true, quirks: false }, run(d, c) { steps(d, c, (((f - phase) % 1) + 1) % 1 * activity); },
+  }))]);
+  out.push(['tap', [60, 90, 170, 250, 350, 450, 680, 920, 1100].map((t) => ({
+    label: '+' + t + 'ms', opts: { activity: true, quirks: false }, run(d, c) { steps(d, c, 600); d.poke(); steps(d, c, t); },
+  }))]);
   const looks = [[0, 50], [100, 50], [50, 0], [50, 100], [0, 0], [100, 100]];
   out.push(['look extremes', looks.map(([x, y]) => ({ label: 'look ' + x + ',' + y, opts: { lookX: x, lookY: y }, run(d, c) { steps(d, c, 900); } }))]);
   out.push(['visemes', ['A', 'E', 'O', 'MBP', 'FV', 'rest'].map((v) => ({ label: 'viseme ' + v, run(d, c) { d.setState('speaking'); steps(d, c, 200); d.speak([{ t: 0, v }]); steps(d, c, 50); } }))]);

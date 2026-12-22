@@ -6,7 +6,7 @@
  */
 import type { MascotExpression, MascotId } from '../../types';
 import { CLIPS, ENTER_LEAN, ENTER_RAISE } from './clips';
-import type { Channel, Clip, Key, MotionProfile, Quirk, Track } from './types';
+import type { Channel, Clip, Key, MotionProfile, Poke, Quirk, Track } from './types';
 
 const INV_PHI = (Math.sqrt(5) - 1) / 2;
 const phaseOf = (n: number) => (n * INV_PHI) % 1;
@@ -616,41 +616,277 @@ const DUGONG_QUIRKS: readonly Quirk[] = [
   },
 ];
 
+// ---------- activities beside the learning path (v1.5 §2) ----------
+
+/** Plays `count` times inside the loop, `at` as fractions; the track rests at `rest` in between. */
+const beats = (d: number, rest: number, peak: number, at: readonly number[], len: number): Track => {
+  const keys: Key[] = [[0, rest]];
+  for (const f of at) keys.push([f * d, rest, 1], [f * d + len * 0.4, peak, 1], [f * d + len, rest]);
+  return [...keys, [d, rest]];
+};
+const later = (track: Track, ms: number, d: number): Track => track.map(([t, v, e]) => [t === 0 || t === d ? t : Math.min(d - 1, t + ms), v, e] as Key);
+
+const D_HUM = D_NATH * 2;
+/** Hums and keeps time: hips left and right, a snap of the fingers on the beat, two notes per loop. */
+const nathActivity: Clip = {
+  ...nathIdle,
+  duration: D_HUM,
+  lag: { 'hairBack.rot': 60, 'hairBack.ty': 60 },
+  tracks: {
+    'upper.rot': loop(D_HUM, [[0, -2.2, 1], [0.125, 2.2, 1], [0.25, -2.2, 1], [0.375, 2.2, 1], [0.5, -2.2, 1], [0.625, 2.2, 1], [0.75, -2.2, 1], [0.875, 2.2, 1], [1, -2.2]]),
+    'upper.ty': loop(D_HUM, Array.from({ length: 17 }, (_, i) => [i / 16, i % 2 ? -2.2 : 0.8, 1] as Key)),
+    'torso.sy': sway(D_HUM, 1, 1.014),
+    'head.rot': loop(D_HUM, [[0, 5, 1], [0.125, -3, 1], [0.25, 5, 1], [0.375, -3, 1], [0.5, 6, 1], [0.625, -2, 1], [0.75, 6, 1], [0.875, -3, 1], [1, 5]]),
+    'hairBack.rot': loop(D_HUM, [[0, 5, 1], [0.125, -3, 1], [0.25, 5, 1], [0.375, -3, 1], [0.5, 6, 1], [0.625, -2, 1], [0.75, 6, 1], [0.875, -3, 1], [1, 5]]),
+    'head.ty': loop(D_HUM, Array.from({ length: 17 }, (_, i) => [i / 16, i % 2 ? 1.6 : -0.4, 1] as Key)),
+    'armR.rot': loop(D_HUM, [[0, -16, 1], [0.5, -20, 1], [1, -16]]),
+    'elbowR.rot': loop(D_HUM, [[0, -92, 1], [0.125, -112, 1], [0.25, -92, 1], [0.375, -112, 1], [0.5, -92, 1], [0.625, -112, 1], [0.75, -92, 1], [0.875, -112, 1], [1, -92]]),
+    'wristR.rot': loop(D_HUM, [[0, 8, 1], [0.14, -14, 1], [0.27, 8, 1], [0.39, -14, 1], [0.52, 8, 1], [0.64, -14, 1], [0.77, 8, 1], [0.89, -14, 1], [1, 8]]),
+    'armL.rot': loop(D_HUM, [[0, 5, 1], [0.25, 10, 1], [0.5, 5, 1], [0.75, 10, 1], [1, 5]]),
+    'elbowL.rot': loop(D_HUM, [[0, 6, 1], [0.27, 16, 1], [0.52, 6, 1], [0.77, 16, 1], [1, 6]]),
+    'browL.ty': [[0, -1.4]],
+    'browR.ty': [[0, -1.4]],
+    'shoeR.rot': loop(D_HUM, Array.from({ length: 9 }, (_, i) => [i / 8, i % 2 ? -7 : 0, 1] as Key)),
+    'fx.note': loop(D_HUM, [[0, 0], [0.06, 0], [0.061, 0.01, 4], [0.42, 1], [0.421, 0], [0.55, 0], [0.551, 0.01, 4], [0.93, 1], [0.931, 0], [1, 0]]),
+  },
+};
+
+const D_FOCUS = D_JEJES * 1.7;
+const NOD = [0.24, 0.29, 0.78] as const;
+/** Hands on hips, eyes narrow, then a firm nod: once as a pair, once alone. */
+const jejesActivity: Clip = {
+  ...jejesIdle,
+  duration: D_FOCUS,
+  saccade: { rx: 2.4, ry: 0.4, every: [1200, 2600] },
+  lag: {},
+  tracks: {
+    'upper.ty': sway(D_FOCUS, 0, -1),
+    'upper.rot': loop(D_FOCUS, [[0, 1, 1], [0.45, 1], [0.55, -1.2, 1], [0.92, -1.2, 1], [1, 1]]),
+    'torso.sy': loop(D_FOCUS, [[0, 1, 1], [0.25, 1.014, 1], [0.5, 1, 1], [0.75, 1.014, 1], [1, 1]]),
+    'head.rot': loop(D_FOCUS, [[0, 1.4], [0.45, 1.4, 1], [0.55, -2.4], [0.92, -2.4, 1], [1, 1.4]]),
+    'hairBack.rot': loop(D_FOCUS, [[0, 1.4], [0.46, 1.4, 1], [0.56, -2.4], [0.93, -2.4, 1], [1, 1.4]]),
+    'head.ty': beats(D_FOCUS, 0.6, 4.6, NOD, 330),
+    'hairBack.ty': later(beats(D_FOCUS, 0.6, 4.4, NOD, 330), 60, D_FOCUS),
+    'armL.rot': sway(D_FOCUS, 31, 29),
+    'elbowL.rot': sway(D_FOCUS, -72, -70),
+    'wristL.rot': [[0, 18]],
+    'armR.rot': sway(D_FOCUS, -31, -29),
+    'elbowR.rot': sway(D_FOCUS, 72, 70),
+    'wristR.rot': [[0, -18]],
+    lid: loop(D_FOCUS, [[0, 0.1], [0.12, 0.1, 1], [0.18, 0.3], [0.4, 0.3, 1], [0.46, 0.1], [0.68, 0.1, 1], [0.73, 0.32], [0.92, 0.32, 1], [1, 0.1]]),
+    'browL.ty': loop(D_FOCUS, [[0, 0], [0.12, 0, 1], [0.18, 1.6], [0.4, 1.6, 1], [0.46, 0], [0.68, 0, 1], [0.73, 1.6], [0.92, 1.6, 1], [1, 0]]),
+    'browR.ty': loop(D_FOCUS, [[0, 0], [0.12, 0, 1], [0.18, 1.6], [0.4, 1.6, 1], [0.46, -1.6], [0.68, -1.6, 1], [0.73, 1.6], [0.92, 1.6, 1], [1, 0]]),
+    'browL.rot': [[0, 4]],
+    'browR.rot': [[0, -4]],
+    'shoeL.rot': beats(D_FOCUS, 0, 6, [0.5, 0.54, 0.58], 240),
+  },
+};
+
+const D_CHILL = D_VANVAN * 1.75;
+/** Leans on one leg, a hand on the hip, nods at someone he knows; the glasses catch the light. */
+const vanvanActivity: Clip = {
+  ...vanvanIdle,
+  duration: D_CHILL,
+  lag: { 'hairBack.rot': 60, 'hairBack.ty': 60 },
+  tracks: {
+    'upper.tx': loop(D_CHILL, [[0, -3.4, 1], [0.5, -2.2, 1], [1, -3.4]]),
+    'upper.rot': loop(D_CHILL, [[0, -3.6, 1], [0.5, -2.6, 1], [1, -3.6]]),
+    'upper.ty': sway(D_CHILL, 0, -1.2),
+    'torso.sy': loop(D_CHILL, [[0, 1, 1], [0.25, 1.013, 1], [0.5, 1, 1], [0.75, 1.013, 1], [1, 1]]),
+    'head.rot': loop(D_CHILL, [[0, 5, 1], [0.3, 6, 1], [0.38, -1, 1], [0.62, -1, 1], [0.72, 5, 1], [1, 5]]),
+    'hairBack.rot': loop(D_CHILL, [[0, 5, 1], [0.3, 6, 1], [0.38, -1, 1], [0.62, -1, 1], [0.72, 5, 1], [1, 5]]),
+    'head.ty': beats(D_CHILL, 0, -3.4, [0.42, 0.88], 420),
+    'hairBack.ty': beats(D_CHILL, 0, -3.2, [0.42, 0.88], 420),
+    'gaze.x': loop(D_CHILL, [[0, 0], [0.36, 0, 5], [0.375, -3], [0.64, -3, 5], [0.655, 0], [1, 0]]),
+    'browR.ty': beats(D_CHILL, 0, -3, [0.41, 0.8], 560),
+    'browL.ty': beats(D_CHILL, 0, -1.6, [0.42], 520),
+    'armL.rot': sway(D_CHILL, 34, 32),
+    'elbowL.rot': sway(D_CHILL, -76, -73),
+    'wristL.rot': [[0, 18]],
+    'armR.rot': sway(D_CHILL, -5, -2),
+    'elbowR.rot': loop(D_CHILL, [[0, -8, 1], [0.4, -8, 1], [0.48, -26, 1], [0.6, -10, 1], [1, -8]]),
+    'wristR.rot': loop(D_CHILL, [[0, -4, 1], [0.42, -4, 1], [0.5, -16, 1], [0.62, -4, 1], [1, -4]]),
+    'shoeR.rot': beats(D_CHILL, 0, -8, [0.08, 0.14, 0.2], 300),
+    'fx.glint': loop(D_CHILL, [[0, 0], [0.8, 0], [0.801, 0.01, 4], [0.95, 1], [0.951, 0], [1, 0]]),
+  },
+};
+
+const D_READ = D_ZAZAM * 1.5;
+/** Reads: eyes run along two lines, a slow nod, a page turn, then a long breath. */
+const zazamActivity: Clip = {
+  ...zazamIdle,
+  duration: D_READ,
+  saccade: null,
+  lag: { 'hairBack.rot': 70, 'hairBack.ty': 70 },
+  tracks: {
+    prop: [[0, 1]],
+    'upper.ty': loop(D_READ, [[0, 0, 1], [0.2, -0.8, 1], [0.4, 0, 1], [0.68, 0, 1], [0.8, -2.6, 1], [0.92, 0.8, 1], [1, 0]]),
+    'upper.rot': sway(D_READ, 0.6, -0.6),
+    'torso.sy': loop(D_READ, [[0, 1, 1], [0.2, 1.012, 1], [0.4, 1, 1], [0.68, 1, 1], [0.8, 1.028, 1], [0.94, 0.996, 1], [1, 1]]),
+    'head.rot': loop(D_READ, [[0, 3, 1], [0.28, 5.4, 1], [0.56, 2.6, 1], [0.8, 5, 1], [1, 3]]),
+    'hairBack.rot': loop(D_READ, [[0, 3, 1], [0.28, 5.4, 1], [0.56, 2.6, 1], [0.8, 5, 1], [1, 3]]),
+    'head.ty': beats(D_READ, 2.4, 5.2, [0.3, 0.38, 0.9], 620),
+    'hairBack.ty': beats(D_READ, 2.4, 5, [0.3, 0.38, 0.9], 620),
+    pitch: [[0, 0.3]],
+    'gaze.x': loop(D_READ, [[0, -2.6, 1], [0.22, 2.6, 5], [0.235, -2.6, 1], [0.46, 2.6, 5], [0.475, -1], [0.62, -1, 5], [0.635, -2.6, 1], [0.86, 2.4, 5], [0.875, -2.6], [1, -2.6]]),
+    'gaze.y': [[0, 3.2]],
+    lid: loop(D_READ, [[0, 0.24], [0.72, 0.24, 1], [0.86, 0.4, 1], [0.96, 0.24], [1, 0.24]]),
+    'browL.ty': beats(D_READ, -0.6, -3, [0.29, 0.5], 900),
+    'browR.ty': beats(D_READ, -0.4, -2, [0.3], 900),
+    'armL.rot': sway(D_READ, 9, 7.5),
+    'elbowL.rot': sway(D_READ, -50, -47),
+    'wristL.rot': [[0, -8]],
+    'armR.rot': loop(D_READ, [[0, -9, 1], [0.5, -8, 1], [0.545, -15, 1], [0.59, -9, 1], [1, -9]]),
+    'elbowR.rot': loop(D_READ, [[0, 50, 1], [0.5, 48, 1], [0.54, 92, 1], [0.585, 74, 1], [0.63, 50, 1], [1, 50]]),
+    'wristR.rot': loop(D_READ, [[0, 8, 1], [0.505, 8, 1], [0.55, 26, 1], [0.64, 8, 1], [1, 8]]),
+  },
+};
+
+const D_SWIM = D_DUGONG;
+/** Swims on the spot: wide tail strokes, one soft clap of the flippers, bubbles from the snout. */
+const dugongActivity: Clip = {
+  ...dugong.idle,
+  duration: D_SWIM,
+  lag: { 'head.rot': 300, 'shadow.sx': 0 },
+  tracks: {
+    ...swim(D_SWIM, { bob: 15, roll: 3, tail: 8, paddle: 9 }),
+    'tail.rot': loop(D_SWIM, [[0, -14, 1], [0.125, 14, 1], [0.25, -14, 1], [0.375, 14, 1], [0.5, -14, 1], [0.625, 14, 1], [0.75, -14, 1], [0.875, 14, 1], [1, -14]]),
+    'armL.rot': loop(D_SWIM, [[0, -4, 1], [0.16, 12, 1], [0.32, -4, 1], [0.42, 34, 1], [0.49, -84, 2], [0.53, -56, 3], [0.57, -84, 1], [0.68, 6, 1], [0.84, 14, 1], [1, -4]]),
+    'armR.rot': loop(D_SWIM, [[0, 4, 1], [0.17, -14, 1], [0.32, 4, 1], [0.425, -40, 1], [0.493, 76, 2], [0.533, 50, 3], [0.573, 76, 1], [0.69, -6, 1], [0.85, -16, 1], [1, 4]]),
+    'fx.bubble': loop(D_SWIM, [[0, 0], [0.08, 0], [0.081, 0.01, 1], [0.38, 1], [0.381, 0], [0.62, 0], [0.621, 0.01, 1], [0.95, 1], [0.951, 0], [1, 0]]),
+    'snout.ty': beats(D_SWIM, 0, -1.8, [0.06, 0.6], 420),
+    lidLow: loop(D_SWIM, [[0, 0.25, 1], [0.44, 0.25, 1], [0.5, 0.8], [0.6, 0.8, 1], [0.68, 0.25], [1, 0.25]]),
+  },
+};
+
+// ---------- taps (v1.5 §3) ----------
+
+const POKE_MS = 1100;
+/** Wind-up at 90 ms, stretch at 250, overshoot at 450, a small echo at 680, still at 920. */
+const spring = (dip: number, peak: number, over: number, lag = 0): Track => [
+  [0, 0], [lag, 0, 1], [90 + lag, dip, 2], [250 + lag, peak, 1], [450 + lag, over, 1], [680 + lag, -over * 0.4, 1], [920 + lag, 0],
+];
+interface PokeSpec {
+  /** Hop in units and squash-and-stretch strength. */
+  hop: number;
+  squash: number;
+  /** Head turn in degrees. */
+  turn: number;
+  mouth: Poke['mouth'];
+  smileEyes?: boolean;
+  add?: Tracks;
+}
+function pokeOf({ hop, squash, turn, mouth, smileEyes, add }: PokeSpec): Poke {
+  return {
+    duration: POKE_MS,
+    mouth,
+    smileEyes,
+    face: [110, 760],
+    tracks: {
+      'body.sy': spring(-0.06 * squash, 0.065 * squash, -0.03 * squash),
+      'body.sx': spring(0.05 * squash, -0.045 * squash, 0.025 * squash),
+      'body.ty': [[0, 0], [90, 0, 4], [250, -hop, 3], [450, 0], [POKE_MS, 0]],
+      'upper.ty': spring(4 * squash, -2, 2.4),
+      'head.rot': spring(-turn * 0.4, turn, -turn * 0.35, 35),
+      'head.ty': spring(2.4, -2.4, 1.6, 35),
+      'hairBack.rot': spring(-turn * 0.45, turn * 1.15, -turn * 0.5, 90),
+      'hairBack.ty': spring(2.8, -3, 2, 90),
+      'browL.ty': spring(0.8, -4.4, -0.8, 10),
+      'browR.ty': spring(0.8, -4.4, -0.8, 25),
+      'shadow.sx': [[0, 0, 1], [90, 0.04, 4], [250, -0.014 * hop, 3], [450, 0.03, 1], [680, 0]],
+      ...add,
+    },
+  };
+}
+const POKES: Readonly<Record<MascotId, Poke>> = {
+  // Both arms up and a note.
+  nath: pokeOf({
+    hop: 8, squash: 0.75, turn: 8, mouth: 'Happy_Open', smileEyes: true,
+    add: {
+      'armL.rot': spring(-8, 62, 20, 20), 'elbowL.rot': spring(6, 34, 10, 60), 'wristL.rot': spring(6, 18, -8, 90),
+      'armR.rot': spring(8, -40, -12, 30), 'elbowR.rot': spring(-6, -22, -6, 70), 'wristR.rot': spring(-6, -16, 8, 100),
+      'fx.note': [[0, 0], [200, 0, 4], [1040, 1], [1041, 0]],
+    },
+  }),
+  // Short and firm: one nod with a raised brow.
+  jejes: pokeOf({
+    hop: 6, squash: 0.6, turn: -4, mouth: 'Encourage_Warm',
+    add: {
+      'head.ty': spring(-2.2, 5.4, -1.2, 35), 'hairBack.ty': spring(-2.4, 5.6, -1.6, 90),
+      'armL.rot': spring(-3, 8, -2, 20), 'elbowL.rot': spring(3, -10, 3, 60),
+      'armR.rot': spring(3, -8, 2, 25), 'elbowR.rot': spring(-3, 10, -3, 65),
+    },
+  }),
+  // Points with the free hand while the glasses flash.
+  vanvan: pokeOf({
+    hop: 6, squash: 0.75, turn: -7, mouth: 'Happy_Open',
+    add: {
+      'armR.rot': spring(10, -58, -14, 20), 'elbowR.rot': spring(8, -48, -10, 60), 'wristR.rot': spring(6, -18, 8, 90),
+      'fx.glint': [[0, 0], [260, 0, 4], [860, 1], [861, 0]],
+    },
+  }),
+  // Looks up from the book, a little startled, then smiles.
+  zazam: pokeOf({
+    hop: 5, squash: 0.7, turn: -5, mouth: 'Encourage_Warm',
+    add: {
+      'head.ty': spring(1.6, -6, -1, 35), 'hairBack.ty': spring(1.8, -6.4, -1.4, 95),
+      'gaze.y': [[0, 0, 5], [90, -3.4], [760, -3.4, 5], [860, 0]], 'gaze.x': [[0, 0], [840, 0]],
+      lid: [[0, 0, 2], [110, -0.3], [760, -0.3, 1], [900, 0]],
+      'armL.rot': spring(-2, 5, -1.5, 20), 'elbowL.rot': spring(2, -7, 2, 60),
+      'armR.rot': spring(2, -5, 1.5, 20), 'elbowR.rot': spring(-2, 7, -2, 60),
+    },
+  }),
+  // A roll in the water: flippers out, tail rings after the body, bubbles.
+  dugong: pokeOf({
+    hop: 17, squash: 1, turn: 6, mouth: 'Happy_Open', smileEyes: true,
+    add: {
+      'upper.rot': spring(2.5, -7, 2.4),
+      'armL.rot': spring(-14, 46, -12, 35), 'armR.rot': spring(14, -50, 12, 50),
+      'tail.rot': spring(-9, 18, -10, 70), 'snout.ty': spring(1.2, -3, 1, 40),
+      'fx.bubble': [[0, 0], [180, 0, 1], [1080, 1], [1081, 0]],
+    },
+  }),
+};
+
 // ---------- registry ----------
 
+const ACTIVITIES: Readonly<Record<MascotId, Clip>> = {
+  nath: nathActivity, jejes: jejesActivity, vanvan: vanvanActivity, zazam: zazamActivity, dugong: dugongActivity,
+};
 const profile = (
+  id: MascotId,
   n: number,
   period: number,
   clips: Partial<Record<MascotExpression, Clip>>,
   rest: Pick<MotionProfile, 'reactMs' | 'blink' | 'follow' | 'quirks'>
-): MotionProfile => ({ tempo: BASE_IDLE_MS / period, phase: phaseOf(n), clips: { ...CLIPS, ...clips }, ...rest });
+): MotionProfile => ({ tempo: BASE_IDLE_MS / period, phase: phaseOf(n), clips: { ...CLIPS, ...clips }, activity: ACTIVITIES[id], poke: POKES[id], ...rest });
 
 export const MOTION_PROFILES: Readonly<Record<MascotId, MotionProfile>> = {
-  nath: profile(1, D_NATH, nath, {
+  nath: profile('nath', 1, D_NATH, nath, {
     reactMs: 0,
     blink: { every: [2000, 4200], double: 0.22, stretch: 1 },
     follow: 1.15,
     quirks: { every: [2800, 5600], pool: NATH_QUIRKS },
   }),
-  jejes: profile(2, D_JEJES, jejes, {
+  jejes: profile('jejes', 2, D_JEJES, jejes, {
     reactMs: 110,
     blink: { every: [4200, 5600], double: 0.04, stretch: 1 },
     follow: 0.9,
     quirks: { every: [6500, 11000], pool: JEJES_QUIRKS },
   }),
-  vanvan: profile(3, D_VANVAN, vanvan, {
+  vanvan: profile('vanvan', 3, D_VANVAN, vanvan, {
     reactMs: 50,
     blink: { every: [2600, 4800], double: 0.12, stretch: 1 },
     follow: 1.25,
     quirks: { every: [3800, 7200], pool: VANVAN_QUIRKS },
   }),
-  zazam: profile(4, D_ZAZAM, zazam, {
+  zazam: profile('zazam', 4, D_ZAZAM, zazam, {
     reactMs: 240,
     blink: { every: [3600, 7600], double: 0.08, stretch: 1.5 },
     follow: 0.8,
     quirks: { every: [7000, 12000], pool: ZAZAM_QUIRKS },
   }),
-  dugong: profile(5, D_DUGONG, dugong, {
+  dugong: profile('dugong', 5, D_DUGONG, dugong, {
     reactMs: 80,
     blink: { every: [3000, 6500], double: 0.12, stretch: 1.35 },
     follow: 0.7,

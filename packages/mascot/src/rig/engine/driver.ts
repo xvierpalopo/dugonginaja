@@ -27,6 +27,7 @@ import {
   type Mat,
   type SpringState,
 } from './math';
+import type { Track } from './types';
 import {
   ACCENT,
   Blinker,
@@ -52,6 +53,7 @@ import {
   type Lod,
   type MouthShape,
   type Point,
+  type Poke,
   type RigDriver,
   type RigElement,
   type RigRoot,
@@ -86,6 +88,8 @@ const AIRBORNE: readonly Channel[] = [
   'shadow.opacity',
 ];
 const AIR_COMPRESS_MS = 180;
+/** A second tap restarts the reaction only after this long, so drumming on the mascot never jams it. */
+const POKE_GAP_MS = 320;
 
 /** Sub-layer parallax ratios relative to Head_Group, × p (x) and × q (y) (spec §5). */
 const PARALLAX = {
@@ -182,6 +186,8 @@ class Driver implements RigDriver {
   private readonly fidgets: Fidgets | QuirkScheduler | null;
   private readonly shots = new Shots();
   private added: Partial<Record<Channel, number>> = {};
+  private readonly pokeMotion: Poke | null;
+  private poking: { start: number } | null = null;
   private readonly visemes: VisemeGenerator;
   private speech: { track: readonly VisemeKey[]; start: number } | null = null;
 
@@ -205,7 +211,9 @@ class Driver implements RigDriver {
     this.schedule = opts.schedule !== false;
     this.state = opts.state ?? 'idle';
     const motion = rig.motion;
-    this.clips = motion?.clips ?? CLIPS;
+    const clips = motion?.clips ?? CLIPS;
+    this.clips = opts.activity && motion ? { ...clips, idle: motion.activity } : clips;
+    this.pokeMotion = motion?.poke ?? null;
     this.clip = this.clips[this.state];
     this.aquatic = rig.kind === 'aquatic';
     this.follow = motion?.follow ?? 1;
@@ -305,6 +313,22 @@ class Driver implements RigDriver {
     this.clip = nextClip;
     this.stateStart = now;
     if (this.reduced) this.renderStatic();
+  }
+
+  poke(): void {
+    const motion = this.pokeMotion;
+    if (this.disposed || this.reduced || !motion) return;
+    const now = this.clock();
+    if (this.poking) {
+      const t = now - this.poking.start;
+      if (t < POKE_GAP_MS) return;
+      // The new reaction starts from where the old one is.
+      for (const [ch, track] of Object.entries(motion.tracks) as [Channel, Track][]) {
+        if (!isFx(ch) && t < motion.duration) this.off[ch].x += sampleTrack(track, t);
+      }
+    }
+    this.poking = { start: now };
+    this.blinker.twice(now + motion.face[1] + 40);
   }
 
   setLook(x?: number, y?: number): void {
@@ -498,8 +522,22 @@ class Driver implements RigDriver {
       this.shots.addInto(add, now);
     } else {
       this.shots.clear();
+      this.poking = null;
     }
-    this.added = add;
+    this.added = { ...add };
+    let eyes: EyeShape = clip.eyes;
+    if (this.poking && this.pokeMotion) {
+      const { tracks, duration, face, mouth: shape, smileEyes } = this.pokeMotion;
+      const t = now - this.poking.start;
+      if (t >= duration) this.poking = null;
+      else {
+        for (const [ch, track] of Object.entries(tracks) as [Channel, Track][]) add[ch] = (add[ch] ?? 0) + sampleTrack(track, t);
+        if (t >= face[0] && t < face[1]) {
+          mouth = shape;
+          if (smileEyes) eyes = 'Happy_Arc';
+        }
+      }
+    }
     const c = (ch: Channel) => this.pose[ch] + (add[ch] ?? 0);
 
     // Look: pupils lead (35 ms), head and parallax follow 60 ms later (140 ms).
@@ -704,8 +742,20 @@ class Driver implements RigDriver {
       return chain(translate(sx, sy), rotateAt(70 * p, gx0, gy0), scaleAt(k, k, gx0, gy0));
     });
 
+    // Three bubbles share one play: each starts a little later and drifts its own way.
+    for (const [i, drift] of [6, -9, 4].entries()) {
+      this.writeFx(`FX_Bubble_${i + 1}`, still ? 0 : (c('fx.bubble') - i * 0.17) / 0.66, (p) => translate(drift * Math.sin(p * Math.PI * 2), -74 * p));
+    }
+    const prop = clamp(c('prop'), 0, 1);
+    if (this.node('Prop_Book')) {
+      this.setAttr('Prop_Book', 'display', prop > 0.03 ? null : 'none');
+      if (prop > 0.03) {
+        this.write('Prop_Book', chain(Uup, translate(0, 14 * (1 - prop)), rotateAt(0.6 * c('upper.rot') + 0.35 * c('head.rot'), 256, 300), scaleAt(prop, prop, 256, 300)));
+        this.setAttr('Prop_Book', 'opacity', prop >= 0.98 ? null : String(Math.round(prop * 100) / 100));
+      }
+    }
+
     // Eyes: Solo swap, pupils, lids.
-    const eyes: EyeShape = clip.eyes;
     if (eyes !== this.eyes) {
       const happyOk = Boolean(this.node('Eye_L_Happy') && this.node('Eye_R_Happy'));
       const showHappy = eyes === 'Happy_Arc' && happyOk;

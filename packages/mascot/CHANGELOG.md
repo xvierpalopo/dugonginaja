@@ -2,6 +2,15 @@
 
 Versi di sini adalah tahap maskot, bukan versi npm paket.
 
+## v1.5 (2026-12-22) Kegiatan di jalur belajar dan reaksi ketuk
+
+Spec: `docs/MOTION_SPEC_V1_5.md`.
+
+- Prop `activity`: `nath` bersenandung, `jejes` fokus, `vanvan` santai, `zazam` membaca, `dugong` berenang.
+- Prop `poke`: reaksi empat fase 1,1 detik yang menumpang di atas state apa pun, ditutup kedip ganda.
+- Layer baru yang disisipkan saat rig dimuat: `Prop_Book` dan `FX_Bubble_1..3`. File SVG tidak berubah.
+- QA: 171 unit test (133 lama, 38 baru). `rivAvailable` tetap `false`.
+
 ## v1.4 (2026-12-22) Empat fase, `streak`, dan lirikan yang mengikuti tombol
 
 Spec: `docs/MOTION_SPEC_V1_4.md`.

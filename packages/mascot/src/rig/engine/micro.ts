@@ -37,6 +37,11 @@ export class Blinker {
     if (this.rand() < 0.4) this.starts.push(now + 60);
   }
 
+  /** Two blinks in a row, starting at `at`. */
+  twice(at: number): void {
+    this.starts.push(at, at + 270 * this.cfg.stretch);
+  }
+
   value(now: number): number {
     if (now >= this.next) {
       this.starts.push(now);
