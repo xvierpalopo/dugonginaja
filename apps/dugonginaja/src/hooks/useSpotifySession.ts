@@ -8,7 +8,9 @@ import {
   getStoredSpotifyProfile,
   getStoredSpotifyTokenExpiry,
   getValidSpotifyToken,
+  hasStoredSpotifySession,
   isSpotifyConfigured,
+  resumeSpotifyLoginAfterHop,
   SPOTIFY_AUTH_EVENT,
   startSpotifyLogin,
 } from '@/lib/spotify-auth';
@@ -56,14 +58,15 @@ export function useSpotifySession(): SpotifySessionState {
 
   const syncFromStorage = useCallback(async () => {
     const token = await getValidSpotifyToken();
+    const cached = getStoredSpotifyProfile();
     if (!token) {
-      setProfile(null);
+      // Offline or Spotify is down: stay logged in and retry later.
+      setProfile(hasStoredSpotifySession() ? cached : null);
       setCurrentlyPlaying(null);
       setSdkFailed(false);
       return;
     }
 
-    const cached = getStoredSpotifyProfile();
     if (cached) {
       setProfile(cached);
       setDevModeBlocked(false);
@@ -88,6 +91,7 @@ export function useSpotifySession(): SpotifySessionState {
   }, []);
 
   useEffect(() => {
+    if (resumeSpotifyLoginAfterHop()) return;
     syncFromStorage();
 
     const onAuthChange = () => {
@@ -95,9 +99,11 @@ export function useSpotifySession(): SpotifySessionState {
     };
     window.addEventListener(SPOTIFY_AUTH_EVENT, onAuthChange);
     window.addEventListener('storage', onAuthChange);
+    window.addEventListener('online', onAuthChange);
     return () => {
       window.removeEventListener(SPOTIFY_AUTH_EVENT, onAuthChange);
       window.removeEventListener('storage', onAuthChange);
+      window.removeEventListener('online', onAuthChange);
     };
   }, [syncFromStorage]);
 
@@ -114,12 +120,12 @@ export function useSpotifySession(): SpotifySessionState {
       if (timerId) clearTimeout(timerId);
       const expiresAt = getStoredSpotifyTokenExpiry();
       if (!expiresAt) return;
-      const delayMs = Math.max(5_000, expiresAt - Date.now() - 120_000);
+      const delayMs = Math.max(30_000, expiresAt - Date.now() - 120_000);
       timerId = setTimeout(async () => {
         if (!active) return;
         const token = await getValidSpotifyToken();
         if (!active) return;
-        if (!token) {
+        if (!token && !hasStoredSpotifySession()) {
           setProfile(null);
           setCurrentlyPlaying(null);
           return;
@@ -131,7 +137,7 @@ export function useSpotifySession(): SpotifySessionState {
     const onVisible = () => {
       if (!document.hidden && active) {
         void getValidSpotifyToken().then((token) => {
-          if (active && !token) {
+          if (active && !token && !hasStoredSpotifySession()) {
             setProfile(null);
             setCurrentlyPlaying(null);
           } else {

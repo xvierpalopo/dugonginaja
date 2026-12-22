@@ -49,9 +49,9 @@ export interface ClassifiedSpotifyAuthError {
 
 /** Shared pre-login transparency notes rendered across Welcome, TopBar, and Spotify panels. */
 export const SPOTIFY_PRE_LOGIN_NOTES: readonly string[] = [
-  'Tanpa login pun semua fitur karaoke, lirik, dan cara baca tetap jalan penuh lewat YouTube.',
-  'Login Spotify menyinkronkan playlist, lagu favorit, dan rekomendasi personal di semua perangkat.',
-  'Audio Spotify langsung aktif khusus akun Premium di browser desktop. Untuk akun Free atau saat buka di HP, audio otomatis diputar lewat YouTube.',
+  'Karaoke, lirik, dan cara baca tetap jalan tanpa akun.',
+  'Dengan Spotify, playlist dan lagu favoritmu muncul di sini.',
+  'Suara dari Spotify butuh Premium di komputer. Selain itu, lagu diputar lewat YouTube.',
 ];
 
 const MOBILE_UA_RE =
@@ -193,9 +193,9 @@ export function classifySpotifyAuthError(err: unknown): ClassifiedSpotifyAuthErr
   ) {
     return {
       kind: 'dev-mode-forbidden',
-      title: 'Akun Belum Terdaftar di Akses Beta',
+      title: 'Akun ini belum punya akses',
       message:
-        'Akun Spotify ini belum terdaftar di daftar akses beta DugonginAja. Tenang, kamu tetap bisa langsung karaoke penuh lewat YouTube tanpa perlu login.',
+        'Spotify membatasi siapa yang bisa terhubung, dan akunmu belum terdaftar. Karaoke tetap jalan lewat YouTube.',
       isDevMode403: true,
     };
   }
@@ -221,7 +221,7 @@ export function classifySpotifyAuthError(err: unknown): ClassifiedSpotifyAuthErr
   if (code === 'missing-code') {
     return {
       kind: 'missing-code',
-      title: 'Kode Konfirmasi Tidak Ditemukan',
+      title: 'Login Belum Selesai',
       message: 'Proses masuk Spotify tidak lengkap. Coba hubungkan lagi atau lanjut lewat YouTube.',
       isDevMode403: false,
     };
@@ -237,7 +237,7 @@ export function classifySpotifyAuthError(err: unknown): ClassifiedSpotifyAuthErr
     };
   }
 
-  if (/failed to fetch|networkerror|offline|jaringan/i.test(rawMessage)) {
+  if (code === 'network' || /failed to fetch|load failed|networkerror|offline|jaringan/i.test(rawMessage)) {
     return {
       kind: 'network',
       title: 'Koneksi Terputus',
@@ -260,7 +260,7 @@ export function classifySpotifyAuthError(err: unknown): ClassifiedSpotifyAuthErr
   return {
     kind: 'unknown',
     title: 'Belum Berhasil Terhubung',
-    message: rawMessage || 'Gagal menghubungkan akun Spotify. Coba lagi nanti atau lanjut lewat YouTube.',
+    message: 'Akun Spotify belum terhubung. Coba lagi nanti atau lanjut lewat YouTube.',
     isDevMode403: false,
   };
 }

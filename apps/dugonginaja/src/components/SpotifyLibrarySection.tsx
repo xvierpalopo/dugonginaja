@@ -42,6 +42,8 @@ function describeSpotifyError(err: unknown, fallback: string): string {
   return err instanceof Error && err.message ? err.message : fallback;
 }
 
+const LOGIN_FAILED = 'Spotify belum bisa dibuka. Coba lagi sebentar.';
+
 type SpotifyLibTab = 'recent' | 'liked' | 'playlists';
 
 interface SpotifyLibrarySectionProps {
@@ -283,7 +285,7 @@ export default function SpotifyLibrarySection({
                     setActiveTab(id);
                     if (id !== 'playlists') handleBackToPlaylists();
                   }}
-                  className={`ocean-pill-btn relative inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap px-3.5 text-[12px] font-semibold transition-colors ${
+                  className={`ocean-pill-btn relative inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap px-3.5 text-[12px] font-semibold transition-colors ${
                     active
                       ? 'text-[#F8FAFC]'
                       : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
@@ -338,19 +340,19 @@ export default function SpotifyLibrarySection({
             <div className="space-y-3">
               <p className="text-sm font-semibold text-[var(--ink)]">
                 {errorStatus === 403 && isSpotifyDevModeError(errorStatus, errorMsg)
-                  ? 'Akun Belum Terdaftar di Akses Beta'
+                  ? 'Akun ini belum punya akses'
                   : errorStatus === 403
-                    ? 'Izin Playlist Belum Diperbarui'
-                    : 'Gagal memuat lagu di playlist ini'}
+                    ? 'Playlist ini belum bisa dibuka'
+                    : 'Lagunya belum bisa dimuat'}
               </p>
               {errorStatus === 403 && isSpotifyDevModeError(errorStatus, errorMsg) ? (
                 <p className="text-[12.5px] leading-relaxed text-[var(--ink-muted)]">
-                  Akun Spotify ini belum masuk daftar akses beta DugonginAja. Kamu tetap bisa langsung karaoke penuh lewat YouTube tanpa perlu login.
+                  Akses Spotify masih terbatas. Kamu tetap bisa karaoke lewat YouTube.
                 </p>
               ) : errorStatus === 403 ? (
                 <p className="text-[12.5px] text-[var(--ink-muted)]">
-                  Token kamu belum memiliki izin baca playlist atau playlist ini dibatasi oleh
-                  Spotify. Silakan masuk ulang untuk menyetujui izin baru.
+                  Spotify hanya membagikan playlist buatanmu sendiri. Kalau ini milikmu, masuk ulang
+                  dulu, ya.
                 </p>
               ) : null}
               <div className="flex flex-wrap gap-2">
@@ -368,16 +370,16 @@ export default function SpotifyLibrarySection({
                 ) : errorStatus === 403 ? (
                   <button
                     type="button"
-                    onClick={() => void disconnectAndReauthorizeSpotify()}
+                    onClick={() => void disconnectAndReauthorizeSpotify().catch(() => setErrorMsg(LOGIN_FAILED))}
                     className="ocean-pill-btn min-h-11 cursor-pointer bg-[#1DB954] px-5 text-xs font-bold text-black hover:bg-[#1ED760]"
                   >
-                    Perbarui Izin Spotify (Masuk Ulang)
+                    Masuk ulang
                   </button>
                 ) : null}
                 {needsReauth ? (
                   <button
                     type="button"
-                    onClick={() => void startSpotifyLogin()}
+                    onClick={() => void startSpotifyLogin().catch(() => setErrorMsg(LOGIN_FAILED))}
                     className="ocean-pill-btn ocean-active-pill min-h-11 cursor-pointer px-5 text-xs font-semibold"
                   >
                     Hubungkan Ulang Spotify
@@ -399,10 +401,10 @@ export default function SpotifyLibrarySection({
           ) : errorStatus === 403 && isSpotifyDevModeError(errorStatus, errorMsg) ? (
             <div className="space-y-3">
               <p className="text-sm font-semibold text-[var(--ink)]">
-                Akun Belum Terdaftar di Akses Beta
+                Akun ini belum punya akses
               </p>
               <p className="text-[12.5px] leading-relaxed text-[var(--ink-muted)]">
-                Akun Spotify ini belum masuk daftar akses beta DugonginAja. Tenang, semua lagu dan lirik tetap bisa diputar lewat YouTube.
+                Akses Spotify masih terbatas. Kamu tetap bisa karaoke lewat YouTube.
               </p>
               <button
                 type="button"

@@ -38,6 +38,17 @@ const RECS_CACHE_KEY = 'dugongin-spotify-recs-cache-v1';
 const PKCE_TTL_MS = 10 * 60 * 1000;
 const TOKEN_REFRESH_LEEWAY_MS = 120_000;
 export const SPOTIFY_RECS_CACHE_TTL_MS = 15 * 60 * 1000;
+/** Without a Retry-After header, or once the app's quota is spent, leave Spotify alone for this long. */
+const DEFAULT_RATE_LIMIT_MS = 30_000;
+const QUOTA_COOLDOWN_MS = 15 * 60 * 1000;
+/** Set while moving from localhost to 127.0.0.1 so the login continues there without a second tap. */
+const RESUME_LOGIN_PARAM = 'lanjut-spotify';
+
+const SESSION_ENDED_MESSAGE = 'Sesi Spotify sudah berakhir. Hubungkan lagi, ya.';
+const OFFLINE_MESSAGE = 'Spotify belum bisa dihubungi. Cek internetmu, lalu coba lagi.';
+const BUSY_MESSAGE =
+  'Spotify sedang membatasi permintaan. Coba lagi nanti, atau lanjut lewat YouTube.';
+const NOT_REGISTERED_MESSAGE = 'Akun Spotify ini belum terdaftar di daftar akses beta.';
 
 interface StoredPkceState {
   verifier: string;
@@ -82,6 +93,7 @@ interface RawSpotifyTrack {
 }
 
 let inflightRefresh: Promise<string | null> | null = null;
+let rateLimitedUntil = 0;
 let memoryRecsCache: StoredRecsCache | null = null;
 
 export function getSpotifyClientId(): string {
@@ -92,9 +104,19 @@ export function isSpotifyConfigured(): boolean {
   return getSpotifyClientId().length > 0;
 }
 
+/** Spotify accepts HTTPS or a loopback IP as redirect target, never the name `localhost`. */
+export function toSpotifySafeOrigin(origin: string): string {
+  return origin.replace(/^http:\/\/localhost(?=:|$)/i, 'http://127.0.0.1');
+}
+
 export function getSpotifyRedirectUri(): string {
   if (typeof window === 'undefined') return '';
-  return `${window.location.origin}/auth/spotify/callback`;
+  return `${toSpotifySafeOrigin(window.location.origin)}/auth/spotify/callback`;
+}
+
+/** True while a login is stored, even if Spotify cannot be reached right now. */
+export function hasStoredSpotifySession(): boolean {
+  return readStoredTokens() !== null;
 }
 
 function emitAuthChange(): void {
@@ -209,7 +231,11 @@ function savePkceState(payload: StoredPkceState): void {
   }
 }
 
-function readPkceState(): StoredPkceState | null {
+/**
+ * Finds the pending login that belongs to `state`. Two tabs can each have one (sessionStorage is per tab, the
+ * localStorage mirror holds the newest), so a record for another state is skipped instead of failing the login.
+ */
+function readPkceState(state: string): StoredPkceState | null {
   if (typeof window === 'undefined') return null;
   const sources: Array<() => string | null> = [
     () => {
@@ -237,7 +263,7 @@ function readPkceState(): StoredPkceState | null {
         typeof parsed.verifier === 'string' &&
         parsed.verifier.length > 0 &&
         typeof parsed.state === 'string' &&
-        parsed.state.length > 0 &&
+        parsed.state === state &&
         typeof parsed.createdAt === 'number' &&
         Date.now() - parsed.createdAt <= PKCE_TTL_MS &&
         Date.now() - parsed.createdAt >= -60_000
@@ -286,10 +312,19 @@ export function disconnectSpotify(): void {
   emitAuthChange();
 }
 
-export async function startSpotifyLogin(): Promise<void> {
+export async function startSpotifyLogin(options?: { forceConsent?: boolean }): Promise<void> {
   const clientId = getSpotifyClientId();
   if (!clientId || typeof window === 'undefined') {
-    throw new Error('Koneksi Spotify belum diaktifkan.');
+    throw new SpotifyApiError('Koneksi Spotify belum diaktifkan.', 0);
+  }
+
+  // Storage is per origin, so the whole login has to start on the origin Spotify will return to.
+  if (toSpotifySafeOrigin(window.location.origin) !== window.location.origin) {
+    const target = new URL(window.location.href);
+    target.hostname = '127.0.0.1';
+    target.searchParams.set(RESUME_LOGIN_PARAM, '1');
+    window.location.assign(target.toString());
+    return;
   }
 
   const verifier = generateRandomString(64);
@@ -312,55 +347,74 @@ export async function startSpotifyLogin(): Promise<void> {
     code_challenge: challenge,
     state,
     scope: SPOTIFY_SCOPES,
-    show_dialog: 'true',
   });
+  if (options?.forceConsent) params.set('show_dialog', 'true');
 
   window.location.assign(`https://accounts.spotify.com/authorize?${params.toString()}`);
 }
 
-/** Drops the stale session (old scopes) and restarts login; show_dialog forces Spotify's consent screen. */
+/** Drops the stale session (old scopes) and restarts login with Spotify's consent screen. */
 export async function disconnectAndReauthorizeSpotify(): Promise<void> {
   disconnectSpotify();
-  await startSpotifyLogin();
+  await startSpotifyLogin({ forceConsent: true });
 }
 
-async function parseSpotifyErrorMessage(res: Response, fallback: string): Promise<string> {
+/** Continues a login that had to hop from localhost to 127.0.0.1. Returns true when it did. */
+export function resumeSpotifyLoginAfterHop(): boolean {
+  if (typeof window === 'undefined' || window.location.hostname !== '127.0.0.1') return false;
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has(RESUME_LOGIN_PARAM)) return false;
+  url.searchParams.delete(RESUME_LOGIN_PARAM);
+  window.history.replaceState(window.history.state, '', url.toString());
+  void startSpotifyLogin().catch(() => {});
+  return true;
+}
+
+interface SpotifyErrorBody {
+  message: string;
+  reason: string;
+}
+
+async function readSpotifyErrorBody(res: Response): Promise<SpotifyErrorBody> {
   const text = await res.text().catch(() => '');
-  if (!text) return fallback;
   try {
     const parsed = JSON.parse(text) as {
-      error?: { message?: string } | string;
+      error?: { message?: string; reason?: string } | string;
       error_description?: string;
+      reason?: string;
     };
-    if (typeof parsed.error === 'object' && parsed.error?.message) {
-      return parsed.error.message;
-    }
-    if (parsed.error_description) return parsed.error_description;
-    if (typeof parsed.error === 'string' && parsed.error) return parsed.error;
+    const nested = typeof parsed.error === 'object' ? parsed.error : null;
+    return {
+      message:
+        nested?.message ??
+        [typeof parsed.error === 'string' ? parsed.error : '', parsed.error_description ?? '']
+          .filter(Boolean)
+          .join(' '),
+      reason: nested?.reason ?? parsed.reason ?? '',
+    };
   } catch {
-    if (text.length < 240) return text;
+    return { message: text.slice(0, 240), reason: '' };
   }
-  return fallback;
+}
+
+/** Turns a failed response into one calm sentence; Spotify's own English text never reaches the screen. */
+async function toSpotifyApiError(res: Response, fallback: string): Promise<SpotifyApiError> {
+  const { message } = await readSpotifyErrorBody(res);
+  // Judge by the text only: a bare 403 "Forbidden" is also how Spotify answers for a playlist it will not share.
+  if (isSpotifyDevModeError(null, message)) {
+    return new SpotifyApiError(NOT_REGISTERED_MESSAGE, 403, 'dev-mode-forbidden');
+  }
+  if (res.status === 401) return new SpotifyApiError(SESSION_ENDED_MESSAGE, 401, 'unauthorized');
+  return new SpotifyApiError(fallback, res.status);
 }
 
 export async function fetchSpotifyProfile(accessToken: string): Promise<SpotifyUserProfile> {
   const res = await fetch('https://api.spotify.com/v1/me', {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
-  if (!res.ok) {
-    const rawMsg = await parseSpotifyErrorMessage(res, 'Gagal membaca profil Spotify.');
-    if (isSpotifyDevModeError(res.status, rawMsg)) {
-      throw new SpotifyApiError(
-        'Akun Spotify ini belum terdaftar di daftar akses beta.',
-        403,
-        'dev-mode-forbidden'
-      );
-    }
-    if (res.status === 401) {
-      throw new SpotifyApiError('Sesi Spotify tidak valid.', 401, 'unauthorized');
-    }
-    throw new SpotifyApiError(rawMsg, res.status);
-  }
+  // While logging in there is no playlist or scope involved, so any 403 means the account is not on the list.
+  if (res.status === 403) throw new SpotifyApiError(NOT_REGISTERED_MESSAGE, 403, 'dev-mode-forbidden');
+  if (!res.ok) throw await toSpotifyApiError(res, 'Profil Spotify belum bisa dibaca. Coba lagi sebentar.');
   const data = (await res.json()) as {
     id?: string;
     display_name?: string;
@@ -383,31 +437,26 @@ export async function completeSpotifyCallback(
 ): Promise<SpotifyUserProfile> {
   const clientId = getSpotifyClientId();
   if (!clientId || typeof window === 'undefined') {
-    throw new Error('Koneksi Spotify belum diaktifkan.');
+    throw new SpotifyApiError('Koneksi Spotify belum diaktifkan.', 0);
   }
 
-  const pkce = readPkceState();
-  clearPkceStorage();
-
-  if (!pkce || !pkce.verifier || !state || state !== pkce.state) {
+  const pkce = state ? readPkceState(state) : null;
+  if (!pkce) {
     throw new SpotifyApiError(
       'Sesi masuk Spotify tidak valid atau kedaluwarsa. Coba hubungkan lagi.',
       400,
       'invalid-state'
     );
   }
-
-  // Only reuse the stored redirect_uri when it belongs to the active origin.
-  const activeRedirectUri = getSpotifyRedirectUri();
-  const redirectUri = pkce.redirectUri.startsWith(window.location.origin)
-    ? pkce.redirectUri
-    : activeRedirectUri;
+  // One-time use: the verifier must not survive this attempt.
+  clearPkceStorage();
 
   const body = new URLSearchParams({
     client_id: clientId,
     grant_type: 'authorization_code',
     code,
-    redirect_uri: redirectUri,
+    // Must equal the value sent to /authorize, character by character.
+    redirect_uri: pkce.redirectUri,
     code_verifier: pkce.verifier,
   });
 
@@ -418,19 +467,10 @@ export async function completeSpotifyCallback(
   });
 
   if (!tokenRes.ok) {
-    const rawMsg = await parseSpotifyErrorMessage(
-      tokenRes,
-      'Tidak dapat menyelesaikan masuk Spotify. Coba lagi sebentar.'
-    );
-    if (isSpotifyDevModeError(tokenRes.status, rawMsg)) {
-      disconnectSpotify();
-      throw new SpotifyApiError(
-        'Akun Spotify ini belum terdaftar di daftar akses beta.',
-        403,
-        'dev-mode-forbidden'
-      );
-    }
-    throw new SpotifyApiError(rawMsg, tokenRes.status, 'token-exchange');
+    const failure = await toSpotifyApiError(tokenRes, 'Belum berhasil masuk ke Spotify. Coba lagi sebentar.');
+    throw failure.code === 'dev-mode-forbidden'
+      ? failure
+      : new SpotifyApiError(failure.message, tokenRes.status, 'token-exchange');
   }
 
   const tokenData = (await tokenRes.json()) as {
@@ -460,30 +500,49 @@ export async function completeSpotifyCallback(
   return profile;
 }
 
-async function refreshSpotifyToken(refreshToken: string): Promise<string | null> {
-  const clientId = getSpotifyClientId();
-  if (!clientId || !refreshToken) {
-    disconnectSpotify();
-    return null;
+/** Runs one refresh at a time across every open tab (Spotify may rotate the refresh token on each use). */
+function withRefreshLock<T>(task: () => Promise<T>): Promise<T> {
+  if (typeof navigator !== 'undefined' && navigator.locks) {
+    return navigator.locks.request('dugongin-spotify-refresh', task) as Promise<T>;
   }
+  return task();
+}
 
-  try {
-    const body = new URLSearchParams({
-      client_id: clientId,
-      grant_type: 'refresh_token',
-      refresh_token: refreshToken,
-    });
+/**
+ * Swaps the refresh token for a new access token. Ends the session only when Spotify rejects the token
+ * itself; a dropped connection or a Spotify outage returns null and keeps the login.
+ */
+async function refreshSpotifyToken(staleAccessToken: string): Promise<string | null> {
+  return withRefreshLock(async () => {
+    const stored = readStoredTokens();
+    if (!stored) return null;
+    // Another tab refreshed while this one waited for the lock.
+    if (stored.accessToken !== staleAccessToken && Date.now() < stored.expiresAt) {
+      return stored.accessToken;
+    }
+    if (!stored.refreshToken) {
+      disconnectSpotify();
+      return null;
+    }
 
-    const res = await fetch('https://accounts.spotify.com/api/token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: body.toString(),
-    });
+    let res: Response;
+    try {
+      res = await fetch('https://accounts.spotify.com/api/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          client_id: getSpotifyClientId(),
+          grant_type: 'refresh_token',
+          refresh_token: stored.refreshToken,
+        }).toString(),
+      });
+    } catch {
+      return null;
+    }
 
     if (!res.ok) {
-      if (res.status === 400 || res.status === 401) {
-        disconnectSpotify();
-      }
+      const { message } = await readSpotifyErrorBody(res);
+      if (/invalid_grant/i.test(message)) disconnectSpotify();
       return null;
     }
 
@@ -492,43 +551,36 @@ async function refreshSpotifyToken(refreshToken: string): Promise<string | null>
       refresh_token?: string;
       expires_in?: number;
     };
-
-    const expiresInMs = Math.max(60, Number(data.expires_in ?? 3600)) * 1000;
+    // The user may have pressed "Putuskan" while the request was running.
+    if (!readStoredTokens()) return null;
     saveStoredTokens({
       accessToken: data.access_token,
-      refreshToken: data.refresh_token || refreshToken,
-      expiresAt: Date.now() + expiresInMs,
+      refreshToken: data.refresh_token || stored.refreshToken,
+      expiresAt: Date.now() + Math.max(60, Number(data.expires_in ?? 3600)) * 1000,
     });
     return data.access_token;
-  } catch {
-    return null;
-  }
+  });
 }
 
-function forceRefreshSpotifyToken(refreshToken: string): Promise<string | null> {
-  if (!inflightRefresh) {
-    inflightRefresh = refreshSpotifyToken(refreshToken).finally(() => {
-      inflightRefresh = null;
-    });
-  }
-  return inflightRefresh;
-}
-
+/**
+ * Returns a usable access token, refreshing quietly 2 minutes before expiry. `null` means "not now":
+ * check `hasStoredSpotifySession()` to tell a dropped connection from a real logout.
+ */
 export async function getValidSpotifyToken(forceRefresh = false): Promise<string | null> {
   const stored = readStoredTokens();
   if (!stored) return null;
-
-  // Refresh quietly 2 minutes before expiry unless explicitly forced.
   if (!forceRefresh && Date.now() < stored.expiresAt - TOKEN_REFRESH_LEEWAY_MS) {
     return stored.accessToken;
   }
 
-  if (!stored.refreshToken) {
-    disconnectSpotify();
-    return null;
-  }
-
-  return forceRefreshSpotifyToken(stored.refreshToken);
+  inflightRefresh ??= refreshSpotifyToken(stored.accessToken).finally(() => {
+    inflightRefresh = null;
+  });
+  const refreshed = await inflightRefresh;
+  if (refreshed) return refreshed;
+  // The refresh failed for now, but the current token still has a little time left.
+  const current = readStoredTokens();
+  return !forceRefresh && current && Date.now() < current.expiresAt ? current.accessToken : null;
 }
 
 function mapSpotifyTrack(raw: RawSpotifyTrack | null | undefined): SpotifyTrackItem | null {
@@ -551,31 +603,55 @@ function mapSpotifyTrack(raw: RawSpotifyTrack | null | undefined): SpotifyTrackI
   };
 }
 
-async function fetchSpotifyWeb(pathOrUrl: string): Promise<Response | null> {
-  const token = await getValidSpotifyToken();
-  if (!token) return null;
+function throwNoToken(): never {
+  throw hasStoredSpotifySession()
+    ? new SpotifyApiError(OFFLINE_MESSAGE, 0, 'network')
+    : new SpotifyApiError(SESSION_ENDED_MESSAGE, 401, 'unauthorized');
+}
 
+async function rememberRateLimit(res: Response): Promise<never> {
+  const { reason } = await readSpotifyErrorBody(res);
+  const retryAfterSec = Number(res.headers.get('Retry-After'));
+  const waitMs =
+    reason === 'QUOTA_EXCEEDED'
+      ? QUOTA_COOLDOWN_MS
+      : retryAfterSec > 0
+        ? retryAfterSec * 1000
+        : DEFAULT_RATE_LIMIT_MS;
+  rateLimitedUntil = Date.now() + waitMs;
+  throw new SpotifyApiError(BUSY_MESSAGE, 429);
+}
+
+/** GET against the Web API. Returns a successful response or throws SpotifyApiError with a readable message. */
+async function fetchSpotifyWeb(pathOrUrl: string, fallback: string): Promise<Response> {
+  if (Date.now() < rateLimitedUntil) throw new SpotifyApiError(BUSY_MESSAGE, 429);
   const url = pathOrUrl.startsWith('https://api.spotify.com/')
     ? pathOrUrl
     : `https://api.spotify.com/v1${pathOrUrl.startsWith('/') ? pathOrUrl : `/${pathOrUrl}`}`;
+  const request = async (token: string) => {
+    try {
+      return await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+    } catch {
+      throw new SpotifyApiError(OFFLINE_MESSAGE, 0, 'network');
+    }
+  };
 
-  const res = await fetch(url, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  let res = await request((await getValidSpotifyToken()) ?? throwNoToken());
   if (res.status === 401) {
-    // Force a refresh even if local clock thinks the token is still valid.
-    const refreshed = await getValidSpotifyToken(true);
-    if (!refreshed) return null;
-    return fetch(url, {
-      headers: { Authorization: `Bearer ${refreshed}` },
-    });
+    // Force a refresh even if the local clock thinks the token is still valid.
+    res = await request((await getValidSpotifyToken(true)) ?? throwNoToken());
   }
+  if (res.status === 429) return rememberRateLimit(res);
+  if (!res.ok) throw await toSpotifyApiError(res, fallback);
   return res;
 }
 
 export async function fetchSpotifyCurrentlyPlaying(): Promise<SpotifyCurrentlyPlaying | null> {
-  const res = await fetchSpotifyWeb('/me/player/currently-playing');
-  if (!res || res.status === 204 || !res.ok) return null;
+  const res = await fetchSpotifyWeb(
+    '/me/player/currently-playing',
+    'Lagu yang sedang diputar belum bisa dibaca.'
+  );
+  if (res.status === 204) return null;
 
   const data = (await res.json()) as {
     is_playing?: boolean;
@@ -601,18 +677,7 @@ export async function fetchSpotifyRecentlyPlayed(
   nextUrl?: string | null
 ): Promise<PaginatedSpotifyTracks> {
   const endpoint = nextUrl || '/me/player/recently-played?limit=50';
-  const res = await fetchSpotifyWeb(endpoint);
-  if (!res || !res.ok) {
-    const status = res?.status ?? 0;
-    const msg = res
-      ? await parseSpotifyErrorMessage(res, 'Gagal memuat lagu yang baru diputar.')
-      : 'Token tidak ditemukan, silakan hubungkan ulang akun';
-    throw new SpotifyApiError(
-      msg,
-      status,
-      isSpotifyDevModeError(status, msg) ? 'dev-mode-forbidden' : undefined
-    );
-  }
+  const res = await fetchSpotifyWeb(endpoint, 'Gagal memuat lagu yang baru diputar.');
   const data = (await res.json()) as {
     items?: { track?: RawSpotifyTrack }[];
     next?: string | null;
@@ -638,18 +703,7 @@ export async function fetchSpotifySavedTracks(
   nextUrl?: string | null
 ): Promise<PaginatedSpotifyTracks> {
   const endpoint = nextUrl || '/me/tracks?limit=50';
-  const res = await fetchSpotifyWeb(endpoint);
-  if (!res || !res.ok) {
-    const status = res?.status ?? 0;
-    const msg = res
-      ? await parseSpotifyErrorMessage(res, 'Gagal memuat daftar lagu disukai.')
-      : 'Token tidak ditemukan, silakan hubungkan ulang akun';
-    throw new SpotifyApiError(
-      msg,
-      status,
-      isSpotifyDevModeError(status, msg) ? 'dev-mode-forbidden' : undefined
-    );
-  }
+  const res = await fetchSpotifyWeb(endpoint, 'Gagal memuat daftar lagu disukai.');
   const data = (await res.json()) as {
     items?: { track?: RawSpotifyTrack }[];
     next?: string | null;
@@ -669,18 +723,7 @@ export async function fetchSpotifyPlaylists(
   nextUrl?: string | null
 ): Promise<PaginatedSpotifyPlaylists> {
   const endpoint = nextUrl || '/me/playlists?limit=50';
-  const res = await fetchSpotifyWeb(endpoint);
-  if (!res || !res.ok) {
-    const status = res?.status ?? 0;
-    const msg = res
-      ? await parseSpotifyErrorMessage(res, 'Gagal memuat playlist Spotify.')
-      : 'Token tidak ditemukan, silakan hubungkan ulang akun';
-    throw new SpotifyApiError(
-      msg,
-      status,
-      isSpotifyDevModeError(status, msg) ? 'dev-mode-forbidden' : undefined
-    );
-  }
+  const res = await fetchSpotifyWeb(endpoint, 'Gagal memuat playlist Spotify.');
   const data = (await res.json()) as {
     items?: {
       id?: string;
@@ -734,31 +777,14 @@ export async function fetchSpotifyPlaylistTracks(
   playlistId: string,
   nextUrl?: string | null
 ): Promise<PaginatedSpotifyTracks> {
-  const stored = readStoredTokens();
-  const tokenStr = stored?.accessToken?.trim();
-  if (!tokenStr || tokenStr === 'null' || tokenStr === 'undefined') {
-    throw new SpotifyApiError('Token tidak ditemukan, silakan hubungkan ulang akun', 401);
-  }
   const cleanId = sanitizeSpotifyId(playlistId);
-  if (!nextUrl && !cleanId) throw new SpotifyApiError('ID playlist tidak valid.', 400);
+  if (!nextUrl && !cleanId) throw new SpotifyApiError('Playlist ini tidak ditemukan.', 400);
 
+  // `/playlists/{id}/tracks` was removed by Spotify in February 2026; `/items` replaces it.
   const res = await fetchSpotifyWeb(
-    nextUrl || `/playlists/${encodeURIComponent(cleanId)}/tracks?limit=50`
+    nextUrl || `/playlists/${encodeURIComponent(cleanId)}/items?limit=50`,
+    'Isi playlist belum bisa dimuat. Coba lagi sebentar.'
   );
-  if (!res) {
-    throw new SpotifyApiError('Token tidak ditemukan, silakan hubungkan ulang akun', 401);
-  }
-  if (!res.ok) {
-    const errorBody = await res.text().catch(() => '');
-    let message = `Spotify API error (${res.status})`;
-    try {
-      const parsed = JSON.parse(errorBody);
-      if (parsed?.error?.message) message = parsed.error.message;
-    } catch {
-      // Body was not JSON; keep the status-based message
-    }
-    throw new SpotifyApiError(message, res.status);
-  }
   // Playlist rows wrap the track as `track` (legacy) or `item`; episodes, local files and removed tracks have no id/uri and are dropped
   const data = (await res.json()) as {
     items?: { track?: RawSpotifyTrack | null; item?: RawSpotifyTrack | null }[];
@@ -780,17 +806,9 @@ export async function fetchSpotifyTopTracksByRange(
   limit = 20
 ): Promise<SpotifyTrackItem[]> {
   const res = await fetchSpotifyWeb(
-    `/me/top/tracks?limit=${Math.min(50, Math.max(1, limit))}&time_range=${timeRange}`
+    `/me/top/tracks?limit=${Math.min(50, Math.max(1, limit))}&time_range=${timeRange}`,
+    'Gagal memuat lagu favorit Spotify.'
   );
-  if (!res || !res.ok) {
-    const status = res?.status ?? 0;
-    const msg = res ? await parseSpotifyErrorMessage(res, 'Gagal memuat lagu favorit Spotify.') : 'Token Spotify tidak tersedia.';
-    throw new SpotifyApiError(
-      msg,
-      status,
-      isSpotifyDevModeError(status, msg) ? 'dev-mode-forbidden' : undefined
-    );
-  }
   const data = (await res.json()) as { items?: RawSpotifyTrack[] };
   return (data.items ?? [])
     .map((row) => mapSpotifyTrack(row))
@@ -799,17 +817,9 @@ export async function fetchSpotifyTopTracksByRange(
 
 export async function fetchSpotifyTopArtists(limit = 5): Promise<SpotifyArtistItem[]> {
   const res = await fetchSpotifyWeb(
-    `/me/top/artists?limit=${Math.min(20, Math.max(1, limit))}&time_range=short_term`
+    `/me/top/artists?limit=${Math.min(20, Math.max(1, limit))}&time_range=short_term`,
+    'Gagal memuat artis favorit Spotify.'
   );
-  if (!res || !res.ok) {
-    const status = res?.status ?? 0;
-    const msg = res ? await parseSpotifyErrorMessage(res, 'Gagal memuat artis favorit Spotify.') : 'Token Spotify tidak tersedia.';
-    throw new SpotifyApiError(
-      msg,
-      status,
-      isSpotifyDevModeError(status, msg) ? 'dev-mode-forbidden' : undefined
-    );
-  }
   const data = (await res.json()) as {
     items?: {
       id?: string;
@@ -830,6 +840,9 @@ export async function fetchSpotifyTopArtists(limit = 5): Promise<SpotifyArtistIt
     }));
 }
 
+/** Spotify's page size cap for /search since February 2026. */
+const SEARCH_LIMIT_MAX = 10;
+
 export async function searchSpotifyTracksByArtist(
   artistName: string,
   limit = 8
@@ -838,11 +851,9 @@ export async function searchSpotifyTracksByArtist(
   if (!clean) return [];
   const q = encodeURIComponent(`artist:"${clean}"`);
   const res = await fetchSpotifyWeb(
-    `/search?type=track&q=${q}&limit=${Math.min(20, Math.max(1, limit))}`
+    `/search?type=track&q=${q}&limit=${Math.min(SEARCH_LIMIT_MAX, Math.max(1, limit))}`,
+    'Pencarian Spotify belum berhasil.'
   );
-  if (!res || !res.ok) {
-    return [];
-  }
   const data = (await res.json()) as {
     tracks?: { items?: RawSpotifyTrack[] };
   };
