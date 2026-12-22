@@ -133,3 +133,9 @@ test('stage: one way to open a song, so every path aborts the previous one', () 
     assert.ok(opener.includes(step), step);
   }
 });
+
+test('home: the prerendered page does not depend on the clock of the build server', () => {
+  const home = src('components/HomeRecommendations.tsx');
+  assert.match(home, /useSyncExternalStore\(noSubscription, today, prerenderDay\)/);
+  assert.match(home, /buildRecommendations\(\{\s*now: day === PRERENDER_DAY/);
+});

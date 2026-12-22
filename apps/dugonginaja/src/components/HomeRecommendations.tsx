@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Disc3, Play, Sparkles } from 'lucide-react';
 import { buildFavoriteTrackKey } from '@/lib/favorites';
@@ -13,6 +13,7 @@ import {
 } from '@/lib/motion';
 import {
   buildRecommendations,
+  formatDateSeed,
   type RecommendedTrack,
 } from '@/lib/recommendations/engine';
 import {
@@ -29,6 +30,12 @@ import { useSpotify } from './providers/SpotifyProvider';
 interface HomeRecommendationsProps {
   onRequestConnect: () => void;
 }
+
+/** The page is built once, in UTC. Until it is hydrated both sides show the picks of this fixed day. */
+const PRERENDER_DAY = '2026-01-01';
+const noSubscription = () => () => {};
+const today = () => formatDateSeed();
+const prerenderDay = () => PRERENDER_DAY;
 
 function trackToQueueItem(track: RecommendedTrack): QueueTrackItem {
   return {
@@ -94,16 +101,18 @@ export function HomeRecommendations({ onRequestConnect }: HomeRecommendationsPro
     };
   }, [isConnected, markDevModeBlocked]);
 
+  const day = useSyncExternalStore(noSubscription, today, prerenderDay);
   const recommendationResult = useMemo(
     () =>
       buildRecommendations({
+        now: day === PRERENDER_DAY ? new Date(2026, 0, 1) : new Date(),
         isSpotifyConnected: isConnected,
         spotifyData: spotifyBundle,
         localHistory: historyItems,
         maxPerShelf: 6,
         maxPerArtist: 2,
       }),
-    [isConnected, spotifyBundle, historyItems]
+    [day, isConnected, spotifyBundle, historyItems]
   );
 
   const handleOpenTrack = (track: RecommendedTrack, shelfTracks: RecommendedTrack[]) => {
