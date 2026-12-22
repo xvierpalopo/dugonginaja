@@ -132,6 +132,8 @@ test('video: "Official" in the name of a fan channel does not make it official',
   assert.equal(category(video('d', '01. REBEL HEART', 'IVE', 189, { artistBadge: true })), 'official_audio');
   const yoru = target('Yoru ni Kakeru', 'YOASOBI', 261);
   assert.equal(scoreVideo(video('d2', '夜に駆ける', 'YOASOBI', 262, { artistBadge: true }), yoru).category, 'official_audio');
+  assert.equal(scoreVideo(video('d4', '夜に駆ける', 'YOASOBI - Topic', 262), target('Yoru ni Kakeru', 'YOASOBI', 259)).category, 'official_audio');
+  assert.equal(scoreVideo(video('d5', '群青', 'YOASOBI - Topic', 248), target('Yoru ni Kakeru', 'YOASOBI', 259)).rejected, 'other_song');
   assert.equal(scoreVideo(video('d3', 'YOASOBI「夜に駆ける」 Official Music Video', 'YOASOBI', 262, { artistBadge: true }), yoru).category, 'official_mv');
   assert.equal(category(video('e', 'Rebel Heart (Official Audio)', 'Atlantic Records', 189)), 'fallback', 'the artist is nowhere to be seen');
 });
@@ -343,6 +345,13 @@ test('lyrics 1: LRCLIB is chosen by length and timestamps, not by its order', as
 test('lyrics 1: a record with the timing of another cut loses against the majority', async () => {
   const http = fakeHttp({ 'lrclib.net/api/search': json([record(1, { syncedLyrics: lrc(28) }), record(2, { duration: 201 }), record(3, { duration: 201 })]) });
   assert.equal((await resolveLyrics({ title: 'Judul', artist: 'Penyanyi', durationSec: 200, query: 'majority' }, { http })).best.id, '2');
+});
+
+test('lyrics 1: LRCLIB being busy for a moment does not cost the timestamps', async () => {
+  let asked = 0;
+  const http = fakeHttp({ 'lrclib.net/api/search': () => (++asked <= 2 ? { status: 503, body: '' } : json([record(1)])) });
+  const { best } = await resolveLyrics({ title: 'Judul', artist: 'Penyanyi', durationSec: 200, query: 'sibuk' }, { http });
+  assert.deepEqual([best.origin, best.confidence], ['lrclib', 'exact']);
 });
 
 test('lyrics 1: the original writing beats romanised lyrics; an English version only wins when it is sung', async () => {

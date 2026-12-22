@@ -18,6 +18,7 @@ import {
 } from './youtube-captions';
 
 const LRCLIB_TIMEOUT_MS = 3500;
+const LRCLIB_RETRY_MS = 400;
 /** Upper limit for every other provider; one slow service must not eat the whole budget. */
 const PROVIDER_TIMEOUT_MS = 3000;
 const TOTAL_BUDGET_MS = 9500;
@@ -341,7 +342,14 @@ class Waterfall {
     const answers = await Promise.all(
       [...urls].map((u) =>
         this.attempt(LRCLIB_TIMEOUT_MS, async (timeoutMs) => {
-          const { status, body } = await this.http.getText(u, { timeoutMs, headers: LRCLIB_HEADERS });
+          const started = Date.now();
+          let { status, body } = await this.http.getText(u, { timeoutMs, headers: LRCLIB_HEADERS });
+          const left = timeoutMs - (Date.now() - started) - LRCLIB_RETRY_MS;
+          if ((status === 429 || status >= 500) && left > 500) {
+            // It turns requests away for a moment when it is busy. Everything after it is worse, so ask twice.
+            await new Promise((resolve) => setTimeout(resolve, LRCLIB_RETRY_MS));
+            ({ status, body } = await this.http.getText(u, { timeoutMs: left, headers: LRCLIB_HEADERS }));
+          }
           if (status === 404) return [];
           if (status !== 200) throw new Error(`LRCLIB HTTP ${status}`);
           const parsed: unknown = JSON.parse(body);

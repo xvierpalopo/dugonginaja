@@ -182,8 +182,8 @@ export function scoreVideo(hit: VideoHit, target: VideoTarget, position = 0): Sc
     artists.some((a) => containsPhrase(`${title} ${channel}`, foldText(a)));
 
   // A romanised request ("Yoru ni Kakeru") never matches a title in kana: trust the artist's own channel
-  // plus an identical length instead.
-  const sameRecording = (kind === 'topic' || kind === 'artist') && artists.length > 0 && diff !== null && diff <= 2;
+  // plus the same length instead (stores and YouTube differ by up to 3 s).
+  const sameRecording = (kind === 'topic' || kind === 'artist') && artists.length > 0 && diff !== null && diff <= 3;
   if (titleFit < 0.7 && !(sameRecording && /[^\u0000-\u024f\s]/.test(title))) {
     return result('fallback', -1000 - position, 'other_song');
   }
