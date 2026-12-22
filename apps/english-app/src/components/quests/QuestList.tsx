@@ -47,8 +47,9 @@ function QuestChest({ quest }: { quest: DailyQuestDef }) {
       type="button"
       data-quest-claim={quest.id}
       onClick={() => {
+        // The mission may belong to yesterday by now.
+        if (!claimQuest(quest.id)) return;
         setOpened(true);
-        claimQuest(quest.id);
         if (!gold) soundEngine.play('chest');
         else celebrate(mascotId, { art: 'peti-emas-buka', title: 'Peti emas terbuka!', note: `+${quest.rewardXp} XP dan ${quest.rewardGems} permata` }, 'chest');
       }}

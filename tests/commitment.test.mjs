@@ -31,10 +31,14 @@ const now = (state) => state.commitment.current;
 test('the prizes are exactly the ones that are promised', () => {
   const table = (mode) => c.COMMITMENT_DAYS.map((d) => Object.values(c.prizeOf(mode, d)));
   assert.deepEqual(table('apresiasi'), [[100, 1, 0], [250, 1, 0], [600, 2, 0], [1000, 3, 0]]);
-  assert.deepEqual(table('taruhan'), [[100, 1, 50], [250, 2, 100], [600, 2, 200], [1000, 3, 300]]);
+  assert.deepEqual(table('taruhan'), [[250, 1, 50], [600, 2, 100], [1400, 2, 200], [2300, 3, 300]]);
+  for (const d of c.COMMITMENT_DAYS) {
+    const bet = c.prizeOf('taruhan', d);
+    assert.equal(bet.xp, bet.stake + 2 * c.prizeOf('apresiasi', d).xp, `${d}: the stake back, and twice the prize`);
+  }
   assert.equal(c.prizeText('apresiasi', 7), '+100 XP, 1 Beku Streak, dan lencana');
-  assert.equal(c.prizeText('taruhan', 14), '+250 XP dan 2 Beku Streak');
-  assert.equal(c.prizeText('taruhan', 50), '+1.000 XP, 3 Beku Streak, dan gelar Dugong Setia');
+  assert.equal(c.prizeText('taruhan', 14), '+600 XP dan 2 Beku Streak');
+  assert.equal(c.prizeText('taruhan', 50), '+2.300 XP, 3 Beku Streak, dan gelar Dugong Setia');
   assert.deepEqual(c.COMMITMENT_DAYS.map(c.nextDays), [14, 30, 50, 50]);
 });
 
@@ -65,7 +69,9 @@ test('Taruhan: the stake leaves at the start and comes back inside the prize', (
   assert.equal(state.league.xp, before.league.xp, 'the ranking of this week is not touched');
   state = run(state, 1, 13);
   const paid = p.claimCommitment(state, day(13));
-  assert.equal(paid.xp - state.xp, 250);
+  assert.equal(paid.xp - state.xp, 600);
+  assert.equal(paid.xp - (state.xp + 100), 500, 'net of the stake');
+  assert.equal(paid.league.xp - state.league.xp, 500, 'the stake coming home is not league XP');
   assert.equal(paid.streakFreezes, 2);
   assert.deepEqual(paid.commitment.medals, [], 'badges belong to Apresiasi');
 });
@@ -169,7 +175,9 @@ const shop = readSource('apps/english-app/src/components/ShopView.tsx');
 
 test('promise screen: the whole screen, four short rows, 7 days first', () => {
   assert.deepEqual(c.COMMITMENT_DAYS.map((d) => c.prizeLine('apresiasi', d)), ['+100 XP · 1 Beku', '+250 XP · 1 Beku', '+600 XP · 2 Beku', '+1.000 XP · 3 Beku · Gelar']);
-  assert.deepEqual(c.COMMITMENT_DAYS.map((d) => c.prizeLine('taruhan', d)), ['Balik 100 XP · 1 Beku', 'Balik 250 XP · 2 Beku', 'Balik 600 XP · 2 Beku', 'Balik 1.000 XP · 3 Beku · Gelar']);
+  assert.deepEqual(c.COMMITMENT_DAYS.map((d) => c.prizeLine('taruhan', d)), ['Terima 250 XP · 1 Beku', 'Terima 600 XP · 2 Beku', 'Terima 1.400 XP · 2 Beku', 'Terima 2.300 XP · 3 Beku · Gelar']);
+  assert.deepEqual(c.COMMITMENT_DAYS.map(c.betLine), [50, 100, 200, 300].map((xp) => `Taruhan ${xp} XP · Hadiah jadi 2×`));
+  assert.match(shop, /Taruhan 50 XP · Hadiah jadi 2×/);
   assert.match(readSource('apps/english-app/src/components/streak/FullScreen.tsx'), /fixed inset-0[\s\S]*min-h-\[100dvh\] w-full max-w-\[460px\][^"]*px-5/);
   assert.match(promiseScreen, /Mau konsisten berapa hari\?/);
   assert.match(promiseScreen, /n === 7 \? <span[^>]*>Populer/);
@@ -241,7 +249,7 @@ test('the backup file carries preferences, target and promise; an old file keeps
 
 test('every option reaches the lesson, and a refused microphone never traps anybody', () => {
   const lesson = readSource('apps/english-app/src/components/LessonPlayerView.tsx');
-  for (const rule of [/!speaking \|\| !getSpeechRecognitionCtor/, /!listening \|\| step/, /showReading \? reading/, /showMeaning \? current/, /slowVoice \? SLOW : 1/, /!heard && !micBlocked/, /'not-allowed'/]) assert.match(lesson, rule);
+  for (const rule of [/!resumed \|\| !speaking/, /!listening \|\| step/, /showReading \? reading/, /showMeaning \? current/, /slowVoice \? SLOW : 1/, /\['denied', 'missing', 'failed'\]/]) assert.match(lesson, rule);
   const settings = readSource('apps/english-app/src/components/SettingsView.tsx');
   assert.match(settings, /title="Belajar & Suara"/);
   assert.match(settings, /course\.id === 'en' \? \(\s+<Row title="Aksen"/);

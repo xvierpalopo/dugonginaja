@@ -39,10 +39,11 @@ const PRIZES: Readonly<Record<CommitmentMode, Readonly<Record<CommitmentDays, Co
     50: { xp: 1000, freezes: 3, stake: 0 },
   },
   taruhan: {
-    7: { xp: 100, freezes: 1, stake: 50 },
-    14: { xp: 250, freezes: 2, stake: 100 },
-    30: { xp: 600, freezes: 2, stake: 200 },
-    50: { xp: 1000, freezes: 3, stake: 300 },
+    // The stake comes back whole, plus twice the Apresiasi prize.
+    7: { xp: 250, freezes: 1, stake: 50 },
+    14: { xp: 600, freezes: 2, stake: 100 },
+    30: { xp: 1400, freezes: 2, stake: 200 },
+    50: { xp: 2300, freezes: 3, stake: 300 },
   },
 };
 export const prizeOf = (mode: CommitmentMode, days: CommitmentDays): CommitmentPrize => PRIZES[mode][days];
@@ -193,11 +194,13 @@ export function sanitizeCommitment(raw: unknown, today: string): CommitmentState
 }
 
 const fmt = new Intl.NumberFormat('id-ID');
-/** “+100 XP · 1 Beku”, short enough for one row. */
+/** “+100 XP · 1 Beku”, short enough for one row. With a stake: what comes back in all. */
 export function prizeLine(mode: CommitmentMode, days: CommitmentDays): string {
   const { xp, freezes, stake } = prizeOf(mode, days);
-  return [`${stake ? 'Balik ' : '+'}${fmt.format(xp)} XP`, `${freezes} Beku`, ...(days === 50 ? ['Gelar'] : [])].join(' · ');
+  return [`${stake ? 'Terima ' : '+'}${fmt.format(xp)} XP`, `${freezes} Beku`, ...(days === 50 ? ['Gelar'] : [])].join(' · ');
 }
+/** “Taruhan 50 XP · Hadiah jadi 2×”. */
+export const betLine = (days: CommitmentDays): string => `Taruhan ${fmt.format(prizeOf('taruhan', days).stake)} XP · Hadiah jadi 2×`;
 /** “+100 XP, 1 Beku Streak, dan lencana”. */
 export function prizeText(mode: CommitmentMode, days: CommitmentDays): string {
   const { xp, freezes } = prizeOf(mode, days);

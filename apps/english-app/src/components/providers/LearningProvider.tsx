@@ -16,6 +16,8 @@ import { getCourse } from '@/data/courses/registry';
 import { cleanupEnglishLegacyCaches, resetEnglishEngine } from '@/lib/phonetic-worker';
 import {
   DEFAULT_PROGRESS,
+  PREFS_STORAGE_KEY,
+  PROFILE_STORAGE_KEY,
   THEME_STORAGE_KEY,
   applyLessonCompletion,
   buildBackup,
@@ -25,9 +27,11 @@ import {
   claimCommitment,
   claimDailyQuestReward,
   claimUnitChestReward,
+  courseStorageKey,
   currentMonthKey,
   decrementLearnerHeart,
   dismissCommitment,
+  dismissQuizMistake,
   getDailyQuestDefs,
   incrementPracticeSentence,
   loadLearnerProgress,
@@ -39,6 +43,7 @@ import {
   removeSavedPhrase,
   resolveQuizMistake,
   restoreBackup,
+  rollDay,
   savePrefs,
   setLearnerProfileName,
   startCommitment,
@@ -90,10 +95,12 @@ interface LearningContextValue {
   deletePhrase: (phraseId: string) => void;
   recordMistake: (input: Omit<MistakeItem, 'id' | 'createdAt'>) => void;
   resolveMistake: (mistakeId: string) => void;
+  dismissMistake: (mistakeId: string) => void;
   loseHeart: () => void;
   logPracticeSentence: () => void;
   claimChest: (unitId: string) => void;
-  claimQuest: (questId: DailyQuestId) => void;
+  /** False when there was nothing to take, for example right after midnight. */
+  claimQuest: (questId: DailyQuestId) => boolean;
   purchaseHeartRefill: () => void;
   purchaseStreakFreeze: () => void;
   purchaseCheerBadge: () => void;
@@ -179,6 +186,41 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     []
   );
 
+  // A new day while the app is open: missions, hearts, streak and league, as after a reload.
+  useEffect(() => {
+    if (!hydrated) return;
+    const roll = () => {
+      if (!document.hidden) mutateProgress((prev) => rollDay(prev));
+    };
+    const timer = window.setInterval(roll, 30_000);
+    document.addEventListener('visibilitychange', roll);
+    window.addEventListener('pageshow', roll);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', roll);
+      window.removeEventListener('pageshow', roll);
+    };
+  }, [hydrated, mutateProgress]);
+
+  // Another tab saved something. Without this, the next answer here would write the older progress over it.
+  useEffect(() => {
+    if (!hydrated) return;
+    const onStorage = ({ key }: StorageEvent) => {
+      if (key === null || key === PROFILE_STORAGE_KEY || key === courseStorageKey(courseId)) {
+        setProgress((prev) => loadLearnerProgress(prev.courseId));
+      }
+      if (key === null || key === PREFS_STORAGE_KEY) {
+        // Each tab keeps its own language, so two tabs do not pull each other back and forth.
+        setPrefs((prev) => {
+          const next = { ...loadPrefs(), courseId: prev.courseId };
+          return JSON.stringify(next) === JSON.stringify(prev) ? prev : next;
+        });
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [hydrated, courseId]);
+
   const setCourseId = useCallback((next: CourseId) => {
     setProgress((prev) => switchCourse(prev, next));
   }, []);
@@ -249,6 +291,11 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     [mutateProgress]
   );
 
+  const dismissMistake = useCallback(
+    (mistakeId: string) => mutateProgress((prev) => dismissQuizMistake(prev, mistakeId)),
+    [mutateProgress]
+  );
+
   const loseHeart = useCallback(() => {
     mutateProgress((prev) => decrementLearnerHeart(prev));
   }, [mutateProgress]);
@@ -266,9 +313,12 @@ export function LearningProvider({ children }: { children: ReactNode }) {
 
   const claimQuest = useCallback(
     (questId: DailyQuestId) => {
-      mutateProgress((prev) => claimDailyQuestReward(prev, questId));
+      const now = new Date();
+      const paid = claimDailyQuestReward(progress, questId, now) !== progress;
+      mutateProgress((prev) => (paid ? claimDailyQuestReward(prev, questId, now) : rollDay(prev, now)));
+      return paid;
     },
-    [mutateProgress]
+    [mutateProgress, progress]
   );
 
   const purchaseHeartRefill = useCallback(() => {
@@ -314,10 +364,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     () => getDailyQuestDefs(progress.daily, progress.dailyLessons),
     [progress.daily, progress.dailyLessons]
   );
-  const monthlyQuestsCount = useMemo(
-    () => progress.monthlyBadges[currentMonthKey()] ?? 0,
-    [progress.monthlyBadges]
-  );
+  const monthlyQuestsCount = progress.monthlyBadges[currentMonthKey()] ?? 0;
 
   const value = useMemo<LearningContextValue>(
     () => ({
@@ -342,6 +389,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
       deletePhrase,
       recordMistake,
       resolveMistake,
+      dismissMistake,
       loseHeart,
       logPracticeSentence,
       claimChest,
@@ -379,6 +427,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
       deletePhrase,
       recordMistake,
       resolveMistake,
+      dismissMistake,
       loseHeart,
       logPracticeSentence,
       claimChest,

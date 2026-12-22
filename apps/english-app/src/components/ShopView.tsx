@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { CompanionMascot } from '@/components/CompanionMascot';
 import {
@@ -37,6 +37,7 @@ export function ShopView() {
     purchaseCheerBadge,
   } = useLearning();
   const [notice, setNotice] = useState<string | null>(null);
+  const noticeTimer = useRef<number | undefined>(undefined);
   const [bannerHappy, setBannerHappy] = useState(true);
 
   useEffect(() => {
@@ -56,7 +57,8 @@ export function ShopView() {
 
   const showNotice = (msg: string) => {
     setNotice(msg);
-    window.setTimeout(() => setNotice(null), 2600);
+    window.clearTimeout(noticeTimer.current);
+    noticeTimer.current = window.setTimeout(() => setNotice(null), 2600);
   };
 
   const karaokeHref = karaokeHrefFor(course, accent);
@@ -152,7 +154,7 @@ export function ShopView() {
                 </span>
               </div>
               <p className="max-w-[44ch] text-[13px] leading-relaxed text-[var(--ink-muted)]">
-                Balik ke lima nyawa, lanjut kuis lagi.
+                Penuh lagi tiap hari. Mau sekarang juga bisa.
               </p>
             </div>
           </div>
@@ -270,7 +272,7 @@ export function ShopView() {
               </span>
               <div className="space-y-1">
                 <p className="text-[16px] font-bold text-[var(--ink)]">Tantangan Taruhan XP</p>
-                <p className="max-w-[44ch] text-[13px] leading-relaxed text-[var(--ink-muted)]">Kunci 50 XP, balik 100 XP dalam 7 hari. Hangus kalau streak putus.</p>
+                <p className="max-w-[44ch] text-[13px] leading-relaxed text-[var(--ink-muted)]">Taruhan 50 XP · Hadiah jadi 2×. Hangus kalau streak putus.</p>
               </div>
             </div>
             <button

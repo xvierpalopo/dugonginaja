@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Mascot } from '@dugongin/mascot';
 import { FullScreen } from '@/components/streak/FullScreen';
 import { useLearning } from '@/components/providers/LearningProvider';
-import { COMMITMENT_DAYS, prizeLine, prizeOf, type CommitmentDays } from '@/lib/commitment';
+import { COMMITMENT_DAYS, betLine, prizeLine, prizeOf, type CommitmentDays } from '@/lib/commitment';
 
 /** How many days? Four rows, one button. XP at stake is a single switch, and only for who has the XP. */
 export function PromiseScreen({ first, next, bet, onClose, onStarted }: { first: CommitmentDays; next: boolean; bet: boolean; onClose: () => void; onStarted: () => void }) {
@@ -82,7 +82,7 @@ export function PromiseScreen({ first, next, bet, onClose, onStarted }: { first:
             onClick={() => setBet(!betting)}
             className="flex h-12 w-full items-center justify-between gap-3 px-4 text-left text-[15px] font-bold tabular-nums"
           >
-            {betting ? `${stake} XP hangus kalau streak putus` : `Taruhan ${stake} XP · Balik ${prizeOf('taruhan', days).xp.toLocaleString('id-ID')} XP`}
+            {betting ? `${stake} XP hangus kalau streak putus` : betLine(days)}
             <span aria-hidden="true" data-on={betting ? '' : undefined} className="toggle shrink-0">
               <span className="block" />
             </span>

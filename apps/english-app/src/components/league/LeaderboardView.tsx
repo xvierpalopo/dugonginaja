@@ -106,6 +106,11 @@ export function LeaderboardView() {
       setOpened({ rank: league.seenRank, result: league.result });
       return;
     }
+    // The week ended while this page was open.
+    if (league.result && !opened.result) {
+      setOpened({ rank: league.seenRank, result: league.result });
+      return;
+    }
     const timer = window.setTimeout(() => setClimbed(true), CLIMB_AFTER_MS);
     if (!cheered.current && opened.result && opened.result.to > opened.result.from) {
       cheered.current = true;

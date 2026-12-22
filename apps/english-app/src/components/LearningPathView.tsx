@@ -15,7 +15,7 @@ import { getLessons, getUnits } from '@/data/curriculum';
 import type { MascotLine } from '@/lib/mascot-lines';
 import { POPOVER_ENTER, POPOVER_EXIT } from '@/lib/motion';
 import { soundEngine } from '@/lib/sound-engine';
-import { UNIT_CHEST_GEMS, UNIT_CHEST_XP } from '@/lib/progress';
+import { UNIT_CHEST_GEMS, UNIT_CHEST_XP, lessonXp } from '@/lib/progress';
 import type { CourseId, CurriculumUnit, LessonItem } from '@/lib/types';
 
 type NodeStatus = 'done' | 'active' | 'locked';
@@ -139,7 +139,7 @@ function NodePopover({
           locked ? 'tactile-secondary' : 'tactile-white'
         }`}
       >
-        {locked ? 'Lompat ke sini' : `${status === 'done' ? 'Ulangi' : 'Mulai'} +${lesson.xpReward} XP`}
+        {locked ? 'Lompat ke sini' : `${status === 'done' ? 'Ulangi' : 'Mulai'} +${lessonXp(lesson.xpReward, status === 'done')} XP`}
       </Link>
     </motion.div>
   );

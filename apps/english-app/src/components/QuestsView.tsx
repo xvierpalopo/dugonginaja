@@ -7,6 +7,7 @@ import { HighlightCard } from '@/components/layout/RightRail';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { QuestList } from '@/components/quests/QuestList';
 import { ProgressBar } from '@/components/ui/ProgressBar';
+import { useNow } from '@/hooks/useNow';
 import { MONTHLY_BADGE_TARGET, currentMonthKey, hoursUntilMidnight } from '@/lib/progress';
 
 const fmtNum = new Intl.NumberFormat('id-ID');
@@ -14,12 +15,8 @@ const QUEST_HAPPY_SETTLE_MS = 3200;
 
 export function QuestsView() {
   const { mascotId, dailyQuests, monthlyQuestsCount, progress } = useLearning();
-  const [hoursLeft, setHoursLeft] = useState<number>(12);
+  const hoursLeft = hoursUntilMidnight(useNow());
   const [bannerHappy, setBannerHappy] = useState(true);
-
-  useEffect(() => {
-    setHoursLeft(hoursUntilMidnight());
-  }, []);
 
   const doneCount = dailyQuests.filter((q) => q.completed).length;
 
@@ -96,7 +93,7 @@ export function QuestsView() {
           </h2>
           <span className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[var(--xp)] tabular-nums">
             <ClockIcon className="h-5 w-5" />
-            Sisa {hoursLeft} jam
+            <span suppressHydrationWarning>Sisa {hoursLeft} jam</span>
           </span>
         </div>
 

@@ -227,6 +227,9 @@ export function sanitizeCourseProgress(raw: unknown): UserCourseProgress {
   };
 }
 
+/** Hearts are full again every morning; without that they could only ever go down or be bought. */
+const isOlderDay = (date: unknown, today: string) => typeof date === 'string' && date !== '' && date < today;
+
 export function sanitizeProfile(raw: unknown, now: Date = new Date()): LearnerProfile {
   const today = todayIsoDate(now);
   const p = (raw && typeof raw === 'object' ? raw : {}) as Partial<LearnerProfile> & { dailyTargetXp?: unknown };
@@ -254,7 +257,7 @@ export function sanitizeProfile(raw: unknown, now: Date = new Date()): LearnerPr
   return {
     ...streak,
     gems: clampNonNegativeInt(p.gems, 0),
-    hearts: clampNonNegativeInt(p.hearts, MAX_HEARTS, MAX_HEARTS),
+    hearts: isOlderDay(p.daily?.date, today) ? MAX_HEARTS : clampNonNegativeInt(p.hearts, MAX_HEARTS, MAX_HEARTS),
     daily: sanitizeDaily(p.daily, today),
     monthlyBadges,
     unlockedPackIds: stringList(p.unlockedPackIds),
@@ -334,7 +337,7 @@ export function buildBackup(now: Date = new Date()): string {
   const courses: Partial<Record<CourseId, UserCourseProgress>> = {};
   for (const { id } of COURSES) {
     const course = loadCourseProgress(id);
-    if (course.xp > 0 || course.savedPhrases.length > 0 || course.completedLessonIds.length > 0) {
+    if (course.xp > 0 || [course.savedPhrases, course.completedLessonIds, course.claimedChestUnitIds, course.mistakes].some((list) => list.length > 0)) {
       courses[id] = course;
     }
   }
@@ -362,6 +365,20 @@ export function restoreBackup(raw: string, now: Date = new Date()): boolean {
   // Older files have no preferences; the ones on this device stay.
   if (data.prefs) savePrefs(sanitizePrefs(data.prefs));
   return true;
+}
+
+/** The app stayed open past midnight: what a reload would have done. Returns the same object when nothing changed. */
+export function rollDay(current: LearnerProgress, now: Date = new Date()): LearnerProgress {
+  const today = todayIsoDate(now);
+  const settled = settleStreak(current, today);
+  const league = settled.league.week ? settleLeague(settled.league, now) : settled.league;
+  if (settled === current && league === current.league && current.daily.date === today) return current;
+  return {
+    ...settled,
+    league,
+    hearts: isOlderDay(current.daily.date, today) ? MAX_HEARTS : current.hearts,
+    daily: ensureDaily(settled, now),
+  };
 }
 
 function ensureDaily(current: LearnerProgress, now: Date): DailyQuestState {
@@ -428,10 +445,13 @@ export function getDailyQuestDefs(
   });
 }
 
-/** What finishing this lesson now would bring. Repeating one is worth a quarter. */
+/** Repeating a finished lesson is worth a quarter. */
+export const lessonXp = (xpReward: number, repeated: boolean): number => (repeated ? Math.round(xpReward * 0.25) : xpReward);
+
+/** What finishing this lesson now would bring. */
 export function gainFor(before: LearnerProgress, lessonId: string, xpReward: number, accuracy: number, bestRow: number, now: Date = new Date()): LessonGain {
   const current = settleStreak(before, todayIsoDate(now));
-  const base = current.completedLessonIds.includes(lessonId) ? Math.round(xpReward * 0.25) : xpReward;
+  const base = lessonXp(xpReward, current.completedLessonIds.includes(lessonId));
   const gap = current.lastStudyDate ? dayDifference(current.lastStudyDate, todayIsoDate(now)) : 0;
   return lessonGain(base, { accuracy, bestRow, streakDays: current.streakDays + (gap === 1 ? 1 : 0) });
 }
@@ -523,6 +543,12 @@ export function resolveQuizMistake(
       xpEarned: daily.xpEarned + 5,
     },
   };
+}
+
+/** Put away without an answer: nothing was learned, so nothing is paid. */
+export function dismissQuizMistake(current: LearnerProgress, mistakeId: string): LearnerProgress {
+  if (!current.mistakes.some((m) => m.id === mistakeId)) return current;
+  return { ...current, mistakes: current.mistakes.filter((m) => m.id !== mistakeId) };
 }
 
 export function decrementLearnerHeart(current: LearnerProgress): LearnerProgress {
@@ -619,14 +645,16 @@ export function startCommitment(current: LearnerProgress, days: CommitmentDays, 
   };
 }
 
-/** The prize of a promise that was kept, once. The XP counts for the league too. */
+/** The prize of a promise that was kept, once. The league counts what was won, not the stake coming home. */
 export function claimCommitment(current: LearnerProgress, now: Date = new Date()): LearnerProgress {
   const done = current.commitment.current;
   if (done?.status !== 'won') return current;
-  const { xp, freezes } = prizeOf(done.mode, done.days);
+  const { xp, freezes, stake } = prizeOf(done.mode, done.days);
+  const won = earn(current, xp - stake, now);
   return {
     ...current,
-    ...earn(current, xp, now),
+    ...won,
+    xp: won.xp + stake,
     streakFreezes: Math.min(MOST_FREEZES, current.streakFreezes + freezes),
     commitment: closePromise(current.commitment),
   };
