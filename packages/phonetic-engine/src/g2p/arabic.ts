@@ -191,6 +191,148 @@ const UNVOCALIZED_COMMON: Record<string, string> = {
   ببطء: 'bibut',
 };
 
+/**
+ * Strips attached Arabic clitics (`و`, `ب`, `ل`, `ال`, and possessive suffixes)
+ * to look up inflected forms of stems already in `UNVOCALIZED_COMMON` or productive awzan.
+ */
+function lookupUnvocalizedWithAffixes(bare: string): string | null {
+  if (UNVOCALIZED_COMMON[bare]) return UNVOCALIZED_COMMON[bare];
+
+  // Try stripping proclitic conjunction `و` (wa) or prepositions `ب` (bi) / `ل` (li)
+  const proclitics: Array<[string, string]> = [
+    ['و', 'wa'],
+    ['ب', 'bi'],
+    ['ل', 'li'],
+  ];
+  for (const [pChar, pRead] of proclitics) {
+    if (bare.startsWith(pChar) && bare.length >= 4) {
+      const rest = bare.slice(1);
+      const inner = lookupUnvocalizedWithAffixes(rest);
+      if (inner) return `${pRead}${inner}`;
+      const wazan = matchUnvocalizedStemWithSuffix(rest);
+      if (wazan) return `${pRead}${wazan}`;
+    }
+  }
+
+  // Try stripping definite article `ال` with sun-letter assimilation
+  if (bare.startsWith('ال') && bare.length >= 4) {
+    const rest = bare.slice(2);
+    const stem = UNVOCALIZED_COMMON[rest];
+    if (stem) {
+      const sun = SUN_LETTERS[rest[0]];
+      return sun ? `a${sun}-${stem}` : `al-${stem}`;
+    }
+  }
+
+  // Try stripping attached possessive pronoun suffixes (`ها`, `نا`, `ك`, `ي`)
+  const suffixes: Array<[string, string]> = [
+    ['ها', 'ha'],
+    ['نا', 'na'],
+    ['ك', 'ak'],
+    ['ي', 'i'],
+  ];
+  for (const [sChar, sRead] of suffixes) {
+    if (bare.endsWith(sChar) && bare.length >= sChar.length + 2) {
+      const stemRaw = bare.slice(0, -sChar.length);
+      const stem = UNVOCALIZED_COMMON[stemRaw];
+      if (stem) return `${stem}${sRead}`;
+    }
+  }
+
+  return null;
+}
+
+function matchUnvocalizedStemWithSuffix(bare: string): string | null {
+  const direct = matchUnvocalizedWazan(bare);
+  if (direct) return direct;
+  const suffixes: Array<[string, string]> = [
+    ['ها', 'ha'],
+    ['نا', 'na'],
+    ['ك', 'ak'],
+    ['ي', 'i'],
+  ];
+  for (const [sChar, sRead] of suffixes) {
+    if (bare.endsWith(sChar) && bare.length >= sChar.length + 3) {
+      const w = matchUnvocalizedWazan(bare.slice(0, -sChar.length));
+      if (w) return `${w}${sRead}`;
+    }
+  }
+  return null;
+}
+
+/**
+ * Matches productive unvocalized Arabic morphological templates (awzan) when harakat
+ * are omitted: `أفعال`, `أفعية`, `مفعول`, `مفتعل`, `فعول`, `فعيل/فعيلة`.
+ */
+function matchUnvocalizedWazan(stem: string): string | null {
+  const isCons = (c: string | undefined): boolean =>
+    Boolean(c && c !== 'ا' && c !== 'و' && c !== 'ي' && c !== 'ى' && c !== 'ة' && c in BASE_CONS_EASY);
+  const cMap = (c: string): string => BASE_CONS_EASY[c] ?? '';
+
+  // Pattern `أفعال` (broken plural: أحلام -> ahlam, أفراح -> afrah, أحزان -> ahzan)
+  if (
+    stem.length === 5 &&
+    (stem[0] === 'أ' || stem[0] === 'ا') &&
+    isCons(stem[1]) &&
+    isCons(stem[2]) &&
+    stem[3] === 'ا' &&
+    isCons(stem[4])
+  ) {
+    return `a${cMap(stem[1])}${cMap(stem[2])}a${cMap(stem[4])}`;
+  }
+
+  // Pattern `أفعية` (أغنية -> ughniyah, أمنية -> umniyah)
+  if (
+    stem.length === 5 &&
+    (stem[0] === 'أ' || stem[0] === 'ا') &&
+    isCons(stem[1]) &&
+    isCons(stem[2]) &&
+    stem[3] === 'ي' &&
+    stem[4] === 'ة'
+  ) {
+    return `u${cMap(stem[1])}${cMap(stem[2])}iyah`;
+  }
+
+  // Pattern `مفعول` (passive participle: مجنون -> majnun, محبوب -> mahbub, مكتوب -> maktub)
+  if (
+    stem.length === 5 &&
+    stem[0] === 'م' &&
+    isCons(stem[1]) &&
+    isCons(stem[2]) &&
+    stem[3] === 'و' &&
+    isCons(stem[4])
+  ) {
+    return `ma${cMap(stem[1])}${cMap(stem[2])}u${cMap(stem[4])}`;
+  }
+
+  // Pattern `مفتعل / مفتال` (مشتاق -> musytaq, محتاج -> muhtaj, مرتاح -> murtah)
+  if (
+    stem.length === 5 &&
+    stem[0] === 'م' &&
+    isCons(stem[1]) &&
+    stem[2] === 'ت' &&
+    stem[3] === 'ا' &&
+    isCons(stem[4])
+  ) {
+    return `mu${cMap(stem[1])}ta${cMap(stem[4])}`;
+  }
+
+  // Pattern `فعول` (broken plural/verbal noun: نجوم -> nujum, دموع -> dumu, عيون -> uyun, طيور -> tuyur, بيوت -> buyut)
+  if (
+    stem.length === 4 &&
+    isCons(stem[0]) &&
+    stem[0] !== 'م' &&
+    stem[0] !== 'ت' &&
+    (isCons(stem[1]) || stem[1] === 'ي') &&
+    stem[2] === 'و' &&
+    isCons(stem[3])
+  ) {
+    return `${cMap(stem[0])}u${cMap(stem[1])}u${cMap(stem[3])}`;
+  }
+
+  return null;
+}
+
 export function hasArabic(text: string): boolean {
   return ARABIC_CHAR_RE.test(text);
 }
@@ -254,8 +396,19 @@ export function arabicWordToEasyLyrics(
   if (!hasArabic(rawWord)) return rawWord;
 
   const bare = stripHarakat(rawWord);
-  if (!hasAnyHarakat(rawWord) && UNVOCALIZED_COMMON[bare]) {
-    return UNVOCALIZED_COMMON[bare];
+  if (!hasAnyHarakat(rawWord)) {
+    const dictHit = lookupUnvocalizedWithAffixes(bare);
+    if (dictHit) return dictHit;
+    if (bare.startsWith('ال') && bare.length >= 6) {
+      const rest = bare.slice(2);
+      const wazan = matchUnvocalizedWazan(rest);
+      if (wazan) {
+        const sun = SUN_LETTERS[rest[0]];
+        return sun ? `a${sun}-${wazan}` : `al-${wazan}`;
+      }
+    }
+    const directWazan = matchUnvocalizedWazan(bare);
+    if (directWazan) return directWazan;
   }
 
   const units = parseArabicUnits(rawWord);
@@ -333,12 +486,15 @@ export function arabicWordToEasyLyrics(
       continue;
     }
 
-    // `و` as long /uː/, diphthong /au/, or consonant /w/
+    // `و` as long /uː/, diphthong /au/, or consonant /w/ (always consonant `w` before long vowel `ي`/`ا`)
     if (u.base === 'و') {
+      const nextIsLongVowel = next && (next.base === 'ي' || next.base === 'ا' || next.base === 'ى');
       if (u.shadda) {
         out += 'ww' + (u.vowel || '');
       } else if (u.vowel) {
         out += `w${u.vowel}`;
+      } else if (nextIsLongVowel) {
+        out += 'w';
       } else if (prev && prev.vowel === 'a' && (u.sukun || !vocalized)) {
         out += 'u';
       } else if (prev && prev.vowel === 'u') {
@@ -352,12 +508,15 @@ export function arabicWordToEasyLyrics(
       continue;
     }
 
-    // `ي` as long /iː/, diphthong /ai/, or consonant /y/
+    // `ي` as long /iː/, diphthong /ai/, or consonant /y/ (always consonant `y` before long vowel `ا`/`و`)
     if (u.base === 'ي') {
+      const nextIsLongVowel = next && (next.base === 'ا' || next.base === 'و' || next.base === 'ى');
       if (u.shadda) {
         out += 'yy' + (u.vowel || '');
       } else if (u.vowel) {
         out += `y${u.vowel}`;
+      } else if (nextIsLongVowel) {
+        out += 'y';
       } else if (prev && prev.vowel === 'a' && (u.sukun || !vocalized)) {
         out += 'i';
       } else if (prev && prev.vowel === 'i') {
@@ -382,8 +541,17 @@ export function arabicWordToEasyLyrics(
     if (u.vowel) {
       out += u.vowel;
     } else if (!vocalized && !u.sukun && !isLast) {
-      // Unvocalized fallback: insert default short 'a' between consonants unless followed by long vowel
-      const nextIsLong = next && (next.base === 'ا' || next.base === 'و' || next.base === 'ي' || next.base === 'ى');
+      // Unvocalized fallback: insert default short 'a' between consonants unless followed by long vowel or hamza vowel seat
+      // Exception: when `و`/`ي` is itself acting as a consonant before another long vowel (e.g. طويل -> tawil), still insert `a` before it!
+      const nextNext = i + 2 < units.length ? units[i + 2] : null;
+      const nextIsConsonantGlide =
+        next &&
+        ((next.base === 'و' && nextNext && (nextNext.base === 'ي' || nextNext.base === 'ا' || nextNext.base === 'ى')) ||
+          (next.base === 'ي' && nextNext && (nextNext.base === 'ا' || nextNext.base === 'و' || nextNext.base === 'ى')));
+      const nextIsLong =
+        !nextIsConsonantGlide &&
+        next &&
+        (next.base === 'ا' || next.base === 'و' || next.base === 'ي' || next.base === 'ى' || next.base === 'ئ' || next.base === 'ؤ');
       if (!nextIsLong && mapped) {
         out += 'a';
       }

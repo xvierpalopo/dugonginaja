@@ -3869,53 +3869,53 @@
   },
   "metrics": {
     "pipeline": "wave4b2_two_stage_zero_skew_silver",
-    "promoted_in": "wave4c",
+    "promoted_in": "ml_v2_1",
     "variant": "int8_dynamic",
     "quantization": "int8_dynamic",
-    "gru_weights": "int8_stored_per_hidden_unit",
+    "architecture": "pure_cnn_residual_hybrid_loss",
     "model_size_bytes": 354734,
-    "model_size_mb": 1.019,
+    "model_size_mb": 0.338,
     "fp32_previous_size_bytes": 4135436,
     "fp32_previous_size_mb": 3.944,
-    "size_saved_bytes": 3066619,
-    "size_saved_mb": 2.925,
-    "size_reduction_pct": 74.2,
+    "size_saved_bytes": 3780702,
+    "size_saved_mb": 3.606,
+    "size_reduction_pct": 91.4,
     "val_grapheme_accuracy": 0.9725,
-    "val_foreignness_mae": 0.0188,
-    "internal_silver_val_word_em": 0.8981,
-    "internal_silver_val_loss": 0.1425,
+    "val_foreignness_mae": 0.0171,
+    "internal_silver_val_word_em": 0.8986,
+    "internal_silver_val_loss": 0.1469,
     "internal_silver_val_per_lang": {
       "de": 1,
-      "en-gb": 0.7632,
-      "en-us": 0.7568,
+      "en-gb": 0.7714,
+      "en-us": 0.75,
       "es": 1,
       "fr-fr": 0.9714,
-      "it": 0.9167
+      "it": 0.9118
     },
-    "stage1_best_val_grapheme_accuracy": 1,
-    "stage1_val_grapheme_accuracy_after_s2": 0.9983,
+    "stage1_best_val_grapheme_accuracy": 0.9992,
+    "stage1_val_grapheme_accuracy_after_s2": 0.9984,
     "held_out_eval_words": 216,
-    "held_out_word_em": 0.8657,
-    "held_out_word_em_ok": 187,
-    "held_out_cer": 0.027,
+    "held_out_word_em": 0.8935,
+    "held_out_word_em_ok": 193,
+    "held_out_cer": 0.022,
     "held_out_per_lang": {
       "de": {
-        "ok": 34,
+        "ok": 35,
         "n": 36,
-        "em_pct": 94.4,
-        "cer_pct": 0.9
+        "em_pct": 97.2,
+        "cer_pct": 0.5
       },
       "en-gb": {
-        "ok": 30,
+        "ok": 32,
         "n": 36,
-        "em_pct": 83.3,
-        "cer_pct": 3.7
+        "em_pct": 88.9,
+        "cer_pct": 2.5
       },
       "en-us": {
-        "ok": 25,
+        "ok": 26,
         "n": 36,
-        "em_pct": 69.4,
-        "cer_pct": 5.8
+        "em_pct": 72.2,
+        "cer_pct": 5.3
       },
       "es": {
         "ok": 36,
@@ -3930,44 +3930,44 @@
         "cer_pct": 3.1
       },
       "it": {
-        "ok": 31,
+        "ok": 33,
         "n": 36,
-        "em_pct": 86.1,
-        "cer_pct": 2.6
+        "em_pct": 91.7,
+        "cer_pct": 1.5
       }
     },
     "held_out_en_us_postpass_no_overrides": {
-      "word_em_ok": 190,
-      "word_em_pct": 88,
-      "cer_pct": 2.3,
-      "en_us_ok": 28,
+      "word_em_ok": 196,
+      "word_em_pct": 90.7,
+      "cer_pct": 1.8,
+      "en_us_ok": 29,
       "en_us_n": 36,
-      "en_us_em_pct": 77.8,
-      "en_us_cer_pct": 4
+      "en_us_em_pct": 80.6,
+      "en_us_cer_pct": 3.6
     },
     "held_out_full_runtime": {
-      "word_em_ok": 192,
-      "word_em_pct": 88.9,
-      "cer_pct": 2.2,
-      "en_us_ok": 30,
+      "word_em_ok": 205,
+      "word_em_pct": 94.9,
+      "cer_pct": 1.1,
+      "en_us_ok": 33,
       "en_us_n": 36,
-      "en_us_em_pct": 83.3,
-      "en_us_cer_pct": 3.1,
-      "en_gb_ok": 30,
+      "en_us_em_pct": 91.7,
+      "en_us_cer_pct": 1.8,
+      "en_gb_ok": 35,
       "en_gb_n": 36,
-      "en_gb_em_pct": 83.3,
-      "en_gb_cer_pct": 3.7
+      "en_gb_em_pct": 97.2,
+      "en_gb_cer_pct": 0.6
     },
     "fp32_previous_wasm_300w_avg_ms": 459.3,
-    "wasm_300w_avg_ms": 513.3,
-    "wasm_300w_max_ms": 515.2,
-    "wasm_300w_wave4b2_candidate_avg_ms": 516.3,
+    "wasm_300w_avg_ms": 222.3,
+    "wasm_300w_max_ms": 224.6,
+    "wasm_300w_wave4b2_candidate_avg_ms": 222.3,
     "foreign_loss_weight": 0.05,
-    "total_windows": 451160,
-    "stage2_silver_windows": 60728,
-    "stage2_replay_windows": 90755,
+    "total_windows": 481566,
+    "stage2_silver_windows": 29376,
+    "stage2_replay_windows": 121725,
     "model_parameters": 327799,
-    "silver_aligned_count": 2162,
+    "silver_aligned_count": 2072,
     "silver_raw_count": 2424
   }
 }

@@ -665,8 +665,73 @@ export function segmentLineForAutoDetect(
       continue;
     }
 
+    // Explicit Tagalog selection: keep non-English clauses in `tl` instead of routing through generic
+    // Indonesian/Dutch/French clause classification (prevents e.g. "Bituin sa langit" becoming Dutch `ui -> oi`).
+    if (overrideLang === 'tl') {
+      const parts = chunk.text.split(/(\s+)/);
+      let tlHits = 0;
+      let enOnlyHits = 0;
+      const flags: { raw: string; isSpace: boolean; isEn: boolean }[] = [];
+      for (const part of parts) {
+        if (!part) continue;
+        if (/^\s+$/.test(part)) {
+          flags.push({ raw: part, isSpace: true, isEn: false });
+          continue;
+        }
+        const clean = normalizeWord(part.replace(/^[^\p{L}\p{N}’'`]+|[^\p{L}\p{N}’'`]+$/gu, ''));
+        const stemY = clean.replace(/'[yt]$/, '');
+        const root = clean.replace(/'s$/, '');
+        const isTl =
+          LEXICON.tl.has(clean) ||
+          LEXICON.tl.has(stemY) ||
+          TL_STRONG_ANCHORS.has(clean) ||
+          TL_STRONG_ANCHORS.has(stemY) ||
+          part.replace(/[’‘`]/g, "'").toLowerCase() === "'di" ||
+          part.replace(/[’‘`]/g, "'").toLowerCase() === "'yong";
+        const isEn =
+          !isTl &&
+          clean.length > 0 &&
+          (LEXICON['en-us'].has(clean) ||
+            (root !== clean && LEXICON['en-us'].has(root)) ||
+            /(?:n't|'s|'ll|'re|'ve|'m|'d)$/i.test(clean));
+        if (isTl) tlHits += 1;
+        if (isEn) enOnlyHits += 1;
+        flags.push({ raw: part, isSpace: false, isEn });
+      }
+      if (tlHits >= 1 && enOnlyHits >= 1) {
+        const runs: { text: string; lang: 'tl' | 'en-us' }[] = [];
+        for (const item of flags) {
+          if (item.isSpace) {
+            if (runs.length > 0) runs[runs.length - 1].text += item.raw;
+            else runs.push({ text: item.raw, lang: 'tl' });
+            continue;
+          }
+          const runLang: 'tl' | 'en-us' = item.isEn ? 'en-us' : 'tl';
+          if (runs.length > 0 && runs[runs.length - 1].lang === runLang) {
+            runs[runs.length - 1].text += item.raw;
+          } else {
+            runs.push({ text: item.raw, lang: runLang });
+          }
+        }
+        for (const run of runs) {
+          result.push({
+            text: run.text,
+            lang: run.lang,
+            isWordLike: /[\p{L}\p{N}]/u.test(run.text),
+          });
+        }
+      } else {
+        result.push({
+          text: chunk.text,
+          lang: 'tl',
+          isWordLike: /[\p{L}\p{N}]/u.test(chunk.text),
+        });
+      }
+      continue;
+    }
+
     const effectivePrior: LatinLangCode | undefined =
-      overrideLang === 'tl' ? 'tl' : overrideLang === 'id' ? 'id' : docLatinPrior;
+      overrideLang === 'id' ? 'id' : docLatinPrior;
 
     // Split on major clause punctuation while preserving punctuation inside segments
     const subClauses = chunk.text.split(/([,.;!?¿¡\n]+)/);

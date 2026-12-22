@@ -621,7 +621,7 @@ export function pinyinSyllableToIndonesian(rawSyllable: string): string {
   } else if (s.startsWith('c')) {
     ini = 'ts';
     fin = s.slice(1);
-  } else if (/^[bpmfdtnlgkhjzr]/.test(s)) {
+  } else if (/^[bpmfdtnlgkhjzrs]/.test(s)) {
     ini = s[0];
     fin = s.slice(1);
   }

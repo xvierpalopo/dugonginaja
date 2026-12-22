@@ -48,7 +48,7 @@ export function dutchWordToEasyLyrics(
     const next = w[i + 1];
     const atEnd = i === n - 1;
 
-    // Loan suffixes (-tion, -tie, -isch)
+    // Loan & derivational suffixes (-tion, -isch, -lijk/-lijke, -tje/-tjes, -eeuw/-ieuw, -ooi/-aai/-oei)
     if (w.startsWith('tion', i) && i + 4 === n) {
       out += 'syon';
       i += 4;
@@ -56,6 +56,16 @@ export function dutchWordToEasyLyrics(
     }
     if (w.startsWith('isch', i) && (i + 4 === n || w[i + 4] === 'e')) {
       out += 'is';
+      i += 4;
+      continue;
+    }
+    // Unstressed Dutch suffix `-lijk` / `-lijke` reads as `/lək/` (`-lek` / `-leke`), never `-leik`
+    if (
+      i >= 2 &&
+      w.startsWith('lijk', i) &&
+      (i + 4 === n || (i + 5 === n && (w[i + 4] === 'e' || w[i + 4] === 's')) || (i + 6 === n && w.slice(i + 4) === 'en'))
+    ) {
+      out += 'lek';
       i += 4;
       continue;
     }
@@ -67,6 +77,35 @@ export function dutchWordToEasyLyrics(
     if (w.startsWith('ieuw', i)) {
       out += 'iw';
       i += 4;
+      continue;
+    }
+    // Vowel+glide triggers before inflectional `-e`/`-en` (mooie -> moie, groeien -> khruien, draaien -> draien)
+    if (w.startsWith('ooi', i)) {
+      out += 'oi';
+      i += 3;
+      continue;
+    }
+    if (w.startsWith('aai', i)) {
+      out += 'ai';
+      i += 3;
+      continue;
+    }
+    if (w.startsWith('oei', i)) {
+      out += 'ui';
+      i += 3;
+      continue;
+    }
+    // Diminutive `-tje` / `-tjes`: keep palatal glide (`beetje -> becye`, `zachtjes -> zakhtyes`)
+    if (w.startsWith('tje', i) && (i + 3 === n || (i + 4 === n && w[i + 3] === 's'))) {
+      const afterFricative = out.endsWith('kh') || out.endsWith('f') || out.endsWith('s');
+      out += afterFricative ? 'tye' : 'cye';
+      i += 3;
+      continue;
+    }
+    // Word-final 3rd-person singular verb `-dt` simplifies to single voiceless `t` (`bloedt -> blut`, `wordt -> wort`)
+    if (i === n - 2 && ch === 'd' && next === 't') {
+      out += 't';
+      i += 2;
       continue;
     }
 

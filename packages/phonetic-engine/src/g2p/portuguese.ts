@@ -61,10 +61,19 @@ export function portugueseWordToEasyLyrics(
     é: 'e',
     de: 'ji',
     do: 'du',
+    dos: 'dus',
     da: 'da',
+    no: 'nu',
+    nos: 'nus',
+    pelo: 'pelu',
+    pelos: 'pelus',
+    ao: 'au',
+    aos: 'aus',
     em: 'eng',
     um: 'ung',
     uma: 'uma',
+    num: 'nung',
+    numa: 'numa',
     com: 'kong',
     sem: 'seng',
     bem: 'beng',
@@ -178,14 +187,20 @@ export function portugueseWordToEasyLyrics(
       continue;
     }
 
-    // Final nasal endings (-em, -ens, -im, -om, -um)
-    if (i === n - 2 && next === 'm' && (ch === 'e' || ch === 'i' || ch === 'o' || ch === 'u')) {
-      out += `${ch}ng`;
+    // Final nasal endings (-em/-ém, -ens, -im/-ím, -om/-óm, -um/-úm) and unstressed verbal -am -> -aung
+    const chPlain = stripAccent(ch);
+    if (i === n - 2 && next === 'm' && (chPlain === 'e' || chPlain === 'i' || chPlain === 'o' || chPlain === 'u')) {
+      out += `${chPlain}ng`;
       i += 2;
       continue;
     }
-    if (i === n - 3 && next === 'n' && next2 === 's' && (ch === 'e' || ch === 'i' || ch === 'o' || ch === 'u')) {
-      out += `${ch}ngs`;
+    if (i === n - 2 && ch === 'a' && next === 'm' && n >= 4) {
+      out += 'aung';
+      i += 2;
+      continue;
+    }
+    if (i === n - 3 && next === 'n' && next2 === 's' && (chPlain === 'e' || chPlain === 'i' || chPlain === 'o' || chPlain === 'u')) {
+      out += `${chPlain}ngs`;
       i += 3;
       continue;
     }
@@ -285,7 +300,8 @@ export function portugueseWordToEasyLyrics(
       }
     }
     if (ch === 'e' && !ACCENTED_VOWELS.has(ch)) {
-      if (atEnd && n >= 3 && !isVowel(prev)) {
+      const isFinalE = atEnd || (i === n - 2 && next === 's');
+      if (isFinalE && n >= 3 && !isVowel(prev)) {
         out += 'i';
         i += 1;
         continue;

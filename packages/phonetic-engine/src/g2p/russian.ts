@@ -113,8 +113,41 @@ function inferStressVowelIndex(lower: string): number {
     return known;
   }
 
-  // Common unstressed Russian prefixes (по-, про-, до-, под-, от-, об-, пере-, на-, за-)
-  if (/^(?:по|про|до|под|от|об|со|во|на|за|не|при)/.test(lower) && vowelPositions.length >= 2) {
+  // Adjectival ending `-ой` is unconditionally stressed in Russian (молодой, родной, живой, большой)
+  if (lower.length >= 4 && lower.endsWith('ой')) {
+    return vowelPositions.length - 1;
+  }
+
+  // Genitive singular `-ого`/`-его`: short pronouns stress final `-о`, longer adjectives stress the stem
+  if (lower.length >= 5 && /[ое]го$/.test(lower)) {
+    if (/^(?:мо|тво|сво|одн|ник|нич)[ое]го$/.test(lower)) {
+      return vowelPositions.length - 1;
+    }
+    return Math.max(0, vowelPositions.length - 3);
+  }
+
+  // Abstract nouns in `-ия`/`-ие`/`-ию` stress the vowel preceding `-и-` (воспоминания, молчание, дыхание)
+  if (lower.length >= 6 && /и[яею]$/.test(lower) && vowelPositions.length >= 3) {
+    return vowelPositions.length - 3;
+  }
+
+  // Inflectional 2-vowel adjectival endings (`-ое`, `-ее`, `-ая`, `-яя`, `-ые`, `-ую`, `-юю`) are never stressed
+  if (lower.length >= 5 && /(?:ое|ее|ая|яя|ые|ую|юю)$/.test(lower) && vowelPositions.length >= 3) {
+    return vowelPositions.length - 3;
+  }
+
+  // Unstressed `-ый`/`-ий` adjectival endings place stress on the stem before the ending
+  if (lower.length >= 5 && /[ыи]й$/.test(lower) && vowelPositions.length >= 2) {
+    return vowelPositions.length - 2;
+  }
+
+  // Common unstressed Russian prefixes (only on 3+ syllable words so 2-syllable roots like поезд/просьба keep stem stress)
+  if (/^(?:по|про|до|под|от|об|со|во|на|за|не|при)/.test(lower) && vowelPositions.length >= 3) {
+    return 1;
+  }
+
+  // 2-syllable nouns ending in `-а`/`-я`/`-и` with open first syllable often take final stress in oblique forms (реки, дела)
+  if (vowelPositions.length === 2 && /(?:е|о)[кнгмртл]и$/.test(lower)) {
     return 1;
   }
 
@@ -129,12 +162,14 @@ function inferStressVowelIndex(lower: string): number {
 function applyRussianConsonantPhonology(lower: string): string {
   let w = lower;
 
-  // Standard silent-consonant cluster reductions
+  // Standard silent-consonant cluster & palatalization reductions
   w = w
+    .replace(/^сч/g, 'щ')
     .replace(/стн/g, 'сн')
     .replace(/здн/g, 'зн')
     .replace(/лнц/g, 'нц')
     .replace(/рдц/g, 'рц')
+    .replace(/чувств/g, 'чуств')
     .replace(/вств/g, 'ств')
     .replace(/стл/g, 'сл')
     .replace(/ться$/g, 'ца')
@@ -218,9 +253,25 @@ export function russianWordToEasyLyrics(
   const isCap = /^\p{Lu}/u.test(rawWord);
   const origLower = rawWord.toLowerCase();
 
-  // Unstressed single-syllable prepositions/particles
-  if (origLower === 'не') return isCap ? 'Ni' : 'ni';
-  if (origLower === 'в') return isCap ? 'V' : 'v';
+  // Common unstressed Russian proclitic prepositions (undergo akanie/ikanie before their noun)
+  const PROCLITICS: Record<string, string> = {
+    не: 'ni',
+    в: 'v',
+    о: 'a',
+    от: 'at',
+    про: 'pra',
+    до: 'da',
+    по: 'pa',
+    под: 'pat',
+    со: 'sa',
+    во: 'va',
+    ко: 'ka',
+    без: 'bis',
+  };
+  if (PROCLITICS[origLower]) {
+    const val = PROCLITICS[origLower];
+    return isCap ? val[0].toUpperCase() + val.slice(1) : val;
+  }
 
   const stressVowelIdx = inferStressVowelIndex(origLower);
   const w = applyRussianConsonantPhonology(origLower);

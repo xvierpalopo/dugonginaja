@@ -46,7 +46,6 @@ const EN_EASY_OVERRIDES: Record<string, string> = {
   stage: 'steij',
   right: 'rait',
   rights: 'raits',
-  show: 'syow',
   one: 'wan',
   some: 'sam',
   come: 'kam',
@@ -82,7 +81,6 @@ const EN_EASY_OVERRIDES: Record<string, string> = {
   under: 'ander',
   wonder: 'wander',
   because: 'bikoz',
-  about: 'ebaut',
   "'bout": 'baut',
   look: 'luk',
   make: 'meik',
@@ -116,7 +114,6 @@ const EN_EASY_OVERRIDES: Record<string, string> = {
   fade: 'feid',
   noise: 'noiz',
   count: 'kaunt',
-  down: 'daun',
   proud: 'praud',
 };
 
@@ -265,12 +262,10 @@ export function applyEnUsOrthographyPostPass(
   return graphemes;
 }
 
-const VOICELESS_RE = /^(?:p|t|k|f|s|ʃ|ç|x)/;
-const DEVOICED: Record<string, string> = { b: 'p', d: 't', g: 'k' };
-
 /**
  * Spelling rules that follow from the sounds themselves, so they hold for every word:
- * glides between two vowels, German devoicing, Italian doubles, and English unstressed “to-”/“or”.
+ * glides between two vowels, German /d/ before /ç/, Italian doubles, French liaison /n/,
+ * and English unstressed “to-”/“for-”/“or”.
  */
 export function applySoundRules(
   predictions: PhonemePrediction[],
@@ -288,13 +283,77 @@ export function applySoundRules(
     const vowelNext = IPA_VOWEL_PREFIX_RE.test(next);
 
     if (isEnglish) {
-      // American English /aʊ/ (how, now, out) reads as Indonesian "au", distinct from /oʊ/ ("ow" in know, show)
-      if (lang === 'en-us' && ipa === 'aʊ' && out[i] === 'ow') out[i] = 'au';
-      // crying: krai-ing -> kraying; flower: flau-e -> flauwe
-      if (vowelNext && /^[aeɔ]ɪ$/.test(ipa)) out[i] = `${out[i].replace(/i$/, '')}y`;
+      // American English /aʊ/ at word end (how, now, wow) reads as "au", distinct from /oʊ/ ("ow" in know, show)
+      if (lang === 'en-us' && i === predictions.length - 1 && ipa === 'aʊ' && out[i] === 'ow') out[i] = 'au';
+      // Multi-letter British English words with unstressed word-final /əʊ/ spelled "-o" (also, video, photo, hero, not "-ow") drop trailing "w"
+      if (
+        lang === 'en-gb' &&
+        i === predictions.length - 1 &&
+        ipa === 'əʊ' &&
+        !predictions[i].primaryStress &&
+        out[i] === 'ow' &&
+        source.length >= 4 &&
+        source.endsWith('o') &&
+        !source.endsWith('oo')
+      ) {
+        out[i] = 'o';
+      }
+      // American English /ɑː/ spelled with "a" (not "o" and without labial w/q rounding: drama, mama, taco, tsunami) reads as "a"
+      if (
+        lang === 'en-us' &&
+        ipa === 'ɑː' &&
+        out[i] === 'o' &&
+        !source.includes('o') &&
+        source.includes('a') &&
+        !/[wq]a/.test(source)
+      ) {
+        out[i] = 'a';
+      }
+      // American English unstressed "-ful", "-est", and "-age" suffixes read naturally as "ful", "est", and "ej"
+      if (
+        lang === 'en-us' &&
+        i === predictions.length - 1 &&
+        ipa === 'l' &&
+        i >= 2 &&
+        predictions[i - 1].ipa === 'ə' &&
+        predictions[i - 2].ipa === 'f' &&
+        out[i - 1] === 'e' &&
+        source.endsWith('ful')
+      ) {
+        out[i - 1] = 'u';
+      }
+      if (
+        lang === 'en-us' &&
+        i === predictions.length - 3 &&
+        ipa === 'ɪ' &&
+        out[i] === 'i' &&
+        predictions[i + 1]?.ipa === 's' &&
+        predictions[i + 2]?.ipa === 't' &&
+        source.endsWith('est')
+      ) {
+        out[i] = 'e';
+      }
+      if (
+        lang === 'en-us' &&
+        i === predictions.length - 2 &&
+        ipa === 'ɪ' &&
+        out[i] === 'i' &&
+        predictions[i + 1]?.ipa === 'dʒ' &&
+        source.endsWith('age')
+      ) {
+        out[i] = 'e';
+      }
+      // British RP is non-rhotic: drop phrase-level linking-R after final /ɐ/ (e.g. further away -> fede, shower of -> syauwe)
+      if (lang === 'en-gb' && i === predictions.length - 1 && ipa === 'ɹ' && i > 0 && predictions[i - 1].ipa === 'ɐ') {
+        out[i] = '';
+      }
+      // crying: krai-ing -> kraying; flower: flau-e -> flauwe (skip before rhotic /ɚ/ or tense /i/: fire -> faier, ayy -> aii)
+      if (vowelNext && next !== 'ɚ' && next !== 'i' && /^[aeɔ]ɪ$/.test(ipa)) out[i] = `${out[i].replace(/[iy]$/, '')}y`;
       if (vowelNext && ipa === 'aʊ') out[i] = `${out[i].replace(/w$/, '')}w`;
       // today, tomorrow, together: the short vowel of “to-” is heard as “u”
       if (i === 1 && ipa === 'ə' && predictions[0].ipa === 't' && source.startsWith('to')) out[i] = 'u';
+      // British non-rhotic “for-” before consonant (forget, forgive, forgot, forbid): eSpeak emits f_ə without /ɹ/
+      if (lang === 'en-gb' && i === 1 && ipa === 'ə' && predictions[0].ipa === 'f' && source.startsWith('for')) out[i] = 'o';
       // British forever, history: a short vowel before r that is spelled “or”
       if (ipa === 'ə' && next === 'ɹ' && out[i] === 'e') {
         const vowels = extractOrthographicVowelSpans(source.replace(/[^a-z]/g, ''));
@@ -302,13 +361,26 @@ export function applySoundRules(
         const span = vowels[slot];
         if (span?.text === 'o' && source.replace(/[^a-z]/g, '')[span.end] === 'r') out[i] = 'o';
       }
+    } else if (lang === 'fr-fr') {
+      // Drop word-final eSpeak liaison /n/ immediately after a nasal vowel (mon amour -> mong amur, not mongn)
+      if (i === predictions.length - 1 && ipa === 'n' && i > 0 && /^[ɑɛɔœ]̃$/.test(predictions[i - 1].ipa)) {
+        out[i] = '';
+      }
     } else if (lang === 'de') {
-      if (DEVOICED[out[i]] && VOICELESS_RE.test(next)) out[i] = DEVOICED[out[i]];
+      // German diminutive/cluster devoicing of /d/ before palatal /ç/ (e.g. mädchen -> metkhen) without over-devoicing voiced stops
+      if (out[i] === 'd' && next === 'ç') out[i] = 't';
+      // German /aʊ/ before nasals reads as “au” (Baum -> baum, kaum -> kaum), never English “aw”
+      if (ipa === 'aʊ' && out[i] === 'aw') out[i] = 'au';
     } else if (lang === 'it') {
       const vowelBefore = i > 0 && IPA_VOWEL_PREFIX_RE.test(predictions[i - 1].ipa);
       const plainI = ipa === 'i' && !predictions[i].primaryStress;
-      if (vowelNext && out[i] === 'i' && (ipa === 'j' || (plainI && vowelBefore))) out[i] = 'y';
-      if (/^(?:rː|dʒː|tʃː)$/.test(ipa) && out[i].length === 1) out[i] += out[i];
+      if (vowelNext && out[i] === 'i' && plainI && vowelBefore) out[i] = 'y';
+      if (/^(?:rː|dʒː|bː)$/.test(ipa) && out[i].length === 1) out[i] += out[i];
+    }
+
+    // Collapse accidental doubled palatal glide across adjacent graphemes (e.g. fr-fr chuchoter ʃ_y -> sy + yu -> syu)
+    if (i > 0 && out[i - 1].endsWith('y') && out[i].startsWith('y')) {
+      out[i] = out[i].slice(1);
     }
   }
   return out;
