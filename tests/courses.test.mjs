@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { COURSES, speechLocaleFor, phraseLangFor } from '../apps/english-app/src/data/courses/registry.ts';
-import { ALL_LESSONS, getLessonById, getLessons, getUnits, phraseForAccent } from '../apps/english-app/src/data/curriculum.ts';
+import { glossOf } from '../apps/english-app/src/data/glosses.ts';
+import { ALL_LESSONS, getLessonById, getLessons, getUnits, phraseForAccent, wordsOf } from '../apps/english-app/src/data/curriculum.ts';
 import { readSource } from './helpers.mjs';
 
 const SCRIPT = {
@@ -90,4 +91,23 @@ for (const course of COURSES) {
 test('every language has its own flag drawing', () => {
   const source = readSource('apps/english-app/src/components/CourseFlag.tsx');
   for (const { id } of COURSES) if (id !== 'en') assert.match(source, new RegExp(`\\n  ${id}: `), id);
+});
+
+test('every word of every lesson sentence has a meaning to show', () => {
+  const missing = COURSES.flatMap(({ id }) =>
+    getLessons(id).flatMap((lesson) =>
+      lesson.phrases.flatMap((phrase) => wordsOf(phrase).filter((word) => !glossOf(id, word)).map((word) => `${id}: ${word}`))
+    )
+  );
+  assert.deepEqual(missing, []);
+});
+
+test('the words of a sentence put together are the sentence', () => {
+  for (const { id, tokenJoiner } of COURSES) {
+    for (const lesson of getLessons(id)) {
+      for (const phrase of lesson.phrases) {
+        assert.equal(wordsOf(phrase).join(phrase.words ? tokenJoiner : ' ').replace(/\s+/g, ' '), phrase.text.replace(/\s+/g, ' '), phrase.id);
+      }
+    }
+  }
 });

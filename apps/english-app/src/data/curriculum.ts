@@ -50,3 +50,14 @@ export function phraseForAccent(
     tip: (uk && phrase.tipUk) || phrase.tip,
   };
 }
+
+/** Words to show and tap one by one. French puts a space before “?”, which stays with its word. */
+export function wordsOf(phrase: Pick<LessonPhrase, 'text' | 'words'>): string[] {
+  if (phrase.words) return phrase.words;
+  const words: string[] = [];
+  for (const part of phrase.text.split(/\s+/)) {
+    if (words.length > 0 && !/[\p{L}\p{N}]/u.test(part)) words[words.length - 1] += `\u00a0${part}`;
+    else words.push(part);
+  }
+  return words;
+}

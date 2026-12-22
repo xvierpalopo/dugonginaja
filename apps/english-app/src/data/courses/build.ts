@@ -64,6 +64,7 @@ export function buildCourse(courseId: CourseId, seeds: readonly UnitSeed[]): Cur
       ([text, reading, meaning, tip], i): LessonPhrase => ({
         id: `${id}-${i + 1}`,
         text: text.replaceAll('|', ''),
+        ...(text.includes('|') ? { words: text.split('|') } : {}),
         reading,
         meaning,
         ...(tip ? { tip } : {}),

@@ -48,6 +48,8 @@ export interface LessonPhrase {
   id: string;
   /** The sentence in the script of the language itself. */
   text: string;
+  /** The words of `text` in order, punctuation attached. Missing: split at spaces. */
+  words?: string[];
   /** How to say it, in Indonesian spelling. */
   reading: string;
   /** English only: `reading` is American, this one British. */
