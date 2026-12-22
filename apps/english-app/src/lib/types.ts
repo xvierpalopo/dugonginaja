@@ -1,5 +1,6 @@
 import type { BridgeSourceLang } from '@dugongin/bridge';
 import type { MascotId } from '@dugongin/mascot';
+import type { LeagueState } from './league';
 
 export type LearningAccent = Extract<BridgeSourceLang, 'en-us' | 'en-gb'>;
 export type ThemeMode = 'light' | 'dark';
@@ -128,19 +129,26 @@ export interface MistakeItem {
   createdAt: string;
 }
 
-export type DailyQuestId = 'xp-40' | 'lesson-1' | 'practice-3';
+export type DailyQuestId = 'xp-40' | 'score-90' | 'row-5';
+export type ChestTier = 'perunggu' | 'perak' | 'emas';
 
 export interface DailyQuestState {
   date: string;
   xpEarned: number;
   lessonsCompleted: number;
   sentencesPracticed: number;
+  /** Best lesson score today, in percent. */
+  bestScore: number;
+  /** Right answers in a row: now, and the longest today. */
+  row: number;
+  bestRow: number;
   claimedQuestIds: DailyQuestId[];
 }
 
 export interface DailyQuestDef {
   id: DailyQuestId;
   title: string;
+  chest: ChestTier;
   target: number;
   current: number;
   rewardXp: number;
@@ -171,6 +179,7 @@ export interface LearnerProfile {
   unlockedPackIds: string[];
   profileName: string;
   dailyTargetXp: number;
+  league: LeagueState;
 }
 
 /** What the screens read: the person plus the language being studied right now. */

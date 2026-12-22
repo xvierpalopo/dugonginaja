@@ -13,6 +13,11 @@ export function getDugongKaraokeBaseUrl(): string {
   return `${DEFAULT_DUGONG_ORIGIN}/karaoke`;
 }
 
+/** Front page of DugonginAja. */
+export function dugonginAjaHomeUrl(): string {
+  return getDugongKaraokeBaseUrl().replace(/\/karaoke$/, '/');
+}
+
 /** Karaoke in the language being learned, or null when DugonginAja cannot read that language yet. */
 export function karaokeHrefFor(course: CourseMeta, accent: LearningAccent): string | null {
   return course.karaokeQuery

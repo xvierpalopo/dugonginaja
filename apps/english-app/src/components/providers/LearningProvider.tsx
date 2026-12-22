@@ -30,7 +30,9 @@ import {
   getDailyQuestDefs,
   incrementPracticeSentence,
   loadLearnerProgress,
+  markLeagueSeen,
   persistLearnerProgress,
+  recordAnswer,
   recordQuizMistake,
   removeSavedPhrase,
   resolveQuizMistake,
@@ -66,7 +68,9 @@ interface LearningContextValue {
   progress: LearnerProgress;
   dailyQuests: DailyQuestDef[];
   monthlyQuestsCount: number;
-  completeLesson: (lessonId: string, xpReward: number, scorePercent: number) => void;
+  completeLesson: (lessonId: string, xpReward: number, scorePercent: number, bestRow: number) => void;
+  logAnswer: (right: boolean) => void;
+  seeLeague: (rank: number | null) => void;
   savePhrase: (input: {
     text: string;
     sourceLang: PhraseLang;
@@ -225,11 +229,14 @@ export function LearningProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const completeLesson = useCallback(
-    (lessonId: string, xpReward: number, scorePercent: number) => {
-      mutateProgress((prev) => applyLessonCompletion(prev, lessonId, xpReward, scorePercent));
+    (lessonId: string, xpReward: number, scorePercent: number, bestRow: number) => {
+      mutateProgress((prev) => applyLessonCompletion(prev, lessonId, xpReward, scorePercent, new Date(), bestRow));
     },
     [mutateProgress]
   );
+
+  const logAnswer = useCallback((right: boolean) => mutateProgress((prev) => recordAnswer(prev, right)), [mutateProgress]);
+  const seeLeague = useCallback((rank: number | null) => mutateProgress((prev) => markLeagueSeen(prev, rank)), [mutateProgress]);
 
   const savePhrase = useCallback(
     (input: {
@@ -349,6 +356,8 @@ export function LearningProvider({ children }: { children: ReactNode }) {
       dailyQuests,
       monthlyQuestsCount,
       completeLesson,
+      logAnswer,
+      seeLeague,
       savePhrase,
       deletePhrase,
       recordMistake,
@@ -381,6 +390,8 @@ export function LearningProvider({ children }: { children: ReactNode }) {
       dailyQuests,
       monthlyQuestsCount,
       completeLesson,
+      logAnswer,
+      seeLeague,
       savePhrase,
       deletePhrase,
       recordMistake,

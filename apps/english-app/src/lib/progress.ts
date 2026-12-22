@@ -1,6 +1,8 @@
 import { COURSES, DEFAULT_COURSE_ID, isPhraseLang } from '@/data/courses/registry';
+import { emptyLeague, lessonGain, sanitizeLeague, settleLeague, type LeagueState, type LessonGain } from './league';
 import type {
   CourseId,
+  ChestTier,
   DailyQuestDef,
   DailyQuestId,
   DailyQuestState,
@@ -55,6 +57,9 @@ function createEmptyDaily(date: string): DailyQuestState {
     xpEarned: 0,
     lessonsCompleted: 0,
     sentencesPracticed: 0,
+    bestScore: 0,
+    row: 0,
+    bestRow: 0,
     claimedQuestIds: [],
   };
 }
@@ -73,6 +78,7 @@ const DEFAULT_PROFILE: LearnerProfile = {
   unlockedPackIds: [],
   profileName: 'Pembelajar',
   dailyTargetXp: DEFAULT_DAILY_TARGET,
+  league: { ...emptyLeague(), week: '' },
 };
 
 const DEFAULT_COURSE_PROGRESS: UserCourseProgress = {
@@ -97,7 +103,7 @@ function dayDifference(fromIso: string, toIso: string): number {
   return Math.round((b - a) / 86_400_000);
 }
 
-const VALID_QUEST_IDS: ReadonlySet<string> = new Set(['xp-40', 'lesson-1', 'practice-3']);
+const VALID_QUEST_IDS: ReadonlySet<string> = new Set<DailyQuestId>(['xp-40', 'score-90', 'row-5']);
 
 function sanitizeDaily(raw: unknown, today: string): DailyQuestState {
   if (!raw || typeof raw !== 'object') return createEmptyDaily(today);
@@ -117,6 +123,9 @@ function sanitizeDaily(raw: unknown, today: string): DailyQuestState {
       typeof d.sentencesPracticed === 'number' && Number.isFinite(d.sentencesPracticed)
         ? Math.max(0, Math.floor(d.sentencesPracticed))
         : 0,
+    bestScore: clampNonNegativeInt(d.bestScore, 0, 100),
+    row: clampNonNegativeInt(d.row, 0),
+    bestRow: clampNonNegativeInt(d.bestRow, 0),
     claimedQuestIds: Array.isArray(d.claimedQuestIds)
       ? d.claimedQuestIds.filter(
           (id): id is DailyQuestId => typeof id === 'string' && VALID_QUEST_IDS.has(id)
@@ -242,6 +251,7 @@ export function sanitizeProfile(raw: unknown, now: Date = new Date()): LearnerPr
     unlockedPackIds: stringList(p.unlockedPackIds),
     profileName: (typeof p.profileName === 'string' && p.profileName.trim().slice(0, 32)) || 'Pembelajar',
     dailyTargetXp: DAILY_TARGETS.find((target) => target === p.dailyTargetXp) ?? DEFAULT_DAILY_TARGET,
+    league: sanitizeLeague(p.league, now),
   };
 }
 
@@ -346,6 +356,12 @@ function ensureDaily(current: LearnerProgress, now: Date): DailyQuestState {
   return createEmptyDaily(today);
 }
 
+/** XP counts for the language, for today and for the league at once. */
+function earn(current: LearnerProgress, xp: number, now: Date): { xp: number; league: LeagueState } {
+  const league = settleLeague(current.league.week ? current.league : emptyLeague(now), now);
+  return { xp: current.xp + xp, league: { ...league, xp: league.xp + xp } };
+}
+
 export function getDailyQuestDefs(
   daily: DailyQuestState,
   targetXp: number = DEFAULT_DAILY_TARGET
@@ -353,6 +369,7 @@ export function getDailyQuestDefs(
   const defs: Array<{
     id: DailyQuestId;
     title: string;
+    chest: ChestTier;
     target: number;
     current: number;
     rewardXp: number;
@@ -360,27 +377,30 @@ export function getDailyQuestDefs(
   }> = [
     {
       id: 'xp-40',
-      title: `Kumpulkan ${targetXp} XP`,
+      title: `Raih ${targetXp} XP`,
+      chest: 'perunggu',
       target: targetXp,
       current: Math.min(targetXp, daily.xpEarned),
-      rewardXp: 15,
-      rewardGems: 20,
+      rewardXp: 10,
+      rewardGems: 15,
     },
     {
-      id: 'lesson-1',
-      title: 'Selesaikan 1 pelajaran',
+      id: 'score-90',
+      title: 'Skor 90% di 1 pelajaran',
+      chest: 'perak',
       target: 1,
-      current: Math.min(1, daily.lessonsCompleted),
-      rewardXp: 20,
-      rewardGems: 25,
-    },
-    {
-      id: 'practice-3',
-      title: 'Latih 3 kalimat',
-      target: 3,
-      current: Math.min(3, daily.sentencesPracticed),
+      current: daily.bestScore >= 90 ? 1 : 0,
       rewardXp: 15,
       rewardGems: 20,
+    },
+    {
+      id: 'row-5',
+      title: '5 jawaban benar beruntun',
+      chest: 'emas',
+      target: 5,
+      current: Math.min(5, daily.bestRow),
+      rewardXp: 20,
+      rewardGems: 30,
     },
   ];
 
@@ -394,18 +414,26 @@ export function getDailyQuestDefs(
   });
 }
 
+/** What finishing this lesson now would bring. Repeating one is worth a quarter. */
+export function gainFor(current: LearnerProgress, lessonId: string, xpReward: number, accuracy: number, bestRow: number, now: Date = new Date()): LessonGain {
+  const base = current.completedLessonIds.includes(lessonId) ? Math.round(xpReward * 0.25) : xpReward;
+  const gap = current.lastStudyDate ? dayDifference(current.lastStudyDate, todayIsoDate(now)) : 0;
+  return lessonGain(base, { accuracy, bestRow, streakDays: current.streakDays + (gap === 1 ? 1 : 0) });
+}
+
 export function applyLessonCompletion(
   current: LearnerProgress,
   lessonId: string,
   xpReward: number,
   scorePercent: number,
-  now: Date = new Date()
+  now: Date = new Date(),
+  bestRow = 0
 ): LearnerProgress {
   const today = todayIsoDate(now);
   const daily = ensureDaily(current, now);
   const alreadyCompleted = current.completedLessonIds.includes(lessonId);
   const prevBest = current.lessonScores[lessonId] ?? 0;
-  const gainedXp = alreadyCompleted ? Math.round(xpReward * 0.25) : xpReward;
+  const gainedXp = gainFor(current, lessonId, xpReward, scorePercent, bestRow, now).total;
   const gainedGems = alreadyCompleted ? 5 : 20;
 
   let nextStreak = current.streakDays;
@@ -420,7 +448,7 @@ export function applyLessonCompletion(
 
   return {
     ...current,
-    xp: current.xp + gainedXp,
+    ...earn(current, gainedXp, now),
     gems: current.gems + gainedGems,
     streakDays: nextStreak,
     lastStudyDate: today,
@@ -435,6 +463,7 @@ export function applyLessonCompletion(
       ...daily,
       xpEarned: daily.xpEarned + gainedXp,
       lessonsCompleted: daily.lessonsCompleted + 1,
+      bestScore: Math.max(daily.bestScore, Math.round(scorePercent)),
     },
   };
 }
@@ -467,7 +496,7 @@ export function resolveQuizMistake(
   const daily = ensureDaily(current, now);
   return {
     ...current,
-    xp: current.xp + 5,
+    ...earn(current, 5, now),
     gems: current.gems + 2,
     mistakes: current.mistakes.filter((m) => m.id !== mistakeId),
     daily: {
@@ -483,6 +512,19 @@ export function decrementLearnerHeart(current: LearnerProgress): LearnerProgress
     ...current,
     hearts: Math.max(0, current.hearts - 1),
   };
+}
+
+/** Keeps the run of right answers of today, across lessons. */
+export function recordAnswer(current: LearnerProgress, right: boolean, now: Date = new Date()): LearnerProgress {
+  const daily = ensureDaily(current, now);
+  const row = right ? daily.row + 1 : 0;
+  return { ...current, daily: { ...daily, row, bestRow: Math.max(daily.bestRow, row) } };
+}
+
+/** The learner has looked at the ranking: remember the rank and put the result of last week away. */
+export function markLeagueSeen(current: LearnerProgress, rank: number | null): LearnerProgress {
+  if (current.league.seenRank === rank && !current.league.result) return current;
+  return { ...current, league: { ...current.league, seenRank: rank, result: null } };
 }
 
 export function incrementPracticeSentence(
@@ -508,7 +550,7 @@ export function claimUnitChestReward(
   const daily = ensureDaily(current, now);
   return {
     ...current,
-    xp: current.xp + UNIT_CHEST_XP,
+    ...earn(current, UNIT_CHEST_XP, now),
     gems: current.gems + UNIT_CHEST_GEMS,
     claimedChestUnitIds: [...current.claimedChestUnitIds, unitId],
     daily: {
@@ -532,7 +574,7 @@ export function claimDailyQuestReward(
 
   return {
     ...current,
-    xp: current.xp + quest.rewardXp,
+    ...earn(current, quest.rewardXp, now),
     gems: current.gems + quest.rewardGems,
     daily: {
       ...daily,

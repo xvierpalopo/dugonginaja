@@ -1,6 +1,9 @@
+import type { MascotId } from '@dugongin/mascot';
 import { LipSync, type LipOptions } from '@dugongin/mascot/lip-sync';
+import { SLOW, characterSpeech, voicesFor } from './character-voice';
 
-export type SpeechSpeed = 0.75 | 1.0;
+export { SLOW };
+export type SpeechSpeed = typeof SLOW | 1;
 
 /** The mouth of whichever mascot stands next to the text that is read aloud. */
 export const voiceLips = new LipSync();
@@ -9,19 +12,8 @@ export function isSpeechSynthesisSupported(): boolean {
   return typeof window !== 'undefined' && 'speechSynthesis' in window;
 }
 
-/** Codes some phones still use for the same language. */
-const LANGUAGE_ALIASES: Record<string, readonly string[]> = { id: ['id', 'in'], fil: ['fil', 'tl'] };
-
-export function pickVoice<V extends { lang: string }>(voices: readonly V[], locale: string): V | null {
-  const tagOf = (voice: V) => voice.lang.toLowerCase().replace('_', '-');
-  const target = locale.toLowerCase();
-  const base = target.split('-')[0];
-  const bases = LANGUAGE_ALIASES[base] ?? [base];
-  return (
-    voices.find((voice) => tagOf(voice) === target) ??
-    voices.find((voice) => bases.includes(tagOf(voice).split('-')[0]) && tagOf(voice) !== 'zh-hk') ??
-    null
-  );
+export function pickVoice<V extends { lang: string; name?: string }>(voices: readonly V[], locale: string): V | null {
+  return voicesFor(voices, locale)[0] ?? null;
 }
 
 export function findVoiceForLocale(locale: string): SpeechSynthesisVoice | null {
@@ -39,10 +31,12 @@ export function stopSpeech(): void {
   if (isSpeechSynthesisSupported()) window.speechSynthesis.cancel();
 }
 
+/** Reads a sentence aloud in the voice of a character. */
 export function speakText(
+  character: MascotId,
   text: string,
   locale: string,
-  rate: SpeechSpeed,
+  speed: SpeechSpeed,
   callbacks?: {
     onStart?: () => void;
     onEnd?: () => void;
@@ -56,10 +50,11 @@ export function speakText(
   window.speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(text.trim());
   utterance.lang = locale;
+  // Asked at the moment of speaking: Chrome fills the list late and phones add voices while we run.
+  const { voice, pitch, rate } = characterSpeech(window.speechSynthesis.getVoices(), locale, character, speed === SLOW);
+  if (voice) utterance.voice = voice;
+  utterance.pitch = pitch;
   utterance.rate = rate;
-
-  const matched = findVoiceForLocale(locale);
-  if (matched) utterance.voice = matched;
 
   let mouth = 0;
   utterance.onstart = () => {
