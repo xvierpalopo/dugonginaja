@@ -4,32 +4,26 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { MASCOT_RIGS, Mascot, type MascotExpression } from '@dugongin/mascot';
-import {
-  ArrowLeft,
-  ArrowRight,
-  Award,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Flame,
-  Gem,
-  Heart,
-  HelpCircle,
-  Loader2,
-  Mic,
-  MicOff,
-  Moon,
-  RotateCcw,
-  Sun,
-  Target,
-  Turtle,
-  Volume2,
-  X,
-  XCircle,
-} from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronDown, ChevronUp, Loader2, RotateCcw, X } from 'lucide-react';
 import { AccentToggle } from '@/components/AccentToggle';
+import { CompanionMascot } from '@/components/CompanionMascot';
+import {
+  BoltIcon,
+  CheckIcon,
+  CrossIcon,
+  FlameIcon,
+  GemIcon,
+  HeartIcon,
+  MicIcon,
+  ReadingIcon,
+  SpeakerIcon,
+  StopIcon,
+  TargetIcon,
+  TurtleIcon,
+} from '@/components/icons';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { ProgressBar } from '@/components/ui/ProgressBar';
+import { ThemeIcon } from '@/components/ui/ThemeIcon';
 import { usePhoneticPreview } from '@/hooks/usePhoneticPreview';
 import {
   EASE_IN,
@@ -95,6 +89,8 @@ const MASCOT_TIPS: Record<MascotExpression, string> = {
   happy: 'Pas banget! Bacaan dan jawabanmu tepat.',
   encourage: 'Bagus, lanjut satu langkah lagi.',
   retry: 'Belum pas. Coba cek petunjuknya sebentar.',
+  thinking: 'Tebak dulu artinya, baru pilih.',
+  oops: 'Eh, kepeleset. Coba lagi, ya.',
 };
 
 function ExitConfirmModal({
@@ -663,7 +659,7 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
             title="Sisa nyawa belajar"
             className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full border border-[var(--heart-border)] bg-[var(--heart-soft)] px-2.5 text-[12px] font-bold text-[var(--heart)] tabular-nums"
           >
-            <Heart className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+            <HeartIcon className="h-4.5 w-4.5" />
             {progress.hearts}
           </span>
 
@@ -680,11 +676,7 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
             aria-label={theme === 'dark' ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
             className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--ink)] hover:bg-[var(--surface-subtle)]"
           >
-            {theme === 'dark' ? (
-              <Sun className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <Moon className="h-4 w-4" aria-hidden="true" />
-            )}
+            <ThemeIcon theme={theme} />
           </button>
         </div>
       </header>
@@ -755,17 +747,14 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
               exit={{ opacity: 0, transition: { duration: 0.16, ease: EASE_IN } }}
               className="editor-card mx-auto flex w-full max-w-xl flex-col items-center gap-6 rounded-3xl p-7 text-center sm:p-10"
             >
-              <div className="relative flex h-32 w-32 items-center justify-center rounded-full border-2 border-[var(--xp-border)] bg-[var(--xp-soft)]">
-                <Mascot character={mascotId} state={doneMascotState} size={108} />
-              </div>
+              <CompanionMascot character={mascotId} size={148} state={doneMascotState} milestone />
 
               <div className="space-y-2">
                 <h2 className="text-[28px] font-bold text-[var(--ink)] sm:text-[32px]">
                   Pelajaran selesai!
                 </h2>
                 <p className="mx-auto max-w-[38ch] text-[14px] leading-relaxed text-[var(--ink-muted)]">
-                  Kerja bagus bersama {mascotRig.displayName}. Progresmu langsung tersimpan di
-                  perangkat ini.
+                  {mascotRig.displayName} ikut senang. Progresmu tersimpan di perangkat ini.
                 </p>
               </div>
 
@@ -776,7 +765,7 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                     Total XP
                   </p>
                   <p className="inline-flex items-center gap-1 py-3 text-[18px] font-bold text-[var(--xp)] tabular-nums sm:text-[20px]">
-                    <Award className="h-4 w-4" aria-hidden="true" />
+                    <BoltIcon className="h-5 w-5" />
                     +{lesson.xpReward}
                   </p>
                 </div>
@@ -786,7 +775,7 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                     Akurasi
                   </p>
                   <p className="inline-flex items-center gap-1 py-3 text-[18px] font-bold text-[var(--success)] tabular-nums sm:text-[20px]">
-                    <Target className="h-4 w-4" aria-hidden="true" />
+                    <TargetIcon className="h-5 w-5" />
                     {finalScorePercent}%
                   </p>
                 </div>
@@ -796,7 +785,7 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                     Streak
                   </p>
                   <p className="inline-flex items-center gap-1 py-3 text-[18px] font-bold text-[var(--streak)] tabular-nums sm:text-[20px]">
-                    <Flame className="h-4 w-4" aria-hidden="true" />
+                    <FlameIcon className="h-5 w-5" />
                     {progress.streakDays}
                   </p>
                 </div>
@@ -804,12 +793,12 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
 
               <div className="flex flex-wrap items-center justify-center gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--gem-border)] bg-[var(--gem-soft)] px-3.5 py-1 text-[12px] font-bold text-[var(--gem)] tabular-nums">
-                  <Gem className="h-3.5 w-3.5" aria-hidden="true" />
+                  <GemIcon className="h-4.5 w-4.5" />
                   +20&nbsp;Permata
                 </span>
                 {sessionMistakeCount > 0 ? (
                   <span className="rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-3.5 py-1 text-[12px] font-semibold text-[var(--ink-muted)]">
-                    {sessionMistakeCount} soal masuk Review Kesalahan
+                    {sessionMistakeCount} soal masuk Perlu diulang
                   </span>
                 ) : null}
               </div>
@@ -860,17 +849,19 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
               aria-label="Reaksi pendamping belajar"
               className="ocean-glass order-first flex items-center gap-3 rounded-2xl p-3.5 lg:sticky lg:top-24 lg:order-last lg:flex-col lg:rounded-3xl lg:p-5 lg:text-center"
             >
-              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] lg:h-28 lg:w-28">
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center lg:h-28 lg:w-28">
                 <Mascot
                   character={mascotId}
                   state={mascotState}
-                  size={52}
+                  size={60}
+                  quirks={false}
                   className="lg:hidden"
                 />
                 <Mascot
                   character={mascotId}
                   state={mascotState}
-                  size={92}
+                  size={108}
+                  quirks={false}
                   className="hidden lg:block"
                 />
               </div>
@@ -909,7 +900,7 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                         onClick={() => setShowIpa((v) => !v)}
                         className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-3.5 text-[12px] font-semibold text-[var(--ink-muted)] hover:border-[var(--border-strong)] hover:text-[var(--ink)]"
                       >
-                        <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                        <ReadingIcon className="h-5 w-5" />
                         {showIpa ? 'Sembunyikan IPA' : 'Tampilkan IPA'}
                       </button>
                     </div>
@@ -969,7 +960,7 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                           activeSpeed === 1.0 ? 'tactile-primary' : 'tactile-secondary'
                         }`}
                       >
-                        <Volume2 className="h-4 w-4" aria-hidden="true" />
+                        <SpeakerIcon className="h-5 w-5" />
                         Dengar 1,0×
                       </button>
 
@@ -981,7 +972,7 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                           activeSpeed === 0.75 ? 'tactile-primary' : 'tactile-secondary'
                         }`}
                       >
-                        <Turtle className="h-4 w-4" aria-hidden="true" />
+                        <TurtleIcon className="h-5 w-5" />
                         Lambat 0,75×
                       </button>
 
@@ -996,9 +987,9 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                           }`}
                         >
                           {isRecording ? (
-                            <MicOff className="h-4 w-4" aria-hidden="true" />
+                            <StopIcon className="h-5 w-5" />
                           ) : (
-                            <Mic className="h-4 w-4" aria-hidden="true" />
+                            <MicIcon className="h-5 w-5" />
                           )}
                           {isRecording ? 'Stop rekam' : 'Latih ucap'}
                         </button>
@@ -1113,7 +1104,7 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                           aria-label="Dengarkan kalimat soal"
                           className="tactile-secondary inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl disabled:opacity-40"
                         >
-                          <Volume2 className="h-4 w-4" aria-hidden="true" />
+                          <SpeakerIcon className="h-5 w-5" />
                         </button>
                       </div>
                     </div>
@@ -1160,15 +1151,9 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                               <span className="min-w-0">{opt}</span>
                             </span>
                             {meaningChecked && isRight ? (
-                              <CheckCircle2
-                                className="h-5 w-5 shrink-0 text-[var(--success)]"
-                                aria-hidden="true"
-                              />
+                              <CheckIcon className="h-5 w-5 shrink-0 text-[var(--success)]" />
                             ) : meaningChecked && picked && !isRight ? (
-                              <XCircle
-                                className="h-5 w-5 shrink-0 text-[var(--danger)]"
-                                aria-hidden="true"
-                              />
+                              <CrossIcon className="h-5 w-5 shrink-0 text-[var(--danger)]" />
                             ) : null}
                           </button>
                         );
@@ -1313,7 +1298,7 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                   className="flex items-start gap-3"
                 >
                   <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--success)] text-[var(--success-ink)]">
-                    <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
+                    <CheckIcon className="h-6 w-6" />
                   </span>
                   <div className="min-w-0">
                     <p className="text-[17px] font-bold text-[var(--success)]">
@@ -1334,7 +1319,7 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                   className="flex items-start gap-3"
                 >
                   <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--danger)] text-[var(--danger-ink)]">
-                    <XCircle className="h-6 w-6" aria-hidden="true" />
+                    <CrossIcon className="h-6 w-6" />
                   </span>
                   <div className="min-w-0">
                     <p className="text-[17px] font-bold text-[var(--danger)]">

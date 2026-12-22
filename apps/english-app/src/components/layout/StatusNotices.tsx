@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { formatBytes } from '@dugongin/phonetic-engine/engine-state';
-import { RefreshCw, WifiOff } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
+import { OfflineIcon } from '@/components/icons';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { useEngineState } from '@/hooks/useEngineState';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
@@ -30,7 +31,7 @@ function OfflineNotice() {
       data-testid="offline-banner"
       className="ocean-glass pointer-events-auto flex w-full max-w-lg items-start gap-2.5 rounded-2xl px-4 py-2.5 text-[13px] leading-snug text-[var(--ink)]"
     >
-      <WifiOff className="mt-0.5 h-4 w-4 shrink-0 text-[var(--streak)]" aria-hidden="true" />
+      <OfflineIcon className="mt-0.5 h-5 w-5" />
       <p>
         <span className="font-semibold">Koneksi terputus.</span>{' '}
         <span className="text-[var(--ink-muted)]">

@@ -15,7 +15,7 @@ interface ProgressBarProps {
 }
 
 /**
- * GPU-composited progress bar using scaleX and a crisp inner top gloss strip.
+ * GPU-composited progress bar: a full-width fill slides in, so its end cap stays round.
  * Uses transform-only animation with ease-out timing.
  */
 export function ProgressBar({
@@ -50,12 +50,12 @@ export function ProgressBar({
       aria-valuenow={indeterminate ? undefined : Math.round(Math.max(0, Math.min(safeMax, value)))}
     >
       <div
-        className={`relative h-full w-full origin-left overflow-hidden rounded-full transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+        className={`relative h-full w-full overflow-hidden rounded-full transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
           indeterminate ? 'motion-safe:animate-pulse' : ''
         } ${fillClass}`}
         style={{
           ...fillStyle,
-          transform: `scaleX(${displayRatio})`,
+          transform: `translateX(${(displayRatio - 1) * 100}%)`,
         }}
       >
         {gloss ? (

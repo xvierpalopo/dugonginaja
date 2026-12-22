@@ -1,0 +1,112 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { MASCOT_RIGS, Mascot, type MascotExpression, type MascotId } from '@dugongin/mascot';
+import { showMascotBubble, suggestMascotBubble } from '@/components/MascotSpeechBubble';
+import { useLearning } from '@/components/providers/LearningProvider';
+import { TAP_REACTIONS, nextMascotLine, type MascotLine } from '@/lib/mascot-lines';
+
+const REACTION_MS = 1900;
+const THEME_REPLY_MS = 260;
+const GREET_DELAY_MS = 1100;
+const GREET_GAP_MS = 25_000;
+const greeted = new Set<string>();
+
+interface CompanionMascotProps {
+  character: MascotId;
+  size: number;
+  /** State while nobody is interacting with the mascot. */
+  state?: MascotExpression;
+  /** Greets once per session for this key, with `greeting` or a line from the rotation. */
+  greetKey?: string;
+  greeting?: MascotLine;
+  /** Say a milestone line when this turns true. */
+  milestone?: boolean;
+  lookX?: number;
+  lookY?: number;
+  className?: string;
+}
+
+/** Tappable mascot that talks: tap, page entry, milestone and theme change. */
+export function CompanionMascot({
+  character,
+  size,
+  state = 'idle',
+  greetKey,
+  greeting,
+  milestone = false,
+  lookX,
+  lookY,
+  className = '',
+}: CompanionMascotProps) {
+  const { theme, hydrated } = useLearning();
+  const ref = useRef<HTMLButtonElement>(null);
+  const taps = useRef(0);
+  const lastTheme = useRef<string | null>(null);
+  const [reaction, setReaction] = useState<MascotExpression | null>(null);
+
+  useEffect(() => {
+    if (!reaction) return;
+    const timer = window.setTimeout(() => setReaction(null), REACTION_MS);
+    return () => window.clearTimeout(timer);
+  }, [reaction]);
+
+  useEffect(() => {
+    if (!greetKey || !hydrated || greeted.has(greetKey)) return;
+    const timer = window.setTimeout(() => {
+      if (!ref.current) return;
+      const said = suggestMascotBubble(
+        ref.current,
+        character,
+        () => greeting ?? nextMascotLine(character, 'enter'),
+        GREET_GAP_MS
+      );
+      if (said) greeted.add(greetKey);
+    }, GREET_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [greetKey, greeting, hydrated, character]);
+
+  useEffect(() => {
+    if (!milestone) return;
+    const timer = window.setTimeout(() => {
+      if (ref.current) suggestMascotBubble(ref.current, character, () => nextMascotLine(character, 'milestone'), 0);
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [milestone, character]);
+
+  // The first value after hydration is the saved theme, not a toggle.
+  useEffect(() => {
+    if (!hydrated) return;
+    const changed = lastTheme.current !== null && lastTheme.current !== theme;
+    lastTheme.current = theme;
+    if (!changed) return;
+    const timer = window.setTimeout(() => {
+      if (!ref.current) return;
+      const said = suggestMascotBubble(ref.current, character, () => nextMascotLine(character, theme), 0);
+      if (said) setReaction(theme === 'light' ? 'oops' : 'encourage');
+    }, THEME_REPLY_MS);
+    return () => window.clearTimeout(timer);
+  }, [theme, hydrated, character]);
+
+  const handleTap = () => {
+    if (!ref.current) return;
+    const pool = TAP_REACTIONS[character];
+    setReaction(pool[taps.current % pool.length]);
+    taps.current += 1;
+    showMascotBubble(ref.current, character, nextMascotLine(character, 'tap'));
+  };
+
+  return (
+    <button
+      ref={ref}
+      type="button"
+      data-mascot-slot={character}
+      onClick={handleTap}
+      aria-label={`Sapa ${MASCOT_RIGS[character].displayName}`}
+      className={`flex shrink-0 items-center justify-center rounded-3xl ${className}`}
+      style={{ width: size, height: size }}
+    >
+      <Mascot character={character} state={reaction ?? state} size={size} lookX={lookX} lookY={lookY} />
+    </button>
+  );
+}

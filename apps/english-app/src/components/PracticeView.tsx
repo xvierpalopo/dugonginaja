@@ -4,25 +4,22 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEven
 import { useSearchParams } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import { parsePracticeLink } from '@dugongin/bridge';
-import { Mascot, type MascotExpression } from '@dugongin/mascot';
-import {
-  Bookmark,
-  BookmarkCheck,
-  CheckCircle2,
-  ExternalLink,
-  Headphones,
-  Loader2,
-  Mic,
-  MicOff,
-  Music,
-  RefreshCw,
-  Trash2,
-  Turtle,
-  Volume2,
-  X,
-  XCircle,
-} from 'lucide-react';
+import type { MascotExpression } from '@dugongin/mascot';
+import { ExternalLink, Loader2, Trash2, X } from 'lucide-react';
 import { AccentToggle } from '@/components/AccentToggle';
+import { CompanionMascot } from '@/components/CompanionMascot';
+import {
+  BookmarkIcon,
+  CheckIcon,
+  CrossIcon,
+  MicIcon,
+  NoteIcon,
+  ReviewIcon,
+  SavedIcon,
+  SpeakerIcon,
+  StopIcon,
+  TurtleIcon,
+} from '@/components/icons';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { ALL_LESSONS } from '@/data/curriculum';
 import { usePhoneticPreview } from '@/hooks/usePhoneticPreview';
@@ -280,7 +277,7 @@ export function PracticeView() {
 
   return (
     <div className="flex w-full flex-col gap-7 pb-6">
-      <h1 className="sr-only">Pusat latihan bahasa Inggris</h1>
+      <h1 className="sr-only">Latihan bahasa Inggris</h1>
 
       {/* Section 1: Latihan Hari Ini (Bridge Inbox if deep-linked, else Listen & Shadow hero banner) */}
       <section className="space-y-3" aria-labelledby="today-practice-heading">
@@ -301,10 +298,10 @@ export function PracticeView() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0 space-y-1.5">
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3 py-1 text-[12px] font-bold text-[var(--accent)]">
-                  <Music className="h-3.5 w-3.5" aria-hidden="true" />
+                  <NoteIcon className="h-4 w-4" />
                   {incomingBridge.origin === 'dugonginaja'
                     ? 'Kiriman dari DugonginAja'
-                    : 'Bridge inbox'}
+                    : 'Kiriman'}
                 </span>
                 <p className="pt-1 text-[26px] leading-tight font-bold text-[var(--ink)]">
                   {incomingBridge.word}
@@ -352,7 +349,7 @@ export function PracticeView() {
                 onClick={() => handleSpeak(incomingBridge.word, bridgeAccent, 1.0)}
                 className="tactile-secondary inline-flex min-h-11 items-center gap-2 rounded-2xl px-4 text-[13px] font-bold disabled:opacity-45"
               >
-                <Volume2 className="h-4 w-4" aria-hidden="true" />
+                <SpeakerIcon className="h-5 w-5" />
                 Dengar 1,0×
               </button>
               <button
@@ -361,7 +358,7 @@ export function PracticeView() {
                 onClick={() => handleSpeak(incomingBridge.word, bridgeAccent, 0.75)}
                 className="tactile-secondary inline-flex min-h-11 items-center gap-2 rounded-2xl px-4 text-[13px] font-bold disabled:opacity-45"
               >
-                <Turtle className="h-4 w-4" aria-hidden="true" />
+                <TurtleIcon className="h-5 w-5" />
                 Lambat 0,75×
               </button>
               <motion.button
@@ -383,9 +380,9 @@ export function PracticeView() {
                 className="tactile-primary inline-flex min-h-11 items-center gap-2 rounded-2xl px-5 text-[13px] font-bold"
               >
                 {bridgeAlreadySaved ? (
-                  <BookmarkCheck className="h-4 w-4" aria-hidden="true" />
+                  <CheckIcon className="h-4 w-4" />
                 ) : (
-                  <Bookmark className="h-4 w-4" aria-hidden="true" />
+                  <BookmarkIcon className="h-4 w-4" />
                 )}
                 {bridgeAlreadySaved ? 'Tersimpan' : 'Simpan frasa'}
               </motion.button>
@@ -395,22 +392,18 @@ export function PracticeView() {
           <div
             className="relative overflow-hidden rounded-3xl p-5 text-white sm:p-6"
             style={{
-              background: 'var(--hero-gradient)',
+              backgroundColor: 'var(--panel-bg)',
               boxShadow: '0 6px 0 var(--hero-lip)',
             }}
           >
-            <div className="relative z-10 flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-              <div className="max-w-[42ch] space-y-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold tracking-[0.04em] uppercase">
-                  <Headphones className="h-3.5 w-3.5" aria-hidden="true" />
-                  Listen &amp; Shadow
-                </span>
+            <div className="relative z-10 flex items-center justify-between gap-3">
+              <div data-bubble-avoid="4" className="max-w-[42ch] min-w-0 space-y-2">
                 <h3 className="text-[22px] leading-snug font-bold sm:text-[26px]">
-                  Latihan dengar dan ucap
+                  Dengar, lalu tirukan
                 </h3>
                 <p className="text-[13px] leading-relaxed text-white/85 sm:text-[14px]">
-                  Putar frasa aksen {accent === 'en-gb' ? 'British' : 'Amerika'}, lihat ejaan
-                  santai, lalu tirukan pelan.
+                  Putar satu frasa beraksen {accent === 'en-gb' ? 'British' : 'Amerika'}, lihat
+                  ejaannya, lalu ucapkan pelan-pelan.
                 </p>
                 <div className="pt-2">
                   <button
@@ -423,12 +416,14 @@ export function PracticeView() {
                 </div>
               </div>
 
-              <div
-                data-mascot-slot={mascotId}
-                className="flex shrink-0 items-center justify-center self-center sm:self-end"
-              >
-                <Mascot character={mascotId} state={mascotState} size={108} />
-              </div>
+              <CompanionMascot
+                character={mascotId}
+                size={116}
+                state={mascotState}
+                milestone={shadowScore !== null && shadowScore.percent >= 70}
+                lookX={26}
+                lookY={64}
+              />
             </div>
           </div>
         )}
@@ -479,7 +474,7 @@ export function PracticeView() {
                   onClick={() => handleSpeak(currentShadow.english, accent, 1.0)}
                   className="tactile-secondary inline-flex min-h-11 items-center gap-2 rounded-2xl px-4 text-[13px] font-bold disabled:opacity-45"
                 >
-                  <Volume2 className="h-4 w-4" aria-hidden="true" />
+                  <SpeakerIcon className="h-5 w-5" />
                   1,0×
                 </button>
                 <button
@@ -488,7 +483,7 @@ export function PracticeView() {
                   onClick={() => handleSpeak(currentShadow.english, accent, 0.75)}
                   className="tactile-secondary inline-flex min-h-11 items-center gap-2 rounded-2xl px-4 text-[13px] font-bold disabled:opacity-45"
                 >
-                  <Turtle className="h-4 w-4" aria-hidden="true" />
+                  <TurtleIcon className="h-5 w-5" />
                   0,75×
                 </button>
                 {sttSupported ? (
@@ -502,9 +497,9 @@ export function PracticeView() {
                     }`}
                   >
                     {isRecording ? (
-                      <MicOff className="h-4 w-4" aria-hidden="true" />
+                      <StopIcon className="h-5 w-5" />
                     ) : (
-                      <Mic className="h-4 w-4" aria-hidden="true" />
+                      <MicIcon className="h-5 w-5" />
                     )}
                     {isRecording ? 'Berhenti' : 'Ucapkan'}
                   </button>
@@ -638,7 +633,7 @@ export function PracticeView() {
                     type="button"
                     disabled={!ttsSupported}
                     onClick={() => handleSpeak(w.source, accent, 0.75)}
-                    className="tactile-chip flex min-h-11 flex-col items-start rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 py-1 text-left hover:border-[var(--accent-border)] disabled:opacity-50"
+                    className="tactile-chip flex min-h-11 min-w-11 flex-col items-start rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 py-1 text-left hover:border-[var(--accent-border)] disabled:opacity-50"
                   >
                     <span className="text-[12px] font-bold text-[var(--ink)]">{w.source}</span>
                     <span className="text-[11px] font-semibold text-[var(--accent)]">
@@ -656,7 +651,7 @@ export function PracticeView() {
                 onClick={() => handleSpeak(practiceText, accent, 1.0)}
                 className="tactile-secondary inline-flex min-h-11 items-center gap-1.5 rounded-2xl px-3.5 text-[12px] font-bold disabled:opacity-45"
               >
-                <Volume2 className="h-4 w-4" aria-hidden="true" />
+                <SpeakerIcon className="h-5 w-5" />
                 1,0×
               </button>
               <button
@@ -665,7 +660,7 @@ export function PracticeView() {
                 onClick={() => handleSpeak(practiceText, accent, 0.75)}
                 className="tactile-secondary inline-flex min-h-11 items-center gap-1.5 rounded-2xl px-3.5 text-[12px] font-bold disabled:opacity-45"
               >
-                <Turtle className="h-4 w-4" aria-hidden="true" />
+                <TurtleIcon className="h-5 w-5" />
                 0,75×
               </button>
               <motion.button
@@ -684,9 +679,9 @@ export function PracticeView() {
                 className="tactile-secondary inline-flex min-h-11 items-center gap-1.5 rounded-2xl px-3.5 text-[12px] font-bold disabled:opacity-45"
               >
                 {freeAlreadySaved ? (
-                  <BookmarkCheck className="h-4 w-4 text-[var(--success)]" aria-hidden="true" />
+                  <CheckIcon className="h-4 w-4 text-[var(--success)]" />
                 ) : (
-                  <Bookmark className="h-4 w-4" aria-hidden="true" />
+                  <BookmarkIcon className="h-4 w-4" />
                 )}
                 {freeAlreadySaved ? 'Tersimpan' : 'Simpan'}
               </motion.button>
@@ -698,7 +693,7 @@ export function PracticeView() {
                   rel="noopener noreferrer"
                   className="tactile-primary inline-flex min-h-11 items-center gap-1.5 rounded-2xl px-3.5 text-[12px] font-bold"
                 >
-                  <Music className="h-4 w-4" aria-hidden="true" />
+                  <NoteIcon className="h-5 w-5" />
                   Buka di DugonginAja
                   <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                 </a>
@@ -733,12 +728,10 @@ export function PracticeView() {
             <div className="space-y-1">
               <p className="text-[16px] font-bold text-[var(--ink)]">Frasa tersimpan</p>
               <p className="text-[13px] text-[var(--ink-muted)]">
-                Ulang kata pilihan dan lirik yang disimpan.
+                Kalimat dan lirik yang kamu simpan.
               </p>
             </div>
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--accent-tint)] text-[var(--accent)]">
-              <Bookmark className="h-6 w-6" aria-hidden="true" />
-            </span>
+            <SavedIcon className="h-12 w-12" />
           </button>
 
           <button
@@ -754,16 +747,14 @@ export function PracticeView() {
               </span>
             ) : null}
             <div className="space-y-1">
-              <p className="text-[16px] font-bold text-[var(--ink)]">Review kesalahan</p>
+              <p className="text-[16px] font-bold text-[var(--ink)]">Perlu diulang</p>
               <p className="text-[13px] text-[var(--ink-muted)]">
                 {progress.mistakes.length === 0
-                  ? 'Semua bersih. Belum ada salah jawab.'
-                  : 'Latih ulang soal yang sempat keliru.'}
+                  ? 'Belum ada yang salah.'
+                  : 'Soal yang tadi keliru. Coba lagi.'}
               </p>
             </div>
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--streak-soft)] text-[var(--streak)]">
-              <RefreshCw className="h-6 w-6" aria-hidden="true" />
-            </span>
+            <ReviewIcon className="h-12 w-12" />
           </button>
         </div>
 
@@ -777,9 +768,8 @@ export function PracticeView() {
               className="space-y-3"
             >
               {progress.mistakes.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--surface-subtle)] px-5 py-5 text-[13px] text-[var(--ink-muted)]">
-                  Belum ada kesalahan kuis. Salah jawab saat sesi pelajaran otomatis tercatat di
-                  sini untuk kamu ulangi.
+                <div className="rounded-2xl bg-[var(--surface-subtle)] px-5 py-5 text-[13px] text-[var(--ink-muted)]">
+                  Kosong. Kalau ada jawaban yang keliru di pelajaran, soalnya muncul di sini.
                 </div>
               ) : (
                 progress.mistakes.map((mistake) => {
@@ -861,12 +851,12 @@ export function PracticeView() {
 
                       {fb === 'correct' ? (
                         <p className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[var(--success)]">
-                          <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                          <CheckIcon className="h-4 w-4" />
                           Benar! +5 XP &amp; +2 Permata.
                         </p>
                       ) : fb === 'wrong' ? (
                         <p className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--danger)]">
-                          <XCircle className="h-4 w-4" aria-hidden="true" />
+                          <CrossIcon className="h-4 w-4" />
                           Belum tepat. Petunjuk: {mistake.explanation ?? 'coba cek ejaan lagi.'}
                         </p>
                       ) : null}
@@ -891,9 +881,9 @@ export function PracticeView() {
         {/* Saved Phrases list */}
         {showSavedList ? (
           progress.savedPhrases.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--surface-subtle)] px-5 py-6 text-[13px] leading-relaxed text-[var(--ink-muted)]">
-              Belum ada frasa tersimpan. Simpan kalimat dari kotak latihan bebas atau kirim lirik
-              dari DugonginAja.
+            <div className="rounded-2xl bg-[var(--surface-subtle)] px-5 py-6 text-[13px] leading-relaxed text-[var(--ink-muted)]">
+              Belum ada yang disimpan. Tekan Simpan di latihan bebas, atau kirim lirik dari
+              DugonginAja.
             </div>
           ) : (
             <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -948,7 +938,7 @@ export function PracticeView() {
                       onClick={() => handleSpeak(item.text, item.sourceLang, 0.75)}
                       className="tactile-secondary inline-flex min-h-11 items-center gap-1 rounded-2xl px-3 text-[12px] font-bold disabled:opacity-45"
                     >
-                      <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <SpeakerIcon className="h-5 w-5" />
                       Dengar
                     </button>
                     <a

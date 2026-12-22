@@ -1,12 +1,13 @@
 import type { Metadata, Viewport } from 'next';
 import { AppShell } from '@/components/layout/AppShell';
+import { MascotBubbleLayer } from '@/components/MascotSpeechBubble';
 import { LearningProvider } from '@/components/providers/LearningProvider';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Dugongin Inggris — Belajar Bahasa Inggris A1–A2',
+  title: 'Dugongin Inggris: latihan ngomong Inggris A1–A2',
   description:
-    'Belajar percakapan bahasa Inggris level A1 sampai A2 dengan panduan cara baca santai Indonesia, audio lambat, dan perbandingan aksen Amerika vs British.',
+    'Latihan percakapan bahasa Inggris A1–A2 dengan ejaan gaya Indonesia, audio lambat, dan pilihan aksen Amerika atau British.',
   manifest: '/manifest.json',
   icons: {
     icon: [
@@ -54,6 +55,7 @@ export default function RootLayout({
       <body className="antialiased selection:bg-[var(--accent-tint)] selection:text-[var(--ink)]">
         <LearningProvider>
           <AppShell>{children}</AppShell>
+          <MascotBubbleLayer />
         </LearningProvider>
       </body>
     </html>

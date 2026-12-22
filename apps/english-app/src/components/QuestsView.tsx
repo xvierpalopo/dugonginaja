@@ -1,16 +1,17 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Mascot } from '@dugongin/mascot';
+import { CompanionMascot } from '@/components/CompanionMascot';
 import {
-  Award,
-  BookOpen,
-  Check,
-  Clock,
-  Gift,
-  MessageSquareText,
-  Zap,
-} from 'lucide-react';
+  BoltIcon,
+  BookIcon,
+  CheckIcon,
+  ChestIcon,
+  ClockIcon,
+  GemIcon,
+  MedalIcon,
+  PracticeIcon,
+} from '@/components/icons';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { MONTHLY_BADGE_TARGET, currentMonthKey, hoursUntilMidnight } from '@/lib/progress';
@@ -69,29 +70,28 @@ export function QuestsView() {
         aria-label="Ringkasan misi harian"
         className="relative overflow-hidden rounded-3xl p-5 text-white sm:p-6"
         style={{
-          background: 'var(--quest-banner-gradient)',
+          backgroundColor: 'var(--panel-bg)',
           boxShadow: '0 6px 0 var(--hero-lip)',
         }}
       >
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-3">
+          <div data-bubble-avoid="4" className="min-w-0 space-y-1.5">
             <h2 className="text-[22px] leading-snug font-bold sm:text-[26px]">
-              Raih hadiah dari misi harian
+              {doneCount === dailyQuests.length ? 'Misi hari ini beres!' : 'Tiga misi kecil hari ini'}
             </h2>
             <p className="text-[14px] text-white/88 tabular-nums">
-              Kamu menyelesaikan {doneCount} dari {dailyQuests.length} misi hari ini.
+              {doneCount} dari {dailyQuests.length} selesai. Hadiahnya XP dan permata.
             </p>
           </div>
-          <div
-            data-mascot-slot={mascotId}
-            className="flex shrink-0 items-center justify-center self-center sm:self-end"
-          >
-            <Mascot
-              character={mascotId}
-              state={doneCount > 0 ? (bannerHappy ? 'happy' : 'idle') : 'encourage'}
-              size={96}
-            />
-          </div>
+          <CompanionMascot
+            character={mascotId}
+            size={108}
+            state={doneCount > 0 ? (bannerHappy ? 'happy' : 'idle') : 'encourage'}
+            greetKey="quests"
+            milestone={doneCount > 0 && doneCount === dailyQuests.length}
+            lookX={24}
+            lookY={62}
+          />
         </div>
       </section>
 
@@ -102,7 +102,7 @@ export function QuestsView() {
             Misi harian
           </h2>
           <span className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[var(--xp)] tabular-nums">
-            <Clock className="h-4 w-4" aria-hidden="true" />
+            <ClockIcon className="h-5 w-5" />
             Sisa {hoursLeft} jam
           </span>
         </div>
@@ -112,10 +112,10 @@ export function QuestsView() {
             const ratio = quest.target > 0 ? Math.min(1, quest.current / quest.target) : 0;
             const Icon =
               quest.id === 'xp-40'
-                ? Zap
+                ? BoltIcon
                 : quest.id === 'lesson-1'
-                  ? BookOpen
-                  : MessageSquareText;
+                  ? BookIcon
+                  : PracticeIcon;
 
             return (
               <li
@@ -123,21 +123,20 @@ export function QuestsView() {
                 className="flex items-center gap-3 p-4 sm:gap-4 sm:p-5"
               >
                 <div className="flex min-w-0 flex-1 items-center gap-3.5">
-                  <span
-                    className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border ${
-                      quest.completed
-                        ? 'border-[var(--success-border)] bg-[var(--success-soft)] text-[var(--success)]'
-                        : 'border-[var(--xp-border)] bg-[var(--xp-soft)] text-[var(--xp)]'
-                    }`}
-                  >
-                    <Icon className="h-6 w-6" aria-hidden="true" />
-                  </span>
+                  <Icon className="h-11 w-11" />
 
                   <div className="min-w-0 flex-1 space-y-2">
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
                       <p className="text-[15px] font-bold text-[var(--ink)]">{quest.title}</p>
-                      <span className="text-[12px] font-semibold text-[var(--ink-muted)] tabular-nums">
-                        +{quest.rewardXp} XP · +{quest.rewardGems} Permata
+                      <span className="inline-flex items-center gap-2 text-[12px] font-bold text-[var(--ink-muted)] tabular-nums">
+                        <span className="inline-flex items-center gap-0.5">
+                          <BoltIcon className="h-4 w-4" />+{quest.rewardXp}
+                          <span className="sr-only">XP</span>
+                        </span>
+                        <span className="inline-flex items-center gap-0.5">
+                          <GemIcon className="h-4 w-4" />+{quest.rewardGems}
+                          <span className="sr-only">permata</span>
+                        </span>
                       </span>
                     </div>
 
@@ -162,7 +161,7 @@ export function QuestsView() {
                 <div className="shrink-0">
                   {quest.claimed ? (
                     <span className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl border border-[var(--success-border)] bg-[var(--success-soft)] px-4 text-[12px] font-bold text-[var(--success)]">
-                      <Check className="h-4 w-4" aria-hidden="true" />
+                      <CheckIcon className="h-4 w-4" />
                       Diklaim
                     </span>
                   ) : quest.completed ? (
@@ -171,13 +170,11 @@ export function QuestsView() {
                       onClick={() => claimQuest(quest.id)}
                       className="tactile-chest-ready inline-flex min-h-11 items-center gap-1.5 rounded-2xl px-4 text-[12px] font-bold tracking-[0.02em] uppercase"
                     >
-                      <Gift className="h-4 w-4" aria-hidden="true" />
+                      <ChestIcon className="h-6 w-6" />
                       Klaim
                     </button>
                   ) : (
-                    <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--ink-muted)]">
-                      <Gift className="h-5 w-5" aria-hidden="true" />
-                    </span>
+                    <ChestIcon className="h-10 w-10 opacity-50 grayscale" />
                   )}
                 </div>
               </li>
@@ -194,12 +191,10 @@ export function QuestsView() {
               Lencana bulanan
             </h2>
             <p className="text-[13px] text-[var(--ink-muted)] tabular-nums">
-              Selesaikan {MONTHLY_BADGE_TARGET} klaim misi pada {monthLabel} untuk meraih lencana.
+              Klaim {MONTHLY_BADGE_TARGET} misi selama {monthLabel} dan lencananya jadi milikmu.
             </p>
           </div>
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--accent)]">
-            <Award className="h-6 w-6" aria-hidden="true" />
-          </span>
+          <MedalIcon className="h-13 w-13" />
         </div>
 
         <div className="space-y-1.5">
@@ -230,7 +225,7 @@ export function QuestsView() {
                   key={key}
                   className="inline-flex items-center gap-1.5 rounded-full border border-[var(--success-border)] bg-[var(--success-soft)] px-3 py-1 text-[12px] font-bold text-[var(--success)]"
                 >
-                  <Award className="h-3.5 w-3.5" aria-hidden="true" />
+                  <MedalIcon className="h-4 w-4" />
                   {key}
                 </span>
               ))}

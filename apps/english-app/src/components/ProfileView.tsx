@@ -1,18 +1,21 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
-import { MASCOT_RIGS, Mascot } from '@dugongin/mascot';
-import {
-  Award,
-  BookCheck,
-  Check,
-  Flame,
-  Pencil,
-  ShieldCheck,
-  Sparkles,
-} from 'lucide-react';
+import { MASCOT_RIGS } from '@dugongin/mascot';
+import { Pencil } from 'lucide-react';
 import { AccentFlag } from '@/components/AccentToggle';
+import { CompanionMascot } from '@/components/CompanionMascot';
 import { MascotPickerModal } from '@/components/MascotPickerModal';
+import {
+  BoltIcon,
+  BookIcon,
+  CheckIcon,
+  CheerIcon,
+  FlameIcon,
+  FreezeIcon,
+  ReviewIcon,
+  SavedIcon,
+} from '@/components/icons';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { ALL_LESSONS } from '@/data/curriculum';
 import { CHEER_BADGE_ID } from '@/lib/progress';
@@ -68,32 +71,25 @@ export function ProfileView() {
 
   return (
     <div className="flex w-full flex-col gap-6 pb-6">
-      <h1 className="sr-only">Profil pembelajar lokal</h1>
+      <h1 className="sr-only">Profil</h1>
 
       {/* Profile avatar banner */}
       <section className="editor-card overflow-hidden rounded-3xl">
         <div
-          className="relative flex h-44 items-end justify-center p-4 sm:h-48"
-          style={{ background: 'var(--hero-gradient)' }}
+          className="relative flex h-44 items-end justify-center sm:h-48"
+          style={{ backgroundColor: 'var(--panel-bg)' }}
         >
           <button
             type="button"
             onClick={() => setPickerOpen(true)}
             aria-label="Ganti maskot pendamping"
+            data-bubble-avoid="8"
             className="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-white/25 bg-white/15 text-white hover:bg-white/25 absolute top-4 right-4"
           >
-            <Pencil className="h-4 w-4" aria-hidden="true" />
+            <Pencil className="h-4.5 w-4.5" aria-hidden="true" />
           </button>
 
-          <button
-            type="button"
-            data-mascot-slot={mascotId}
-            onClick={() => setPickerOpen(true)}
-            aria-label={`Maskot saat ini ${mascotRig.displayName}. Ketuk untuk ganti.`}
-            className="flex h-32 w-32 items-center justify-center rounded-full border-4 border-[var(--surface-elevated)] bg-[var(--surface-subtle)] shadow-lg"
-          >
-            <Mascot character={mascotId} state={avatarState} size={108} />
-          </button>
+          <CompanionMascot character={mascotId} size={168} state={avatarState} greetKey="profile" />
         </div>
 
         <div className="flex flex-col gap-4 p-5 sm:p-6">
@@ -103,13 +99,13 @@ export function ProfileView() {
                 <p className="text-[22px] font-bold text-[var(--ink)]">{progress.profileName}</p>
                 {hasCheerBadge ? (
                   <span className="inline-flex items-center gap-1 rounded-full border border-[var(--xp-border)] bg-[var(--xp-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--xp)]">
-                    <Sparkles className="h-3 w-3" aria-hidden="true" />
+                    <CheerIcon className="h-4 w-4" />
                     Semangat
                   </span>
                 ) : null}
               </div>
               <p className="text-[13px] text-[var(--ink-muted)]">
-                Pendamping aktif: {mascotRig.displayName} · {mascotRig.role}
+                Ditemani {mascotRig.displayName}, {mascotRig.role.toLowerCase()}
               </p>
             </div>
 
@@ -128,7 +124,7 @@ export function ProfileView() {
                 htmlFor="profile-alias-input"
                 className="text-[12px] font-bold text-[var(--ink-muted)]"
               >
-                Nama atau alias lokal
+                Nama panggilan
               </label>
               <input
                 id="profile-alias-input"
@@ -146,7 +142,7 @@ export function ProfileView() {
             >
               {savedToast ? (
                 <>
-                  <Check className="h-4 w-4" aria-hidden="true" />
+                  <CheckIcon className="h-4 w-4" />
                   Tersimpan
                 </>
               ) : (
@@ -165,9 +161,7 @@ export function ProfileView() {
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="editor-card flex items-center gap-3.5 rounded-2xl p-4">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--streak-border)] bg-[var(--streak-soft)] text-[var(--streak)]">
-              <Flame className="h-5 w-5" aria-hidden="true" />
-            </span>
+            <FlameIcon className="h-11 w-11" />
             <div>
               <p className="text-[20px] font-bold text-[var(--ink)] tabular-nums">
                 {fmtNum.format(progress.streakDays)}
@@ -177,9 +171,7 @@ export function ProfileView() {
           </div>
 
           <div className="editor-card flex items-center gap-3.5 rounded-2xl p-4">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--xp-border)] bg-[var(--xp-soft)] text-[var(--xp)]">
-              <Award className="h-5 w-5" aria-hidden="true" />
-            </span>
+            <BoltIcon className="h-11 w-11" />
             <div>
               <p className="text-[20px] font-bold text-[var(--ink)] tabular-nums">
                 {fmtNum.format(progress.xp)}
@@ -189,9 +181,7 @@ export function ProfileView() {
           </div>
 
           <div className="editor-card flex items-center gap-3.5 rounded-2xl p-4">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--success-border)] bg-[var(--success-soft)] text-[var(--success)]">
-              <BookCheck className="h-5 w-5" aria-hidden="true" />
-            </span>
+            <BookIcon className="h-11 w-11" />
             <div>
               <p className="text-[20px] font-bold text-[var(--ink)] tabular-nums">
                 {progress.completedLessonIds.length} / {ALL_LESSONS.length}
@@ -201,14 +191,14 @@ export function ProfileView() {
           </div>
 
           <div className="editor-card flex items-center gap-3.5 rounded-2xl p-4">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)]">
-              <AccentFlag accent={accent} className="h-4.5 w-6.5" />
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center">
+              <AccentFlag accent={accent} className="h-7 w-10.5 rounded-md" />
             </span>
             <div>
               <p className="text-[20px] font-bold text-[var(--ink)]">
                 {accent === 'en-gb' ? 'British (UK)' : 'Amerika (US)'}
               </p>
-              <p className="text-[12px] font-medium text-[var(--ink-muted)]">Aksen favorit</p>
+              <p className="text-[12px] font-medium text-[var(--ink-muted)]">Aksen pilihan</p>
             </div>
           </div>
         </div>
@@ -217,20 +207,22 @@ export function ProfileView() {
       {/* Local items & collection snapshot */}
       <section className="editor-card grid grid-cols-3 divide-x divide-[var(--border)] rounded-2xl py-4 text-center">
         <div className="px-2">
-          <p className="text-[18px] font-bold text-[var(--ink)] tabular-nums">
+          <p className="inline-flex items-center gap-1 text-[18px] font-bold text-[var(--ink)] tabular-nums">
+            <SavedIcon className="h-5 w-5" />
             {progress.savedPhrases.length}
           </p>
           <p className="text-[11px] font-medium text-[var(--ink-muted)]">Frasa disimpan</p>
         </div>
         <div className="px-2">
-          <p className="text-[18px] font-bold text-[var(--ink)] tabular-nums">
+          <p className="inline-flex items-center gap-1 text-[18px] font-bold text-[var(--ink)] tabular-nums">
+            <ReviewIcon className="h-5 w-5" />
             {progress.mistakes.length}
           </p>
           <p className="text-[11px] font-medium text-[var(--ink-muted)]">Perlu diulang</p>
         </div>
         <div className="px-2">
           <p className="inline-flex items-center gap-1 text-[18px] font-bold text-[var(--ink)] tabular-nums">
-            <ShieldCheck className="h-4 w-4 text-[var(--gem)]" aria-hidden="true" />
+            <FreezeIcon className="h-5 w-5" />
             {progress.streakFreezes}
           </p>
           <p className="text-[11px] font-medium text-[var(--ink-muted)]">Streak Freeze</p>

@@ -3,23 +3,22 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { MASCOT_RIGS, Mascot, type MascotExpression, type MascotId } from '@dugongin/mascot';
+import type { MascotExpression, MascotId } from '@dugongin/mascot';
+import { ArrowDown, ArrowUp, X } from 'lucide-react';
 import {
-  ArrowDown,
-  ArrowUp,
-  BookOpen,
-  Check,
-  Clock,
-  Gift,
-  Lock,
-  Play,
-  Sparkles,
-  X,
-  Zap,
-} from 'lucide-react';
+  BoltIcon,
+  BookIcon,
+  CheckIcon,
+  ChestIcon,
+  ClockIcon,
+  LockIcon,
+  PlayIcon,
+} from '@/components/icons';
+import { CompanionMascot } from '@/components/CompanionMascot';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { ALL_LESSONS, CURRICULUM_UNITS } from '@/data/curriculum';
+import type { MascotLine } from '@/lib/mascot-lines';
 import { EASE_OUT, LIST_STAGGER_SEC, POPOVER_ENTER, POPOVER_EXIT } from '@/lib/motion';
 import { UNIT_CHEST_GEMS, UNIT_CHEST_XP } from '@/lib/progress';
 import type { CurriculumUnit, LessonItem } from '@/lib/types';
@@ -66,26 +65,32 @@ const UNIT_STYLES = [
   },
 ] as const;
 
-const MASCOT_TIPS: Record<MascotId, { start: string; progress: string; done: string }> = {
+/** Page greeting, by how far the learner is. */
+const GREETINGS: Record<MascotId, Record<'start' | 'progress' | 'done', MascotLine>> = {
   nath: {
-    start: 'Putar tempo 0,75× biar bunyi lebih jelas.',
-    progress: 'Telingamu makin peka. Lanjut!',
-    done: 'Tuntas. Coba ulang dengan aksen lain.',
+    start: { text: 'Putar 0,75× dulu. Anggap aja lagu pelan.' },
+    progress: { text: 'Telingamu makin peka. Lanjut ke bait berikutnya!' },
+    done: { text: 'Tamat! Encore pakai aksen lain?' },
   },
   jejes: {
-    start: 'Cukup beberapa frasa baru tiap hari.',
-    progress: 'Kosakatamu terus nambah.',
-    done: 'Simpan frasa pilihanmu di Latihan.',
+    start: { text: 'Tekan Mulai. Sisanya aku temani.' },
+    progress: { text: 'Sudah jalan. Jangan putus di sini.' },
+    done: { text: 'Semua beres. Ulang yang skornya rendah.' },
   },
   vanvan: {
-    start: 'Mulai dari sapaan harian dulu, yuk.',
-    progress: 'Ritmemu enak. Tambah satu sesi?',
-    done: 'Semua unit beres. Mantap!',
+    start: { text: 'Mulai dari sapaan dulu, yuk. Aku juga.' },
+    progress: { text: 'Tadi aku ketinggalan. Tunggu, ya!' },
+    done: { text: 'Lho, habis? Ulang bareng aku, dong.' },
   },
   zazam: {
-    start: 'Siap susun kalimat pertamamu?',
-    progress: 'Tinggal beberapa node lagi!',
-    done: 'Semua pelajaran A1–A2 selesai.',
+    start: { text: 'Satu kalimat dulu. Dengarkan baik-baik.' },
+    progress: { text: 'Kamu sudah sejauh ini. Teruskan pelan-pelan.' },
+    done: { text: 'Selesai. Sekarang coba tanpa melihat teks.' },
+  },
+  dugong: {
+    start: { text: 'Selamat datang! Kolam pertamanya dangkal kok.' },
+    progress: { text: 'Arusnya enak. Ikut terus, ya!' },
+    done: { text: 'Sampai laut lepas! Tos sirip.' },
   },
 };
 
@@ -163,8 +168,7 @@ function UnitGuideModal({
 
             <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4 sm:px-6">
               <p className="text-[13px] leading-relaxed text-[var(--ink-muted)]">
-                Ringkasan frasa penting dan beda bunyi Amerika (US) dengan British (UK) di unit
-                ini.
+                Frasa di unit ini, lengkap dengan beda bunyi Amerika (US) dan British (UK).
               </p>
 
               <ul className="space-y-3">
@@ -202,7 +206,7 @@ function UnitGuideModal({
                 onClick={onClose}
                 className="tactile-primary min-h-12 w-full rounded-2xl text-[13px] font-bold tracking-wide uppercase"
               >
-                Mengerti
+                Oke, paham
               </button>
             </div>
           </motion.div>
@@ -364,11 +368,11 @@ function NodePopover({
 
             <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold text-[var(--ink-muted)] tabular-nums">
               <span className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-subtle)] px-2.5 py-1">
-                <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                <ClockIcon className="h-4 w-4" />
                 {popover.lesson.estimatedMinutes}&nbsp;mnt
               </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-[var(--xp-soft)] px-2.5 py-1 text-[var(--xp)]">
-                <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+                <BoltIcon className="h-4 w-4" />
                 +{popover.lesson.xpReward}&nbsp;XP
               </span>
               {popover.bestScore !== undefined ? (
@@ -388,9 +392,9 @@ function NodePopover({
               }`}
             >
               {popover.status === 'done' ? (
-                <Check className="h-4 w-4" strokeWidth={3} aria-hidden="true" />
+                <CheckIcon className="h-4 w-4" />
               ) : (
-                <Play className="h-4 w-4 fill-current" aria-hidden="true" />
+                <PlayIcon className="h-4 w-4" />
               )}
               {ctaLabel}
             </Link>
@@ -519,14 +523,7 @@ export function LearningPathView() {
   const activeUnitRatio =
     activeUnit.lessons.length > 0 ? activeUnitDone / activeUnit.lessons.length : 0;
 
-  const mascotRig = MASCOT_RIGS[mascotId];
-  const tipGroup = MASCOT_TIPS[mascotId];
-  const mascotTip =
-    completedCount === 0
-      ? tipGroup.start
-      : allCompleted
-        ? tipGroup.done
-        : tipGroup.progress;
+  const stage = completedCount === 0 ? 'start' : allCompleted ? 'done' : 'progress';
 
   const handleClaimChest = (unitId: string, unitOrder: number) => {
     claimChest(unitId);
@@ -572,7 +569,7 @@ export function LearningPathView() {
       <h1 className="sr-only">Jalur belajar bahasa Inggris A1 sampai A2</h1>
 
       {/* Sticky single active unit banner with smooth unit color transition & Panduan button */}
-      <div className="sticky top-[calc(env(safe-area-inset-top,0px)+3.75rem)] z-20 lg:top-4">
+      <div data-bubble-avoid="3" className="sticky top-[calc(env(safe-area-inset-top,0px)+3.75rem)] z-20 lg:top-4">
         <div
           className="relative overflow-hidden rounded-3xl px-4 py-4 transition-[background-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none sm:px-6 sm:py-4.5"
           style={{
@@ -581,20 +578,6 @@ export function LearningPathView() {
             boxShadow: `0 5px 0 ${activeUnitStyle.lip}`,
           }}
         >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 360 100"
-            className="pointer-events-none absolute -right-4 -bottom-2 h-24 w-48 opacity-14"
-            fill="none"
-          >
-            <path
-              d="M0 64 C60 36, 120 92, 190 58 C250 28, 300 84, 360 44"
-              stroke="currentColor"
-              strokeWidth="12"
-              strokeLinecap="round"
-            />
-          </svg>
-
           <div className="relative z-10 flex items-center justify-between gap-3">
             <div className="min-w-0 space-y-1.5">
               <p
@@ -626,7 +609,7 @@ export function LearningPathView() {
               onClick={() => setGuideUnit(activeUnit)}
               className="tactile-chip inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-2xl border-2 border-white/30 bg-white/16 px-3.5 text-[12px] font-bold tracking-[0.03em] text-white uppercase shadow-[0_3px_0_rgba(0,0,0,0.22)] hover:bg-white/24"
             >
-              <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <BookIcon className="h-6 w-6" />
               <span>Panduan</span>
             </button>
           </div>
@@ -644,7 +627,7 @@ export function LearningPathView() {
             transition={{ duration: 0.2, ease: EASE_OUT }}
             className="flex items-center gap-2 rounded-2xl border border-[var(--xp-border)] bg-[var(--xp-soft)] px-4 py-3 text-[13px] font-bold text-[var(--xp)]"
           >
-            <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <ChestIcon className="h-7 w-7" />
             <span>{chestToast}</span>
           </motion.div>
         ) : null}
@@ -694,26 +677,20 @@ export function LearningPathView() {
               <div className="relative w-full max-w-[460px] px-2 pt-4 pb-2">
                 {unitIdx === 0 ? (
                   <div
-                    className={`pointer-events-auto absolute top-[128px] right-0 z-10 hidden flex-col items-center transition-opacity duration-150 sm:flex lg:-right-2 ${
+                    className={`absolute top-[132px] right-0 z-10 flex flex-col items-center transition-opacity duration-150 lg:-right-2 ${
                       popover?.unitIdx === 0 ? 'pointer-events-none opacity-0' : 'opacity-100'
                     }`}
                   >
-                    <div className="mb-1.5 max-w-[138px] rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-1.5 text-center text-[11px] leading-snug font-semibold text-[var(--ink)] shadow-xs">
-                      {mascotTip}
-                    </div>
-                    <button
-                      type="button"
-                      data-mascot-slot={mascotId}
-                      onClick={() => triggerMood('encourage', 1200)}
-                      aria-label={`Sapa ${mascotRig.displayName}`}
-                      className="flex h-24 w-24 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
-                    >
-                      <Mascot character={mascotId} state={mascotState} size={92} />
-                    </button>
-                    <span
-                      aria-hidden="true"
-                      className="h-2 w-16 rounded-full bg-[var(--border-strong)]"
+                    <CompanionMascot
+                      character={mascotId}
+                      size={92}
+                      state={mascotState}
+                      greetKey="learn"
+                      greeting={GREETINGS[mascotId][stage]}
+                      lookX={20}
+                      lookY={42}
                     />
+                    <span aria-hidden="true" className="h-2 w-16 rounded-full bg-[var(--surface-high)]" />
                   </div>
                 ) : null}
 
@@ -755,11 +732,13 @@ export function LearningPathView() {
                         }}
                         className="flex flex-col items-center"
                       >
-                        <div className="relative h-[94px] w-full">
+                        <div className={`relative w-full ${status === 'active' && globalIdx > 0 ? 'h-[130px]' : 'h-[94px]'}`}>
                           <div
                             data-node-group="true"
                             ref={isActive || (allCompleted && globalIdx === totalLessons - 1) ? activeNodeRef : undefined}
-                            className="absolute top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center"
+                            className={`absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center ${
+                              status === 'active' && globalIdx > 0 ? 'top-[83px]' : 'top-1/2'
+                            }`}
                             style={{ left: `${xPct}%` }}
                           >
                             {status === 'active' ? (
@@ -780,6 +759,7 @@ export function LearningPathView() {
                             <button
                               type="button"
                               data-lesson-node-btn="true"
+                              data-bubble-avoid={status === 'active' ? 6 : undefined}
                               aria-expanded={isPopoverOpen}
                               aria-label={nodeAria}
                               onClick={(e) =>
@@ -796,11 +776,11 @@ export function LearningPathView() {
                               }`}
                             >
                               {status === 'done' ? (
-                                <Check className="h-7 w-7" strokeWidth={3} aria-hidden="true" />
+                                <CheckIcon className="h-8 w-8" />
                               ) : status === 'active' ? (
-                                <Play className="ml-0.5 h-7 w-7 fill-current" aria-hidden="true" />
+                                <PlayIcon className="ml-0.5 h-8 w-8" />
                               ) : (
-                                <Lock className="h-6 w-6" aria-hidden="true" />
+                                <LockIcon className="h-7 w-7" />
                               )}
                             </button>
 
@@ -878,9 +858,9 @@ export function LearningPathView() {
                               }`}
                             >
                               {chestClaimed ? (
-                                <Check className="h-7 w-7" strokeWidth={3} aria-hidden="true" />
+                                <CheckIcon className="h-8 w-8" />
                               ) : (
-                                <Gift className="h-7 w-7" aria-hidden="true" />
+                                <ChestIcon className={`h-11 w-11 ${chestReady ? '' : 'opacity-60 grayscale'}`} />
                               )}
                             </button>
 
@@ -899,15 +879,6 @@ export function LearningPathView() {
             </section>
           );
         })}
-      </div>
-
-      {/* Compact mobile mascot note (< sm) */}
-      <div className="flex items-center justify-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] px-4 py-3 sm:hidden">
-        <Mascot character={mascotId} state={mascotState} size={46} className="shrink-0" />
-        <div className="min-w-0">
-          <p className="text-[12px] font-bold text-[var(--accent)]">{mascotRig.displayName}</p>
-          <p className="text-[13px] leading-snug text-[var(--ink)]">{mascotTip}</p>
-        </div>
       </div>
 
       {/* Floating "Lompat ke posisi sekarang" button when active node scrolls out of view */}

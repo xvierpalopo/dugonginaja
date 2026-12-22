@@ -1,7 +1,7 @@
 'use client';
 
 import { Mascot, type MascotId } from '@dugongin/mascot';
-import { Music } from 'lucide-react';
+import { DugongLogo } from '@/components/icons';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 
 interface MascotLoadingScreenProps {
@@ -12,11 +12,11 @@ interface MascotLoadingScreenProps {
 }
 
 /**
- * Reusable mascot loading state ready for final SVG/Rive mascot plug-in.
+ * Loading state with the host mascot and the brand logo.
  * Progress bar uses GPU scaleX with ease-out transform transitions.
  */
 export function MascotLoadingScreen({
-  character = 'vanvan',
+  character = 'dugong',
   label = 'Menyiapkan mesin baca…',
   progress = null,
   fullScreen = true,
@@ -36,21 +36,6 @@ export function MascotLoadingScreen({
       }`}
     >
       <div className="relative flex flex-col items-center">
-        {/* Subtle floating music note accents */}
-        <span
-          aria-hidden="true"
-          className="mascot-note-float pointer-events-none absolute -top-2 -right-3 text-[var(--accent)]"
-        >
-          <Music className="h-5 w-5" />
-        </span>
-        <span
-          aria-hidden="true"
-          className="mascot-note-float pointer-events-none absolute top-3 -left-5 text-[var(--xp)]"
-          style={{ animationDelay: '0.6s' }}
-        >
-          <Music className="h-4 w-4" />
-        </span>
-
         {/* Sound wave bars beside mascot */}
         <div className="flex items-end gap-3">
           <div aria-hidden="true" className="mb-4 flex h-8 items-end gap-1">
@@ -97,10 +82,13 @@ export function MascotLoadingScreen({
           indeterminate={clamped === null}
           minVisibleRatio={0.06}
         />
-        <p className="text-[13px] font-bold tracking-[0.06em] text-[var(--ink-muted)] uppercase">
-          {label}
-        </p>
+        <p className="text-[14px] font-semibold text-[var(--ink-muted)]">{label}</p>
       </div>
+
+      <span className="inline-flex items-center gap-1.5 text-[13px] font-bold">
+        <DugongLogo className="h-6 w-6" />
+        Dugongin Inggris
+      </span>
     </div>
   );
 }

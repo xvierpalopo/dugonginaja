@@ -1,67 +1,59 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
+import { LayoutGroup, motion } from 'framer-motion';
 import { MASCOT_IDS, MASCOT_RIGS, Mascot } from '@dugongin/mascot';
-import {
-  BookOpen,
-  Compass,
-  ExternalLink,
-  Flame,
-  Gem,
-  Heart,
-  MessageSquareText,
-  Moon,
-  Music,
-  ShoppingBag,
-  Sun,
-  Target,
-  User,
-  Zap,
-} from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { AccentFlag, AccentToggle } from '@/components/AccentToggle';
+import {
+  BoltIcon,
+  BookIcon,
+  DugongLogo,
+  FlameIcon,
+  GemIcon,
+  HeartIcon,
+  KaraokeIcon,
+  LearnIcon,
+  PracticeIcon,
+  ProfileIcon,
+  QuestIcon,
+  ShopIcon,
+} from '@/components/icons';
 import { useLearning } from '@/components/providers/LearningProvider';
+import { showMascotBubble, suggestMascotBubble } from '@/components/MascotSpeechBubble';
 import { ProgressBar } from '@/components/ui/ProgressBar';
+import { ThemeIcon } from '@/components/ui/ThemeIcon';
 import { buildDugongKaraokeHref } from '@/lib/bridge-config';
-import { EASE_IN, EASE_OUT, SPRING_CRITICALLY_DAMPED } from '@/lib/motion';
+import { nextMascotLine } from '@/lib/mascot-lines';
+import { SPRING_CRITICALLY_DAMPED } from '@/lib/motion';
 import { MAX_HEARTS } from '@/lib/progress';
 import { StatusNotices } from './StatusNotices';
 
 const NAV_ITEMS = [
-  { href: '/learn', label: 'Belajar', icon: Compass },
-  { href: '/practice', label: 'Latihan', icon: MessageSquareText },
-  { href: '/quests', label: 'Misi', icon: Target },
-  { href: '/shop', label: 'Toko', icon: ShoppingBag },
-  { href: '/profile', label: 'Profil', icon: User },
+  { href: '/learn', label: 'Belajar', icon: LearnIcon },
+  { href: '/practice', label: 'Latihan', icon: PracticeIcon },
+  { href: '/quests', label: 'Misi', icon: QuestIcon },
+  { href: '/shop', label: 'Toko', icon: ShopIcon },
+  { href: '/profile', label: 'Profil', icon: ProfileIcon },
 ] as const;
 
 const fmtNum = new Intl.NumberFormat('id-ID');
 const RAIL_HAPPY_SETTLE_MS = 3200;
+const REMARK_CHECK_MS = 15_000;
 
 function isNavActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-function ThemeIcon({ theme }: { theme: 'light' | 'dark' }) {
+/** The icon pops once whenever its number changes. */
+function StatIcon({ icon: Icon, value, className }: { icon: typeof FlameIcon; value: number; className: string }) {
+  const first = useRef(value);
   return (
-    <AnimatePresence mode="wait" initial={false}>
-      <motion.span
-        key={theme}
-        initial={{ opacity: 0, scale: 0.85, filter: 'blur(2px)' }}
-        animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
-        exit={{ opacity: 0, scale: 0.85, filter: 'blur(2px)' }}
-        transition={{ duration: 0.16, ease: theme === 'dark' ? EASE_OUT : EASE_IN }}
-        className="inline-flex"
-      >
-        {theme === 'dark' ? (
-          <Sun className="h-4 w-4" aria-hidden="true" />
-        ) : (
-          <Moon className="h-4 w-4" aria-hidden="true" />
-        )}
-      </motion.span>
-    </AnimatePresence>
+    <span key={value} className={`inline-flex ${value === first.current ? '' : 'stat-pop'}`}>
+      <Icon className={className} />
+    </span>
   );
 }
 
@@ -111,6 +103,19 @@ export function AppShell({ children }: { children: ReactNode }) {
     };
   }, [mascotId]);
 
+  // Now and then the companion says something on its own. `suggestMascotBubble` enforces the long
+  // cooldown; practice and lessons are off limits because the learner is typing or answering there.
+  const companionRef = useRef<HTMLDivElement>(null);
+  const remarksAllowed = !isLandingRoute && !isLessonRoute && pathname !== '/practice';
+  useEffect(() => {
+    if (!remarksAllowed) return;
+    const timer = window.setInterval(() => {
+      const chip = companionRef.current?.querySelector<HTMLElement>('[aria-checked="true"]');
+      if (chip) suggestMascotBubble(chip, mascotId, () => nextMascotLine(mascotId, 'quirk'));
+    }, REMARK_CHECK_MS);
+    return () => window.clearInterval(timer);
+  }, [remarksAllowed, mascotId]);
+
   if (isLandingRoute) {
     return (
       <LayoutGroup id="english-app-landing-shell">
@@ -146,15 +151,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="flex flex-col gap-6">
             <Link
               href="/"
-              className="flex min-h-11 items-center gap-3 rounded-2xl px-2 py-1 text-[var(--ink)] hover:opacity-90"
+              className="flex min-h-11 items-center gap-2.5 rounded-2xl px-2 py-1 text-[var(--ink)]"
             >
-              <img
-                src="/icon-192.png"
-                alt=""
-                width={36}
-                height={36}
-                className="brand-logo h-9 w-9 shrink-0 rounded-xl"
-              />
+              <DugongLogo className="h-11 w-11" />
               <div className="min-w-0">
                 <span className="block truncate text-[15px] font-bold tracking-tight">
                   Dugongin
@@ -187,7 +186,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                         className="absolute inset-0 rounded-2xl border-2 border-[var(--accent-border)] bg-[var(--accent-tint)]"
                       />
                     ) : null}
-                    <Icon className="relative z-10 h-5 w-5 shrink-0" aria-hidden="true" />
+                    <Icon className="nav-icon relative z-10 h-7 w-7" />
                     <span className="relative z-10">{item.label}</span>
                   </Link>
                 );
@@ -211,7 +210,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         {/* Center frame (includes mobile header + bottom tab bar) */}
         <div className="flex min-w-0 flex-1 flex-col">
           {/* Mobile / Tablet compact top status bar (< lg) */}
-          <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg)]/94 pt-[env(safe-area-inset-top,0px)] backdrop-blur-xl lg:hidden">
+          <header data-bubble-avoid="8"
+            className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg)]/94 pt-[env(safe-area-inset-top,0px)] backdrop-blur-xl lg:hidden">
             <div className="mx-auto flex h-14 w-full items-center justify-between gap-1.5 px-3 sm:px-5">
               <div className="flex min-w-0 items-center gap-2">
                 <Link
@@ -219,13 +219,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   aria-label="Beranda Dugongin Inggris"
                   className="hit-44 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
                 >
-                  <img
-                    src="/icon-192.png"
-                    alt=""
-                    width={30}
-                    height={30}
-                    className="brand-logo h-7.5 w-7.5 rounded-lg"
-                  />
+                  <DugongLogo className="h-9 w-9" />
                 </Link>
 
                 <button
@@ -244,15 +238,15 @@ export function AppShell({ children }: { children: ReactNode }) {
                   className="inline-flex min-h-8 items-center gap-1 rounded-full border border-[var(--streak-border)] bg-[var(--streak-soft)] px-2 text-[12px] font-bold text-[var(--streak)] tabular-nums"
                   title="Streak harian"
                 >
-                  <Flame className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <StatIcon icon={FlameIcon} value={progress.streakDays} className="h-4.5 w-4.5" />
                   {fmtNum.format(progress.streakDays)}
                 </span>
 
                 <span
                   className="inline-flex min-h-8 items-center gap-1 rounded-full border border-[var(--gem-border)] bg-[var(--gem-soft)] px-2 text-[12px] font-bold text-[var(--gem)] tabular-nums"
-                  title="Permata lokal"
+                  title="Permata"
                 >
-                  <Gem className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <StatIcon icon={GemIcon} value={progress.gems} className="h-4.5 w-4.5" />
                   {fmtNum.format(progress.gems)}
                 </span>
 
@@ -260,7 +254,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   className="inline-flex min-h-8 items-center gap-1 rounded-full border border-[var(--heart-border)] bg-[var(--heart-soft)] px-2 text-[12px] font-bold text-[var(--heart)] tabular-nums"
                   title="Nyawa belajar"
                 >
-                  <Heart className="h-3.5 w-3.5 shrink-0 fill-current" aria-hidden="true" />
+                  <StatIcon icon={HeartIcon} value={progress.hearts} className="h-4.5 w-4.5" />
                   {progress.hearts}
                 </span>
 
@@ -285,6 +279,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           {/* Mobile / Tablet frosted bottom tab bar (< lg) */}
           <nav
             aria-label="Navigasi bawah"
+            data-bubble-avoid="12"
             className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border)] bg-[var(--bg)]/94 pb-[env(safe-area-inset-bottom,0px)] backdrop-blur-2xl lg:hidden"
           >
             <div className="mx-auto grid h-17 max-w-lg grid-cols-5 gap-1 px-2 py-1.5">
@@ -309,7 +304,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                         className="absolute inset-x-0.5 inset-y-0.5 rounded-2xl border border-[var(--accent-border)] bg-[var(--accent-tint)]"
                       />
                     ) : null}
-                    <Icon className="relative z-10 h-4.5 w-4.5" aria-hidden="true" />
+                    <Icon className="nav-icon relative z-10 h-6.5 w-6.5" />
                     <span className="relative z-10 truncate">{item.label}</span>
                   </Link>
                 );
@@ -324,7 +319,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           className="hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-[296px] lg:shrink-0 lg:flex-col lg:gap-4 lg:overflow-y-auto lg:px-4 lg:py-5 xl:w-[324px] xl:px-5"
         >
           {/* Top stats strip */}
-          <div className="flex flex-col gap-2.5">
+          <div data-bubble-avoid="6" className="flex flex-col gap-2.5">
             <div className="flex items-center justify-between gap-2">
               <AccentToggle
                 value={accent}
@@ -336,7 +331,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 title="Nyawa belajar"
                 className="inline-flex min-h-9 items-center gap-1 rounded-full border border-[var(--heart-border)] bg-[var(--heart-soft)] px-2.5 text-[12px] font-bold text-[var(--heart)] tabular-nums"
               >
-                <Heart className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                <StatIcon icon={HeartIcon} value={progress.hearts} className="h-5 w-5" />
                 {progress.hearts}/{MAX_HEARTS}
               </span>
             </div>
@@ -347,7 +342,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 className="flex items-center justify-between rounded-2xl border border-[var(--streak-border)] bg-[var(--streak-soft)] px-3 py-2 text-[var(--streak)]"
               >
                 <span className="inline-flex items-center gap-1 text-[12px] font-semibold">
-                  <Flame className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <StatIcon icon={FlameIcon} value={progress.streakDays} className="h-6 w-6" />
                   Streak
                 </span>
                 <span className="text-[13px] font-bold tabular-nums">
@@ -356,11 +351,11 @@ export function AppShell({ children }: { children: ReactNode }) {
               </div>
 
               <div
-                title="Permata hasil belajar"
+                title="Permata"
                 className="flex items-center justify-between rounded-2xl border border-[var(--gem-border)] bg-[var(--gem-soft)] px-3 py-2 text-[var(--gem)]"
               >
                 <span className="inline-flex items-center gap-1 text-[12px] font-semibold">
-                  <Gem className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <StatIcon icon={GemIcon} value={progress.gems} className="h-6 w-6" />
                   Permata
                 </span>
                 <span className="text-[13px] font-bold tabular-nums">
@@ -387,21 +382,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                 const ratio = quest.target > 0 ? Math.min(1, quest.current / quest.target) : 0;
                 const Icon =
                   quest.id === 'xp-40'
-                    ? Zap
+                    ? BoltIcon
                     : quest.id === 'lesson-1'
-                      ? BookOpen
-                      : MessageSquareText;
+                      ? BookIcon
+                      : PracticeIcon;
                 return (
                   <li key={quest.id} className="flex items-center gap-2.5">
-                    <span
-                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border ${
-                        quest.completed
-                          ? 'border-[var(--success-border)] bg-[var(--success-soft)] text-[var(--success)]'
-                          : 'border-[var(--xp-border)] bg-[var(--xp-soft)] text-[var(--xp)]'
-                      }`}
-                    >
-                      <Icon className="h-4 w-4" aria-hidden="true" />
-                    </span>
+                    <Icon className="h-8 w-8" />
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-baseline justify-between gap-2 text-[12px]">
                         <span className="truncate font-semibold text-[var(--ink)]">
@@ -436,9 +423,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
 
             <div
+              ref={companionRef}
               role="radiogroup"
               aria-label="Pilih maskot pendamping"
-              className="grid grid-cols-4 gap-1.5"
+              className="-mx-1.5 grid grid-cols-5 gap-1"
             >
               {MASCOT_IDS.map((id) => {
                 const rig = MASCOT_RIGS[id];
@@ -449,8 +437,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                     type="button"
                     role="radio"
                     aria-checked={selected}
-                    onClick={() => setMascotId(id)}
-                    className={`tactile-chip relative flex min-h-16 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 px-1 py-1.5 text-[11px] font-semibold ${
+                    onClick={(e) => {
+                      setMascotId(id);
+                      showMascotBubble(e.currentTarget, id, nextMascotLine(id, selected ? 'tap' : 'enter'));
+                    }}
+                    className={`tactile-chip relative flex min-h-18 min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 py-1.5 text-[10.5px] font-semibold ${
                       selected
                         ? 'border-[var(--accent-border)] text-[var(--accent)]'
                         : 'border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--ink-muted)] hover:text-[var(--ink)]'
@@ -467,7 +458,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       <Mascot
                         character={id}
                         state={selected && railHappy ? 'happy' : 'idle'}
-                        size={32}
+                        size={36}
                       />
                       <span className="truncate">{rig.displayName}</span>
                     </span>
@@ -482,18 +473,16 @@ export function AppShell({ children }: { children: ReactNode }) {
             aria-label="Karaoke DugonginAja"
             className="flex flex-col gap-3 rounded-3xl p-4 text-white"
             style={{
-              background: 'var(--hero-gradient)',
+              backgroundColor: 'var(--panel-bg)',
               boxShadow: '0 5px 0 var(--hero-lip)',
             }}
           >
             <div className="flex items-start gap-2.5">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15">
-                <Music className="h-4.5 w-4.5 text-white" aria-hidden="true" />
-              </span>
+              <KaraokeIcon className="h-10 w-10" />
               <div className="min-w-0 space-y-0.5">
-                <h2 className="text-[14px] font-bold text-white">Coba nyanyi di DugonginAja</h2>
+                <h2 className="text-[14px] font-bold text-white">Sambil nyanyi, yuk</h2>
                 <p className="text-[12px] leading-snug text-white/85">
-                  Gratis. Latih pelafalan dari lirik lagu favoritmu.
+                  Latih ucapan dari lirik lagu di DugonginAja. Gratis.
                 </p>
               </div>
             </div>

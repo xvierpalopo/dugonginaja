@@ -6,6 +6,14 @@ import { MASCOT_IDS, MASCOT_RIGS, Mascot, type MascotId } from '@dugongin/mascot
 import { X } from 'lucide-react';
 import { POPOVER_ENTER, POPOVER_EXIT } from '@/lib/motion';
 
+const INTRO: Record<MascotId, string> = {
+  nath: 'Belajar sama aku? Siap-siap nyanyi.',
+  jejes: 'Aku ingetin, kamu jalanin. Sepakat?',
+  vanvan: 'Aku juga masih belajar. Bareng aja, ya.',
+  zazam: 'Pelan-pelan. Kita dengar satu per satu.',
+  dugong: 'Mampir ke airku, yuk. Santai kok.',
+};
+
 interface MascotPickerModalProps {
   open: boolean;
   value: MascotId;
@@ -65,10 +73,10 @@ export function MascotPickerModal({
             <div className="flex items-start justify-between gap-3">
               <div className="space-y-1">
                 <h2 id="mascot-picker-title" className="text-[20px] font-bold text-[var(--ink)]">
-                  Pilih maskot pendamping
+                  Siapa yang nemenin kamu?
                 </h2>
                 <p className="text-[13px] text-[var(--ink-muted)]">
-                  Karakter pilihanmu tampil di jalur belajar, latihan, dan profil.
+                  Ia ikut ke jalur belajar, latihan, dan profil.
                 </p>
               </div>
               <button
@@ -82,22 +90,25 @@ export function MascotPickerModal({
             </div>
 
             {/* Active preview slot */}
-            <div className="flex flex-col items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] py-5">
+            <div className="flex flex-col items-center gap-1 rounded-2xl bg-[var(--surface-subtle)] px-4 pt-4 pb-5 text-center">
               <div
                 data-mascot-slot={draft}
-                className="flex h-24 w-24 items-center justify-center rounded-full border-2 border-[var(--accent-border)] bg-[var(--surface-elevated)]"
+                className="flex h-32 w-32 items-center justify-center"
               >
-                <Mascot character={draft} state="happy" size={82} />
+                <Mascot character={draft} state="happy" size={128} />
               </div>
               <p className="text-[16px] font-bold text-[var(--ink)]">{activeRig.displayName}</p>
               <p className="text-[13px] text-[var(--ink-muted)]">{activeRig.role}</p>
+              <p className="mt-1 min-h-10 max-w-[30ch] text-[14px] text-balance leading-snug font-semibold">
+                “{INTRO[draft]}”
+              </p>
             </div>
 
-            {/* 4 character slots */}
+            {/* Character slots */}
             <div
               role="radiogroup"
               aria-label="Daftar maskot"
-              className="grid grid-cols-4 gap-2"
+              className="grid grid-cols-5 gap-1.5 sm:gap-2"
             >
               {MASCOT_IDS.map((id) => {
                 const rig = MASCOT_RIGS[id];
@@ -109,7 +120,7 @@ export function MascotPickerModal({
                     role="radio"
                     aria-checked={selected}
                     onClick={() => setDraft(id)}
-                    className="tactile-option flex min-h-20 flex-col items-center justify-center gap-1 rounded-2xl px-1 py-2"
+                    className="tactile-option flex min-h-20 min-w-0 flex-col items-center justify-center gap-1 rounded-2xl py-2"
                     data-state={selected ? 'selected' : 'default'}
                   >
                     <Mascot character={id} state={selected ? 'happy' : 'idle'} size={42} />
