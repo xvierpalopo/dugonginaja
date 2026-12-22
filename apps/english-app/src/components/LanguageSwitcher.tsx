@@ -55,9 +55,9 @@ function LanguageDialog({ onClose }: { onClose: () => void }) {
         initial={{ opacity: 0, y: 36 }}
         animate={{ opacity: 1, y: 0, transition: POPOVER_ENTER }}
         exit={{ opacity: 0, y: 28, transition: POPOVER_EXIT }}
-        className="relative flex max-h-[88dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-[var(--border)] bg-[var(--surface-elevated)] outline-none sm:rounded-3xl"
+        className="relative flex max-h-[88dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border-2 border-[var(--line)] bg-[var(--bg)] outline-none sm:rounded-3xl"
       >
-        <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] px-5 py-3.5">
+        <div className="flex items-center justify-between gap-3 border-b-2 border-[var(--line)] px-5 py-3.5">
           <h2 id="language-dialog-title" className="text-[20px] font-bold">
             Mau belajar bahasa apa?
           </h2>
@@ -65,9 +65,9 @@ function LanguageDialog({ onClose }: { onClose: () => void }) {
             type="button"
             onClick={onClose}
             aria-label="Tutup pilihan bahasa"
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[var(--ink-muted)] hover:text-[var(--ink)]"
           >
-            <X className="h-4 w-4" aria-hidden="true" />
+            <X className="h-6 w-6" aria-hidden="true" />
           </button>
         </div>
 
@@ -115,7 +115,7 @@ function LanguageDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Flag button that opens the language list. `wide` also shows the language name. */
+/** Flag that opens the language list. `wide` is a full select field with the language name. */
 export function LanguageSwitcher({ wide = false, className = '' }: { wide?: boolean; className?: string }) {
   const { course, accent } = useLearning();
   const [open, setOpen] = useState(false);
@@ -128,9 +128,11 @@ export function LanguageSwitcher({ wide = false, className = '' }: { wide?: bool
         aria-haspopup="dialog"
         aria-label={`Bahasa belajar: ${course.name}. Ganti bahasa`}
         data-testid="language-switcher"
-        className={`tactile-secondary inline-flex min-h-11 items-center gap-2 rounded-2xl px-2.5 text-[14px] font-bold ${className}`}
+        className={`inline-flex min-h-11 items-center gap-2 text-[15px] font-bold ${
+          wide ? 'tactile-secondary rounded-xl px-3.5' : 'rounded-xl px-2 hover:bg-[var(--surface-subtle)]'
+        } ${className}`}
       >
-        <CourseFlag courseId={course.id} accent={accent} className="h-5.5 w-8" />
+        <CourseFlag courseId={course.id} accent={accent} className={wide ? 'h-5.5 w-8' : 'h-6.5 w-9'} />
         {wide ? <span className="flex-1 truncate text-left">{course.name}</span> : null}
         <ChevronDown className="h-4 w-4 shrink-0 text-[var(--ink-muted)]" aria-hidden="true" />
       </button>

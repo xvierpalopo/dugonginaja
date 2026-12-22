@@ -16,11 +16,5 @@ export default async function LearnLessonPage({
   if (!resolved) {
     notFound();
   }
-  return (
-    <LessonPlayerView
-      unit={resolved.unit}
-      lesson={resolved.lesson}
-      nextLesson={resolved.nextLesson}
-    />
-  );
+  return <LessonPlayerView key={lessonId} lesson={resolved.lesson} />;
 }

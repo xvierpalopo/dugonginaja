@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { MASCOT_RIGS, Mascot, useFocusGaze, type MascotExpression, type MascotId } from '@dugongin/mascot';
 import { showMascotBubble, suggestMascotBubble } from '@/components/MascotSpeechBubble';
 import { useLearning } from '@/components/providers/LearningProvider';
-import { TAP_REACTIONS, nextMascotLine, type MascotLine } from '@/lib/mascot-lines';
+import { nextMascotLine, type MascotLine } from '@/lib/mascot-lines';
 
 const REACTION_MS = 1900;
 const THEME_REPLY_MS = 260;
@@ -26,6 +26,9 @@ interface CompanionMascotProps {
   milestone?: boolean;
   lookX?: number;
   lookY?: number;
+  /** While idle, be busy with the character's own thing. */
+  activity?: boolean;
+  quirks?: boolean;
   className?: string;
 }
 
@@ -40,13 +43,15 @@ export function CompanionMascot({
   milestone = false,
   lookX,
   lookY,
+  activity,
+  quirks,
   className = '',
 }: CompanionMascotProps) {
   const { theme, hydrated, course } = useLearning();
   const courseId = course.id;
   const ref = useRef<HTMLButtonElement>(null);
   const gaze = useFocusGaze(ref);
-  const taps = useRef(0);
+  const [taps, setTaps] = useState(0);
   const lastTheme = useRef<string | null>(null);
   const [reaction, setReaction] = useState<MascotExpression | null>(null);
 
@@ -95,9 +100,7 @@ export function CompanionMascot({
 
   const handleTap = () => {
     if (!ref.current) return;
-    const pool = TAP_REACTIONS[character];
-    setReaction(pool[taps.current % pool.length]);
-    taps.current += 1;
+    setTaps((n) => n + 1);
     showMascotBubble(ref.current, character, nextMascotLine(character, 'tap', courseId));
   };
 
@@ -110,7 +113,17 @@ export function CompanionMascot({
       aria-label={`Sapa ${MASCOT_RIGS[character].displayName}`}
       className={`flex shrink-0 items-center justify-center rounded-3xl ${className}`}
     >
-      <Mascot character={character} state={reaction ?? state} size={size} sizeLg={sizeLg} lookX={gaze?.lookX ?? lookX} lookY={gaze?.lookY ?? lookY} />
+      <Mascot
+        character={character}
+        state={reaction ?? state}
+        size={size}
+        sizeLg={sizeLg}
+        lookX={gaze?.lookX ?? lookX}
+        lookY={gaze?.lookY ?? lookY}
+        activity={activity}
+        quirks={quirks}
+        poke={taps}
+      />
     </button>
   );
 }

@@ -1,4 +1,4 @@
-import type { MascotExpression, MascotId } from '@dugongin/mascot';
+import type { MascotId } from '@dugongin/mascot';
 import type { CourseId } from './types';
 
 export type MascotLineTrigger =
@@ -132,15 +132,6 @@ const ABOUT_WORD: Record<MascotId, (text: string, reading: string, meaning: stri
 function courseLine(id: MascotId, courseId: CourseId): MascotLine {
   return { text: ABOUT_WORD[id](...WORDS[courseId]) };
 }
-
-/** How each character answers a tap, in rotation. */
-export const TAP_REACTIONS: Record<MascotId, readonly MascotExpression[]> = {
-  nath: ['happy', 'speaking', 'encourage'],
-  jejes: ['encourage', 'speaking', 'happy'],
-  vanvan: ['thinking', 'happy', 'oops'],
-  zazam: ['thinking', 'encourage', 'happy'],
-  dugong: ['happy', 'oops', 'encourage'],
-};
 
 const cursor = new Map<string, number>();
 

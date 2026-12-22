@@ -1,69 +1,29 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import type { MascotExpression, MascotId } from '@dugongin/mascot';
-import { ArrowDown, ArrowUp, X } from 'lucide-react';
-import {
-  BoltIcon,
-  BookIcon,
-  CheckIcon,
-  ChestIcon,
-  ClockIcon,
-  LockIcon,
-  PlayIcon,
-} from '@/components/icons';
+import { AnimatePresence, motion } from 'framer-motion';
+import { MASCOT_IDS, type MascotExpression, type MascotId } from '@dugongin/mascot';
+import { ArrowDown, ArrowUp } from 'lucide-react';
+import { CheckIcon, ChestIcon, GuideIcon, LockIcon, PlayIcon } from '@/components/icons';
 import { CompanionMascot } from '@/components/CompanionMascot';
+import { hideMascotBubble } from '@/components/MascotSpeechBubble';
+import { UnitGuide } from '@/components/UnitGuide';
 import { useLearning } from '@/components/providers/LearningProvider';
-import { ProgressBar } from '@/components/ui/ProgressBar';
-import { getLessons, getUnits, phraseForAccent } from '@/data/curriculum';
+import { COURSES } from '@/data/courses/registry';
+import { getLessons, getUnits } from '@/data/curriculum';
 import type { MascotLine } from '@/lib/mascot-lines';
-import { EASE_OUT, LIST_STAGGER_SEC, POPOVER_ENTER, POPOVER_EXIT } from '@/lib/motion';
+import { POPOVER_ENTER, POPOVER_EXIT } from '@/lib/motion';
 import { UNIT_CHEST_GEMS, UNIT_CHEST_XP } from '@/lib/progress';
-import type { CourseMeta, CurriculumUnit, LearningAccent, LessonItem } from '@/lib/types';
+import type { CourseId, CurriculumUnit, LessonItem } from '@/lib/types';
 
 type NodeStatus = 'done' | 'active' | 'locked';
 
-interface OpenPopoverState {
-  lesson: LessonItem;
-  unitOrder: number;
-  unitIdx: number;
-  status: NodeStatus;
-  bestScore?: number;
-  anchorRect: {
-    left: number;
-    right: number;
-    top: number;
-    bottom: number;
-    width: number;
-    height: number;
-  };
-}
-
-const UNIT_STYLES = [
-  {
-    bg: 'var(--unit-1-bg)',
-    lip: 'var(--unit-1-lip)',
-    ink: 'var(--unit-1-ink)',
-    sub: 'var(--unit-1-sub)',
-    chip: 'var(--unit-1-chip)',
-  },
-  {
-    bg: 'var(--unit-2-bg)',
-    lip: 'var(--unit-2-lip)',
-    ink: 'var(--unit-2-ink)',
-    sub: 'var(--unit-2-sub)',
-    chip: 'var(--unit-2-chip)',
-  },
-  {
-    bg: 'var(--unit-3-bg)',
-    lip: 'var(--unit-3-lip)',
-    ink: 'var(--unit-3-ink)',
-    sub: 'var(--unit-3-sub)',
-    chip: 'var(--unit-3-chip)',
-  },
-] as const;
+const UNIT_STYLES = [1, 2, 3].map((n) => ({
+  bg: `var(--unit-${n}-bg)`,
+  lip: `var(--unit-${n}-lip)`,
+}));
+const unitStyleOf = (index: number) => UNIT_STYLES[index % UNIT_STYLES.length];
 
 /** Page greeting, by how far the learner is. */
 const GREETINGS: Record<MascotId, Record<'start' | 'progress' | 'done', MascotLine>> = {
@@ -94,305 +54,104 @@ const GREETINGS: Record<MascotId, Record<'start' | 'progress' | 'done', MascotLi
   },
 };
 
-const MASCOT_HAPPY_SETTLE_MS = 3200;
+const CHEST_HAPPY_MS = 3200;
 
-// S-curve center X positions (%) inside the centered path lane.
-const NODE_X_PCT = [50, 34, 28, 42, 64, 70, 56] as const;
+/** How far each node sits from the middle, in px. Every second unit swings to the other side. */
+const SWING = [0, -45, -70, -45, 0, 45, 70, 45] as const;
+const nodeOffset = (unitIndex: number, index: number): number =>
+  SWING[index % SWING.length] * (unitIndex % 2 === 0 ? 1 : -1);
 
-function getNodeXPct(globalIndex: number): number {
-  return NODE_X_PCT[globalIndex % NODE_X_PCT.length];
+/** The learner's own companion stands in the first unit; the others take turns after it. */
+function mascotFor(unitIndex: number, companion: MascotId, courseId: CourseId): MascotId {
+  if (unitIndex === 0) return companion;
+  const others = MASCOT_IDS.filter((id) => id !== companion);
+  const start = COURSES.findIndex(({ id }) => id === courseId);
+  return others[(start + unitIndex - 1) % others.length];
 }
 
-function UnitGuideModal({
-  unit,
-  course,
-  accent,
-  onClose,
-}: {
-  unit: CurriculumUnit | null;
-  course: CourseMeta;
-  accent: LearningAccent;
-  onClose: () => void;
-}) {
-  useEffect(() => {
-    if (!unit) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [unit, onClose]);
-
-  const phrases = unit ? unit.lessons.flatMap((lesson) => lesson.phrases) : [];
-
-  return (
-    <AnimatePresence>
-      {unit ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="unit-guide-title"
-        >
-          <motion.button
-            type="button"
-            aria-label="Tutup panduan unit"
-            onClick={onClose}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.16 }}
-            className="absolute inset-0 bg-black/55 backdrop-blur-xs"
-          />
-
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0, transition: POPOVER_ENTER }}
-            exit={{ opacity: 0, scale: 0.96, y: 8, transition: POPOVER_EXIT }}
-            className="editor-card relative z-10 flex max-h-[84dvh] w-full max-w-xl flex-col overflow-hidden rounded-3xl"
-          >
-            <div className="flex items-start justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface-subtle)] px-5 py-4 sm:px-6">
-              <div className="min-w-0 space-y-0.5">
-                <p className="text-[12px] font-bold tracking-wide text-[var(--accent)] uppercase">
-                  Panduan Unit {unit.order}
-                </p>
-                <h2 id="unit-guide-title" className="text-[19px] font-bold text-[var(--ink)]">
-                  {unit.title}
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Tutup panduan"
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-
-            <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4 sm:px-6">
-              <ul className="space-y-3">
-                {phrases.map((phrase) => {
-                  const { reading, tip } = phraseForAccent(phrase, accent);
-                  return (
-                    <li
-                      key={phrase.id}
-                      className="space-y-0.5 rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] p-4"
-                    >
-                      <p lang={course.id} dir={course.dir} className="text-[17px] font-bold text-[var(--ink)]">
-                        {phrase.text}
-                      </p>
-                      <p className="text-[14px] font-semibold text-[var(--accent)]">{reading}</p>
-                      <p className="text-[13px] text-[var(--ink-muted)]">{phrase.meaning}</p>
-                      {tip ? <p className="pt-1.5 text-[13px] leading-snug text-[var(--ink)]">{tip}</p> : null}
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-
-            <div className="border-t border-[var(--border)] bg-[var(--surface-subtle)] px-5 py-3.5 sm:px-6">
-              <button
-                type="button"
-                onClick={onClose}
-                className="tactile-primary min-h-12 w-full rounded-2xl text-[13px] font-bold tracking-wide uppercase"
-              >
-                Oke
-              </button>
-            </div>
-          </motion.div>
-        </div>
-      ) : null}
-    </AnimatePresence>
-  );
-}
-
+/** What a node is about, in the colour of its unit. It hangs under the node and scrolls with the path. */
 function NodePopover({
-  popover,
-  completedCount,
+  lesson,
+  status,
+  bestScore,
+  offset,
+  unitIndex,
   onClose,
 }: {
-  popover: OpenPopoverState | null;
-  completedCount: number;
+  lesson: LessonItem;
+  status: NodeStatus;
+  bestScore?: number;
+  offset: number;
+  unitIndex: number;
   onClose: () => void;
 }) {
-  const cardRef = useRef<HTMLDivElement>(null);
-  const [coords, setCoords] = useState<{
-    left: number;
-    top: number;
-    width: number;
-    placement: 'below' | 'above';
-    arrowX: number;
-  } | null>(null);
-
-  useLayoutEffect(() => {
-    if (!popover) {
-      setCoords(null);
-      return;
-    }
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const margin = 12;
-    const width = Math.min(300, vw - margin * 2);
-    const estHeight = cardRef.current?.offsetHeight || 206;
-    const centerX = popover.anchorRect.left + popover.anchorRect.width / 2;
-    const left = Math.max(margin, Math.min(vw - margin - width, centerX - width / 2));
-    const arrowX = Math.max(22, Math.min(width - 22, centerX - left));
-
-    const bottomSafe = vw < 1024 ? 88 : 24;
-    const spaceBelow = vh - bottomSafe - popover.anchorRect.bottom;
-    const placement: 'below' | 'above' = spaceBelow >= estHeight + 14 ? 'below' : 'above';
-    const top =
-      placement === 'below'
-        ? Math.min(vh - bottomSafe - estHeight, popover.anchorRect.bottom + 12)
-        : Math.max(margin + 64, popover.anchorRect.top - estHeight - 12);
-
-    setCoords({ left, top, width, placement, arrowX });
-  }, [popover]);
+  const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!popover) return;
+    const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    ref.current?.scrollIntoView({ block: 'nearest', behavior: smooth ? 'smooth' : 'auto' });
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     const onPointerDown = (e: PointerEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (cardRef.current?.contains(target)) return;
-      if (target?.closest?.('[data-lesson-node-btn="true"]')) return;
-      onClose();
+      if (!(e.target instanceof Element)) return;
+      if (!ref.current?.contains(e.target) && !e.target.closest('[data-lesson-node-btn]')) onClose();
     };
-    const onScrollOrResize = () => onClose();
-
     window.addEventListener('keydown', onKeyDown);
     document.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('scroll', onScrollOrResize, { passive: true });
-    window.addEventListener('resize', onScrollOrResize);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('scroll', onScrollOrResize);
-      window.removeEventListener('resize', onScrollOrResize);
     };
-  }, [popover, onClose]);
+  }, [onClose]);
 
-  const unitStyle = popover ? UNIT_STYLES[popover.unitIdx % UNIT_STYLES.length] : UNIT_STYLES[0];
-  const ctaLabel =
-    popover?.status === 'done'
-      ? 'Ulangi'
-      : popover?.status === 'locked'
-        ? 'Lompat ke sini'
-        : completedCount > 0
-          ? 'Lanjut'
-          : 'Mulai';
-
+  const locked = status === 'locked';
+  const { bg } = unitStyleOf(unitIndex);
   return (
-    <AnimatePresence>
-      {popover && coords ? (
-        <motion.div
-          ref={cardRef}
-          role="dialog"
-          aria-modal="false"
-          aria-label={`Detail pelajaran ${popover.lesson.title}`}
-          data-testid="node-popover"
-          initial={{
-            opacity: 0,
-            scale: 0.95,
-            y: coords.placement === 'below' ? -6 : 6,
-          }}
-          animate={{ opacity: 1, scale: 1, y: 0, transition: POPOVER_ENTER }}
-          exit={{
-            opacity: 0,
-            scale: 0.95,
-            y: coords.placement === 'below' ? -4 : 4,
-            transition: POPOVER_EXIT,
-          }}
-          className="fixed z-40 rounded-3xl border-2 border-[var(--border-strong)] bg-[var(--surface-elevated)] p-4 text-[var(--ink)] shadow-[0_14px_34px_-12px_rgba(7,27,43,0.34)]"
-          style={{
-            left: coords.left,
-            top: coords.top,
-            width: coords.width,
-            borderTopColor: unitStyle.bg,
-            borderTopWidth: '4px',
-            transformOrigin: `${coords.arrowX}px ${coords.placement === 'below' ? 'top' : 'bottom'}`,
-          }}
-        >
-          {/* Caret arrow pointing at node */}
-          <span
-            aria-hidden="true"
-            className={`absolute h-3 w-3 -translate-x-1/2 rotate-45 ${
-              coords.placement === 'below'
-                ? '-top-[8px] border-t-4 border-l-2 bg-[var(--surface-elevated)]'
-                : '-bottom-[7px] border-r-2 border-b-2 border-[var(--border-strong)] bg-[var(--surface-elevated)]'
-            }`}
-            style={{
-              left: coords.arrowX,
-              ...(coords.placement === 'below'
-                ? { borderTopColor: unitStyle.bg, borderLeftColor: 'var(--border-strong)' }
-                : {}),
-            }}
-          />
+    <motion.div
+      ref={ref}
+      role="dialog"
+      aria-label={lesson.title}
+      data-testid="node-popover"
+      initial={{ opacity: 0, scale: 0.92 }}
+      animate={{ opacity: 1, scale: 1, transition: POPOVER_ENTER }}
+      exit={{ opacity: 0, scale: 0.95, transition: POPOVER_EXIT }}
+      className={`pointer-events-auto absolute top-[calc(100%+12px)] left-1/2 z-20 -ml-[148px] w-[296px] scroll-mt-36 scroll-mb-28 rounded-[15px] p-4 lg:scroll-mb-8 ${
+        locked ? 'border-2 border-[var(--line)] bg-[var(--surface-elevated)] text-[var(--ink)]' : 'text-white'
+      }`}
+      style={{ backgroundColor: locked ? undefined : bg, transformOrigin: `${148 + offset}px 0` }}
+    >
+      <span
+        aria-hidden="true"
+        className={`absolute -top-[8px] h-4 w-4 -translate-x-1/2 rotate-45 rounded-tl-[3px] ${
+          locked ? 'border-t-2 border-l-2 border-[var(--line)] bg-[var(--surface-elevated)]' : ''
+        }`}
+        style={{ left: 148 + offset, backgroundColor: locked ? undefined : bg }}
+      />
+      <h3 className="text-[19px] leading-snug font-bold">{lesson.title}</h3>
+      <p className={`mt-1 text-[15px] leading-snug ${locked ? 'text-[var(--ink-muted)]' : 'text-white/90'}`}>
+        {bestScore !== undefined ? `Skor terbaikmu ${bestScore}%.` : lesson.summary}
+      </p>
+      <Link
+        href={`/learn/${lesson.id}`}
+        className={`mt-4 flex h-12.5 items-center justify-center rounded-2xl text-[15px] font-bold tracking-[0.05em] uppercase ${
+          locked ? 'tactile-secondary' : 'tactile-white'
+        }`}
+      >
+        {locked ? 'Lompat ke sini' : `${status === 'done' ? 'Ulangi' : 'Mulai'} +${lesson.xpReward} XP`}
+      </Link>
+    </motion.div>
+  );
+}
 
-          <div className="space-y-2.5">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0 space-y-0.5">
-                <p className="text-[11px] font-bold tracking-wide text-[var(--accent)] uppercase">
-                  Unit {popover.unitOrder} · {popover.lesson.level}
-                  {popover.status === 'done' ? ' · Selesai' : ''}
-                </p>
-                <h3 className="text-[16px] leading-snug font-bold text-[var(--ink)]">
-                  {popover.lesson.title}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Tutup pratinjau pelajaran"
-                className="hit-44 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-
-            <p className="text-[13px] leading-snug text-[var(--ink-muted)]">
-              {popover.lesson.summary}
-            </p>
-
-            <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold text-[var(--ink-muted)] tabular-nums">
-              <span className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-subtle)] px-2.5 py-1">
-                <ClockIcon className="h-4 w-4" />
-                {popover.lesson.estimatedMinutes}&nbsp;mnt
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-[var(--xp-soft)] px-2.5 py-1 text-[var(--xp)]">
-                <BoltIcon className="h-4 w-4" />
-                +{popover.lesson.xpReward}&nbsp;XP
-              </span>
-              {popover.bestScore !== undefined ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--success-soft)] px-2.5 py-1 text-[var(--success)]">
-                  Skor {popover.bestScore}%
-                </span>
-              ) : null}
-            </div>
-
-            <Link
-              href={`/learn/${popover.lesson.id}`}
-              onClick={onClose}
-              className={`inline-flex min-h-12 w-full items-center justify-center gap-1.5 rounded-2xl px-4 text-[14px] font-bold tracking-[0.03em] uppercase ${
-                popover.status === 'done'
-                  ? 'tactile-success'
-                  : 'tactile-primary'
-              }`}
-            >
-              {popover.status === 'done' ? (
-                <CheckIcon className="h-4 w-4" />
-              ) : (
-                <PlayIcon className="h-4 w-4" />
-              )}
-              {ctaLabel}
-            </Link>
-          </div>
-        </motion.div>
-      ) : null}
-    </AnimatePresence>
+function StartBubble({ children }: { children: string }) {
+  return (
+    <span aria-hidden="true" className="start-bob pointer-events-none absolute bottom-[calc(100%+4px)] z-10">
+      <span className="relative block rounded-[10px] border-2 border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-[17px] leading-6 font-bold tracking-[0.03em] whitespace-nowrap text-[var(--accent)] uppercase">
+        {children}
+        <span className="absolute -bottom-[8px] left-1/2 h-3.5 w-3.5 -translate-x-1/2 rotate-45 rounded-br-[3px] border-r-2 border-b-2 border-[var(--line)] bg-[var(--bg)]" />
+      </span>
+    </span>
   );
 }
 
@@ -400,477 +159,244 @@ export function LearningPathView() {
   const { course, accent, mascotId, progress, claimChest } = useLearning();
   const units = getUnits(course.id);
   const lessons = getLessons(course.id);
-  const systemReduced = useReducedMotion();
-  const [mounted, setMounted] = useState(false);
-  const prefersReduced = mounted && Boolean(systemReduced);
 
-  const [activeUnitIdx, setActiveUnitIdx] = useState(0);
+  const [visibleUnit, setVisibleUnit] = useState(0);
   const [guideUnit, setGuideUnit] = useState<CurriculumUnit | null>(null);
-  const [popover, setPopover] = useState<OpenPopoverState | null>(null);
-  const [mascotState, setMascotState] = useState<MascotExpression>('happy');
-  const [chestToast, setChestToast] = useState<string | null>(null);
-  const [jumpDirection, setJumpDirection] = useState<'up' | 'down' | null>(null);
+  const [openLesson, setOpenLesson] = useState<string | null>(null);
+  const [cheering, setCheering] = useState<string | null>(null);
+  const [jump, setJump] = useState<'up' | 'down' | null>(null);
+  const sections = useRef<Array<HTMLElement | null>>([]);
+  const currentNode = useRef<HTMLLIElement | null>(null);
 
-  const moodTimerRef = useRef<number | null>(null);
-  const sectionRefs = useRef<Array<HTMLElement | null>>([]);
-  const activeNodeRef = useRef<HTMLDivElement | null>(null);
+  const done = new Set(progress.completedLessonIds);
+  const current = lessons.find((lesson) => !done.has(lesson.id));
+  const currentUnit = current ? units.findIndex((unit) => unit.id === current.unitId) : units.length - 1;
+  const stage = done.size === 0 ? 'start' : current ? 'progress' : 'done';
 
+  useEffect(() => setOpenLesson(null), [course.id]);
+  const closePopover = useCallback(() => setOpenLesson(null), []);
+
+  // The banner names the unit under it; the arrow button appears once the current node is out of view.
   useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  // Calm initial mascot wave after ~2 jump cycles (respecting reduced motion).
-  useEffect(() => {
-    if (!mounted || prefersReduced) return;
-    moodTimerRef.current = window.setTimeout(() => {
-      setMascotState('idle');
-      moodTimerRef.current = null;
-    }, MASCOT_HAPPY_SETTLE_MS);
+    const update = () => {
+      const { innerHeight, innerWidth, scrollY } = window;
+      const atEnd = scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 4;
+      const els = sections.current.filter((el): el is HTMLElement => el?.isConnected ?? false);
+      const passed = els.filter((el) => el.getBoundingClientRect().top <= 180).length - 1;
+      setVisibleUnit(atEnd ? els.length - 1 : Math.max(0, passed));
+      const node = currentNode.current?.getBoundingClientRect();
+      const bottom = innerHeight - (innerWidth < 1024 ? 82 : 0);
+      setJump(!node ? null : node.bottom < 150 ? 'up' : node.top > bottom ? 'down' : null);
+    };
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
     return () => {
-      if (moodTimerRef.current !== null) window.clearTimeout(moodTimerRef.current);
+      window.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
     };
-  }, [mounted, prefersReduced]);
+  }, [course.id, progress.completedLessonIds.length]);
 
-  useEffect(() => setPopover(null), [course.id]);
-
-  // Track which unit section is in view to update the single sticky unit banner.
   useEffect(() => {
-    const els = sectionRefs.current.filter((el): el is HTMLElement => el !== null);
-    if (els.length === 0) return;
+    if (!cheering) return;
+    const timer = window.setTimeout(() => setCheering(null), CHEST_HAPPY_MS);
+    return () => window.clearTimeout(timer);
+  }, [cheering]);
 
-    const updateActiveUnit = () => {
-      const scrollBottom = window.scrollY + window.innerHeight;
-      const docHeight = document.documentElement.scrollHeight;
-      if (scrollBottom >= docHeight - 64) {
-        setActiveUnitIdx(els.length - 1);
-        return;
-      }
-      const probeY = 160;
-      let chosen = 0;
-      for (let i = 0; i < els.length; i++) {
-        const rect = els[i].getBoundingClientRect();
-        if (rect.top <= probeY) chosen = i;
-      }
-      setActiveUnitIdx(chosen);
-    };
-
-    updateActiveUnit();
-    window.addEventListener('scroll', updateActiveUnit, { passive: true });
-    window.addEventListener('resize', updateActiveUnit);
-    return () => {
-      window.removeEventListener('scroll', updateActiveUnit);
-      window.removeEventListener('resize', updateActiveUnit);
-    };
-  }, [course.id]);
-
-  // Track whether the current active node is out of viewport to toggle the jump-to-current button.
-  useEffect(() => {
-    const updateJump = () => {
-      const el = activeNodeRef.current;
-      if (!el) {
-        setJumpDirection(null);
-        return;
-      }
-      const rect = el.getBoundingClientRect();
-      const topSafe = window.innerWidth < 1024 ? 128 : 112;
-      const bottomSafe = window.innerWidth < 1024 ? 88 : 24;
-      if (rect.bottom < topSafe) {
-        setJumpDirection('up');
-      } else if (rect.top > window.innerHeight - bottomSafe) {
-        setJumpDirection('down');
-      } else {
-        setJumpDirection(null);
-      }
-    };
-
-    updateJump();
-    window.addEventListener('scroll', updateJump, { passive: true });
-    window.addEventListener('resize', updateJump);
-    return () => {
-      window.removeEventListener('scroll', updateJump);
-      window.removeEventListener('resize', updateJump);
-    };
-  }, [progress.completedLessonIds.length, course.id]);
-
-  const triggerMood = useCallback(
-    (next: MascotExpression, durationMs = 1500) => {
-      if (moodTimerRef.current !== null) window.clearTimeout(moodTimerRef.current);
-      setMascotState(next);
-      if (prefersReduced) return;
-      moodTimerRef.current = window.setTimeout(() => {
-        setMascotState('idle');
-        moodTimerRef.current = null;
-      }, durationMs);
-    },
-    [prefersReduced]
-  );
-
-  const completedSet = new Set(progress.completedLessonIds);
-  const completedCount = completedSet.size;
-  const totalLessons = lessons.length;
-  const allCompleted = completedCount >= totalLessons && totalLessons > 0;
-  const nextLesson =
-    lessons.find((lesson) => !completedSet.has(lesson.id)) ?? lessons[0];
-
-  const activeUnit = units[activeUnitIdx] ?? units[0];
-  const activeUnitStyle = UNIT_STYLES[activeUnitIdx % UNIT_STYLES.length];
-  const activeUnitDone = activeUnit.lessons.filter((l) => completedSet.has(l.id)).length;
-  const activeUnitRatio =
-    activeUnit.lessons.length > 0 ? activeUnitDone / activeUnit.lessons.length : 0;
-
-  const stage = completedCount === 0 ? 'start' : allCompleted ? 'done' : 'progress';
-
-  const handleClaimChest = (unitId: string, unitOrder: number) => {
-    claimChest(unitId);
-    triggerMood('happy', MASCOT_HAPPY_SETTLE_MS);
-    setChestToast(`Peti Unit ${unitOrder} terbuka: +${UNIT_CHEST_XP} XP & +${UNIT_CHEST_GEMS} Permata.`);
-    window.setTimeout(() => setChestToast(null), 3200);
+  const jumpToCurrent = () => {
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    currentNode.current?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' });
   };
 
-  const handleOpenNode = (
-    event: React.MouseEvent<HTMLButtonElement>,
-    payload: Omit<OpenPopoverState, 'anchorRect'>
-  ) => {
-    const group = event.currentTarget.closest('[data-node-group="true"]') as HTMLElement | null;
-    const rect = (group ?? event.currentTarget).getBoundingClientRect();
-    setPopover((curr) =>
-      curr?.lesson.id === payload.lesson.id
-        ? null
-        : {
-            ...payload,
-            anchorRect: {
-              left: rect.left,
-              right: rect.right,
-              top: rect.top,
-              bottom: rect.bottom,
-              width: rect.width,
-              height: rect.height,
-            },
-          }
-    );
-  };
-
-  const handleJumpToCurrent = () => {
-    const el = activeNodeRef.current;
-    if (!el) return;
-    el.scrollIntoView({
-      behavior: prefersReduced ? 'auto' : 'smooth',
-      block: 'center',
-    });
-  };
+  const banner = units[visibleUnit] ?? units[0];
+  const bannerStyle = unitStyleOf(visibleUnit);
 
   return (
-    <div data-course-content className="flex w-full flex-col gap-6 pb-10">
+    <div data-course-content className="flex w-full flex-col">
       <h1 className="sr-only">Jalur belajar bahasa {course.name}</h1>
 
-      {/* Sticky single active unit banner with smooth unit color transition & Panduan button */}
-      <div data-bubble-avoid="3" className="sticky top-[calc(env(safe-area-inset-top,0px)+3.75rem)] z-20 lg:top-4">
+      <div
+        data-bubble-avoid="3"
+        className="sticky top-[calc(env(safe-area-inset-top,0px)+58px)] z-30 bg-[var(--bg)] pt-2 lg:top-0 lg:pt-6"
+      >
         <div
-          className="relative overflow-hidden rounded-3xl px-4 py-4 transition-[background-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none sm:px-6 sm:py-4.5"
-          style={{
-            backgroundColor: activeUnitStyle.bg,
-            color: activeUnitStyle.ink,
-            boxShadow: `0 5px 0 ${activeUnitStyle.lip}`,
-          }}
+          className="flex min-h-[78px] items-stretch rounded-[13px] text-white transition-colors duration-300 ease-out motion-reduce:transition-none lg:min-h-[90px]"
+          style={{ backgroundColor: bannerStyle.bg, boxShadow: `0 4px 0 ${bannerStyle.lip}` }}
         >
-          <div className="relative z-10 flex items-center justify-between gap-3">
-            <div className="min-w-0 space-y-1.5">
-              <p
-                className="text-[11px] font-bold tracking-[0.06em] uppercase tabular-nums"
-                style={{ color: activeUnitStyle.sub }}
-              >
-                Unit {activeUnit.order} · {activeUnit.level} · {activeUnitDone}/{activeUnit.lessons.length} selesai
-              </p>
-              <p className="text-[17px] leading-snug font-bold sm:text-[21px]">
-                {activeUnit.title}
-              </p>
-              <div className="w-36 sm:w-48">
-                <ProgressBar
-                  value={activeUnitRatio * 100}
-                  max={100}
-                  label={`Progres Unit ${activeUnit.order}`}
-                  heightClass="h-2"
-                  fillClass="bg-white"
-                  trackClass=""
-                  trackStyle={{ backgroundColor: activeUnitStyle.chip }}
-                  gloss={false}
-                  minVisibleRatio={0.05}
-                />
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setGuideUnit(activeUnit)}
-              className="tactile-chip inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-2xl border-2 border-white/30 bg-white/16 px-3.5 text-[12px] font-bold tracking-[0.03em] text-white uppercase shadow-[0_3px_0_rgba(0,0,0,0.22)] hover:bg-white/24"
-            >
-              <BookIcon className="h-6 w-6" />
-              <span>Panduan</span>
-            </button>
+          <div className="flex min-w-0 flex-1 flex-col justify-center px-4 py-3">
+            <p className="text-[14px] leading-6 font-bold text-white/85 uppercase lg:text-[15px]">
+              Unit {banner.order}, {banner.level}
+            </p>
+            <p data-testid="unit-title" className="truncate text-[19px] leading-7 font-bold lg:text-[22px]">
+              {banner.title}
+            </p>
           </div>
+          <button
+            type="button"
+            data-testid="open-guide"
+            onClick={() => {
+              hideMascotBubble();
+              setGuideUnit(banner);
+            }}
+            aria-haspopup="dialog"
+            aria-label={`Panduan unit ${banner.order}`}
+            className="guide-btn m-3 inline-flex shrink-0 items-center justify-center gap-2.5 self-center rounded-2xl px-3.5 text-[15px] font-bold tracking-[0.05em] uppercase"
+            style={{ ['--guide-lip' as string]: bannerStyle.lip }}
+          >
+            <GuideIcon className="h-6 w-6" />
+            <span className="hidden sm:inline">Panduan</span>
+          </button>
         </div>
       </div>
 
-      {/* Chest claim confirmation toast */}
-      <AnimatePresence>
-        {chestToast ? (
-          <motion.div
-            role="status"
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.2, ease: EASE_OUT }}
-            className="flex items-center gap-2 rounded-2xl border border-[var(--xp-border)] bg-[var(--xp-soft)] px-4 py-3 text-[13px] font-bold text-[var(--xp)]"
-          >
-            <ChestIcon className="h-7 w-7" />
-            <span>{chestToast}</span>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
-
-      {/* Winding S-curve path across all units */}
-      <div className="flex flex-col gap-10 pt-2">
+      <div className="flex flex-col">
         {units.map((unit, unitIdx) => {
-          const unitStyle = UNIT_STYLES[unitIdx % UNIT_STYLES.length];
-          const unitDone = unit.lessons.filter((l) => completedSet.has(l.id)).length;
-          const unitComplete = unitDone >= unit.lessons.length;
-          const chestClaimed = progress.claimedChestUnitIds.includes(unit.id);
-          const pathItemsCount = unit.lessons.length + 1;
-          const firstIdx = lessons.indexOf(unit.lessons[0]);
+          const claimed = progress.claimedChestUnitIds.includes(unit.id);
+          const ready = !claimed && unit.lessons.every((lesson) => done.has(lesson.id));
+          const { bg, lip } = unitStyleOf(unitIdx);
+          const speaker = mascotFor(unitIdx, mascotId, course.id);
+          const mood: MascotExpression = cheering === unit.id ? 'happy' : 'idle';
 
           return (
             <section
               key={unit.id}
-              data-unit-index={unitIdx}
+              aria-label={`Unit ${unit.order}: ${unit.title}`}
               ref={(el) => {
-                sectionRefs.current[unitIdx] = el;
+                sections.current[unitIdx] = el;
               }}
-              aria-labelledby={`unit-divider-${unit.id}`}
-              className="flex flex-col items-center gap-4"
             >
-              {/* Unit divider heading with subtle unit color accent */}
-              <div className="flex w-full items-center gap-3">
-                <span className="h-px flex-1 bg-[var(--border)]" aria-hidden="true" />
-                <button
-                  type="button"
-                  id={`unit-divider-${unit.id}`}
-                  onClick={() => setGuideUnit(unit)}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-[13px] font-bold text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
+              {unitIdx > 0 ? (
+                <div className="flex items-center gap-4 pt-4 pb-3">
+                  <span className="h-0.5 flex-1 bg-[var(--line)]" aria-hidden="true" />
+                  <h2 className="max-w-[70%] text-center text-[17px] leading-snug font-bold text-[var(--faint)] lg:text-[19px]">
+                    {unit.title}
+                  </h2>
+                  <span className="h-0.5 flex-1 bg-[var(--line)]" aria-hidden="true" />
+                </div>
+              ) : null}
+
+              <div className="relative">
+                {/* Stands on the empty side of the curve, on the page itself. */}
+                <div
+                  className="fade-in absolute top-[172px] z-0 -translate-x-1/2 -translate-y-1/2 lg:top-[188px]"
+                  style={{ left: unitIdx % 2 === 0 ? 'calc(75% - 17.5px)' : 'calc(25% + 17.5px)' }}
                 >
-                  <span
-                    aria-hidden="true"
-                    className="h-2.5 w-2.5 rounded-full"
-                    style={{ backgroundColor: unitStyle.bg }}
+                  <CompanionMascot
+                    character={speaker}
+                    size={136}
+                    sizeLg={188}
+                    state={mood}
+                    activity
+                    quirks={false}
+                    greetKey={unitIdx === currentUnit ? 'learn' : undefined}
+                    greeting={GREETINGS[speaker][stage]}
                   />
-                  <span>
-                    Unit {unit.order}: {unit.title}
-                  </span>
-                </button>
-                <span className="h-px flex-1 bg-[var(--border)]" aria-hidden="true" />
-              </div>
+                </div>
 
-              {/* Relative lane hosting winding circular nodes + free-standing mascot beside curve */}
-              <div className="relative w-full max-w-[460px] px-2 pt-4 pb-2">
-                {unitIdx === 0 ? (
-                  <div
-                    className={`absolute top-[112px] -right-3 z-10 flex flex-col items-center transition-opacity duration-150 lg:-right-10 ${
-                      popover?.unitIdx === 0 ? 'pointer-events-none opacity-0' : 'opacity-100'
-                    }`}
-                  >
-                    <CompanionMascot
-                      character={mascotId}
-                      size={124}
-                      sizeLg={160}
-                      state={mascotState}
-                      greetKey="learn"
-                      greeting={GREETINGS[mascotId][stage]}
-                      lookX={20}
-                      lookY={42}
-                    />
-                    <span aria-hidden="true" className="h-2 w-20 rounded-full bg-[var(--surface-high)] lg:w-24" />
-                  </div>
-                ) : null}
-
-                <ol className="flex flex-col">
+                <ol className={`relative flex flex-col items-center gap-[26px] pb-7 ${unitIdx === 0 ? 'pt-[74px]' : 'pt-[58px]'} pointer-events-none`}>
                   {unit.lessons.map((lesson, idx) => {
-                    const globalIdx = firstIdx + idx;
-                    const done = completedSet.has(lesson.id);
-                    const isActive = !allCompleted && lesson.id === nextLesson.id && !done;
-                    const status: NodeStatus = done ? 'done' : isActive ? 'active' : 'locked';
-                    const xPct = getNodeXPct(globalIdx);
-                    const nextXPct = getNodeXPct(globalIdx + 1);
+                    const isCurrent = lesson.id === current?.id;
+                    const status: NodeStatus = done.has(lesson.id) ? 'done' : isCurrent ? 'active' : 'locked';
                     const bestScore = progress.lessonScores[lesson.id];
-                    const isPopoverOpen = popover?.lesson.id === lesson.id;
-
-                    const nodeClass =
-                      status === 'done'
-                        ? 'tactile-node tactile-node-done'
-                        : status === 'active'
-                          ? 'tactile-node tactile-node-active'
-                          : 'tactile-node tactile-node-locked';
-
-                    const nodeAria =
-                      status === 'done'
-                        ? `${lesson.title}, selesai${bestScore !== undefined ? `, skor ${bestScore} persen` : ''}. Ketuk untuk buka detail.`
-                        : status === 'active'
-                          ? `${lesson.title}, ${completedCount > 0 ? 'lanjut belajar' : 'mulai sekarang'}. Ketuk untuk buka detail.`
-                          : `${lesson.title}, belum dibuka. Ketuk untuk lompat.`;
-
+                    const offset = nodeOffset(unitIdx, idx);
+                    const open = openLesson === lesson.id;
+                    const Icon = status === 'done' ? CheckIcon : status === 'active' ? PlayIcon : LockIcon;
                     return (
-                      <motion.li
+                      <li
                         key={lesson.id}
-                        initial={unitIdx === 0 ? false : { opacity: 0.2, y: 10 }}
-                        whileInView={{ opacity: 1, y: 0 }}
-                        viewport={{ once: true, amount: 'some' }}
-                        transition={{
-                          duration: 0.2,
-                          delay: unitIdx === 0 ? 0 : idx * LIST_STAGGER_SEC,
-                          ease: EASE_OUT,
-                        }}
-                        className="flex flex-col items-center"
+                        ref={isCurrent ? currentNode : undefined}
+                        className={`relative w-[296px] max-w-full ${open ? 'z-20' : ''} ${isCurrent && idx > 0 ? 'mt-9' : ''}`}
                       >
-                        <div className={`relative w-full ${status === 'active' && globalIdx > 0 ? 'h-[130px]' : 'h-[94px]'}`}>
-                          <div
-                            data-node-group="true"
-                            ref={isActive || (allCompleted && globalIdx === totalLessons - 1) ? activeNodeRef : undefined}
-                            className={`absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center ${
-                              status === 'active' && globalIdx > 0 ? 'top-[83px]' : 'top-1/2'
-                            }`}
-                            style={{ left: `${xPct}%` }}
-                          >
-                            {status === 'active' ? (
-                              <>
-                                <span
-                                  aria-hidden="true"
-                                  className="active-node-halo pointer-events-none absolute top-0 left-1/2 h-[72px] w-[72px] -translate-x-1/2 rounded-full border-2 border-[var(--accent)]"
-                                />
-                                <span
-                                  aria-hidden="true"
-                                  className="floating-label-bob pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 rounded-xl border-2 border-[var(--accent-border)] bg-[var(--surface-elevated)] px-3 py-1 text-[11px] font-bold tracking-[0.06em] whitespace-nowrap text-[var(--accent)] uppercase shadow-[0_3px_0_var(--border)]"
-                                >
-                                  {completedCount > 0 ? 'Lanjut' : 'Mulai'}
-                                </span>
-                              </>
-                            ) : null}
-
-                            <button
-                              type="button"
-                              data-lesson-node-btn="true"
-                              data-bubble-avoid={status === 'active' ? 6 : undefined}
-                              aria-expanded={isPopoverOpen}
-                              aria-label={nodeAria}
-                              onClick={(e) =>
-                                handleOpenNode(e, {
-                                  lesson,
-                                  unitOrder: unit.order,
-                                  unitIdx,
-                                  status,
-                                  bestScore,
-                                })
-                              }
-                              className={`relative z-10 flex h-[70px] w-[70px] items-center justify-center rounded-full ${nodeClass} ${
-                                isPopoverOpen ? 'ring-4 ring-[var(--accent-tint)]' : ''
-                              }`}
-                            >
-                              {status === 'done' ? (
-                                <CheckIcon className="h-8 w-8" />
-                              ) : status === 'active' ? (
-                                <PlayIcon className="ml-0.5 h-8 w-8" />
-                              ) : (
-                                <LockIcon className="h-7 w-7" />
-                              )}
-                            </button>
-
-                            <span className="mt-2 max-w-[172px] rounded-full bg-[var(--bg)]/88 px-2 py-0.5 text-center text-[11px] leading-tight font-semibold text-[var(--ink-muted)]">
-                              {lesson.title}
-                              {status === 'done' && bestScore !== undefined ? (
-                                <span className="ml-1 font-bold text-[var(--success)] tabular-nums">
-                                  · {bestScore}%
-                                </span>
-                              ) : null}
-                            </span>
-                          </div>
-                        </div>
-
-                        {/* Smooth SVG connector to next node or unit chest */}
-                        {idx < pathItemsCount - 1 ? (
-                          <svg
-                            aria-hidden="true"
-                            viewBox="0 0 100 32"
-                            preserveAspectRatio="none"
-                            className="h-8 w-full overflow-visible"
-                          >
-                            <path
-                              d={`M ${xPct} -2 C ${xPct} 16, ${nextXPct} 16, ${nextXPct} 34`}
-                              fill="none"
-                              stroke={done ? 'var(--success)' : 'var(--border-strong)'}
-                              strokeWidth={done ? 4 : 3}
-                              strokeLinecap="round"
-                              strokeDasharray={done ? undefined : '5 6'}
-                              vectorEffect="non-scaling-stroke"
+                        <div
+                          className="pointer-events-auto relative mx-auto flex w-[70px] flex-col items-center"
+                          style={{ transform: `translateX(${offset}px)` }}
+                        >
+                          {isCurrent && !open ? <StartBubble>Mulai</StartBubble> : null}
+                          {isCurrent ? (
+                            <span
+                              aria-hidden="true"
+                              className="fade-in absolute -inset-x-[14px] -top-[13px] -bottom-[15px] rounded-[50%] border-[7px] border-[var(--line)]"
                             />
-                          </svg>
-                        ) : null}
-                      </motion.li>
+                          ) : null}
+                          <button
+                            type="button"
+                            data-lesson-node-btn
+                            data-status={status}
+                            data-bubble-avoid={isCurrent ? 6 : undefined}
+                            aria-expanded={open}
+                            aria-label={
+                              status === 'done'
+                                ? `${lesson.title}, selesai`
+                                : status === 'active'
+                                  ? `${lesson.title}, mulai di sini`
+                                  : `${lesson.title}, belum dibuka`
+                            }
+                            onClick={() => setOpenLesson(open ? null : lesson.id)}
+                            className="path-node"
+                            style={
+                              {
+                                '--node-face': status === 'locked' ? 'var(--node-locked-bg)' : bg,
+                                '--node-lip': status === 'locked' ? 'var(--node-locked-lip)' : lip,
+                                '--node-ink': status === 'locked' ? 'var(--node-locked-ink)' : '#FFFFFF',
+                                '--node-shine': status === 'locked' ? 0 : undefined,
+                              } as React.CSSProperties
+                            }
+                          >
+                            <span className="lip" />
+                            <span className="face">
+                              <Icon className="h-8 w-8" />
+                            </span>
+                          </button>
+                        </div>
+                        <AnimatePresence>
+                          {open ? (
+                            <NodePopover
+                              lesson={lesson}
+                              status={status}
+                              bestScore={bestScore}
+                              offset={offset}
+                              unitIndex={unitIdx}
+                              onClose={closePopover}
+                            />
+                          ) : null}
+                        </AnimatePresence>
+                      </li>
                     );
                   })}
 
-                  {/* End-of-unit Reward Chest Node */}
-                  {(() => {
-                    const chestX = getNodeXPct(firstIdx + unit.lessons.length);
-                    const chestReady = unitComplete && !chestClaimed;
-                    return (
-                      <li className="flex flex-col items-center">
-                        <div className="relative h-[92px] w-full">
-                          <div
-                            className="absolute top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center"
-                            style={{ left: `${chestX}%` }}
-                          >
-                            {chestReady ? (
-                              <span
-                                aria-hidden="true"
-                                className="floating-label-bob pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 rounded-xl border border-[var(--xp-border)] bg-[var(--xp-soft)] px-3 py-1 text-[11px] font-bold tracking-[0.05em] whitespace-nowrap text-[var(--xp)] uppercase shadow-xs"
-                              >
-                                Klaim
-                              </span>
-                            ) : null}
-
-                            <button
-                              type="button"
-                              disabled={!chestReady}
-                              onClick={() => handleClaimChest(unit.id, unit.order)}
-                              aria-label={
-                                chestClaimed
-                                  ? `Peti hadiah Unit ${unit.order} sudah diklaim`
-                                  : chestReady
-                                    ? `Klaim peti hadiah Unit ${unit.order}`
-                                    : `Peti hadiah Unit ${unit.order}, selesaikan semua pelajaran unit untuk membuka`
-                              }
-                              className={`tactile-node relative z-10 flex h-[68px] w-[68px] items-center justify-center rounded-2xl ${
-                                chestClaimed
-                                  ? 'border border-[var(--success-border)] bg-[var(--success-soft)] text-[var(--success)]'
-                                  : chestReady
-                                    ? 'tactile-chest-ready'
-                                    : 'tactile-node-locked'
-                              }`}
-                            >
-                              {chestClaimed ? (
-                                <CheckIcon className="h-8 w-8" />
-                              ) : (
-                                <ChestIcon className={`h-11 w-11 ${chestReady ? '' : 'opacity-60 grayscale'}`} />
-                              )}
-                            </button>
-
-                            <span className="mt-2 text-center text-[11px] font-bold text-[var(--ink-muted)] tabular-nums">
-                              {chestClaimed
-                                ? 'Sudah diklaim'
-                                : `Peti Unit ${unit.order} · +${UNIT_CHEST_XP} XP`}
-                            </span>
-                          </div>
-                        </div>
-                      </li>
-                    );
-                  })()}
+                  <li
+                    className="pointer-events-auto relative flex w-20 flex-col items-center"
+                    style={{ transform: `translateX(${nodeOffset(unitIdx, unit.lessons.length)}px)` }}
+                  >
+                    {ready ? <StartBubble>Buka</StartBubble> : null}
+                    <button
+                      type="button"
+                      data-testid="unit-chest"
+                      disabled={!ready}
+                      onClick={() => {
+                        claimChest(unit.id);
+                        setCheering(unit.id);
+                      }}
+                      aria-label={
+                        claimed
+                          ? `Peti unit ${unit.order}, sudah dibuka`
+                          : ready
+                            ? `Buka peti unit ${unit.order}`
+                            : `Peti unit ${unit.order}, selesaikan semua pelajarannya dulu`
+                      }
+                      className="relative flex h-[78px] w-20 items-center justify-center"
+                    >
+                      <ChestIcon className={`h-[76px] w-[76px] ${ready ? '' : claimed ? 'opacity-55' : 'opacity-45 grayscale'}`} />
+                      {claimed ? (
+                        <span className="absolute right-0 bottom-1 flex h-7 w-7 items-center justify-center rounded-full border-2 border-[var(--bg)] bg-[var(--success)] text-[var(--success-ink)]">
+                          <CheckIcon className="h-4 w-4" />
+                        </span>
+                      ) : null}
+                    </button>
+                    <span role="status" className="pointer-events-none absolute top-full text-[15px] font-bold whitespace-nowrap text-[var(--xp)]">
+                      {cheering === unit.id ? `+${UNIT_CHEST_XP} XP, +${UNIT_CHEST_GEMS} Permata` : ''}
+                    </span>
+                  </li>
                 </ol>
               </div>
             </section>
@@ -878,35 +404,33 @@ export function LearningPathView() {
         })}
       </div>
 
-      {/* Floating "Lompat ke posisi sekarang" button when active node scrolls out of view */}
-      <AnimatePresence>
-        {jumpDirection ? (
-          <motion.button
-            type="button"
-            data-testid="jump-to-current"
-            onClick={handleJumpToCurrent}
-            initial={{ opacity: 0, y: 12, scale: 0.94 }}
-            animate={{ opacity: 1, y: 0, scale: 1, transition: POPOVER_ENTER }}
-            exit={{ opacity: 0, y: 10, scale: 0.95, transition: POPOVER_EXIT }}
-            className="tactile-secondary fixed right-4 bottom-[calc(env(safe-area-inset-bottom,0px)+5.25rem)] z-30 inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-[12px] font-bold text-[var(--accent)] lg:right-[316px] lg:bottom-6 xl:right-[348px]"
-          >
-            {jumpDirection === 'up' ? (
-              <ArrowUp className="h-4 w-4 shrink-0" aria-hidden="true" />
-            ) : (
-              <ArrowDown className="h-4 w-4 shrink-0" aria-hidden="true" />
-            )}
-            <span>Ke posisi sekarang</span>
-          </motion.button>
-        ) : null}
-      </AnimatePresence>
+      {/* Zero-height row at the end of the column, so the button lines up with it on every width. */}
+      <div className="pointer-events-none sticky bottom-[calc(env(safe-area-inset-bottom,0px)+98px)] z-20 flex h-0 items-end justify-end lg:bottom-6">
+        <AnimatePresence>
+          {jump ? (
+            <motion.button
+              type="button"
+              data-testid="jump-to-current"
+              aria-label="Kembali ke posisi sekarang"
+              onClick={jumpToCurrent}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0, transition: POPOVER_ENTER }}
+              exit={{ opacity: 0, y: 10, transition: POPOVER_EXIT }}
+              className="tactile-secondary pointer-events-auto flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl text-[var(--accent)]!"
+            >
+              {jump === 'up' ? <ArrowUp className="h-6 w-6" aria-hidden="true" /> : <ArrowDown className="h-6 w-6" aria-hidden="true" />}
+            </motion.button>
+          ) : null}
+        </AnimatePresence>
+      </div>
 
-      <NodePopover
-        popover={popover}
-        completedCount={completedCount}
-        onClose={() => setPopover(null)}
+      <UnitGuide
+        unit={guideUnit}
+        course={course}
+        accent={accent}
+        mascot={guideUnit ? mascotFor(units.indexOf(guideUnit), mascotId, course.id) : mascotId}
+        onClose={() => setGuideUnit(null)}
       />
-
-      <UnitGuideModal unit={guideUnit} course={course} accent={accent} onClose={() => setGuideUnit(null)} />
     </div>
   );
 }

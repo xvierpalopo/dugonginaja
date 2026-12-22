@@ -348,6 +348,14 @@ export const CrossIcon = icon(
   <path d="m6.5 6.5 11 11M17.5 6.5l-11 11" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
 );
 
+export const GuideIcon = icon(
+  'Guide',
+  <>
+    <rect x="4" y="2" width="16" height="20" rx="3.4" fill="currentColor" />
+    <path d="M8.2 7.6h7.6M8.2 12h7.6M8.2 16.4h4.2" stroke="var(--guide-lip, var(--bg))" strokeWidth="2.2" strokeLinecap="round" />
+  </>
+);
+
 export const LockIcon = icon(
   'Lock',
   <>

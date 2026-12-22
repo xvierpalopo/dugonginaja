@@ -17,18 +17,43 @@ const ACCENTS: { value: LearningAccent; label: string }[] = [
 ];
 const TARGET_LABELS: Record<number, string> = { 20: 'Santai', 40: 'Biasa', 60: 'Serius' };
 
-function Row({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section
-      aria-label={title}
-      className="flex flex-col gap-3 px-5 py-4.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-6"
-    >
-      <div className="min-w-0 space-y-0.5">
-        <h2 className="text-[16px] font-bold">{title}</h2>
-        {note ? <p className="text-[13px] leading-snug text-[var(--ink-muted)]">{note}</p> : null}
-      </div>
-      <div className="w-full shrink-0 sm:w-[300px]">{children}</div>
+    <section aria-label={title} className="mt-8">
+      <h2 className="border-b-2 border-[var(--line)] pb-3 text-[22px] font-bold sm:text-[24px]">{title}</h2>
+      {children}
     </section>
+  );
+}
+
+function Row({ title, note, inline = false, children }: { title: string; note?: string; inline?: boolean; children: ReactNode }) {
+  return (
+    <div
+      className={`flex gap-3 pt-6 sm:flex-row sm:items-center sm:justify-between sm:gap-6 ${
+        inline ? 'items-center justify-between' : 'flex-col'
+      }`}
+    >
+      <div className="min-w-0">
+        <h3 className="text-[18px] leading-snug font-bold">{title}</h3>
+        {note ? <p className="mt-0.5 text-[14px] leading-snug text-[var(--ink-muted)]">{note}</p> : null}
+      </div>
+      <div className={inline ? 'shrink-0' : 'w-full shrink-0 sm:w-[300px]'}>{children}</div>
+    </div>
+  );
+}
+
+function Toggle({ label, on, onChange }: { label: string; on: boolean; onChange: (next: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      onClick={() => onChange(!on)}
+      className="toggle hit-44"
+    >
+      <span />
+    </button>
   );
 }
 
@@ -58,7 +83,7 @@ function Choices<T extends string | number>({
             aria-checked={selected}
             data-state={selected ? 'selected' : 'default'}
             onClick={() => onChange(option.value)}
-            className="tactile-option flex min-h-12 flex-1 items-center justify-center gap-2.5 rounded-2xl px-3 text-[14px] font-bold whitespace-nowrap"
+            className="tactile-option flex min-h-12 flex-1 items-center justify-center gap-2.5 rounded-xl px-3 text-[14px] font-bold whitespace-nowrap"
           >
             {option.label}
           </button>
@@ -114,10 +139,10 @@ export function SettingsView() {
   };
 
   return (
-    <div className="flex w-full flex-col gap-5 pb-6">
-      <h1 className="text-[24px] font-bold sm:text-[28px]">Pengaturan</h1>
+    <div className="w-full pb-6">
+      <h1 className="text-[28px] font-bold sm:text-[32px]">Pengaturan</h1>
 
-      <div className="editor-card divide-y divide-[var(--border)] rounded-3xl">
+      <Group title="Belajar">
         <Row title="Bahasa belajar" note="Progres tiap bahasa disimpan terpisah.">
           <LanguageSwitcher wide className="w-full" />
         </Row>
@@ -159,38 +184,27 @@ export function SettingsView() {
           />
         </Row>
 
-        <Row title="Efek suara" note="Bunyi saat jawaban benar atau salah.">
-          <Choices
-            label="Efek suara"
-            value={sound ? 'on' : 'off'}
+      </Group>
+
+      <Group title="Tampilan dan suara">
+        <Row title="Suara" note="Kalimat dibacakan otomatis, jawaban diberi bunyi." inline>
+          <Toggle
+            label="Suara"
+            on={sound}
             onChange={(next) => {
-              setSound(next === 'on');
-              if (next === 'on') playEffect('correct');
+              setSound(next);
+              if (next) playEffect('correct');
             }}
-            options={[
-              { value: 'on', label: 'Nyala' },
-              { value: 'off', label: 'Mati' },
-            ]}
           />
         </Row>
 
-        <Row title="Tema">
-          <Choices
-            label="Tema"
-            value={theme}
-            onChange={(next) => {
-              if (next !== theme) toggleTheme();
-            }}
-            options={[
-              { value: 'light', label: 'Terang' },
-              { value: 'dark', label: 'Gelap' },
-            ]}
-          />
+        <Row title="Tema gelap" inline>
+          <Toggle label="Tema gelap" on={theme === 'dark'} onChange={toggleTheme} />
         </Row>
 
         <Row title="Teman belajar" note={`Sekarang ditemani ${MASCOT_RIGS[mascotId].displayName}.`}>
           <div className="flex items-center gap-3">
-            <CompanionMascot character={mascotId} size={88} />
+            <CompanionMascot character={mascotId} size={96} activity />
             <button
               type="button"
               onClick={() => setPickerOpen(true)}
@@ -201,7 +215,10 @@ export function SettingsView() {
           </div>
         </Row>
 
-        <Row title="Progres" note="Tersimpan di perangkat ini. Unduh cadangan sebelum ganti ponsel.">
+      </Group>
+
+      <Group title="Progres">
+        <Row title="Cadangan" note="Tersimpan di perangkat ini. Unduh cadangan sebelum ganti ponsel.">
           <div className="space-y-2.5">
             {pending === null ? (
               <div className="flex gap-2">
@@ -255,7 +272,7 @@ export function SettingsView() {
             </p>
           </div>
         </Row>
-      </div>
+      </Group>
 
       <MascotPickerModal
         open={pickerOpen}

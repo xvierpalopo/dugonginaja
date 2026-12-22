@@ -114,9 +114,16 @@
     0 12px 32px -14px rgba(7, 27, 43, 0.12),
     inset 0 1px 0 rgba(255, 255, 255, 0.65);
   --shadow-card: 0 20px 44px -22px rgba(7, 27, 43, 0.18);
-  --node-locked-bg: #E2F1F3;
-  --node-locked-ink: rgba(7, 27, 43, 0.56);
-  --node-locked-lip: rgba(22, 125, 141, 0.28);
+  /* Solid 2 px outlines and the second line under a sentence. */
+  --line: #D5E3E6;
+  --lip-line: #C3D5D9;
+  --faint: #5E717C;
+  --surface-solid: #F1F7F8;
+  --reading: #2B7A88;
+  --quest: #FBBF24;
+  --node-locked-bg: #DCE8EA;
+  --node-locked-ink: #7C939B;
+  --node-locked-lip: #B9CCD0;
 }
 
 [data-theme="dark"] {
@@ -221,9 +228,15 @@
     0 20px 48px -16px rgba(0, 0, 0, 0.68),
     inset 0 1px 0 rgba(255, 255, 255, 0.10);
   --shadow-card: 0 24px 52px -20px rgba(0, 0, 0, 0.78);
-  --node-locked-bg: #181B26;
-  --node-locked-ink: #94A3B8;
-  --node-locked-lip: #0A0C12;
+  --line: #2B3140;
+  --lip-line: #232835;
+  --faint: #8391A5;
+  --surface-solid: #151924;
+  --reading: #7CC7EE;
+  --quest: #B45309;
+  --node-locked-bg: #2B3140;
+  --node-locked-ink: #6C788C;
+  --node-locked-lip: #1D212C;
 }
 
 @layer base {
@@ -321,16 +334,10 @@
   border-color: rgba(255, 255, 255, 0.08);
 }
 
-/* Crisp elevated workspace card (mirrors DugonginAja editor-card) */
+/* Panels: a 2 px outline on the page, no shadow. */
 .editor-card {
-  background: rgba(255, 253, 249, 0.96);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-card);
-}
-
-[data-theme="dark"] .editor-card {
-  background: #11131B;
-  border-color: rgba(255, 255, 255, 0.10);
+  background: var(--bg);
+  border: 2px solid var(--line);
 }
 
 /* Remaining utility line icons (close, arrows, chevrons) match the weight of the filled set. */
@@ -468,10 +475,10 @@
 }
 
 .tactile-secondary {
-  background-color: var(--surface-elevated);
+  background-color: var(--bg);
   color: var(--ink);
-  border: 2px solid var(--border-strong);
-  box-shadow: 0 3px 0 var(--neutral-lip);
+  border: 2px solid var(--line);
+  box-shadow: 0 2px 0 var(--line);
   transition:
     transform 110ms cubic-bezier(0.22, 1, 0.36, 1),
     background-color 160ms cubic-bezier(0.4, 0, 0.2, 1),
@@ -553,10 +560,10 @@
 
 /* Tactile quiz answer option card with explicit state styling */
 .tactile-option {
-  background-color: var(--surface-elevated);
+  background-color: var(--bg);
   color: var(--ink);
-  border: 2px solid var(--border-strong);
-  box-shadow: 0 3px 0 var(--neutral-lip);
+  border: 2px solid var(--line);
+  box-shadow: 0 2px 0 var(--line);
   transition:
     transform 110ms cubic-bezier(0.22, 1, 0.36, 1),
     border-color 160ms cubic-bezier(0.4, 0, 0.2, 1),
@@ -576,19 +583,19 @@
 .tactile-option[data-state='selected'] {
   border-color: var(--accent);
   background-color: var(--accent-tint);
-  box-shadow: 0 3px 0 var(--accent-border);
+  box-shadow: 0 2px 0 var(--accent-border);
 }
 
 .tactile-option[data-state='correct'] {
   border-color: var(--success);
   background-color: var(--success-soft);
-  box-shadow: 0 3px 0 var(--success-border);
+  box-shadow: 0 2px 0 var(--success-border);
 }
 
 .tactile-option[data-state='wrong'] {
   border-color: var(--danger);
   background-color: var(--danger-soft);
-  box-shadow: 0 3px 0 var(--danger-border);
+  box-shadow: 0 2px 0 var(--danger-border);
 }
 
 .tactile-option:disabled {
@@ -597,10 +604,10 @@
 
 /* Tactile word-bank tile & recessed empty slot */
 .tactile-tile {
-  background-color: var(--surface-elevated);
+  background-color: var(--bg);
   color: var(--ink);
-  border: 2px solid var(--border-strong);
-  box-shadow: 0 3px 0 var(--neutral-lip);
+  border: 2px solid var(--line);
+  box-shadow: 0 2px 0 var(--line);
   transition:
     transform 110ms cubic-bezier(0.22, 1, 0.36, 1),
     border-color 160ms cubic-bezier(0.4, 0, 0.2, 1),
@@ -623,33 +630,28 @@
 }
 
 .tactile-tile-slot {
-  background-color: var(--surface-high);
+  display: inline-flex;
+  align-items: center;
+  background-color: var(--line);
   color: transparent;
   border: 2px solid transparent;
-  box-shadow: inset 0 2px 0 rgba(7, 27, 43, 0.06);
-  pointer-events: none;
   user-select: none;
 }
 
-[data-theme='dark'] .tactile-tile-slot {
-  box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.28);
+.tactile-tile-slot * {
+  color: transparent;
 }
 
 /* Interactive tactile card (Collections / Picker) */
 .tactile-card {
-  background: rgba(255, 253, 249, 0.96);
-  border: 2px solid var(--border);
-  box-shadow: 0 3px 0 var(--neutral-lip);
+  background: var(--bg);
+  border: 2px solid var(--line);
+  box-shadow: 0 2px 0 var(--line);
   transition:
     transform 110ms cubic-bezier(0.22, 1, 0.36, 1),
     border-color 160ms cubic-bezier(0.4, 0, 0.2, 1),
     background-color 160ms cubic-bezier(0.4, 0, 0.2, 1),
     box-shadow 110ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-[data-theme='dark'] .tactile-card {
-  background: #11131B;
-  border-color: rgba(255, 255, 255, 0.11);
 }
 
 .tactile-card:hover:not(:disabled) {
@@ -661,76 +663,65 @@
   box-shadow: 0 0 0 var(--neutral-lip);
 }
 
-.tactile-node {
+/* Path node: a 70×57 ellipse on an 8 px lip. The face moves, the lip stays. */
+.path-node {
   position: relative;
-  transition:
-    transform 110ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 110ms cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 160ms cubic-bezier(0.4, 0, 0.2, 1);
+  display: block;
+  width: 70px;
+  height: 65px;
+  border-radius: 50%;
 }
 
-.tactile-node-active {
-  background-color: var(--accent);
-  color: var(--accent-ink);
-  box-shadow:
-    inset 0 3px 0 rgba(255, 255, 255, 0.26),
-    0 var(--lip-lg) 0 var(--accent-lip),
-    0 14px 24px -10px rgba(14, 99, 112, 0.38);
+.path-node > .lip,
+.path-node > .face {
+  position: absolute;
+  inset-inline: 0;
+  height: 57px;
+  border-radius: 50%;
 }
 
-[data-theme="dark"] .tactile-node-active {
-  box-shadow:
-    inset 0 3px 0 rgba(255, 255, 255, 0.34),
-    0 var(--lip-lg) 0 var(--accent-lip),
-    0 14px 26px -10px rgba(56, 189, 248, 0.42);
+.path-node > .lip {
+  bottom: 0;
+  background-color: var(--node-lip);
 }
 
-.tactile-node-active:hover {
-  background-color: var(--accent-hover);
+.path-node > .lip::before {
+  content: '';
+  position: absolute;
+  inset: 20px 0 50%;
+  background-color: inherit;
 }
 
-.tactile-node-active:active {
-  transform: translateY(5px);
-  box-shadow: 0 1px 0 var(--accent-lip);
+.path-node > .face {
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background-color: var(--node-face);
+  color: var(--node-ink);
+  transition: transform 110ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.tactile-node-done {
-  background-color: var(--success);
-  color: var(--success-ink);
-  box-shadow:
-    inset 0 3px 0 rgba(255, 255, 255, 0.24),
-    0 var(--lip-lg) 0 var(--success-lip);
+.path-node > .face::before {
+  content: '';
+  position: absolute;
+  inset: 5px 9px 26px;
+  border-radius: 50%;
+  background-color: rgba(255, 255, 255, var(--node-shine, 0.16));
 }
 
-.tactile-node-done:active {
-  transform: translateY(5px);
-  box-shadow: 0 1px 0 var(--success-lip);
+.path-node > .face > svg {
+  position: relative;
 }
 
-.tactile-node-locked {
-  background-color: var(--node-locked-bg);
-  color: var(--node-locked-ink);
-  border: 2px solid var(--border);
-  box-shadow: 0 5px 0 var(--node-locked-lip);
+.path-node:hover > .face {
+  transform: translateY(1px);
 }
 
-.tactile-node-locked:active {
-  transform: translateY(4px);
-  box-shadow: 0 1px 0 var(--node-locked-lip);
-}
-
-.tactile-chest-ready {
-  background-color: var(--chest-bg);
-  color: var(--chest-ink);
-  box-shadow:
-    inset 0 3px 0 rgba(255, 255, 255, 0.28),
-    0 var(--lip-lg) 0 var(--chest-lip),
-    0 14px 24px -10px rgba(217, 119, 6, 0.42);
-}
-
-.tactile-chest-ready:active {
-  transform: translateY(5px);
-  box-shadow: 0 1px 0 var(--chest-lip);
+.path-node:active > .face,
+.path-node[aria-expanded='true'] > .face {
+  transform: translateY(7px);
 }
 
 .tactile-chip {
@@ -745,32 +736,218 @@
   transform: translateY(2px);
 }
 
-@keyframes floatingLabelBob {
-  0%, 100% {
-    transform: translate(-50%, 0px);
-  }
-  50% {
-    transform: translate(-50%, -4px);
+/* Settings switch, 56×32. */
+.toggle {
+  width: 56px;
+  height: 32px;
+  padding: 4px;
+  border-radius: 16px;
+  background-color: var(--node-locked-lip);
+}
+
+.toggle > span {
+  display: block;
+  width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  background-color: #FFFFFF;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.toggle[aria-checked='true'] {
+  background-color: var(--accent);
+}
+
+.toggle[aria-checked='true'] > span {
+  transform: translateX(24px);
+}
+
+/* Streak and hearts: icon and number, no pill. */
+.stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding-inline: 4px;
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Button on the unit banner: outline and lip in the darker shade of the unit. */
+.guide-btn {
+  height: 54px;
+  border: 2px solid var(--guide-lip);
+  border-bottom-width: 4px;
+}
+
+.guide-btn:hover {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.guide-btn:active:not(:disabled) {
+  border-bottom-width: 2px;
+  transform: translateY(1px);
+}
+
+/* Speech bubble in the unit guide, tail at the lower corner of the speaker's side. */
+.guide-bubble {
+  position: relative;
+}
+
+.guide-bubble::after {
+  content: '';
+  position: absolute;
+  bottom: 14px;
+  left: -9px;
+  width: 14px;
+  height: 14px;
+  transform: rotate(45deg);
+  background-color: var(--bg);
+  border: solid var(--line);
+  border-width: 0 0 2px 2px;
+  border-bottom-left-radius: 3px;
+}
+
+.guide-bubble[data-side='right']::after {
+  right: -9px;
+  left: auto;
+  background-color: var(--surface-solid);
+  border-width: 2px 2px 0 0;
+  border-radius: 0 3px 0 0;
+}
+
+/* “Mulai” over the current node: 8 px up and back, one second each way. */
+@keyframes startBob {
+  to {
+    transform: translateY(-8px);
   }
 }
 
-.floating-label-bob {
-  animation: floatingLabelBob 2.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+.start-bob {
+  animation: startBob 1000ms ease-out infinite alternate;
 }
 
-@keyframes activeNodeHalo {
-  0%, 100% {
-    transform: scale(1);
-    opacity: 0.48;
-  }
-  50% {
-    transform: scale(1.2);
+@keyframes fadeIn {
+  from {
     opacity: 0;
   }
 }
 
-.active-node-halo {
-  animation: activeNodeHalo 2.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+.fade-in {
+  animation: fadeIn 600ms ease-out backwards;
+}
+
+/* ---------- Lesson canvas ---------- */
+
+/* The tail points at the mascot on the left. */
+.prompt-bubble::before {
+  content: '';
+  position: absolute;
+  bottom: 18px;
+  left: -9px;
+  width: 15px;
+  height: 15px;
+  transform: rotate(45deg);
+  background-color: var(--bg);
+  border: solid var(--line);
+  border-width: 0 0 2px 2px;
+  border-bottom-left-radius: 3px;
+}
+
+.word-hint {
+  position: relative;
+  padding-bottom: 3px;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+  background: radial-gradient(circle, var(--faint) 1.1px, transparent 1.4px) 0 100% / 6px 3px repeat-x;
+}
+
+/* Taller than it looks, so a word is easy to hit. */
+.word-hint::after {
+  content: '';
+  position: absolute;
+  inset: -7px -2px -5px;
+}
+
+.word-hint:hover,
+.word-hint[aria-expanded='true'] {
+  color: var(--accent);
+}
+
+.hint-in {
+  animation: fadeIn 180ms ease-out;
+}
+
+.speak-btn {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 34px;
+  border-radius: 10px;
+  color: var(--accent);
+}
+
+.speak-btn::after {
+  inset: -5px -8px;
+}
+
+.speak-btn:disabled {
+  opacity: 0.35;
+}
+
+@keyframes speakPulse {
+  50% {
+    transform: scale(1.14);
+  }
+}
+
+.speak-btn[data-playing] svg {
+  animation: speakPulse 620ms ease-in-out infinite;
+}
+
+/* Ruled lines the tiles sit on: 52 px tile, 8 px gap. */
+.answer-lines {
+  background: repeating-linear-gradient(to bottom, var(--line) 0 2px, transparent 2px 60px);
+}
+
+.option-key {
+  border-color: var(--line);
+  color: var(--faint);
+}
+
+.tactile-option[data-state='selected'] .option-key {
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.tactile-option[data-state='correct'] .option-key {
+  border-color: var(--success-border);
+  color: var(--success);
+}
+
+.tactile-option[data-state='wrong'] .option-key {
+  border-color: var(--danger-border);
+  color: var(--danger);
+}
+
+@keyframes verdictPop {
+  0% {
+    transform: scale(0.7);
+  }
+  40% {
+    transform: scale(1.1);
+  }
+  70% {
+    transform: scale(0.94);
+  }
+}
+
+.verdict-pop {
+  animation: verdictPop 400ms ease-out;
 }
 
 @keyframes noteFloat {
@@ -841,7 +1018,8 @@
   .tactile-option,
   .tactile-tile,
   .tactile-card,
-  .tactile-node,
+  .path-node > .face,
+  .toggle > span,
   .tactile-chip {
     transition: none;
   }
@@ -856,23 +1034,18 @@
   .tactile-option:active:not(:disabled),
   .tactile-tile:active:not(:disabled),
   .tactile-card:active:not(:disabled),
-  .tactile-node-active:active,
-  .tactile-node-done:active,
-  .tactile-node-locked:active,
-  .tactile-chest-ready:active,
   .tactile-chip:active:not(:disabled) {
     transform: none;
-  }
-
-  .active-node-halo {
-    animation: none;
-    opacity: 0;
   }
 
   .mascot-note-float,
   .mascot-wave-bar,
   .stat-pop,
-  .floating-label-bob {
+  .start-bob,
+  .fade-in,
+  .hint-in,
+  .verdict-pop,
+  .speak-btn[data-playing] svg {
     animation: none;
   }
 

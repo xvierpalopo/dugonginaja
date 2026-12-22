@@ -117,7 +117,9 @@ const boxOf = (el: Element): Box => {
  * bubble 8 px inside the viewport and returns where the tail has to sit to still hit the speaker.
  */
 function place(anchor: HTMLElement, w: number, h: number, previous?: Side) {
-  const a = boxOf(anchor);
+  const whole = boxOf(anchor);
+  // The figure fills only the middle of its square, so the bubble moves in to meet it.
+  const a = { x: whole.x + whole.w * 0.2, y: whole.y + whole.h * 0.07, w: whole.w * 0.6, h: whole.h * 0.9 };
   const vw = document.documentElement.clientWidth;
   const vh = window.innerHeight;
   const cx = a.x + a.w / 2;
