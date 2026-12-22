@@ -6,6 +6,8 @@ import { CompanionMascot } from '@/components/CompanionMascot';
 import { CourseFlag } from '@/components/CourseFlag';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { MascotPickerModal } from '@/components/MascotPickerModal';
+import { VoicePreview } from '@/components/VoicePreview';
+import { MiniFooter } from '@/components/layout/RightRail';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { DAILY_TARGETS, todayIsoDate } from '@/lib/progress';
 import { playEffect } from '@/lib/sfx';
@@ -19,7 +21,7 @@ const TARGET_LABELS: Record<number, string> = { 20: 'Santai', 40: 'Biasa', 60: '
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section aria-label={title} className="mt-8">
+    <section aria-label={title} id={title === 'Progres' ? 'progres' : undefined} className="mt-8 scroll-mt-20">
       <h2 className="border-b-2 border-[var(--line)] pb-3 text-[22px] font-bold sm:text-[24px]">{title}</h2>
       {children}
     </section>
@@ -204,14 +206,17 @@ export function SettingsView() {
 
         <Row title="Teman belajar" note={`Sekarang ditemani ${MASCOT_RIGS[mascotId].displayName}.`}>
           <div className="flex items-center gap-3">
-            <CompanionMascot character={mascotId} size={96} activity />
-            <button
-              type="button"
-              onClick={() => setPickerOpen(true)}
-              className="tactile-secondary min-h-12 flex-1 rounded-2xl px-4 text-[14px] font-bold"
-            >
-              Ganti teman
-            </button>
+            <CompanionMascot character={mascotId} size={96} activity voice />
+            <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+              <VoicePreview character={mascotId} />
+              <button
+                type="button"
+                onClick={() => setPickerOpen(true)}
+                className="tactile-secondary min-h-12 rounded-2xl px-4 text-[14px] font-bold"
+              >
+                Ganti teman
+              </button>
+            </div>
           </div>
         </Row>
 
@@ -273,6 +278,8 @@ export function SettingsView() {
           </div>
         </Row>
       </Group>
+
+      <MiniFooter className="mt-10 lg:hidden" />
 
       <MascotPickerModal
         open={pickerOpen}

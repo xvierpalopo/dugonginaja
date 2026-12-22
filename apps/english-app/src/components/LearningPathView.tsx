@@ -28,28 +28,28 @@ const unitStyleOf = (index: number) => UNIT_STYLES[index % UNIT_STYLES.length];
 /** Page greeting, by how far the learner is. */
 const GREETINGS: Record<MascotId, Record<'start' | 'progress' | 'done', MascotLine>> = {
   nath: {
-    start: { text: 'Putar yang pelan dulu. Anggap aja lagu.' },
-    progress: { text: 'Telingamu makin peka. Lanjut ke bait berikutnya!' },
-    done: { text: 'Tamat! Encore, atau pindah bahasa?' },
+    start: { text: 'Mulai dari sini, yuk. Yang pendek dulu.' },
+    progress: { text: 'Kamu sudah sampai sini! Lanjut?' },
+    done: { text: 'Semua selesai! Ulang yang paling kamu suka.' },
   },
   jejes: {
-    start: { text: 'Tekan Mulai. Sisanya aku temani.' },
-    progress: { text: 'Sudah jalan. Jangan putus di sini.' },
+    start: { text: 'Tekan Mulai. Sisanya gampang.' },
+    progress: { text: 'Sudah jalan. Jangan berhenti di sini.' },
     done: { text: 'Semua beres. Ulang yang skornya rendah.' },
   },
   vanvan: {
-    start: { text: 'Mulai dari sapaan dulu, yuk. Aku juga.' },
-    progress: { text: 'Tadi aku ketinggalan. Tunggu, ya!' },
-    done: { text: 'Lho, habis? Ulang bareng aku, dong.' },
+    start: { text: 'Mulai dari sapaan. Minimal bisa bilang halo.' },
+    progress: { text: 'Pelan-pelan aja. Aku juga ngos-ngosan.' },
+    done: { text: 'Lho, habis? Ulang satu, temani aku.' },
   },
   zazam: {
     start: { text: 'Satu kalimat dulu. Dengarkan baik-baik.' },
-    progress: { text: 'Kamu sudah sejauh ini. Teruskan pelan-pelan.' },
-    done: { text: 'Selesai. Sekarang coba tanpa melihat teks.' },
+    progress: { text: 'Kamu sudah sejauh ini. Kita sambung, ya.' },
+    done: { text: 'Selesai. Coba lagi tanpa melihat teksnya.' },
   },
   dugong: {
-    start: { text: 'Selamat datang! Kolam pertamanya dangkal kok.' },
-    progress: { text: 'Arusnya enak. Ikut terus, ya!' },
+    start: { text: 'Selamat datang! Bagian ini masih dangkal, kok.' },
+    progress: { text: 'Kamu berenang jauh juga! Terus, yuk.' },
     done: { text: 'Sampai laut lepas! Tos sirip.' },
   },
 };

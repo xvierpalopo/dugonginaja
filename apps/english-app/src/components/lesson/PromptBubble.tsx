@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { SpeakerIcon, TurtleIcon } from '@/components/icons';
 import { glossOf } from '@/data/glosses';
-import type { SpeechSpeed } from '@/lib/speech';
+import { SLOW, type SpeechSpeed } from '@/lib/speech';
 import type { CourseMeta } from '@/lib/types';
 
 interface Hint {
@@ -152,9 +152,9 @@ export function SpokenPrompt({
         <button
           type="button"
           disabled={!canSpeak}
-          onClick={() => onSpeak(0.75)}
+          onClick={() => onSpeak(SLOW)}
           aria-label="Dengarkan pelan"
-          data-playing={speed === 0.75 ? '' : undefined}
+          data-playing={speed === SLOW ? '' : undefined}
           className="speak-btn hit-44"
         >
           <TurtleIcon className="h-5.5 w-5.5" />

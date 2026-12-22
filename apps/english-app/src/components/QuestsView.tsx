@@ -2,17 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { CompanionMascot } from '@/components/CompanionMascot';
-import {
-  BoltIcon,
-  BookIcon,
-  CheckIcon,
-  ChestIcon,
-  ClockIcon,
-  GemIcon,
-  MedalIcon,
-  PracticeIcon,
-} from '@/components/icons';
+import { ClockIcon, MedalIcon } from '@/components/icons';
+import { HighlightCard } from '@/components/layout/RightRail';
 import { useLearning } from '@/components/providers/LearningProvider';
+import { QuestList } from '@/components/quests/QuestList';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { MONTHLY_BADGE_TARGET, currentMonthKey, hoursUntilMidnight } from '@/lib/progress';
 
@@ -20,7 +13,7 @@ const fmtNum = new Intl.NumberFormat('id-ID');
 const QUEST_HAPPY_SETTLE_MS = 3200;
 
 export function QuestsView() {
-  const { mascotId, dailyQuests, monthlyQuestsCount, progress, claimQuest } = useLearning();
+  const { mascotId, dailyQuests, monthlyQuestsCount, progress } = useLearning();
   const [hoursLeft, setHoursLeft] = useState<number>(12);
   const [bannerHappy, setBannerHappy] = useState(true);
 
@@ -89,7 +82,6 @@ export function QuestsView() {
             sizeLg={132}
             state={doneCount > 0 ? (bannerHappy ? 'happy' : 'idle') : 'encourage'}
             greetKey="quests"
-            milestone={doneCount > 0 && doneCount === dailyQuests.length}
             lookX={24}
             lookY={62}
           />
@@ -108,80 +100,9 @@ export function QuestsView() {
           </span>
         </div>
 
-        <ul className="editor-card divide-y divide-[var(--border)] overflow-hidden rounded-3xl">
-          {dailyQuests.map((quest) => {
-            const ratio = quest.target > 0 ? Math.min(1, quest.current / quest.target) : 0;
-            const Icon =
-              quest.id === 'xp-40'
-                ? BoltIcon
-                : quest.id === 'lesson-1'
-                  ? BookIcon
-                  : PracticeIcon;
-
-            return (
-              <li
-                key={quest.id}
-                className="flex items-center gap-3 p-4 sm:gap-4 sm:p-5"
-              >
-                <div className="flex min-w-0 flex-1 items-center gap-3.5">
-                  <Icon className="h-11 w-11" />
-
-                  <div className="min-w-0 flex-1 space-y-2">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <p className="text-[15px] font-bold text-[var(--ink)]">{quest.title}</p>
-                      <span className="inline-flex items-center gap-2 text-[12px] font-bold text-[var(--ink-muted)] tabular-nums">
-                        <span className="inline-flex items-center gap-0.5">
-                          <BoltIcon className="h-4 w-4" />+{quest.rewardXp}
-                          <span className="sr-only">XP</span>
-                        </span>
-                        <span className="inline-flex items-center gap-0.5">
-                          <GemIcon className="h-4 w-4" />+{quest.rewardGems}
-                          <span className="sr-only">permata</span>
-                        </span>
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                      <div className="flex-1">
-                        <ProgressBar
-                          value={ratio * 100}
-                          max={100}
-                          label={quest.title}
-                          heightClass="h-3.5"
-                          fillClass={quest.completed ? 'bg-[var(--success)]' : 'bg-[var(--accent)]'}
-                          minVisibleRatio={0.05}
-                        />
-                      </div>
-                      <span className="w-12 shrink-0 text-right text-[12px] font-bold text-[var(--ink-muted)] tabular-nums">
-                        {quest.current} / {quest.target}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="shrink-0">
-                  {quest.claimed ? (
-                    <span className="inline-flex min-h-11 items-center gap-1.5 rounded-2xl border border-[var(--success-border)] bg-[var(--success-soft)] px-4 text-[12px] font-bold text-[var(--success)]">
-                      <CheckIcon className="h-4 w-4" />
-                      Diklaim
-                    </span>
-                  ) : quest.completed ? (
-                    <button
-                      type="button"
-                      onClick={() => claimQuest(quest.id)}
-                      className="tactile-chest-ready inline-flex min-h-11 items-center gap-1.5 rounded-2xl px-4 text-[12px] font-bold tracking-[0.02em] uppercase"
-                    >
-                      <ChestIcon className="h-6 w-6" />
-                      Klaim
-                    </button>
-                  ) : (
-                    <ChestIcon className="h-10 w-10 opacity-50 grayscale" />
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+        <div className="rounded-2xl border-2 border-[var(--line)] px-4 py-3 sm:px-5">
+          <QuestList roomy />
+        </div>
       </section>
 
       {/* Monthly Badges card */}
@@ -234,6 +155,8 @@ export function QuestsView() {
           </div>
         ) : null}
       </section>
+
+      <HighlightCard className="lg:hidden" />
     </div>
   );
 }

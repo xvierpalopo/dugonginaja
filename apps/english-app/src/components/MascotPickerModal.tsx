@@ -4,15 +4,10 @@ import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { MASCOT_IDS, MASCOT_RIGS, Mascot, type MascotId } from '@dugongin/mascot';
 import { X } from 'lucide-react';
+import { VoicePreview } from '@/components/VoicePreview';
+import { MASCOT_INTRO } from '@/lib/mascot-lines';
 import { POPOVER_ENTER, POPOVER_EXIT } from '@/lib/motion';
-
-const INTRO: Record<MascotId, string> = {
-  nath: 'Belajar sama aku? Siap-siap nyanyi.',
-  jejes: 'Aku ingetin, kamu jalanin. Sepakat?',
-  vanvan: 'Aku juga masih belajar. Bareng aja, ya.',
-  zazam: 'Pelan-pelan. Kita dengar satu per satu.',
-  dugong: 'Mampir ke airku, yuk. Santai kok.',
-};
+import { stopSpeech, voiceLips } from '@/lib/speech';
 
 interface MascotPickerModalProps {
   open: boolean;
@@ -32,6 +27,9 @@ export function MascotPickerModal({
   useEffect(() => {
     if (open) setDraft(value);
   }, [open, value]);
+
+  // Another character, or no dialog: the voice that was speaking stops.
+  useEffect(() => stopSpeech, [open, draft]);
 
   useEffect(() => {
     if (!open) return;
@@ -95,12 +93,13 @@ export function MascotPickerModal({
                 data-mascot-slot={draft}
                 className="flex h-32 w-32 items-center justify-center"
               >
-                <Mascot character={draft} state="happy" size={148} />
+                <Mascot character={draft} state="happy" size={148} lipSync={voiceLips} />
               </div>
               <p className="text-[16px] font-bold text-[var(--ink)]">{activeRig.displayName}</p>
               <p className="text-[13px] text-[var(--ink-muted)]">{activeRig.role}</p>
+              <VoicePreview character={draft} className="mt-2" />
               <p className="mt-1 min-h-10 max-w-[30ch] text-[14px] text-balance leading-snug font-semibold">
-                “{INTRO[draft]}”
+                “{MASCOT_INTRO[draft]}”
               </p>
             </div>
 

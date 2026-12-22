@@ -90,7 +90,7 @@ export function LandingLanguages() {
               <button
                 type="button"
                 disabled={voiceMissing}
-                onClick={() => speakText(phrase.text, locale, 1)}
+                onClick={() => speakText('dugong', phrase.text, locale, 1)}
                 className="tactile-secondary inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-4 text-[14px] font-bold disabled:opacity-50"
               >
                 <SpeakerIcon className="h-5 w-5" />

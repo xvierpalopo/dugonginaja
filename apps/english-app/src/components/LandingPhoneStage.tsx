@@ -119,7 +119,7 @@ export function LandingPhoneStage({ ctaActive }: { ctaActive: boolean }) {
       const order = window.innerWidth < 640 ? TALK_ORDER.filter((id) => id !== 'vanvan') : TALK_ORDER;
       if (turn.current >= order.length * TALK_ROUNDS) return;
       const id = order[turn.current % order.length];
-      const trigger = turn.current < order.length ? 'landing' : 'tap';
+      const trigger = turn.current < order.length ? 'greeting' : 'tap';
       const el = stageRef.current?.querySelector<HTMLElement>(`[data-mascot-slot="${id}"]`);
       if (el && suggestMascotBubble(el, id, () => nextMascotLine(id, trigger, course.id), 0)) turn.current += 1;
       timer = window.setTimeout(speak, NEXT_LINE_MS);

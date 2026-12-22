@@ -80,7 +80,8 @@ test('every unit on the path has a busy, tappable mascot, and the rail sells not
   const path = readSource('apps/english-app/src/components/LearningPathView.tsx');
   const loop = path.slice(path.indexOf('{units.map('));
   assert.match(loop, /<CompanionMascot[\s\S]{0,300}\bactivity\b/);
-  const shell = readSource('apps/english-app/src/components/layout/AppShell.tsx');
-  const rail = shell.slice(shell.indexOf('Status belajar dan misi harian'), shell.indexOf('Navigasi bawah'));
-  assert.doesNotMatch(rail, /Super|Liga|Leaderboard|Permata|Toko|shop/i);
+  const rail = readSource('apps/english-app/src/components/layout/RightRail.tsx');
+  const order = ['<HighlightCard />', '<LeagueCard />', '<QuestList />', '<MiniFooter />'].map((block) => rail.indexOf(block));
+  assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), order.join());
+  assert.doesNotMatch(rail, /Super|Premium|Langganan|gratis|Rp ?\d|\/shop/i);
 });

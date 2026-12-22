@@ -38,7 +38,7 @@ function GuidePage({
 
   const speak = (text: string) => {
     const quiet = () => setPlaying(null);
-    if (speakText(text, locale, 1, { onStart: () => setPlaying(text), onEnd: quiet, onError: quiet }, soundOf(course.id, text))) return;
+    if (speakText(mascot, text, locale, 1, { onStart: () => setPlaying(text), onEnd: quiet, onError: quiet }, soundOf(course.id, text))) return;
     quiet();
   };
 

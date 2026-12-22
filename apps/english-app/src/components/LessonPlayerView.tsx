@@ -4,11 +4,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
-import type { MascotExpression } from '@dugongin/mascot';
+import { sayLine, type MascotExpression } from '@dugongin/mascot';
 import { X } from 'lucide-react';
 import { CompanionMascot } from '@/components/CompanionMascot';
 import { BoltIcon, FlameIcon, HeartIcon, MicIcon, ReviewIcon, StopIcon, TargetIcon } from '@/components/icons';
 import { LessonFooter, type Verdict } from '@/components/lesson/LessonFooter';
+import { LeagueMove, type Move } from '@/components/league/LeagueMove';
 import { PromptScene, SpokenPrompt } from '@/components/lesson/PromptBubble';
 import { WordBank } from '@/components/lesson/WordBank';
 import { useLearning } from '@/components/providers/LearningProvider';
@@ -27,7 +28,9 @@ import {
   startRun,
   type LessonStep,
 } from '@/lib/lesson-steps';
+import { placeOf, settleLeague, type LessonGain } from '@/lib/league';
 import { POPOVER_ENTER, POPOVER_EXIT } from '@/lib/motion';
+import { gainFor } from '@/lib/progress';
 import {
   computeWordMatchScore,
   getSpeechRecognitionCtor,
@@ -38,13 +41,13 @@ import {
 import { playEffect } from '@/lib/sfx';
 import type { LessonItem } from '@/lib/types';
 
-const PRAISE = ['Pas banget!', 'Mantap!', 'Benar!', 'Keren!'] as const;
 /** Enough of the sentence came through to call it right. */
 const SPOKEN_WELL = 60;
 /** Right answers in a row before the mascot pumps its fist instead of hopping. */
 const STREAK_AT = 3;
 const DONE_HAPPY_MS = 3200;
 const DONE_STREAK_MS = 3400;
+const ZONE_ORDER = { demotion: 0, safe: 1, promotion: 2 } as const;
 
 function deterministicShuffle(tokens: string[], seed: string): string[] {
   const arr = [...tokens];
@@ -133,7 +136,7 @@ function ExitConfirmModal({
 }
 
 /** Lesson finished: the mascot, one line and what was earned. */
-function LessonDone({ xp, accuracy, streak }: { xp: number; accuracy: number; streak: number }) {
+function LessonDone({ gain, accuracy, streak, move }: { gain: LessonGain | null; accuracy: number; streak: number; move: Move | null }) {
   const { mascotId } = useLearning();
   const [mood, setMood] = useState<MascotExpression>('happy');
 
@@ -147,15 +150,16 @@ function LessonDone({ xp, accuracy, streak }: { xp: number; accuracy: number; st
     };
   }, []);
 
+  const extras = ([['akurasi', gain?.accuracy], ['beruntun', gain?.combo], ['streak', gain?.streak]] as const).filter(([, xp]) => xp);
   const results = [
-    { label: 'Total XP', value: `+${xp}`, icon: BoltIcon, tone: 'var(--xp)' },
+    { label: 'Total XP', value: `+${gain?.total ?? 0}`, icon: BoltIcon, tone: 'var(--xp)' },
     { label: 'Akurasi', value: `${accuracy}%`, icon: TargetIcon, tone: 'var(--success)' },
     { label: 'Streak', value: String(streak), icon: FlameIcon, tone: 'var(--streak)' },
   ];
 
   return (
     <section data-testid="lesson-done" className="flex w-full flex-col items-center gap-7 text-center">
-      <CompanionMascot character={mascotId} size={196} sizeLg={232} state={mood} milestone />
+      <CompanionMascot character={mascotId} size={196} sizeLg={232} state={mood} moment={move?.zoneUp ? 'rank_up_or_safe' : 'lesson_complete'} />
       <h1 data-bubble-avoid="30" className="text-[28px] leading-tight font-bold text-[var(--xp)] sm:text-[32px]">Pelajaran selesai!</h1>
       <dl data-bubble-avoid="30" className="grid w-full max-w-[520px] grid-cols-3 gap-2.5 sm:gap-4">
         {results.map(({ label, value, icon: Icon, tone }) => (
@@ -171,13 +175,19 @@ function LessonDone({ xp, accuracy, streak }: { xp: number; accuracy: number; st
           </div>
         ))}
       </dl>
+      {extras.length > 0 ? (
+        <p data-testid="xp-extras" className="-mt-3 text-[15px] text-[var(--ink-muted)] tabular-nums">
+          Bonus: {extras.map(([label, xp]) => `${label} +${xp}`).join(', ')}
+        </p>
+      ) : null}
+      {move ? <LeagueMove move={move} /> : null}
     </section>
   );
 }
 
 export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
   const router = useRouter();
-  const { hydrated, accent, sound, setCourseId, mascotId, progress, completeLesson, recordMistake, loseHeart } =
+  const { hydrated, accent, sound, setCourseId, mascotId, progress, completeLesson, logAnswer, recordMistake, loseHeart } =
     useLearning();
   const course = getCourse(lesson.courseId);
   const locale = speechLocaleFor(phraseLangFor(course.id, accent));
@@ -190,6 +200,8 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
   const [verdict, setVerdict] = useState<Verdict>(null);
   const [skipped, setSkipped] = useState(false);
   const [inARow, setInARow] = useState(0);
+  const [bestRow, setBestRow] = useState(0);
+  const [reward, setReward] = useState<{ gain: LessonGain; move: Move | null } | null>(null);
   const [option, setOption] = useState<number | null>(null);
   const [picked, setPicked] = useState<number[]>([]);
   const [mood, setMood] = useState<MascotExpression>('idle');
@@ -228,8 +240,23 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
     if (!done || savedRef.current || progress.courseId !== lesson.courseId) return;
     savedRef.current = true;
     if (sound) playEffect('finish');
-    completeLesson(lesson.id, lesson.xpReward, accuracy);
-  }, [done, accuracy, completeLesson, progress.courseId, lesson, sound]);
+    const now = new Date();
+    const gain = gainFor(progress, lesson.id, lesson.xpReward, accuracy, bestRow, now);
+    const before = settleLeague(progress.league, now);
+    const from = placeOf(before, now);
+    const to = placeOf({ ...before, xp: before.xp + gain.total }, now);
+    setReward({
+      gain,
+      move: to && {
+        tier: before.tier,
+        from: from?.rank ?? null,
+        to: to.rank,
+        zone: to.zone,
+        zoneUp: from ? ZONE_ORDER[to.zone] > ZONE_ORDER[from.zone] : to.zone === 'promotion',
+      },
+    });
+    completeLesson(lesson.id, lesson.xpReward, accuracy, bestRow);
+  }, [done, accuracy, bestRow, completeLesson, progress, lesson, sound]);
 
   const speak = useCallback(
     (text: string, rate: SpeechSpeed) => {
@@ -237,7 +264,7 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
         setSpeed(null);
         setMood((m) => (m === 'speaking' ? 'idle' : m));
       };
-      const started = speakText(text, locale, rate, {
+      const started = speakText(mascotId, text, locale, rate, {
         onStart: () => {
           setSpeed(rate);
           setMood((m) => (m === 'idle' ? 'speaking' : m));
@@ -247,7 +274,7 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
       }, soundOf(course.id, text));
       if (!started) quiet();
     },
-    [locale, course.id]
+    [locale, course.id, mascotId]
   );
 
   // A new sentence reads itself aloud, once.
@@ -290,6 +317,8 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
     if (sound) playEffect(right ? 'correct' : 'wrong');
     const streak = right ? inARow + 1 : 0;
     setInARow(streak);
+    setBestRow((best) => Math.max(best, streak));
+    logAnswer(right);
     setMood(right ? (streak >= STREAK_AT ? 'streak' : 'happy') : 'retry');
     if (right || step.retry) return;
     if (step.kind === 'meaning') {
@@ -385,6 +414,8 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
     savedRef.current = false;
     shownRef.current = -1;
     setInARow(0);
+    setBestRow(0);
+    setReward(null);
     setRun({
       ...startRun([...buildSteps(lesson), ...(getSpeechRecognitionCtor() ? [speakStep(lesson)] : [])]),
     });
@@ -609,7 +640,7 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
       <div className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain" data-testid="lesson-canvas">
         <div className={`mx-auto flex min-h-full w-full max-w-[632px] justify-center px-4 py-6 sm:items-center sm:py-8 ${done ? 'items-center' : 'items-start'}`}>
           {done ? (
-            <LessonDone xp={lesson.xpReward} accuracy={accuracy} streak={progress.streakDays} />
+            <LessonDone gain={reward?.gain ?? null} accuracy={accuracy} streak={progress.streakDays} move={reward?.move ?? null} />
           ) : (
             <AnimatePresence mode="popLayout" initial={false}>
               <motion.section
@@ -643,11 +674,14 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
 
       <LessonFooter
         verdict={verdict}
-        title={verdict === 'correct' ? PRAISE[screen % PRAISE.length] : 'Jawaban yang benar:'}
+        title={skipped ? 'Ini jawabannya' : sayLine(mascotId, verdict === 'wrong' ? 'wrong' : inARow >= STREAK_AT ? 'streak' : 'correct', screen)}
         detail={
           verdict === 'wrong' && solution ? (
-            <p lang={answerInCourse ? course.id : undefined} dir={answerInCourse ? course.dir : undefined}>
-              {solution}
+            <p>
+              {skipped ? null : <span>Jawabannya: </span>}
+              <bdi lang={answerInCourse ? course.id : undefined} dir={answerInCourse ? course.dir : undefined} className="font-bold">
+                {solution}
+              </bdi>
             </p>
           ) : null
         }

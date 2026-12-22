@@ -420,3 +420,14 @@ export const SettingsIcon = icon(
     <circle cx="12" cy="12" r="2.3" fill="#F2A33A" />
   </>
 );
+
+/** League shield, in the same flat style as the other navigation icons. */
+export const LeagueIcon = icon(
+  'League',
+  <>
+    <path d="M4 3.6C9 3.6 10.6 2.9 12 2C13.4 2.9 15 3.6 20 3.6V11.6C20 16.6 16.6 20 12 22C7.4 20 4 16.6 4 11.6Z" fill="#E09B12" />
+    <path d="M5.8 5.3C9.2 5.2 10.8 4.6 12 4C13.2 4.6 14.8 5.2 18.2 5.3V11.6C18.2 15.5 15.7 18.2 12 20C8.3 18.2 5.8 15.5 5.8 11.6Z" fill="#FBC62F" />
+    <path d="M12 4C13.2 4.6 14.8 5.2 18.2 5.3V8L8.4 17.3C6.7 15.8 5.8 14 5.8 11.6V11.2Z" fill="#FDDC75" />
+    <path d="M12 7.6L13.4 10.4L16.5 10.8L14.3 13L14.8 16.1L12 14.6L9.2 16.1L9.7 13L7.5 10.8L10.6 10.4Z" fill="#C67F0A" />
+  </>
+);

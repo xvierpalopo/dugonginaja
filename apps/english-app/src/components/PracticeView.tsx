@@ -28,6 +28,7 @@ import { useVoiceMissing } from '@/hooks/useVoice';
 import { buildDugongKaraokeHref } from '@/lib/bridge-config';
 import { EASE_OUT, POPOVER_ENTER, POPOVER_EXIT, SUCCESS_PULSE_ANIMATE } from '@/lib/motion';
 import {
+  SLOW,
   computeWordMatchScore,
   getSpeechRecognitionCtor,
   speakText,
@@ -195,7 +196,7 @@ export function PracticeView() {
 
   const handleSpeak = (text: string, lang: PhraseLang, rate: SpeechSpeed) => {
     setMascotState('speaking');
-    const started = speakText(text, speechLocaleFor(lang), rate, {
+    const started = speakText(mascotId, text, speechLocaleFor(lang), rate, {
       onStart: () => setMascotState('speaking'),
       onEnd: () => setMascotState('encourage'),
       onError: () => setMascotState('idle'),
@@ -414,7 +415,7 @@ export function PracticeView() {
               <button
                 type="button"
                 disabled={voiceMissing}
-                onClick={() => handleSpeak(incomingBridge.word, bridgeLang, 0.75)}
+                onClick={() => handleSpeak(incomingBridge.word, bridgeLang, SLOW)}
                 className="tactile-secondary inline-flex min-h-11 items-center gap-2 rounded-2xl px-4 text-[13px] font-bold disabled:opacity-45"
               >
                 <TurtleIcon className="h-5 w-5" />
@@ -478,7 +479,7 @@ export function PracticeView() {
                 size={128}
                 sizeLg={144}
                 state={mascotState}
-                milestone={shadowScore !== null && shadowScore.percent >= 70}
+                moment={shadowScore !== null && shadowScore.percent >= 70 ? 'correct' : null}
                 lookX={26}
                 lookY={64}
                 voice
@@ -543,7 +544,7 @@ export function PracticeView() {
                 <button
                   type="button"
                   disabled={voiceMissing}
-                  onClick={() => handleSpeak(currentShadow.text, phraseLang, 0.75)}
+                  onClick={() => handleSpeak(currentShadow.text, phraseLang, SLOW)}
                   className="tactile-secondary inline-flex min-h-11 items-center gap-2 rounded-2xl px-4 text-[13px] font-bold disabled:opacity-45"
                 >
                   <TurtleIcon className="h-5 w-5" />
@@ -709,7 +710,7 @@ export function PracticeView() {
                     key={`${w.source}-${idx}`}
                     type="button"
                     disabled={voiceMissing}
-                    onClick={() => handleSpeak(w.source, accent, 0.75)}
+                    onClick={() => handleSpeak(w.source, accent, SLOW)}
                     className="tactile-chip flex min-h-11 min-w-11 flex-col items-start rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 py-1 text-left hover:border-[var(--accent-border)] disabled:opacity-50"
                   >
                     <span className="text-[12px] font-bold text-[var(--ink)]">{w.source}</span>
@@ -734,7 +735,7 @@ export function PracticeView() {
               <button
                 type="button"
                 disabled={voiceMissing || !practiceText.trim()}
-                onClick={() => handleSpeak(practiceText, accent, 0.75)}
+                onClick={() => handleSpeak(practiceText, accent, SLOW)}
                 className="tactile-secondary inline-flex min-h-11 items-center gap-1.5 rounded-2xl px-3.5 text-[12px] font-bold disabled:opacity-45"
               >
                 <TurtleIcon className="h-5 w-5" />
@@ -1024,7 +1025,7 @@ export function PracticeView() {
                     <button
                       type="button"
                       disabled={voiceMissing}
-                      onClick={() => handleSpeak(item.text, item.sourceLang, 0.75)}
+                      onClick={() => handleSpeak(item.text, item.sourceLang, SLOW)}
                       className="tactile-secondary inline-flex min-h-11 items-center gap-1 rounded-2xl px-3 text-[12px] font-bold disabled:opacity-45"
                     >
                       <SpeakerIcon className="h-5 w-5" />

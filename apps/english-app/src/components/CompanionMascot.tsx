@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { MASCOT_RIGS, Mascot, useFocusGaze, useLipSync, type MascotExpression, type MascotId } from '@dugongin/mascot';
+import { MASCOT_RIGS, Mascot, useFocusGaze, useLipSync, type DialogueContext, type MascotExpression, type MascotId } from '@dugongin/mascot';
 import { showMascotBubble, suggestMascotBubble, useBubbleVoice } from '@/components/MascotSpeechBubble';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { voiceLips } from '@/lib/speech';
@@ -23,8 +23,8 @@ interface CompanionMascotProps {
   /** Greets once per session for this key, with `greeting` or a line from the rotation. */
   greetKey?: string;
   greeting?: MascotLine;
-  /** Say a milestone line when this turns true. */
-  milestone?: boolean;
+  /** Says a line for this moment as soon as it is set. */
+  moment?: DialogueContext | null;
   lookX?: number;
   lookY?: number;
   /** While idle, be busy with the character's own thing. */
@@ -35,7 +35,7 @@ interface CompanionMascotProps {
   className?: string;
 }
 
-/** Tappable mascot that talks: tap, page entry, milestone and theme change. */
+/** Tappable mascot that talks: tap, page entry, special moments and theme change. */
 export function CompanionMascot({
   character,
   size,
@@ -43,7 +43,7 @@ export function CompanionMascot({
   state = 'idle',
   greetKey,
   greeting,
-  milestone = false,
+  moment = null,
   lookX,
   lookY,
   activity,
@@ -75,7 +75,7 @@ export function CompanionMascot({
       const said = suggestMascotBubble(
         ref.current,
         character,
-        () => greeting ?? nextMascotLine(character, 'enter', courseId),
+        () => greeting ?? nextMascotLine(character, 'greeting', courseId),
         GREET_GAP_MS
       );
       if (said) greeted.add(greetKey);
@@ -84,12 +84,12 @@ export function CompanionMascot({
   }, [greetKey, greeting, hydrated, character, courseId]);
 
   useEffect(() => {
-    if (!milestone) return;
+    if (!moment) return;
     const timer = window.setTimeout(() => {
-      if (ref.current) suggestMascotBubble(ref.current, character, () => nextMascotLine(character, 'milestone', courseId), 0);
+      if (ref.current) suggestMascotBubble(ref.current, character, () => nextMascotLine(character, moment, courseId), 0);
     }, 700);
     return () => window.clearTimeout(timer);
-  }, [milestone, character, courseId]);
+  }, [moment, character, courseId]);
 
   // The first value after hydration is the saved theme, not a toggle.
   useEffect(() => {

@@ -1,11 +1,13 @@
 'use client';
 
-import { Mascot } from '@dugongin/mascot';
+import { useState } from 'react';
+import { Mascot, sayLine } from '@dugongin/mascot';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { loadingLine } from '@/lib/loading-lines';
 
 type Shape = 'path' | 'practice' | 'lesson';
 
+let screens = 0;
 const bone = 'bg-[var(--surface-high)]';
 
 /** Rough outline of the page that is on its way, so nothing jumps when it arrives. */
@@ -54,6 +56,9 @@ function PageOutline({ shape }: { shape: Shape }) {
  */
 export function MascotLoadingScreen({ shape }: { shape: Shape }) {
   const { course, hydrated } = useLearning();
+  // The language's own “one moment” and a tip from the dugong take turns.
+  const [count] = useState(() => (screens += 1));
+  const line = count % 2 === 0 ? sayLine('dugong', 'loading_tip', count >> 1) : loadingLine(hydrated ? course.id : null);
 
   return (
     <div role="status" data-testid="mascot-loading-screen" className={`load-in relative min-h-[70dvh] w-full flex-1 bg-[var(--bg)] ${shape === 'lesson' ? '' : 'px-4 lg:px-0'}`}>
@@ -64,7 +69,7 @@ export function MascotLoadingScreen({ shape }: { shape: Shape }) {
         <div className="flex flex-col items-center gap-3 rounded-[36px] bg-[var(--bg)] px-9 py-7">
           <Mascot character="dugong" state="speaking" size={136} sizeLg={152} quirks={false} />
           <p className="max-w-[24ch] text-[16px] font-bold text-balance text-[var(--ink)]">
-            {loadingLine(hydrated ? course.id : null)}
+            {line}
           </p>
         </div>
       </div>

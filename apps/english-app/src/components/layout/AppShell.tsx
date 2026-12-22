@@ -9,13 +9,11 @@ import { LayoutGroup } from 'framer-motion';
 import type { MascotId } from '@dugongin/mascot';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import {
-  BoltIcon,
-  BookIcon,
   DugongLogo,
   FlameIcon,
   HeartIcon,
-  KaraokeIcon,
   LearnIcon,
+  LeagueIcon,
   PracticeIcon,
   ProfileIcon,
   QuestIcon,
@@ -24,14 +22,14 @@ import {
 } from '@/components/icons';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { suggestMascotBubble } from '@/components/MascotSpeechBubble';
-import { ProgressBar } from '@/components/ui/ProgressBar';
-import { karaokeHrefFor } from '@/lib/bridge-config';
 import { nextMascotLine } from '@/lib/mascot-lines';
+import { RightRail } from './RightRail';
 import { StatusNotices } from './StatusNotices';
 
 const NAV_ITEMS = [
   { href: '/learn', label: 'Belajar', icon: LearnIcon },
   { href: '/practice', label: 'Latihan', icon: PracticeIcon },
+  { href: '/leaderboard', label: 'Liga', icon: LeagueIcon },
   { href: '/quests', label: 'Misi', icon: QuestIcon },
   { href: '/shop', label: 'Toko', icon: ShopIcon },
   { href: '/profile', label: 'Profil', icon: ProfileIcon },
@@ -72,9 +70,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const isLandingRoute = pathname === '/';
   const isLessonRoute = pathname.startsWith('/learn/');
-  const { course, accent, progress, dailyQuests } = useLearning();
-
-  const karaokeHref = karaokeHrefFor(course, accent);
+  const { course, progress } = useLearning();
 
   // Now and then the companion says something on its own. `suggestMascotBubble` enforces the long
   // cooldown; practice and lessons are off limits because the learner is typing or answering there.
@@ -198,79 +194,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <PendingPage />
           </main>
 
-          <aside
-            aria-label="Status belajar dan misi harian"
-            data-bubble-avoid="8"
-            className="sticky top-0 hidden h-dvh w-[368px] shrink-0 flex-col gap-4 overflow-y-auto pt-6 pb-6 lg:flex"
-          >
-            <div data-bubble-avoid="6" className="flex h-11 shrink-0 items-center justify-between pr-1">
-              {stats}
-            </div>
-
-            {pathname === '/quests' ? null : (
-            <section aria-labelledby="rail-quests" className="shrink-0 rounded-2xl border-2 border-[var(--line)] p-4.5">
-              <div className="flex items-center justify-between gap-2">
-                <h2 id="rail-quests" className="text-[19px] font-bold">Misi harian</h2>
-                <Link href="/quests" className="-my-3 inline-flex min-h-11 items-center text-[14px] font-bold whitespace-nowrap text-[var(--accent)] uppercase">
-                  Lihat semua
-                </Link>
-              </div>
-              <ul className="mt-4 flex flex-col gap-5">
-                {dailyQuests.map((quest) => {
-                  const Icon = quest.id === 'xp-40' ? BoltIcon : quest.id === 'lesson-1' ? BookIcon : PracticeIcon;
-                  return (
-                    <li key={quest.id} className="flex items-center gap-3.5">
-                      <Icon className="h-11 w-11 shrink-0" />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[16px] leading-snug font-bold">{quest.title}</p>
-                        <div className="relative mt-2">
-                          <ProgressBar
-                            value={quest.current}
-                            max={quest.target}
-                            label={quest.title}
-                            heightClass="h-4.5"
-                            trackClass="bg-[var(--line)]"
-                            fillClass={quest.completed ? 'bg-[var(--success)]' : 'bg-[var(--quest)]'}
-                            minVisibleRatio={0.08}
-                          />
-                          <span
-                            aria-hidden="true"
-                            className={`absolute inset-0 flex items-center justify-center text-[13px] font-bold tabular-nums ${
-                              quest.completed ? 'text-[var(--success-ink)]' : 'text-[var(--ink)]'
-                            }`}
-                          >
-                            {quest.current} / {quest.target}
-                          </span>
-                        </div>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-            )}
-
-            {/* DugonginAja, when it has songs in this language */}
-            {karaokeHref ? (
-              <section aria-labelledby="rail-karaoke" className="shrink-0 rounded-2xl border-2 border-[var(--line)] p-4.5">
-                <div className="flex items-center gap-3.5">
-                  <KaraokeIcon className="h-14 w-14 shrink-0" />
-                  <div className="min-w-0">
-                    <h2 id="rail-karaoke" className="text-[19px] leading-tight font-bold">Sambil nyanyi, yuk</h2>
-                    <p className="mt-1 text-[15px] leading-snug text-[var(--ink-muted)]">Lagu bahasa {course.name} ada di DugonginAja.</p>
-                  </div>
-                </div>
-                <a
-                  href={karaokeHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="tactile-primary mt-4 flex h-12 items-center justify-center rounded-2xl text-[15px] font-bold tracking-[0.05em] uppercase"
-                >
-                  Buka karaoke
-                </a>
-              </section>
-            ) : null}
-          </aside>
+          <RightRail pathname={pathname} stats={stats} />
         </div>
 
         <nav
@@ -278,7 +202,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           data-bubble-avoid="12"
           className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-[var(--line)] bg-[var(--bg)] pb-[env(safe-area-inset-bottom,0px)] lg:hidden"
         >
-          <div className="mx-auto flex h-20 max-w-[632px] items-center justify-around px-2">
+          <div className="mx-auto flex h-20 max-w-[632px] items-center justify-around px-1.5 sm:px-2">
             {NAV_ITEMS.map((item) => {
               const active = isNavActive(pathname, item.href);
               return (
@@ -288,7 +212,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   title={item.label}
                   aria-label={item.label}
                   aria-current={active ? 'page' : undefined}
-                  className={`inline-flex h-13 w-13 items-center justify-center rounded-lg border-2 ${
+                  className={`inline-flex h-13 w-12 items-center justify-center rounded-lg border-2 sm:w-13 ${
                     active ? 'border-[var(--accent-border)] bg-[var(--accent-tint)]' : 'border-transparent'
                   }`}
                 >
