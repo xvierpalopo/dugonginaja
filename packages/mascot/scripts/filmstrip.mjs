@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Filmstrip + performance QA for the v1.2 inline-SVG rig, in headless Chrome over the DevTools
+ * Filmstrip + performance QA for the inline-SVG rig (v1.3: five characters, quirks), in headless Chrome over the DevTools
  * protocol (no Playwright, no npm dependencies; Node ≥ 23 for TS stripping and global WebSocket).
  *
  *   node packages/mascot/scripts/filmstrip.mjs [--out=<dir>] [--only=nath,jejes] [--scale=2] [--skip-perf] [--webkit]
@@ -35,7 +35,7 @@ const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const argv = process.argv.slice(2);
 const arg = (name) => argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1];
 const OUT = path.resolve(arg('out') ?? path.join(tmpdir(), 'mascot-filmstrip'));
-const IDS = (arg('only') ?? 'nath,jejes,vanvan,zazam').split(',');
+const IDS = (arg('only') ?? 'nath,jejes,vanvan,zazam,dugong').split(',');
 const THEMES = ['light', 'dark'];
 const SCALE = Number(arg('scale') ?? 1);
 
@@ -89,7 +89,11 @@ function makeRig(parent, id, norm, size, opts) {
   svg.style.height = size + 'px';
   svg.innerHTML = scopeRigMarkup(norm.inner, toScopePrefix(':c' + (uid++) + ':'));
   parent.appendChild(svg);
-  return { svg, d: createRigDriver(svg, RIG_PROFILES[id], { size, seed: 1000 + uid, ...opts }) };
+  const { quirk, ...rest } = opts || {};
+  const rig = RIG_PROFILES[id];
+  // One quirk on demand: a pool of one, due right after mount.
+  const solo = quirk ? { ...rig, motion: { ...rig.motion, quirks: { every: [1, 2], pool: [quirk] } } } : rig;
+  return { svg, d: createRigDriver(svg, solo, { size, seed: 1000 + uid, ...rest }) };
 }
 
 const STEP = 1000 / 60;
@@ -98,7 +102,7 @@ function steps(d, clock, ms) {
 }
 
 /** Rows: [label, frames[]]; a frame is { at, label, setup(d, clock) } run on a fresh driver. */
-function rows() {
+function rows(id) {
   const enter = (state, at) => ({ at, label: state + ' ' + at + 'ms', run(d, c) { steps(d, c, 500); d.setState(state); steps(d, c, at); } });
   const states = [
     ['idle', [0, 700, 1400, 2100, 2800, 3500]],
@@ -107,8 +111,16 @@ function rows() {
     ['happy', [0, 133, 217, 367, 450, 600, 667, 833, 1200]],
     ['encourage', [0, 250, 500, 750, 1000, 1500]],
     ['retry', [0, 533, 1100, 1233, 1367, 2200]],
+    ['thinking', [100, 250, 500, 1200, 2400, 3600]],
+    ['oops', [80, 180, 400, 800, 1600, 2600]],
   ];
   const out = states.map(([s, ts]) => [s, ts.map((t) => enter(s, t))]);
+  out.push(['happy tail', [1000, 1200, 1500, 1800, 2100, 2500, 3000].map((t) => enter('happy', t))]);
+  for (const quirk of RIG_PROFILES[id].motion.quirks.pool) {
+    out.push(['quirk ' + quirk.id, [0.12, 0.3, 0.45, 0.6, 0.75, 0.92].map((f) => ({
+      label: Math.round(f * quirk.duration) + 'ms', opts: { quirk }, run(d, c) { steps(d, c, 20 + f * quirk.duration); },
+    }))]);
+  }
   const looks = [[0, 50], [100, 50], [50, 0], [50, 100], [0, 0], [100, 100]];
   out.push(['look extremes', looks.map(([x, y]) => ({ label: 'look ' + x + ',' + y, opts: { lookX: x, lookY: y }, run(d, c) { steps(d, c, 900); } }))]);
   out.push(['visemes', ['A', 'E', 'O', 'MBP', 'FV', 'rest'].map((v) => ({ label: 'viseme ' + v, run(d, c) { d.setState('speaking'); steps(d, c, 200); d.speak([{ t: 0, v }]); steps(d, c, 50); } }))]);
@@ -124,12 +136,13 @@ function checkCell(id, svg, problems, label) {
   const rect = svg.getBoundingClientRect();
   const [, minY, vbW, vbH] = svg.getAttribute('viewBox').split(' ').map(Number);
   const k = rect.height / vbH;
-  const root = svg.querySelector('[data-rig="Character_Root"]').getBoundingClientRect();
+  const root = svg.querySelector('[data-rig="Character_Root"], [data-rig="Root"]').getBoundingClientRect();
   const top = (root.top - rect.top) / k;
   if (top < 2) problems.push(label + ': figure ' + top.toFixed(2) + ' units from the top edge');
   if (root.left < rect.left + 2 * k || root.right > rect.right - 2 * k || root.bottom > rect.bottom + 0.5) problems.push(label + ': figure outside viewBox');
   const vis = (el) => { for (let e = el; e && e !== svg; e = e.parentElement) if (e.getAttribute('display') === 'none') return false; return true; };
-  const mouths = [...svg.querySelector('[data-rig="Mouth_Solo"]').children].filter(vis);
+  const mouthGroup = svg.querySelector('[data-rig="Mouth_Solo"], [data-rig="Snout"]');
+  const mouths = [...mouthGroup.children].filter((m) => (m.getAttribute('data-rig') || '').startsWith('Mouth') && vis(m));
   if (mouths.length !== 1) problems.push(label + ': ' + mouths.length + ' mouths visible');
   for (const s of ['L', 'R']) {
     const open = vis(svg.querySelector('[data-rig="Eye_' + s + '"]'));
@@ -178,11 +191,11 @@ function checkCell(id, svg, problems, label) {
 async function strip(id) {
   const norm = await load(id);
   const h1 = document.createElement('h1');
-  h1.textContent = id + ' · v1.2 rig · ' + document.documentElement.dataset.theme + ' · viewBox ' + norm.viewBox;
+  h1.textContent = id + ' · v1.3 rig · ' + document.documentElement.dataset.theme + ' · viewBox ' + norm.viewBox;
   app.appendChild(h1);
   const problems = [];
   let cells = 0;
-  for (const [name, frames] of rows()) {
+  for (const [name, frames] of rows(id)) {
     const row = document.createElement('div');
     row.className = 'row';
     row.innerHTML = '<b>' + name + '</b>';
@@ -212,12 +225,14 @@ async function faces() {
     ['happy', (d, c) => { d.setState('happy'); steps(d, c, 1000); }],
     ['encourage', (d, c) => { d.setState('encourage'); steps(d, c, 300); }],
     ['retry', (d, c) => { d.setState('retry'); steps(d, c, 1500); }],
+    ['thinking', (d, c) => { d.setState('thinking'); steps(d, c, 1200); }],
+    ['oops', (d, c) => { d.setState('oops'); steps(d, c, 700); }],
     ['look 0,50', (d, c) => { d.setLook(0, 50); steps(d, c, 600); }],
     ['look 100,50', (d, c) => { d.setLook(100, 50); steps(d, c, 600); }],
     ['look 50,0', (d, c) => { d.setLook(50, 0); steps(d, c, 600); }],
   ];
   const problems = [];
-  for (const id of ['nath', 'jejes', 'vanvan', 'zazam']) {
+  for (const id of q.get('ids').split(',')) {
     const norm = await load(id);
     const row = document.createElement('div');
     row.className = 'row';
@@ -232,7 +247,7 @@ async function faces() {
       const { svg, d } = makeRig(cell.firstChild, id, norm, 168, { schedule: false, clock: () => clock.now, size: 400 });
       run(d, clock);
       checkCell(id, svg, problems, id + ' / ' + label);
-      svg.setAttribute('viewBox', '190 58 132 132');
+      svg.setAttribute('viewBox', id === 'dugong' ? '166 40 240 240' : '190 58 132 132');
       svg.style.overflow = 'hidden';
       cell.firstChild.style.overflow = 'hidden';
     }
@@ -242,7 +257,7 @@ async function faces() {
 
 async function perf() {
   const sizes = (q.get('sizes') || '68,72,76,76,92').split(',').map(Number);
-  const ids = ['nath', 'jejes', 'vanvan', 'zazam', 'nath'];
+  const ids = ['nath', 'jejes', 'vanvan', 'zazam', 'dugong'];
   const states = ['idle', 'speaking', 'happy', 'listening', 'encourage'];
   const wrap = document.createElement('div');
   wrap.className = 'perf';
@@ -529,7 +544,7 @@ let failed = false;
 try {
   for (const id of IDS) {
     for (const theme of THEMES) {
-      const page = await openPage(cdp, `${base}/?id=${id}&theme=${theme}`, 1800, 1900);
+      const page = await openPage(cdp, `${base}/?id=${id}&theme=${theme}`, 2400, 5200);
       const file = path.join(OUT, `${id}-${theme}.png`);
       await screenshot(page, file);
       await page.close();
@@ -541,7 +556,7 @@ try {
     }
   }
   for (const theme of THEMES) {
-    const page = await openPage(cdp, `${base}/?mode=faces&theme=${theme}`, 2200, 900);
+    const page = await openPage(cdp, `${base}/?mode=faces&ids=${IDS.join(',')}&theme=${theme}`, 3200, 1400);
     const file = path.join(OUT, `faces-${theme}.png`);
     await screenshot(page, file);
     await page.close();

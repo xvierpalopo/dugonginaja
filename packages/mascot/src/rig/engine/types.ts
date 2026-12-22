@@ -1,8 +1,10 @@
-/** Rig engine v1.2 contracts (MOTION_SPEC_V1_2 §3.3). */
+/** Rig engine contracts (MOTION_SPEC_V1_2 §3.3, MOTION_SPEC_V1_3 §3). */
 import type { MascotExpression } from '../../types';
-import type { EyeShape, MouthShape } from '../faceShapes';
+import type { EyeShape, MouthShape as FaceMouth } from '../faceShapes';
 
-export type { EyeShape, MouthShape };
+export type { EyeShape };
+/** `Oops` exists only on rigs that draw their own mouths; others fall back to the resting smile. */
+export type MouthShape = FaceMouth | 'Oops';
 
 /** 0 = hold; 1–7 = E1–E7 (spec §6.1) towards the next key. */
 export type EaseId = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
@@ -46,6 +48,14 @@ export const CHANNELS = [
   'pitch',
   'shadow.sx',
   'shadow.opacity',
+  // Aquatic rigs
+  'tail.rot',
+  'snout.tx',
+  'snout.ty',
+  'lidLow',
+  // Effects: 0 = hidden, 0..1 = progress of one play
+  'fx.note',
+  'fx.glint',
 ] as const;
 export type Channel = (typeof CHANNELS)[number];
 
@@ -74,15 +84,52 @@ export interface Clip {
   readonly mouth: MouthShape | 'visemes';
   /** ms after entering the state before the mouth swaps (happy: crouch keeps the closed smile). */
   readonly mouthDelay?: number;
+  /** ms after entering the state when the mouth returns to the resting smile (jejes' smirk). */
+  readonly mouthSettle?: number;
+  /** Per-channel delay in ms inside the loop: overlapping action without re-keying. */
+  readonly lag?: Partial<Record<Channel, number>>;
   readonly eyes: EyeShape;
   /** Body leaves the ground in [from, land]; squash settles by `settle` (spec §6.10 airborne guard). */
   readonly airborne?: { readonly from: number; readonly land: number; readonly settle: number };
   /** Clip time used for the single reduced-motion write. */
   readonly staticAt: number;
   /** Saccade ellipse (nath units) or 0 for none. */
-  readonly saccade: { readonly rx: number; readonly ry: number; readonly every: readonly [number, number] } | null;
+  readonly saccade: { readonly rx: number; readonly ry: number; readonly oy?: number; readonly every: readonly [number, number] } | null;
   readonly fidgets?: boolean;
   readonly blinkOnEnter?: boolean;
+}
+
+/** Additive one-shot; every track starts and ends at 0. */
+export interface Shot {
+  readonly duration: number;
+  readonly tracks: Partial<Record<Channel, Track>>;
+}
+export interface Quirk extends Shot {
+  readonly id: string;
+  readonly weight: number;
+  /** ms before the same quirk may play again. */
+  readonly cooldown: number;
+}
+export interface BlinkConfig {
+  readonly every: readonly [number, number];
+  /** Chance of a double blink. */
+  readonly double: number;
+  /** Blink length factor (1 = 150 ms). */
+  readonly stretch: number;
+}
+/** Personality of one character (MOTION_SPEC_V1_3 §3). */
+export interface MotionProfile {
+  /** Idle speed relative to the 4000 ms base; pairwise irrational across characters. */
+  readonly tempo: number;
+  /** Idle start phase, 0..1 of a loop. */
+  readonly phase: number;
+  /** Delay before reacting to a new state (applied by RigSvg, not by the driver). */
+  readonly reactMs: number;
+  readonly clips: Readonly<Record<MascotExpression, Clip>>;
+  readonly blink: BlinkConfig;
+  /** Frequency factor of hair, wrist and tail springs. */
+  readonly follow: number;
+  readonly quirks: { readonly every: readonly [number, number]; readonly pool: readonly Quirk[] };
 }
 
 export type Point = readonly [number, number];
@@ -101,13 +148,20 @@ export type JointId =
   | 'hipL'
   | 'hipR'
   | 'heelL'
-  | 'heelR';
+  | 'heelR'
+  | 'tail';
 
 /**
  * Per-character rig profile. Every joint is optional: a layer whose joint is missing keeps its
  * rest pose (or only inherits its parent), so a non-humanoid mascot can ship a partial profile.
  */
 export interface CharacterRig {
+  /** Body physics; default 'humanoid'. */
+  readonly kind?: 'humanoid' | 'aquatic';
+  /** Engine layer name → layer name in this character's SVG. */
+  readonly alias?: Readonly<Record<string, string>>;
+  /** Personality; without it the rig plays the shared v1.2 clips. */
+  readonly motion?: MotionProfile;
   readonly joints: Readonly<Partial<Record<JointId, Point>>>;
   /** Shoe top + 8.4 in the export (460 for all four). Legs solve their length to keep feet here. */
   readonly footPlantY?: number;
@@ -146,6 +200,8 @@ export interface DriverOptions {
   readonly clock?: () => number;
   /** false = never join the shared rAF scheduler (caller drives tick()). */
   readonly schedule?: boolean;
+  /** false = no spontaneous idle quirks. */
+  readonly quirks?: boolean;
 }
 
 export interface DriverStats {

@@ -29,6 +29,8 @@ const EXPRESSION_LABELS: Record<MascotExpression, string> = {
   happy: 'senang',
   encourage: 'menyemangati',
   retry: 'mengajak mencoba lagi',
+  thinking: 'berpikir',
+  oops: 'kaget',
 };
 
 const EXPRESSION_ANIMATION_CLASS: Record<MascotExpression, string> = {
@@ -38,6 +40,8 @@ const EXPRESSION_ANIMATION_CLASS: Record<MascotExpression, string> = {
   happy: styles.stateHappy,
   encourage: styles.stateEncourage,
   retry: styles.stateRetry,
+  thinking: styles.stateListening,
+  oops: styles.stateRetry,
 };
 
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
@@ -215,6 +219,7 @@ export function Mascot({
   reducedMotion,
   lookX,
   lookY,
+  quirks = true,
   rigConfig,
 }: MascotProps) {
   const systemReduced = usePrefersReducedMotion();
@@ -316,6 +321,7 @@ export function Mascot({
             size={size}
             lookX={lookX}
             lookY={lookY}
+            quirks={quirks}
           />
         ) : showSvgAsset ? (
           <img

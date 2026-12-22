@@ -1,4 +1,4 @@
-export type MascotId = 'nath' | 'jejes' | 'vanvan' | 'zazam';
+export type MascotId = 'nath' | 'jejes' | 'vanvan' | 'zazam' | 'dugong';
 
 export type MascotExpression =
   | 'idle'
@@ -6,7 +6,9 @@ export type MascotExpression =
   | 'speaking'
   | 'happy'
   | 'encourage'
-  | 'retry';
+  | 'retry'
+  | 'thinking'
+  | 'oops';
 
 export type MascotState = MascotExpression;
 
@@ -41,10 +43,12 @@ export interface MascotProps {
   reducedMotion?: boolean;
   lookX?: number;
   lookY?: number;
+  /** Spontaneous idle quirks (default true). Turn off where the mascot must not distract. */
+  quirks?: boolean;
   rigConfig?: Partial<MascotRigConfig>;
 }
 
-export const MASCOT_IDS: readonly MascotId[] = ['nath', 'jejes', 'vanvan', 'zazam'];
+export const MASCOT_IDS: readonly MascotId[] = ['nath', 'jejes', 'vanvan', 'zazam', 'dugong'];
 
 export const MASCOT_EXPRESSIONS: readonly MascotExpression[] = [
   'idle',
@@ -53,6 +57,8 @@ export const MASCOT_EXPRESSIONS: readonly MascotExpression[] = [
   'happy',
   'encourage',
   'retry',
+  'thinking',
+  'oops',
 ];
 
 export const MASCOT_EXPRESSION_INDEX: Record<MascotExpression, number> = {
@@ -62,6 +68,8 @@ export const MASCOT_EXPRESSION_INDEX: Record<MascotExpression, number> = {
   happy: 3,
   encourage: 4,
   retry: 5,
+  thinking: 6,
+  oops: 7,
 };
 
 export const MASCOT_RIGS: Record<MascotId, MascotRigConfig> = {
@@ -122,6 +130,20 @@ export const MASCOT_RIGS: Record<MascotId, MascotRigConfig> = {
     },
     svgSrc: '/mascot/svg/zazam.svg',
     rivSrc: '/mascot/rive/zazam.riv',
+    stateMachine: 'MascotSM',
+    rivAvailable: false,
+  },
+  dugong: {
+    id: 'dugong',
+    displayName: 'Dugong',
+    role: 'Tuan rumah Dugongin',
+    palette: {
+      primary: '#5B8FB9',
+      secondary: '#3E6D96',
+      accent: '#F4978E',
+      ink: '#071B2B',
+    },
+    svgSrc: '/mascot/svg/dugong.svg',
     stateMachine: 'MascotSM',
     rivAvailable: false,
   },

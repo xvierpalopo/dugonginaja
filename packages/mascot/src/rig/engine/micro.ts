@@ -1,6 +1,6 @@
 /** Seeded micro-behaviours (MOTION_SPEC_V1_2 §6.9, §9.3): blink, saccades, idle fidgets, visemes. */
 import { EASES, sampleTrack } from './math';
-import type { Channel, MouthShape, Track, Viseme, VisemeKey } from './types';
+import type { BlinkConfig, Channel, MouthShape, Quirk, Shot, Track, Viseme, VisemeKey } from './types';
 
 type Rand = () => number;
 const between = (rand: Rand, lo: number, hi: number) => lo + (hi - lo) * rand();
@@ -15,12 +15,16 @@ export function blinkCurve(t: number): number {
   return 1 - EASES[2]((t - 67) / 83);
 }
 
+const DEFAULT_BLINK: BlinkConfig = { every: [2800, 5200], double: 0.12, stretch: 1 };
+
 export class Blinker {
   private next = 0;
   private starts: number[] = [];
   private readonly rand: Rand;
-  constructor(rand: Rand) {
+  private readonly cfg: BlinkConfig;
+  constructor(rand: Rand, cfg: BlinkConfig = DEFAULT_BLINK) {
     this.rand = rand;
+    this.cfg = cfg;
   }
 
   reset(now: number): void {
@@ -36,12 +40,13 @@ export class Blinker {
   value(now: number): number {
     if (now >= this.next) {
       this.starts.push(now);
-      if (this.rand() < 0.12) this.starts.push(now + 270);
-      this.next = now + between(this.rand, 2800, 5200);
+      if (this.rand() < this.cfg.double) this.starts.push(now + 270 * this.cfg.stretch);
+      this.next = now + between(this.rand, this.cfg.every[0], this.cfg.every[1]);
     }
     let v = 0;
-    this.starts = this.starts.filter((s) => now - s < 150);
-    for (const s of this.starts) v = Math.max(v, blinkCurve(now - s));
+    const k = this.cfg.stretch;
+    this.starts = this.starts.filter((s) => now - s < 150 * k);
+    for (const s of this.starts) v = Math.max(v, blinkCurve((now - s) / k));
     return v;
   }
 }
@@ -69,7 +74,7 @@ export class Saccades {
   }
 
   /** Eyes dart (E5, 50 ms + 8 ms per unit), then fixate; 35% of darts return to centre. */
-  update(now: number, cfg: { rx: number; ry: number; every: readonly [number, number] } | null): void {
+  update(now: number, cfg: { rx: number; ry: number; oy?: number; every: readonly [number, number] } | null): void {
     if (cfg && now >= this.next) {
       this.fromX = this.x;
       this.fromY = this.y;
@@ -77,7 +82,7 @@ export class Saccades {
       const a = this.rand() * Math.PI * 2;
       const r = Math.sqrt(this.rand());
       this.toX = back ? 0 : Math.cos(a) * r * cfg.rx;
-      this.toY = back ? 0 : Math.sin(a) * r * cfg.ry;
+      this.toY = back ? 0 : Math.sin(a) * r * cfg.ry + (cfg.oy ?? 0);
       this.dur = 50 + 8 * Math.hypot(this.toX - this.fromX, this.toY - this.fromY);
       this.start = now;
       this.next = now + this.dur + between(this.rand, cfg.every[0], cfg.every[1]);
@@ -97,7 +102,7 @@ export class Saccades {
 
 // ---------- additive one-shots (fidgets, speech accents) ----------
 
-export type Shot = { readonly duration: number; readonly tracks: Partial<Record<Channel, Track>> };
+export type { Shot };
 
 /** Idle fidget pool (inspired by Lily's head × body random combos, spec R2). Tracks start and end at 0. */
 export const HEAD_FIDGETS: readonly Shot[] = [
@@ -168,6 +173,42 @@ export class Fidgets {
     shots.play(HEAD_FIDGETS[Math.floor(this.rand() * HEAD_FIDGETS.length)], now);
     if (this.rand() < 0.5) shots.play(BODY_FIDGETS[Math.floor(this.rand() * BODY_FIDGETS.length)], now);
     this.next = now + between(this.rand, 4000, 7000);
+  }
+}
+
+/** A schedule missed by more than this (hidden tab, off-screen) is redrawn instead of played late. */
+const STALE_MS = 1000;
+
+/** Weighted idle quirks with per-quirk cooldown and no immediate repeat (MOTION_SPEC_V1_3 §3). */
+export class QuirkScheduler {
+  /** Last quirk played, for tests and QA. */
+  last: string | null = null;
+  private next = 0;
+  private readonly played = new Map<string, number>();
+  private readonly rand: Rand;
+  private readonly cfg: { every: readonly [number, number]; pool: readonly Quirk[] };
+  constructor(rand: Rand, cfg: { every: readonly [number, number]; pool: readonly Quirk[] }) {
+    this.rand = rand;
+    this.cfg = cfg;
+  }
+  reset(now: number): void {
+    this.next = now + between(this.rand, this.cfg.every[0] * 0.6, this.cfg.every[1]);
+  }
+  update(now: number, shots: Shots): void {
+    if (now < this.next) return;
+    const late = now - this.next > STALE_MS;
+    this.next = now + between(this.rand, this.cfg.every[0], this.cfg.every[1]);
+    if (late) return;
+    const ready = this.cfg.pool.filter(
+      (q) => q.id !== this.last && now - (this.played.get(q.id) ?? -Infinity) >= q.cooldown
+    );
+    if (ready.length === 0) return;
+    let pick = this.rand() * ready.reduce((sum, q) => sum + q.weight, 0);
+    const quirk = ready.find((q) => (pick -= q.weight) < 0) ?? ready[ready.length - 1];
+    this.last = quirk.id;
+    this.played.set(quirk.id, now);
+    shots.play(quirk, now);
+    this.next += quirk.duration;
   }
 }
 

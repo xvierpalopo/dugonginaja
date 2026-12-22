@@ -1,4 +1,5 @@
 import type { MascotId } from '../types';
+import { MOTION_PROFILES } from './engine/profiles';
 import type { CharacterRig } from './engine/types';
 
 /**
@@ -14,6 +15,7 @@ import type { CharacterRig } from './engine/types';
  */
 export const RIG_PROFILES: Record<MascotId, CharacterRig> = {
   nath: {
+    motion: MOTION_PROFILES.nath,
     footPlantY: 460,
     parallax: { p: 3.2, qUp: 2.4, qDown: 2 },
     joints: {
@@ -24,6 +26,7 @@ export const RIG_PROFILES: Record<MascotId, CharacterRig> = {
     },
   },
   jejes: {
+    motion: MOTION_PROFILES.jejes,
     footPlantY: 460,
     parallax: { p: 2.6, qUp: 2.4, qDown: 2 },
     joints: {
@@ -34,6 +37,7 @@ export const RIG_PROFILES: Record<MascotId, CharacterRig> = {
     },
   },
   vanvan: {
+    motion: MOTION_PROFILES.vanvan,
     footPlantY: 460,
     parallax: { p: 3.6, qUp: 2.4, qDown: 2 },
     joints: {
@@ -44,6 +48,7 @@ export const RIG_PROFILES: Record<MascotId, CharacterRig> = {
     },
   },
   zazam: {
+    motion: MOTION_PROFILES.zazam,
     footPlantY: 460,
     parallax: { p: 3.6, qUp: 2.4, qDown: 2 },
     joints: {
@@ -51,6 +56,27 @@ export const RIG_PROFILES: Record<MascotId, CharacterRig> = {
       shoulderL: [202, 204], shoulderR: [310, 204], elbowL: [194, 242], elbowR: [318, 242],
       wristL: [184.1, 307], wristR: [327.9, 307], hipL: [234, 299.5], hipR: [278, 299.5],
       heelL: [247, 478], heelR: [265, 478],
+    },
+  },
+  // Floats instead of standing: no legs, no foot plant (MOTION_SPEC_V1_3 §6).
+  dugong: {
+    kind: 'aquatic',
+    motion: MOTION_PROFILES.dugong,
+    parallax: { p: 4, qUp: 3, qDown: 2.4 },
+    joints: {
+      ground: [251, 484], upper: [246, 250], torso: [232, 360], head: [262, 206],
+      shoulderL: [178, 226], shoulderR: [355, 238], tail: [200, 340],
+    },
+    alias: {
+      Body: 'Body_Group',
+      Sclera_L: 'Eye_L_Sclera', Sclera_R: 'Eye_R_Sclera',
+      Pupil_L: 'Eye_L_Pupil', Pupil_R: 'Eye_R_Pupil',
+      Pupil_L_Look: 'Eye_L_Pupil', Pupil_R_Look: 'Eye_R_Pupil',
+      Eyebrow_L: 'Brow_L', Eyebrow_R: 'Brow_R',
+      Blush_L: 'Cheek_L', Blush_R: 'Cheek_R',
+      Mouth: 'Mouth_Neutral',
+      Mouth_Happy_Open: 'Mouth_Happy',
+      Mouth_Retry_Hmm: 'Mouth_Thinking',
     },
   },
 };

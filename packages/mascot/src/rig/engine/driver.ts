@@ -1,11 +1,12 @@
 /**
- * Rig driver (MOTION_SPEC_V1_2 §3): samples the expression clip, blends state changes by
+ * Rig driver (MOTION_SPEC_V1_2 §3, personalities and aquatic bodies in MOTION_SPEC_V1_3 §3): samples the expression clip, blends state changes by
  * inertialization, layers look, parallax, micro-behaviours and follow-through, then writes SVG
  * `transform="matrix(…)"` attributes (pivots baked in JS, no CSS transform-origin) and Solo
  * `display` toggles. Every layer is optional: missing nodes or joints are skipped.
  */
 import type { MascotExpression } from '../../types';
 import { MOUTH_VARIANTS } from '../faceShapes';
+import { writeAquaticBody } from './aquatic';
 import { CLIPS } from './clips';
 import {
   EASES,
@@ -26,7 +27,17 @@ import {
   type Mat,
   type SpringState,
 } from './math';
-import { ACCENT, Blinker, Fidgets, Saccades, Shots, VISEME_SHAPE, VisemeGenerator, trackViseme } from './micro';
+import {
+  ACCENT,
+  Blinker,
+  Fidgets,
+  QuirkScheduler,
+  Saccades,
+  Shots,
+  VISEME_SHAPE,
+  VisemeGenerator,
+  trackViseme,
+} from './micro';
 import { rigScheduler } from './scheduler';
 import {
   CHANNELS,
@@ -94,10 +105,16 @@ const rest = (ch: Channel) => CHANNEL_REST[ch] ?? 0;
 function sampleClip(clip: Clip, t: number, out: Pose): Pose {
   for (const ch of CHANNELS) {
     const track = clip.tracks[ch];
-    out[ch] = track ? sampleTrack(track, t) : rest(ch);
+    const lag = clip.lag?.[ch];
+    out[ch] = track ? sampleTrack(track, lag ? mod(t - lag, clip.duration) : t) : rest(ch);
   }
   return out;
 }
+
+/** Effect channels switch off with their quirk; they never blend. */
+const isFx = (ch: Channel) => ch.startsWith('fx.');
+/** States that loop at a softened personal tempo; the others keep their authored timing. */
+const PACED: readonly MascotExpression[] = ['listening', 'speaking', 'encourage', 'thinking'];
 
 const emptyPose = (): Pose => Object.fromEntries(CHANNELS.map((ch) => [ch, rest(ch)])) as Pose;
 const mod = (t: number, d: number) => ((t % d) + d) % d;
@@ -125,6 +142,9 @@ class Driver implements RigDriver {
   private readonly clock: () => number;
   private readonly schedule: boolean;
   private readonly nodes = new Map<string, Bound | null>();
+  private readonly clips: Readonly<Record<MascotExpression, Clip>>;
+  private readonly aquatic: boolean;
+  private readonly follow: number;
 
   private state: MascotExpression;
   private clip: Clip;
@@ -151,13 +171,15 @@ class Driver implements RigDriver {
   private readonly headLook = { x: { x: 0, v: 0 }, y: { x: 0, v: 0 } };
   private readonly hairFollow = { tx: { x: 0, v: 0 }, ty: { x: 0, v: 0 }, rot: { x: 0, v: 0 } };
   private readonly frontFollow: SpringState = { x: 0, v: 0 };
+  private readonly tailFollow: SpringState = { x: 0, v: 0 };
   private readonly wristFollow = { L: { x: 0, v: 0 }, R: { x: 0, v: 0 } };
   private wristPrimed = false;
 
   private readonly blinker: Blinker;
   private readonly saccades: Saccades;
-  private readonly fidgets: Fidgets;
+  private readonly fidgets: Fidgets | QuirkScheduler | null;
   private readonly shots = new Shots();
+  private added: Partial<Record<Channel, number>> = {};
   private readonly visemes: VisemeGenerator;
   private speech: { track: readonly VisemeKey[]; start: number } | null = null;
 
@@ -180,13 +202,19 @@ class Driver implements RigDriver {
     this.clock = opts.clock ?? (() => performance.now());
     this.schedule = opts.schedule !== false;
     this.state = opts.state ?? 'idle';
-    this.clip = CLIPS[this.state];
+    const motion = rig.motion;
+    this.clips = motion?.clips ?? CLIPS;
+    this.clip = this.clips[this.state];
+    this.aquatic = rig.kind === 'aquatic';
+    this.follow = motion?.follow ?? 1;
     this.reduced = Boolean(opts.reduced);
     this.lod = lodForSize(opts.size);
     const seed = (opts.seed ?? 1) >>> 0;
-    this.blinker = new Blinker(rng(seed ^ 0x1b873593));
+    this.blinker = new Blinker(rng(seed ^ 0x1b873593), motion?.blink);
     this.saccades = new Saccades(rng(seed ^ 0x85ebca6b));
-    this.fidgets = new Fidgets(rng(seed ^ 0xc2b2ae35));
+    const quirkRand = rng(seed ^ 0xc2b2ae35);
+    this.fidgets =
+      opts.quirks === false ? null : motion ? new QuirkScheduler(quirkRand, motion.quirks) : new Fidgets(quirkRand);
     this.visemes = new VisemeGenerator(rng(seed ^ 0x27d4eb2f));
 
     const box = (name: string) => parseNums(this.node(name)?.el.getAttribute('data-box') ?? null, 4);
@@ -213,20 +241,21 @@ class Driver implements RigDriver {
       blushL: center(box('Blush_L')),
       blushR: center(box('Blush_R')),
       mouth: pivotAttr('Mouth_Solo'),
+      glint: pivotAttr('FX_Glint'),
     };
     this.browDown = this.node('Glasses') ? 0.75 : 1;
 
     // Same DOM may outlive an earlier driver (React StrictMode remount): start from the markup's Solo state.
     this.setAttr('Mouth', 'display', null);
-    for (const v of MOUTH_VARIANTS) this.setAttr(`Mouth_${v}`, 'display', 'none');
+    for (const v of [...MOUTH_VARIANTS, 'Oops']) this.setAttr(`Mouth_${v}`, 'display', 'none');
 
     const now = this.clock();
     this.stateStart = now;
-    this.pose = sampleClip(this.clip, 0, emptyPose());
+    this.pose = sampleClip(this.clip, this.clipTime(now), emptyPose());
     this.setLookTargets(opts.lookX, opts.lookY, now, true);
     this.blinker.reset(now);
     this.saccades.reset(now);
-    this.fidgets.reset(now);
+    this.fidgets?.reset(now);
     this.visemes.reset(now);
     root.setAttribute('data-lod', this.lod);
 
@@ -240,11 +269,11 @@ class Driver implements RigDriver {
   // ---------- public API ----------
 
   setState(next: MascotExpression): void {
-    if (this.disposed || next === this.state || !CLIPS[next]) return;
+    if (this.disposed || next === this.state || !this.clips[next]) return;
     const now = this.clock();
     const prev = this.state;
     const prevClip = this.clip;
-    const nextClip = CLIPS[next];
+    const nextClip = this.clips[next];
     if (!this.reduced) {
       // Happy exit while airborne: let the jump land first (§6.10).
       const airborne = prev === 'happy' && prevClip.airborne && this.pose['body.ty'] < -2;
@@ -253,9 +282,14 @@ class Driver implements RigDriver {
       } else if (next === 'happy') {
         this.guard = null;
       }
-      const at0 = sampleClip(nextClip, 0, emptyPose());
-      const at1 = sampleClip(nextClip, 1, emptyPose());
+      const at0 = sampleClip(nextClip, this.clipTime(now, next, now), emptyPose());
+      const at1 = sampleClip(nextClip, this.clipTime(now + 1, next, now), emptyPose());
+      // A running quirk hands its pose to the blend, so it never stacks on the next state's gesture.
+      for (const ch of CHANNELS) if (!isFx(ch)) this.pose[ch] += this.added[ch] ?? 0;
+      this.added = {};
+      this.shots.clear();
       for (const ch of CHANNELS) {
+        if (isFx(ch)) continue;
         if (this.guard && AIRBORNE.includes(ch)) continue;
         this.off[ch].x = this.pose[ch] - at0[ch];
         this.off[ch].v = this.vel[ch] - (at1[ch] - at0[ch]) / 0.001;
@@ -287,7 +321,7 @@ class Driver implements RigDriver {
     }
     // Blend from the static pose into the running clip.
     const now = this.clock();
-    const at = sampleClip(this.clip, mod(now - this.stateStart, this.clip.duration), emptyPose());
+    const at = sampleClip(this.clip, this.clipTime(now), emptyPose());
     for (const ch of CHANNELS) {
       this.off[ch].x = this.pose[ch] - at[ch];
       this.off[ch].v = 0;
@@ -346,7 +380,7 @@ class Driver implements RigDriver {
 
   private node(name: string): Bound | null {
     if (!this.nodes.has(name)) {
-      const el = this.root.querySelector(`[data-rig="${name}"]`);
+      const el = this.root.querySelector(`[data-rig="${this.rig.alias?.[name] ?? name}"]`);
       this.nodes.set(name, el ? { el, attrs: new Map() } : null);
     }
     return this.nodes.get(name) ?? null;
@@ -365,6 +399,16 @@ class Driver implements RigDriver {
     this.setAttr(name, 'transform', matStr(m));
   }
 
+  /** One-shot decoration: hidden outside 0 < p < 1, faded in and out by opacity. */
+  private writeFx(name: string, p: number, at: (p: number) => Mat): void {
+    if (!this.node(name)) return;
+    const on = p > 0 && p < 1;
+    this.setAttr(name, 'display', on ? null : 'none');
+    if (!on) return;
+    this.write(name, at(p));
+    this.setAttr(name, 'opacity', String(Math.round(Math.min(1, Math.sin(p * Math.PI) * 2.2) * 100) / 100));
+  }
+
   private setLookTargets(x: number | undefined, y: number | undefined, now: number, instant: boolean): void {
     this.look = { x: normLook(x), y: normLook(y) };
     if (instant) {
@@ -375,16 +419,25 @@ class Driver implements RigDriver {
     }
   }
 
+  /** Position inside the looping clip: idle starts at the character's own phase (v1.3 §3). */
+  private clipTime(now: number, state = this.state, start = this.stateStart): number {
+    const clip = this.clips[state];
+    const motion = this.rig.motion;
+    const rate = motion && PACED.includes(state) ? motion.tempo ** 0.35 : 1;
+    const offset = motion && state === 'idle' ? motion.phase * clip.duration : 0;
+    return mod((now - start) * rate + offset, clip.duration);
+  }
+
   private renderStatic(): void {
     this.evaluate(this.clock(), 0, true);
   }
 
   private evaluate(now: number, dt: number, still: boolean): void {
     const clip = this.clip;
-    const raw = sampleClip(clip, still ? clip.staticAt : mod(now - this.stateStart, clip.duration), this.raw);
+    const raw = sampleClip(clip, still ? clip.staticAt : this.clipTime(now), this.raw);
 
     if (!still && this.guard) {
-      const happy = CLIPS.happy;
+      const happy = this.clips.happy;
       const air = happy.airborne!;
       const elapsed = now - this.guard.start;
       const airLeft = Math.max(0, air.land - this.guard.t0);
@@ -424,7 +477,7 @@ class Driver implements RigDriver {
     const add: Partial<Record<Channel, number>> = {};
     let mouth: MouthShape = clip.mouth === 'visemes' ? 'Idle_Smile' : clip.mouth;
     if (!still) {
-      if (clip.fidgets) this.fidgets.update(now, this.shots);
+      if (clip.fidgets) this.fidgets?.update(now, this.shots);
       if (clip.mouth === 'visemes') {
         const external = this.speech ? trackViseme(this.speech.track, now - this.speech.start) : null;
         if (this.speech && external === null) this.speech = null;
@@ -436,11 +489,14 @@ class Driver implements RigDriver {
         }
       } else if (clip.mouthDelay && now - this.stateStart < clip.mouthDelay) {
         mouth = 'Idle_Smile';
+      } else if (clip.mouthSettle && now - this.stateStart >= clip.mouthSettle) {
+        mouth = 'Idle_Smile';
       }
       this.shots.addInto(add, now);
     } else {
       this.shots.clear();
     }
+    this.added = add;
     const c = (ch: Channel) => this.pose[ch] + (add[ch] ?? 0);
 
     // Look: pupils lead (35 ms), head and parallax follow 60 ms later (140 ms).
@@ -484,11 +540,11 @@ class Driver implements RigDriver {
       this.frontFollow.x = headRot;
       this.frontFollow.v = 0;
     } else {
-      followSpring(hb.tx, hairIn.tx, 2.4, 0.45, dt);
-      followSpring(hb.ty, hairIn.ty, 2.4, 0.45, dt);
-      followSpring(hb.rot, hairIn.rot, 2.4, 0.45, dt);
+      followSpring(hb.tx, hairIn.tx, 2.4 * this.follow, 0.45, dt);
+      followSpring(hb.ty, hairIn.ty, 2.4 * this.follow, 0.45, dt);
+      followSpring(hb.rot, hairIn.rot, 2.4 * this.follow, 0.45, dt);
       if (this.stats.updates === 0) this.frontFollow.x = headRot;
-      followSpring(this.frontFollow, headRot, 4, 0.6, dt);
+      followSpring(this.frontFollow, headRot, 4 * this.follow, 0.6, dt);
     }
     const frontDrag = subLayers && !still ? softClamp(0.25 * (this.frontFollow.x - headRot), 3) : 0;
 
@@ -551,7 +607,7 @@ class Driver implements RigDriver {
           if (still || !this.wristPrimed) {
             wf.x = swing;
             wf.v = 0;
-          } else followSpring(wf, swing, 3.5, 0.5, dt);
+          } else followSpring(wf, swing, 3.5 * this.follow, 0.5, dt);
           const drag = this.lod === 'L' && !still ? softClamp(0.5 * (wf.x - swing), 20) : 0;
           const wrist = J[`wrist${side}`];
           this.write(
@@ -568,6 +624,24 @@ class Driver implements RigDriver {
       ? chain(Uup, translate(headTx, headTy), rotateAt(headRot, head[0], head[1]))
       : chain(Uup, translate(headTx, headTy));
     this.write('Head_Group', headM);
+    if (this.aquatic) {
+      // The fluke trails the body: it bends against vertical speed and rings out on a soft spring.
+      const goal = c('tail.rot') - softClamp(0.12 * this.vel['body.ty'], 12);
+      if (still || this.stats.updates === 0) {
+        this.tailFollow.x = c('tail.rot');
+        this.tailFollow.v = 0;
+      } else followSpring(this.tailFollow, goal, 1.6 * this.follow, 0.38, dt);
+      writeAquaticBody({
+        c,
+        write: (name, m) => this.write(name, m),
+        rig: this.rig,
+        tail: softClamp(this.tailFollow.x, 26),
+        sx,
+        sy,
+        head: headM,
+        upper: U,
+      });
+    }
     const hairM = chain(Uup, translate(c('hairBack.tx') + hb.tx.x, c('hairBack.ty') + hb.ty.x));
     this.write('Hair_Back', head ? chain(hairM, rotateAt(c('hairBack.rot') + hb.rot.x, head[0], head[1])) : hairM);
 
@@ -581,10 +655,12 @@ class Driver implements RigDriver {
       const eyeP = P[`eye${side}`];
       const eyeScale = subLayers ? (u === 0 ? 1 : isFar ? far : near) : 1;
       const eyeT = translate(sx * PARALLAX.eye[0], sy * PARALLAX.eye[1]);
-      this.write(
-        this.node(`Eye_${side}_Solo`) ? `Eye_${side}_Solo` : `Eye_${side}`,
-        eyeP ? chain(eyeT, scaleAt(eyeScale, 1, eyeP[0], eyeP[1])) : eyeT
-      );
+      const eyeM = eyeP ? chain(eyeT, scaleAt(eyeScale, 1, eyeP[0], eyeP[1])) : eyeT;
+      if (this.node(`Eye_${side}_Solo`)) this.write(`Eye_${side}_Solo`, eyeM);
+      else {
+        this.write(`Eye_${side}`, eyeM);
+        this.write(`Eye_${side}_Happy`, eyeM);
+      }
 
       const browP = P[`brow${side}`];
       let browRot = c(`brow${side}.rot`);
@@ -611,6 +687,13 @@ class Driver implements RigDriver {
         ? chain(translate(sx * PARALLAX.hairFront[0], sy * PARALLAX.hairFront[1]), rotateAt(frontDrag, head[0], head[1]))
         : translate(sx * PARALLAX.hairFront[0], sy * PARALLAX.hairFront[1])
     );
+
+    this.writeFx('FX_Note', still ? 0 : c('fx.note'), (p) => translate(7 * Math.sin(p * Math.PI * 3), -34 * p));
+    this.writeFx('FX_Glint', still ? 0 : c('fx.glint'), (p) => {
+      const [gx0, gy0] = P.glint ?? [0, 0];
+      const k = Math.max(0.05, Math.sin(p * Math.PI));
+      return chain(translate(sx, sy), rotateAt(70 * p, gx0, gy0), scaleAt(k, k, gx0, gy0));
+    });
 
     // Eyes: Solo swap, pupils, lids.
     const eyes: EyeShape = clip.eyes;
@@ -649,6 +732,12 @@ class Driver implements RigDriver {
       this.mouth = target;
     }
     const popY = still ? 1 : 0.88 + 0.12 * EASES[2](clamp((now - this.popStart) / 50, 0, 1));
+    if (this.aquatic) {
+      // Mouth layers already ride on the snout.
+      this.write(this.mouth === 'Idle_Smile' ? 'Mouth' : `Mouth_${this.mouth}`, scaleAt(1, popY, 324, 202));
+      this.stats.updates += 1;
+      return;
+    }
     const mouthP = P.mouth;
     const mouthT = translate(sx * PARALLAX.mouth[0], sy * PARALLAX.mouth[1]);
     this.write(

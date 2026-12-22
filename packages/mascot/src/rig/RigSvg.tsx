@@ -20,6 +20,7 @@ interface RigSvgProps {
   size?: number;
   lookX?: number;
   lookY?: number;
+  quirks: boolean;
 }
 
 /** FNV-1a, so every instance gets its own deterministic blink/saccade/fidget sequence. */
@@ -49,6 +50,7 @@ export function RigSvg({
   size,
   lookX,
   lookY,
+  quirks,
 }: RigSvgProps) {
   const reactId = useId();
   const ref = useRef<SVGSVGElement>(null);
@@ -58,8 +60,8 @@ export function RigSvg({
     () => ({ __html: scopeRigMarkup(svg.inner, toScopePrefix(reactId)) }),
     [svg.inner, reactId]
   );
-  const initial = useRef({ state, reduced, size, lookX, lookY });
-  initial.current = { state, reduced, size, lookX, lookY };
+  const initial = useRef({ state, reduced, size, lookX, lookY, quirks });
+  initial.current = { state, reduced, size, lookX, lookY, quirks };
 
   // Bind before paint so the first frame already shows the state's pose.
   useIsoLayoutEffect(() => {
@@ -68,6 +70,8 @@ export function RigSvg({
     const props = initial.current;
     const d = createRigDriver(el, RIG_PROFILES[character], {
       ...props,
+      // Every state change goes through the reaction delay below, the first one included.
+      state: props.reduced ? props.state : 'idle',
       seed: hash(`${character}${reactId}`),
     });
     driver.current = d;
@@ -75,9 +79,18 @@ export function RigSvg({
       d.dispose();
       driver.current = null;
     };
-  }, [html, character, reactId]);
+  }, [html, character, reactId, quirks]);
 
-  useIsoLayoutEffect(() => driver.current?.setState(state), [state]);
+  // Each character needs its own beat to react, so a group never changes state on the same frame.
+  useEffect(() => {
+    const wait = reduced ? 0 : (RIG_PROFILES[character].motion?.reactMs ?? 0);
+    if (wait === 0) {
+      driver.current?.setState(state);
+      return;
+    }
+    const timer = window.setTimeout(() => driver.current?.setState(state), wait);
+    return () => window.clearTimeout(timer);
+  }, [state, reduced, html, character, reactId, quirks]);
   useIsoLayoutEffect(() => driver.current?.setReduced(reduced), [reduced]);
   useEffect(() => driver.current?.setLook(lookX, lookY), [lookX, lookY]);
   useEffect(() => driver.current?.setSize(size), [size]);
@@ -93,7 +106,7 @@ export function RigSvg({
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [html, character, reactId]);
+  }, [html, character, reactId, quirks]);
 
   // Stop ticking off-screen (long learning paths render many mascots) or behind a Rive canvas.
   useEffect(() => {
@@ -109,7 +122,7 @@ export function RigSvg({
     const io = new IntersectionObserver(([entry]) => d.setVisible(Boolean(entry?.isIntersecting)));
     io.observe(el);
     return () => io.disconnect();
-  }, [suspended, html, character, reactId]);
+  }, [suspended, html, character, reactId, quirks]);
 
   return (
     <svg
@@ -124,6 +137,7 @@ export function RigSvg({
       data-state={state}
       data-reduced={reduced ? '' : undefined}
       data-suspended={suspended ? '' : undefined}
+      data-tiny={size !== undefined && size < 48 ? '' : undefined}
       dangerouslySetInnerHTML={html}
     />
   );

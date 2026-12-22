@@ -28,7 +28,8 @@
 :global([data-theme='dark']) .rig:is(
     [data-character='jejes'],
     [data-character='vanvan'],
-    [data-character='zazam']
+    [data-character='zazam'],
+    [data-character='dugong']
   ):not([data-lod='S']) {
   filter: drop-shadow(0 0 0.5px rgba(203, 213, 225, 0.34)) drop-shadow(0 0 4px rgba(148, 163, 184, 0.1));
 }
@@ -36,7 +37,13 @@
 :global([data-theme='dark']) .rig:is(
     [data-character='jejes'],
     [data-character='vanvan'],
-    [data-character='zazam']
+    [data-character='zazam'],
+    [data-character='dugong']
   )[data-lod='S'] {
   filter: drop-shadow(0 0 0.75px rgba(203, 213, 225, 0.38));
+}
+
+/* 32 px (rails, pickers): freckles would turn into noise, the silhouette carries the character. */
+.rig[data-lod='S'][data-tiny] :global([data-rig='Snout_Detail']) {
+  display: none;
 }

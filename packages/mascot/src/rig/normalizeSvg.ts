@@ -441,6 +441,30 @@ function injectEyeSolo(markup: string, side: 'L' | 'R'): string {
   );
 }
 
+/** Small music note beside the head; a quirk floats it up (v1.3 §4). */
+const NOTE =
+  '<g data-rig="FX_Note" display="none">' +
+  '<path d="M356 92L388 84L388 96L362 102.5L362 132L356 132Z" fill="#F59E0B"/><path d="M382 90L388 88L388 124L382 124Z" fill="#F59E0B"/>' +
+  '<ellipse cx="353" cy="132" rx="9" ry="7" fill="#F59E0B"/><ellipse cx="379" cy="124" rx="9" ry="7" fill="#F59E0B"/></g>';
+
+/** Hidden decorations that quirks switch on. Humanoid exports only (they carry Head_Group). */
+function injectFx(markup: string): string {
+  const head = findGroup(markup, 'Head_Group');
+  const body = findGroup(markup, 'Body');
+  if (!head || !body) return markup;
+  const glasses = groupBox(markup, 'Glasses');
+  let glint = '';
+  if (glasses) {
+    const x = round(glasses.x1 - 13);
+    const y = round(glasses.y0 + 7);
+    const p = (dx: number, dy: number) => `${round(x + dx)} ${round(y + dy)}`;
+    const star = `M${p(0, -15)}Q${p(2, -2)} ${p(15, 0)}Q${p(2, 2)} ${p(0, 15)}Q${p(-2, 2)} ${p(-15, 0)}Q${p(-2, -2)} ${p(0, -15)}Z`;
+    glint = `<g data-rig="FX_Glint" data-pivot="${x} ${y}" display="none"><path d="${star}" fill="#FFFFFF"/></g>`;
+  }
+  const at = body.close + '</g>'.length;
+  return markup.slice(0, head.close) + glint + markup.slice(head.close, at) + NOTE + markup.slice(at);
+}
+
 function withHeadroom(viewBox: string): string {
   const n = viewBox.trim().split(/[\s,]+/).map(Number);
   if (n.length !== 4 || !n.every(Number.isFinite) || n[2] <= 0 || n[3] <= 0) return viewBox;
@@ -483,7 +507,7 @@ export function normalizeRigSvg(source: string): NormalizedRigSvg | null {
   inner = clipPupil(inner, 'R', defs, skin);
   inner = injectEyeSolo(injectEyeSolo(inner, 'L'), 'R');
   inner = liftMarks(inner);
-  inner = injectMouthSolo(inner, defs);
+  inner = injectFx(injectMouthSolo(inner, defs));
   if (defs.length > 0) inner = `<defs>${defs.join('')}</defs>${inner}`;
 
   return { viewBox: withHeadroom(viewBox), sourceViewBox: viewBox, inner };

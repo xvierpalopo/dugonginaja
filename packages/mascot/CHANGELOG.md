@@ -2,6 +2,17 @@
 
 Versi di sini adalah tahap maskot, bukan versi npm paket.
 
+## v1.3 (2026-12-22) Karakter `dugong`, kepribadian per maskot, dan balon ucapan
+
+Spec: `docs/MOTION_SPEC_V1_3.md` dan `docs/LANDING_CHOREOGRAPHY_SPEC.md`.
+
+- Karakter kelima, `dugong`: SVG 512×512 dengan sirip, ekor, moncong, dan delapan ekspresi. Rig ini memakai `kind: 'aquatic'` (`src/rig/engine/aquatic.ts`): melayang dan berayun, tanpa solver tapak.
+- `src/rig/engine/profiles.ts`: satu `MotionProfile` per karakter berisi tempo, fase, waktu reaksi, kedip, lirikan, pegas, dan klip sendiri. Tempo antarkarakter tidak berbanding bulat dan fase awalnya memakai rasio emas, jadi maskot yang tampil bersama tidak bergerak serempak.
+- `QuirkScheduler`: gerakan khas yang muncul sesekali saat idle, misalnya `beat` (`nath`), `scan` (`jejes`), `glint` (`vanvan`), `ponder` (`zazam`), dan `tail-swish` (`dugong`). Bisa dimatikan lewat prop `quirks={false}`, dan mati saat `prefers-reduced-motion`.
+- State baru `thinking` dan `oops` untuk kelima karakter. Enam index lama tidak berubah.
+- English App: balon ucapan, dugong sebagai pendamping, demo pelajaran di ponsel landing, ikon flat berwarna, dan logo dugong.
+- QA: 124 unit test (97 lama, 27 baru). `rivAvailable` tetap `false` untuk kelima karakter.
+
 ## v1.2.1 (2026-12-21) Polish pasca Visual QA v1.2
 
 - `LandingPhoneStage.tsx`: naikkan prop `size` Vanvan hero di `/` dari `92` ke `96` px agar masuk LOD M (60 Hz) dan rim/halo rambut gelap aktif. Threshold LOD engine tidak diubah.

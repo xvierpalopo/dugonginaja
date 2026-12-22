@@ -6,6 +6,29 @@ export interface Tickable {
 
 const active = new Set<Tickable>();
 let handle = 0;
+let watching = false;
+
+const pageHidden = () => typeof document !== 'undefined' && document.hidden;
+
+function start(): void {
+  if (handle === 0 && active.size > 0 && !pageHidden() && typeof requestAnimationFrame === 'function') {
+    handle = requestAnimationFrame(frame);
+  }
+}
+
+function stop(): void {
+  if (handle !== 0 && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(handle);
+    handle = 0;
+  }
+}
+
+/** Hidden tab: no pending frame at all. One listener for the page, installed with the first mascot. */
+function watchVisibility(): void {
+  if (watching || typeof document === 'undefined') return;
+  watching = true;
+  document.addEventListener('visibilitychange', () => (pageHidden() ? stop() : start()));
+}
 
 function frame(now: number): void {
   handle = 0;
@@ -18,20 +41,18 @@ function frame(now: number): void {
       console.error('[mascot] rig driver stopped', error);
     }
   }
-  if (active.size > 0) handle = requestAnimationFrame(frame);
+  start();
 }
 
 export const rigScheduler = {
   add(driver: Tickable): void {
     active.add(driver);
-    if (handle === 0 && typeof requestAnimationFrame === 'function') handle = requestAnimationFrame(frame);
+    watchVisibility();
+    start();
   },
   remove(driver: Tickable): void {
     active.delete(driver);
-    if (active.size === 0 && handle !== 0 && typeof cancelAnimationFrame === 'function') {
-      cancelAnimationFrame(handle);
-      handle = 0;
-    }
+    if (active.size === 0) stop();
   },
   get size(): number {
     return active.size;
