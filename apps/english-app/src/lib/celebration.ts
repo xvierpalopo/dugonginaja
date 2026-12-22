@@ -1,36 +1,27 @@
 import type { MascotId } from '@dugongin/mascot';
 import type { FlowName } from '@/components/FlowImage';
 import type { SoundEvent } from './sound-engine';
+import { createStore } from './store';
 import { victoryMusic } from './victory-music';
 
 export interface Celebration {
   art: FlowName;
   title: string;
   note: string;
+  /** Runs when the learner moves on, not when the page simply changes. */
+  onDone?: () => void;
 }
 
-let current: Celebration | null = null;
-const listeners = new Set<() => void>();
-const set = (next: Celebration | null) => {
-  current = next;
-  listeners.forEach((fn) => fn());
-};
+export const celebrationStore = createStore<Celebration | null>(null);
 
 /** Opens the big moment. Call it from the tap that earned it, so the song may play. */
 export function celebrate(mascot: MascotId, what: Celebration, chime?: SoundEvent): void {
   victoryMusic.play(mascot, chime);
-  set(what);
+  celebrationStore.set(what);
 }
-export function endCelebration(): void {
+export function endCelebration({ left = false } = {}): void {
+  const onDone = celebrationStore.get()?.onDone;
   victoryMusic.stop();
-  set(null);
+  celebrationStore.set(null);
+  if (!left) onDone?.();
 }
-export const celebrationStore = {
-  subscribe: (fn: () => void) => {
-    listeners.add(fn);
-    return () => {
-      listeners.delete(fn);
-    };
-  },
-  get: () => current,
-};

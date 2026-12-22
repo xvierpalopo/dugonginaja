@@ -37,6 +37,14 @@ export default function GuidePage() {
           ),
         },
         {
+          title: 'Komitmen streak',
+          body: (
+            <p>
+              Ketuk ikon api untuk berjanji belajar 7, 14, 30, atau 50 hari berturut-turut. Mode Apresiasi tidak punya risiko. Mode Taruhan XP mengunci sebagian XP-mu, dan XP itu hangus kalau streak putus. Satu Beku Streak menyelamatkan satu hari yang terlewat.
+            </p>
+          ),
+        },
+        {
           title: 'Hati',
           body: (
             <p>

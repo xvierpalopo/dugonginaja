@@ -10,6 +10,7 @@ import { ClockIcon } from '@/components/icons';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { useNow } from '@/hooks/useNow';
 import { celebrate } from '@/lib/celebration';
+import { LOYAL_TITLE } from '@/lib/commitment';
 import { DEMOTED, LEAGUES, PROMOTED, daysLeft, placeOf, standings, type LeagueResult, type LeagueZone, type Standing } from '@/lib/league';
 
 const CLIMB_AFTER_MS = 800;
@@ -39,7 +40,7 @@ function ZoneLine({ zone }: { zone: 'promotion' | 'demotion' }) {
   );
 }
 
-function Row({ row }: { row: Standing }) {
+function Row({ row, title }: { row: Standing; /** Earned by the learner, shown under the name. */ title?: string }) {
   const color = AVATARS[row.name.length % AVATARS.length];
   return (
     <motion.li
@@ -58,9 +59,12 @@ function Row({ row }: { row: Standing }) {
       >
         {row.name.charAt(0).toUpperCase()}
       </span>
-      <span className="min-w-0 flex-1 truncate text-[17px] font-bold">
-        {row.name}
-        {row.you ? <span className="font-normal text-[var(--ink-muted)]"> (kamu)</span> : null}
+      <span className="min-w-0 flex-1 leading-tight font-bold">
+        <span className="block truncate text-[17px]">
+          {row.name}
+          {row.you ? <span className="font-normal text-[var(--ink-muted)]"> (kamu)</span> : null}
+        </span>
+        {title ? <span data-testid="loyal-title" className="block truncate text-[14px] text-[var(--accent)]">{title}</span> : null}
       </span>
       <span className="text-[17px] whitespace-nowrap text-[var(--ink-muted)] tabular-nums">{row.xp} XP</span>
     </motion.li>
@@ -165,7 +169,7 @@ export function LeaderboardView() {
       <ol data-testid="leaderboard" aria-label={`Peringkat Liga ${LEAGUES[tier].name}`} className="mt-5 border-t-2 border-[var(--line)] pt-3">
         {rows.flatMap((row) => [
           tier > 0 && row.rank === rows.length - DEMOTED + 1 ? <ZoneLine key="demotion" zone="demotion" /> : null,
-          <Row key={row.id} row={row} />,
+          <Row key={row.id} row={row} title={row.you && progress.commitment.loyal ? LOYAL_TITLE : undefined} />,
           next && row.rank === PROMOTED ? <ZoneLine key="promotion" zone="promotion" /> : null,
         ])}
       </ol>

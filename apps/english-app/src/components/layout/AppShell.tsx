@@ -23,6 +23,7 @@ import {
 import { useLearning } from '@/components/providers/LearningProvider';
 import { suggestMascotBubble } from '@/components/MascotSpeechBubble';
 import { nextMascotLine } from '@/lib/mascot-lines';
+import { openStreakSheet } from '@/lib/streak-sheet';
 import { RightRail } from './RightRail';
 import { StatusNotices } from './StatusNotices';
 
@@ -136,11 +137,19 @@ export function AppShell({ children }: { children: ReactNode }) {
   const stats = (
     <>
       <LanguageSwitcher />
-      <span title="Streak harian" className="stat text-[var(--streak)]">
+      <button
+        type="button"
+        title="Streak harian"
+        aria-haspopup="dialog"
+        data-testid="streak-button"
+        onClick={() => openStreakSheet()}
+        className="stat relative min-h-11 rounded-xl px-2 text-[var(--streak)] hover:bg-[var(--surface-subtle)]"
+      >
         <StatIcon icon={FlameIcon} value={progress.streakDays} className="h-7 w-7" />
         <span className="sr-only">Streak </span>
         {fmtNum.format(progress.streakDays)}
-      </span>
+        {progress.commitment.current?.status === 'won' ? <span className="absolute top-1 right-0 h-3 w-3 rounded-full border-2 border-[var(--bg)] bg-[var(--quest)]"><span className="sr-only">Hadiah siap diambil</span></span> : null}
+      </button>
       <span title="Hati" className="stat text-[var(--heart)]">
         <StatIcon icon={HeartIcon} value={progress.hearts} className="h-7 w-7" />
         <span className="sr-only">Hati </span>

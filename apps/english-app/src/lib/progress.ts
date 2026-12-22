@@ -1,8 +1,22 @@
 import { COURSES, DEFAULT_COURSE_ID, isPhraseLang } from '@/data/courses/registry';
+import {
+  closePromise,
+  dayDifference,
+  emptyCommitment,
+  keepPromise,
+  prizeOf,
+  promise,
+  sanitizeCommitment,
+  settleStreak,
+  type CommitmentDays,
+  type CommitmentMode,
+} from './commitment';
 import { emptyLeague, lessonGain, sanitizeLeague, settleLeague, type LeagueState, type LessonGain } from './league';
+import { sanitizePrefs, type LearnerPreferences } from './prefs';
 import type {
   CourseId,
   ChestTier,
+  DailyLessons,
   DailyQuestDef,
   DailyQuestId,
   DailyQuestState,
@@ -22,7 +36,9 @@ export const PREFS_STORAGE_KEY = 'englishapp-prefs-v1';
 export const THEME_STORAGE_KEY = 'englishapp-theme';
 
 export const MAX_HEARTS = 5;
+/** The shop sells up to two; rewards come on top of that. */
 export const MAX_STREAK_FREEZES = 2;
+const MOST_FREEZES = 99;
 export const HEART_REFILL_COST_GEMS = 25;
 export const STREAK_FREEZE_COST_GEMS = 50;
 export const CHEER_BADGE_COST_GEMS = 80;
@@ -64,8 +80,10 @@ function createEmptyDaily(date: string): DailyQuestState {
   };
 }
 
-export const DAILY_TARGETS = [20, 40, 60] as const;
-export const DEFAULT_DAILY_TARGET = 40;
+export const DAILY_LESSONS: readonly DailyLessons[] = [1, 2, 3, 4];
+export const DEFAULT_DAILY_LESSONS: DailyLessons = 2;
+/** The target was an amount of XP before; one lesson was about 20. */
+const LESSONS_OF_XP: Readonly<Record<number, DailyLessons>> = { 20: 1, 40: 2, 60: 3 };
 
 const DEFAULT_PROFILE: LearnerProfile = {
   gems: 0,
@@ -77,8 +95,9 @@ const DEFAULT_PROFILE: LearnerProfile = {
   monthlyBadges: {},
   unlockedPackIds: [],
   profileName: 'Pembelajar',
-  dailyTargetXp: DEFAULT_DAILY_TARGET,
+  dailyLessons: DEFAULT_DAILY_LESSONS,
   league: { ...emptyLeague(), week: '' },
+  commitment: emptyCommitment(),
 };
 
 const DEFAULT_COURSE_PROGRESS: UserCourseProgress = {
@@ -95,13 +114,6 @@ export const DEFAULT_PROGRESS: LearnerProgress = {
   ...DEFAULT_COURSE_PROGRESS,
   courseId: DEFAULT_COURSE_ID,
 };
-
-function dayDifference(fromIso: string, toIso: string): number {
-  const a = Date.parse(`${fromIso}T00:00:00Z`);
-  const b = Date.parse(`${toIso}T00:00:00Z`);
-  if (!Number.isFinite(a) || !Number.isFinite(b)) return 999;
-  return Math.round((b - a) / 86_400_000);
-}
 
 const VALID_QUEST_IDS: ReadonlySet<string> = new Set<DailyQuestId>(['xp-40', 'score-90', 'row-5']);
 
@@ -214,24 +226,17 @@ export function sanitizeCourseProgress(raw: unknown): UserCourseProgress {
 
 export function sanitizeProfile(raw: unknown, now: Date = new Date()): LearnerProfile {
   const today = todayIsoDate(now);
-  const p = (raw && typeof raw === 'object' ? raw : {}) as Partial<LearnerProfile>;
+  const p = (raw && typeof raw === 'object' ? raw : {}) as Partial<LearnerProfile> & { dailyTargetXp?: unknown };
 
-  let streakDays = clampNonNegativeInt(p.streakDays, 0);
-  let streakFreezes = clampNonNegativeInt(p.streakFreezes, 0, MAX_STREAK_FREEZES);
-  let lastStudyDate = typeof p.lastStudyDate === 'string' ? p.lastStudyDate : null;
-
-  // Apply streak freeze automatically when exactly one study day was missed.
-  if (lastStudyDate && streakDays > 0) {
-    const gap = dayDifference(lastStudyDate, today);
-    if (gap === 2 && streakFreezes > 0) {
-      streakFreezes -= 1;
-      const yesterday = new Date(now);
-      yesterday.setDate(yesterday.getDate() - 1);
-      lastStudyDate = todayIsoDate(yesterday);
-    } else if (gap > 1) {
-      streakDays = 0;
-    }
-  }
+  const streak = settleStreak(
+    {
+      streakDays: clampNonNegativeInt(p.streakDays, 0),
+      streakFreezes: clampNonNegativeInt(p.streakFreezes, 0, MOST_FREEZES),
+      lastStudyDate: typeof p.lastStudyDate === 'string' ? p.lastStudyDate : null,
+      commitment: sanitizeCommitment(p.commitment, today),
+    },
+    today
+  );
 
   const monthlyBadges: Record<string, number> = {};
   for (const [month, count] of Object.entries(p.monthlyBadges ?? {})) {
@@ -241,16 +246,14 @@ export function sanitizeProfile(raw: unknown, now: Date = new Date()): LearnerPr
   }
 
   return {
+    ...streak,
     gems: clampNonNegativeInt(p.gems, 0),
     hearts: clampNonNegativeInt(p.hearts, MAX_HEARTS, MAX_HEARTS),
-    streakDays,
-    streakFreezes,
-    lastStudyDate,
     daily: sanitizeDaily(p.daily, today),
     monthlyBadges,
     unlockedPackIds: stringList(p.unlockedPackIds),
     profileName: (typeof p.profileName === 'string' && p.profileName.trim().slice(0, 32)) || 'Pembelajar',
-    dailyTargetXp: DAILY_TARGETS.find((target) => target === p.dailyTargetXp) ?? DEFAULT_DAILY_TARGET,
+    dailyLessons: DAILY_LESSONS.find((n) => n === p.dailyLessons) ?? LESSONS_OF_XP[Number(p.dailyTargetXp)] ?? DEFAULT_DAILY_LESSONS,
     league: sanitizeLeague(p.league, now),
   };
 }
@@ -273,6 +276,9 @@ function writeJson(key: string, value: unknown): void {
     // Storage is full or blocked: the session still works, it just is not kept.
   }
 }
+
+export const loadPrefs = (): LearnerPreferences => sanitizePrefs(readJson(PREFS_STORAGE_KEY));
+export const savePrefs = (prefs: LearnerPreferences): void => writeJson(PREFS_STORAGE_KEY, prefs);
 
 /** English progress from the older single-language version counts until the new key exists. */
 export function loadCourseProgress(courseId: CourseId): UserCourseProgress {
@@ -327,7 +333,7 @@ export function buildBackup(now: Date = new Date()): string {
     }
   }
   return JSON.stringify(
-    { app: BACKUP_APP, version: 1, savedAt: now.toISOString(), profile: loadProfile(now), courses },
+    { app: BACKUP_APP, version: 1, savedAt: now.toISOString(), profile: loadProfile(now), courses, prefs: loadPrefs() },
     null,
     2
   );
@@ -335,7 +341,7 @@ export function buildBackup(now: Date = new Date()): string {
 
 /** Replaces what is on this device. Returns false, and changes nothing, for any other kind of file. */
 export function restoreBackup(raw: string, now: Date = new Date()): boolean {
-  let data: { app?: unknown; version?: unknown; profile?: unknown; courses?: unknown } | null;
+  let data: { app?: unknown; version?: unknown; profile?: unknown; courses?: unknown; prefs?: unknown } | null;
   try {
     data = JSON.parse(raw);
   } catch {
@@ -347,6 +353,8 @@ export function restoreBackup(raw: string, now: Date = new Date()): boolean {
   const courses = data.courses as Partial<Record<CourseId, unknown>>;
   writeJson(PROFILE_STORAGE_KEY, sanitizeProfile(data.profile, now));
   for (const { id } of COURSES) writeJson(courseStorageKey(id), sanitizeCourseProgress(courses[id]));
+  // Older files have no preferences; the ones on this device stay.
+  if (data.prefs) savePrefs(sanitizePrefs(data.prefs));
   return true;
 }
 
@@ -364,7 +372,7 @@ function earn(current: LearnerProgress, xp: number, now: Date): { xp: number; le
 
 export function getDailyQuestDefs(
   daily: DailyQuestState,
-  targetXp: number = DEFAULT_DAILY_TARGET
+  lessons: number = DEFAULT_DAILY_LESSONS
 ): DailyQuestDef[] {
   const defs: Array<{
     id: DailyQuestId;
@@ -377,10 +385,10 @@ export function getDailyQuestDefs(
   }> = [
     {
       id: 'xp-40',
-      title: `Raih ${targetXp} XP`,
+      title: lessons >= 4 ? 'Selesaikan 4 pelajaran atau lebih' : `Selesaikan ${lessons} pelajaran`,
       chest: 'perunggu',
-      target: targetXp,
-      current: Math.min(targetXp, daily.xpEarned),
+      target: lessons,
+      current: Math.min(lessons, daily.lessonsCompleted),
       rewardXp: 10,
       rewardGems: 15,
     },
@@ -415,14 +423,15 @@ export function getDailyQuestDefs(
 }
 
 /** What finishing this lesson now would bring. Repeating one is worth a quarter. */
-export function gainFor(current: LearnerProgress, lessonId: string, xpReward: number, accuracy: number, bestRow: number, now: Date = new Date()): LessonGain {
+export function gainFor(before: LearnerProgress, lessonId: string, xpReward: number, accuracy: number, bestRow: number, now: Date = new Date()): LessonGain {
+  const current = settleStreak(before, todayIsoDate(now));
   const base = current.completedLessonIds.includes(lessonId) ? Math.round(xpReward * 0.25) : xpReward;
   const gap = current.lastStudyDate ? dayDifference(current.lastStudyDate, todayIsoDate(now)) : 0;
   return lessonGain(base, { accuracy, bestRow, streakDays: current.streakDays + (gap === 1 ? 1 : 0) });
 }
 
 export function applyLessonCompletion(
-  current: LearnerProgress,
+  before: LearnerProgress,
   lessonId: string,
   xpReward: number,
   scorePercent: number,
@@ -430,6 +439,8 @@ export function applyLessonCompletion(
   bestRow = 0
 ): LearnerProgress {
   const today = todayIsoDate(now);
+  // The app may have stayed open overnight.
+  const current = settleStreak(before, today);
   const daily = ensureDaily(current, now);
   const alreadyCompleted = current.completedLessonIds.includes(lessonId);
   const prevBest = current.lessonScores[lessonId] ?? 0;
@@ -452,6 +463,7 @@ export function applyLessonCompletion(
     gems: current.gems + gainedGems,
     streakDays: nextStreak,
     lastStudyDate: today,
+    commitment: keepPromise(current.commitment, today),
     completedLessonIds: alreadyCompleted
       ? current.completedLessonIds
       : [...current.completedLessonIds, lessonId],
@@ -566,7 +578,7 @@ export function claimDailyQuestReward(
   now: Date = new Date()
 ): LearnerProgress {
   const daily = ensureDaily(current, now);
-  const quest = getDailyQuestDefs(daily, current.dailyTargetXp).find((q) => q.id === questId);
+  const quest = getDailyQuestDefs(daily, current.dailyLessons).find((q) => q.id === questId);
   if (!quest || !quest.completed || quest.claimed) return current;
 
   const monthKey = currentMonthKey(now);
@@ -585,6 +597,39 @@ export function claimDailyQuestReward(
       [monthKey]: prevMonthCount + 1,
     },
   };
+}
+
+/** Starts a promise. A bet puts its XP aside; without enough of it nothing happens. */
+export function startCommitment(current: LearnerProgress, days: CommitmentDays, mode: CommitmentMode, now: Date = new Date()): LearnerProgress {
+  const { stake } = prizeOf(mode, days);
+  const running = current.commitment.current;
+  if (current.xp < stake || running?.status === 'active' || running?.status === 'won') return current;
+  const today = todayIsoDate(now);
+  return {
+    ...current,
+    xp: current.xp - stake,
+    commitment: promise(closePromise(current.commitment), days, mode, today, current.lastStudyDate === today),
+  };
+}
+
+/** The prize of a promise that was kept, once. The XP counts for the league too. */
+export function claimCommitment(current: LearnerProgress, now: Date = new Date()): LearnerProgress {
+  const done = current.commitment.current;
+  if (done?.status !== 'won') return current;
+  const { xp, freezes } = prizeOf(done.mode, done.days);
+  return {
+    ...current,
+    ...earn(current, xp, now),
+    streakFreezes: Math.min(MOST_FREEZES, current.streakFreezes + freezes),
+    commitment: closePromise(current.commitment),
+  };
+}
+
+/** “Nanti dulu”, or a broken promise that has been read. */
+export function dismissCommitment(current: LearnerProgress): LearnerProgress {
+  const { commitment } = current;
+  if (commitment.offered && commitment.current?.status !== 'broken') return current;
+  return { ...current, commitment: { ...(commitment.current?.status === 'broken' ? closePromise(commitment) : commitment), offered: true } };
 }
 
 export function buyHeartRefill(current: LearnerProgress): LearnerProgress {

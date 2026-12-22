@@ -10,26 +10,28 @@ import {
   type ReactNode,
 } from 'react';
 import { MotionConfig } from 'framer-motion';
-import { MASCOT_IDS, type MascotId } from '@dugongin/mascot';
+import type { MascotId } from '@dugongin/mascot';
 import { getEngineState } from '@dugongin/phonetic-engine/engine-state';
-import { DEFAULT_COURSE_ID, getCourse, isCourseId } from '@/data/courses/registry';
+import { getCourse } from '@/data/courses/registry';
 import { cleanupEnglishLegacyCaches, resetEnglishEngine } from '@/lib/phonetic-worker';
 import {
   DEFAULT_PROGRESS,
-  PREFS_STORAGE_KEY,
   THEME_STORAGE_KEY,
   applyLessonCompletion,
   buildBackup,
   buyCheerBadge,
   buyHeartRefill,
   buyStreakFreeze,
+  claimCommitment,
   claimDailyQuestReward,
   claimUnitChestReward,
   currentMonthKey,
   decrementLearnerHeart,
+  dismissCommitment,
   getDailyQuestDefs,
   incrementPracticeSentence,
   loadLearnerProgress,
+  loadPrefs,
   markLeagueSeen,
   persistLearnerProgress,
   recordAnswer,
@@ -37,14 +39,19 @@ import {
   removeSavedPhrase,
   resolveQuizMistake,
   restoreBackup,
+  savePrefs,
   setLearnerProfileName,
+  startCommitment,
   switchCourse,
   upsertSavedPhrase,
 } from '@/lib/progress';
+import type { CommitmentDays, CommitmentMode } from '@/lib/commitment';
+import { DEFAULT_PREFS, type LearnerPreferences } from '@/lib/prefs';
 import type {
   CourseId,
   CourseMeta,
   DailyQuestDef,
+  DailyLessons,
   DailyQuestId,
   LearnerProgress,
   LearningAccent,
@@ -61,8 +68,8 @@ interface LearningContextValue {
   setAccent: (accent: LearningAccent) => void;
   mascotId: MascotId;
   setMascotId: (id: MascotId) => void;
-  sound: boolean;
-  setSound: (on: boolean) => void;
+  prefs: LearnerPreferences;
+  setPref: <K extends keyof LearnerPreferences>(key: K, value: LearnerPreferences[K]) => void;
   theme: ThemeMode;
   toggleTheme: () => void;
   progress: LearnerProgress;
@@ -91,16 +98,15 @@ interface LearningContextValue {
   purchaseStreakFreeze: () => void;
   purchaseCheerBadge: () => void;
   updateProfileName: (name: string) => void;
-  setDailyTarget: (xp: number) => void;
+  setDailyLessons: (lessons: DailyLessons) => void;
+  startPromise: (days: CommitmentDays, mode: CommitmentMode) => void;
+  claimPromise: () => void;
+  dismissPromise: () => void;
   exportBackup: () => string;
   importBackup: (raw: string) => boolean;
 }
 
 const LearningContext = createContext<LearningContextValue | null>(null);
-
-function isMascotId(value: unknown): value is MascotId {
-  return typeof value === 'string' && (MASCOT_IDS as readonly string[]).includes(value);
-}
 
 function readInitialTheme(): ThemeMode {
   if (typeof document !== 'undefined') {
@@ -112,38 +118,17 @@ function readInitialTheme(): ThemeMode {
 
 export function LearningProvider({ children }: { children: ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
-  const [accent, setAccentState] = useState<LearningAccent>('en-us');
-  const [mascotId, setMascotIdState] = useState<MascotId>('vanvan');
-  const [sound, setSound] = useState(true);
+  const [prefs, setPrefs] = useState<LearnerPreferences>(DEFAULT_PREFS);
+  const { accent, mascotId } = prefs;
   const [theme, setTheme] = useState<ThemeMode>('light');
   const [progress, setProgress] = useState<LearnerProgress>(DEFAULT_PROGRESS);
 
   // Hydrate persisted preferences, theme, and learning progress after mount to avoid hydration mismatch.
   useEffect(() => {
     setTheme(readInitialTheme());
-    let courseId: CourseId = DEFAULT_COURSE_ID;
-    try {
-      const rawPrefs = window.localStorage.getItem(PREFS_STORAGE_KEY);
-      if (rawPrefs) {
-        const parsed = JSON.parse(rawPrefs) as {
-          accent?: unknown;
-          mascotId?: unknown;
-          courseId?: unknown;
-          sound?: unknown;
-        };
-        if (isCourseId(parsed.courseId)) courseId = parsed.courseId;
-        if (parsed.sound === false) setSound(false);
-        if (parsed.accent === 'en-us' || parsed.accent === 'en-gb') {
-          setAccentState(parsed.accent);
-        }
-        if (isMascotId(parsed.mascotId)) {
-          setMascotIdState(parsed.mascotId);
-        }
-      }
-    } catch {
-      // Ignore storage errors cleanly.
-    }
-    setProgress(loadLearnerProgress(courseId));
+    const stored = loadPrefs();
+    setPrefs(stored);
+    setProgress(loadLearnerProgress(stored.courseId));
     setHydrated(true);
   }, []);
 
@@ -157,16 +142,8 @@ export function LearningProvider({ children }: { children: ReactNode }) {
 
   // Persist preferences when updated after hydration.
   useEffect(() => {
-    if (!hydrated) return;
-    try {
-      window.localStorage.setItem(
-        PREFS_STORAGE_KEY,
-        JSON.stringify({ accent, mascotId, courseId, sound })
-      );
-    } catch {
-      // Ignore storage errors.
-    }
-  }, [accent, mascotId, courseId, sound, hydrated]);
+    if (hydrated) savePrefs({ ...prefs, courseId });
+  }, [prefs, courseId, hydrated]);
 
   // Keep service worker registered only in production builds.
   useEffect(() => {
@@ -206,13 +183,11 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     setProgress((prev) => switchCourse(prev, next));
   }, []);
 
-  const setAccent = useCallback((next: LearningAccent) => {
-    setAccentState(next);
+  const setPref = useCallback(<K extends keyof LearnerPreferences>(key: K, value: LearnerPreferences[K]) => {
+    setPrefs((prev) => ({ ...prev, [key]: value }));
   }, []);
-
-  const setMascotId = useCallback((next: MascotId) => {
-    setMascotIdState(next);
-  }, []);
+  const setAccent = useCallback((next: LearningAccent) => setPref('accent', next), [setPref]);
+  const setMascotId = useCallback((next: MascotId) => setPref('mascotId', next), [setPref]);
 
   const toggleTheme = useCallback(() => {
     setTheme((prev) => {
@@ -315,25 +290,29 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     [mutateProgress]
   );
 
-  const setDailyTarget = useCallback(
-    (xp: number) => {
-      mutateProgress((prev) => ({ ...prev, dailyTargetXp: xp }));
-    },
+  const setDailyLessons = useCallback(
+    (dailyLessons: DailyLessons) => mutateProgress((prev) => ({ ...prev, dailyLessons })),
     [mutateProgress]
   );
 
-  const importBackup = useCallback(
-    (raw: string) => {
-      if (!restoreBackup(raw)) return false;
-      setProgress(loadLearnerProgress(courseId));
-      return true;
-    },
-    [courseId]
+  const startPromise = useCallback(
+    (days: CommitmentDays, mode: CommitmentMode) => mutateProgress((prev) => startCommitment(prev, days, mode)),
+    [mutateProgress]
   );
+  const claimPromise = useCallback(() => mutateProgress((prev) => claimCommitment(prev)), [mutateProgress]);
+  const dismissPromise = useCallback(() => mutateProgress(dismissCommitment), [mutateProgress]);
+
+  const importBackup = useCallback((raw: string) => {
+    if (!restoreBackup(raw)) return false;
+    const stored = loadPrefs();
+    setPrefs(stored);
+    setProgress(loadLearnerProgress(stored.courseId));
+    return true;
+  }, []);
 
   const dailyQuests = useMemo(
-    () => getDailyQuestDefs(progress.daily, progress.dailyTargetXp),
-    [progress.daily, progress.dailyTargetXp]
+    () => getDailyQuestDefs(progress.daily, progress.dailyLessons),
+    [progress.daily, progress.dailyLessons]
   );
   const monthlyQuestsCount = useMemo(
     () => progress.monthlyBadges[currentMonthKey()] ?? 0,
@@ -349,7 +328,8 @@ export function LearningProvider({ children }: { children: ReactNode }) {
       setAccent,
       mascotId,
       setMascotId,
-      sound,
+      prefs,
+      setPref,
       theme,
       toggleTheme,
       progress,
@@ -370,8 +350,10 @@ export function LearningProvider({ children }: { children: ReactNode }) {
       purchaseStreakFreeze,
       purchaseCheerBadge,
       updateProfileName,
-      setSound,
-      setDailyTarget,
+      setDailyLessons,
+      startPromise,
+      claimPromise,
+      dismissPromise,
       exportBackup: buildBackup,
       importBackup,
     }),
@@ -383,7 +365,8 @@ export function LearningProvider({ children }: { children: ReactNode }) {
       setAccent,
       mascotId,
       setMascotId,
-      sound,
+      prefs,
+      setPref,
       theme,
       toggleTheme,
       progress,
@@ -404,7 +387,10 @@ export function LearningProvider({ children }: { children: ReactNode }) {
       purchaseStreakFreeze,
       purchaseCheerBadge,
       updateProfileName,
-      setDailyTarget,
+      setDailyLessons,
+      startPromise,
+      claimPromise,
+      dismissPromise,
       importBackup,
     ]
   );

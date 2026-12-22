@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -23,6 +23,7 @@ import { getCourse, phraseLangFor, speechLocaleFor } from '@/data/courses/regist
 import { phraseForAccent, soundOf, wordsOf } from '@/data/curriculum';
 import { announceNavigation } from '@/hooks/usePendingPath';
 import { useNow } from '@/hooks/useNow';
+import { usePromiseClaim } from '@/hooks/usePromiseClaim';
 import { useVoiceMissing } from '@/hooks/useVoice';
 import {
   accuracyOf,
@@ -34,10 +35,12 @@ import {
   startRun,
   type LessonStep,
 } from '@/lib/lesson-steps';
+import { celebrationStore } from '@/lib/celebration';
 import { placeOf, settleLeague, type LessonGain } from '@/lib/league';
 import { POPOVER_ENTER, POPOVER_EXIT } from '@/lib/motion';
 import { gainFor } from '@/lib/progress';
 import {
+  SLOW,
   computeWordMatchScore,
   getSpeechRecognitionCtor,
   speakText,
@@ -45,6 +48,7 @@ import {
   type SpeechSpeed,
 } from '@/lib/speech';
 import { isComboMoment, soundEngine } from '@/lib/sound-engine';
+import { openStreakSheet } from '@/lib/streak-sheet';
 import { victoryMusic } from '@/lib/victory-music';
 import type { LessonItem } from '@/lib/types';
 
@@ -144,6 +148,8 @@ function ExitConfirmModal({
 function LessonDone({ gain, accuracy, streak, move }: { gain: LessonGain | null; accuracy: number; streak: number; move: Move | null }) {
   const { mascotId, progress } = useLearning();
   const now = useNow();
+  const promise = progress.commitment.current;
+  const covered = useSyncExternalStore(celebrationStore.subscribe, celebrationStore.get, () => null) !== null;
 
   const extras = ([['akurasi', gain?.accuracy], ['beruntun', gain?.combo], ['streak', gain?.streak]] as const).filter(([, xp]) => xp);
   const results = [
@@ -155,7 +161,8 @@ function LessonDone({ gain, accuracy, streak, move }: { gain: LessonGain | null;
   return (
     <section data-testid="lesson-done" className="flex w-full max-w-[460px] flex-col items-center gap-3 text-center">
       <div className="relative">
-        <VictoryStage character={mascotId} moment={move?.zoneUp ? 'rank_up_or_safe' : 'lesson_complete'} />
+        {/* Under a celebration there is one dancer, not two. */}
+        {covered ? null : <VictoryStage character={mascotId} moment={move?.zoneUp ? 'rank_up_or_safe' : 'lesson_complete'} />}
         <FlowImage name="piala" height={58} className="stat-pop absolute right-0 bottom-3" />
       </div>
       <h1 className="text-[28px] leading-none font-bold text-[var(--xp)] sm:text-[32px]">Pelajaran selesai!</h1>
@@ -178,7 +185,7 @@ function LessonDone({ gain, accuracy, streak, move }: { gain: LessonGain | null;
           Bonus: {extras.map(([label, xp]) => `${label} +${xp}`).join(', ')}
         </p>
       ) : null}
-      {move ? <LeagueMove move={move} note={rankMessage(progress.league, now)} /> : null}
+      {move ? <LeagueMove move={move} note={promise?.status === 'active' ? `Komitmen: hari ${promise.kept} dari ${promise.days}. ${rankMessage(progress.league, now)}` : rankMessage(progress.league, now)} /> : null}
       <SongPill character={mascotId} />
     </section>
   );
@@ -186,7 +193,7 @@ function LessonDone({ gain, accuracy, streak, move }: { gain: LessonGain | null;
 
 export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
   const router = useRouter();
-  const { hydrated, accent, sound, setCourseId, mascotId, progress, completeLesson, logAnswer, recordMistake, loseHeart } =
+  const { hydrated, accent, prefs, setCourseId, mascotId, progress, completeLesson, logAnswer, recordMistake, loseHeart } =
     useLearning();
   const course = getCourse(lesson.courseId);
   const locale = speechLocaleFor(phraseLangFor(course.id, accent));
@@ -206,30 +213,36 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
   const [mood, setMood] = useState<MascotExpression>('idle');
   const [speed, setSpeed] = useState<SpeechSpeed | null>(null);
   const [recording, setRecording] = useState(false);
+  const [micBlocked, setMicBlocked] = useState(false);
   const [heard, setHeard] = useState<{ text: string; percent: number; missed: string[] } | null>(null);
   const recognitionRef = useRef<{ stop: () => void; abort: () => void } | null>(null);
   const savedRef = useRef(false);
   const shownRef = useRef(-1);
 
+  const claimPromise = usePromiseClaim();
   const step = run.queue[0] as LessonStep | undefined;
   const done = !step;
   const accuracy = accuracyOf(run);
 
-  // The speaking question joins only where the browser can listen.
+  // The speaking question joins only where the browser can listen, and where the learner wants it.
+  const { listening, speaking, showReading, showMeaning } = prefs;
+  const pace: SpeechSpeed = prefs.slowVoice ? SLOW : 1;
   useEffect(() => {
-    if (getSpeechRecognitionCtor()) {
-      setRun((prev) =>
-        prev.queue.some((s) => s.kind === 'speak')
-          ? prev
-          : { ...prev, queue: [...prev.queue, speakStep(lesson)], total: prev.total + 1 }
-      );
-    }
-    return () => {
+    if (!hydrated || !speaking || !getSpeechRecognitionCtor()) return;
+    setRun((prev) =>
+      prev.queue.length === 0 || prev.queue.some((s) => s.kind === 'speak')
+        ? prev
+        : { ...prev, queue: [...prev.queue, speakStep(lesson)], total: prev.total + 1 }
+    );
+  }, [lesson, hydrated, speaking]);
+  useEffect(
+    () => () => {
       stopSpeech();
       recognitionRef.current?.abort();
       victoryMusic.stop();
-    };
-  }, [lesson]);
+    },
+    [lesson]
+  );
 
   // The song is cued while the learner is still answering.
   useEffect(() => {
@@ -283,12 +296,12 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
 
   // A new sentence reads itself aloud, once.
   useEffect(() => {
-    if (!hydrated || voiceMissing || !sound || step?.kind !== 'intro' || shownRef.current === screen) return;
+    if (!hydrated || voiceMissing || !listening || step?.kind !== 'intro' || shownRef.current === screen) return;
     shownRef.current = screen;
     const { text } = step.phrase;
-    const timer = window.setTimeout(() => speak(text, 1), 420);
+    const timer = window.setTimeout(() => speak(text, pace), 420);
     return () => window.clearTimeout(timer);
-  }, [hydrated, voiceMissing, sound, step, screen, speak]);
+  }, [hydrated, voiceMissing, listening, pace, step, screen, speak]);
 
   const pool = useMemo(() => {
     if (step?.kind !== 'order') return [];
@@ -400,12 +413,14 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
       if (percent >= SPOKEN_WELL) judge(true);
       else setMood('retry');
     };
-    rec.onerror = () => {
+    rec.onerror = (event) => {
       setRecording(false);
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed' || event.error === 'audio-capture') setMicBlocked(true);
       setMood('retry');
     };
     rec.onend = () => setRecording(false);
     recognitionRef.current = rec;
+    setMicBlocked(false);
     setRecording(true);
     setMood('listening');
     try {
@@ -425,7 +440,7 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
     setBestRow(0);
     setReward(null);
     setRun({
-      ...startRun([...buildSteps(lesson), ...(getSpeechRecognitionCtor() ? [speakStep(lesson)] : [])]),
+      ...startRun([...buildSteps(lesson), ...(speaking && getSpeechRecognitionCtor() ? [speakStep(lesson)] : [])]),
     });
     setScreen((n) => n + 1);
   };
@@ -434,8 +449,14 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
     ? {
         label: 'Lanjut',
         onClick: () => {
-          announceNavigation('/learn');
-          router.push('/learn');
+          const leave = () => {
+            announceNavigation('/learn');
+            router.push('/learn');
+          };
+          if (claimPromise(leave)) return;
+          leave();
+          // Offered once, after the first finished lesson.
+          if (!progress.commitment.offered && !progress.commitment.current) openStreakSheet();
         },
       }
     : verdict
@@ -443,7 +464,7 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
       : step.kind === 'intro'
         ? { label: 'Lanjut', onClick: () => next('done') }
         : step.kind === 'speak'
-          ? { label: 'Lanjut', onClick: () => next('done'), disabled: !heard }
+          ? { label: 'Lanjut', onClick: () => next('done'), disabled: !heard && !micBlocked }
           : { label: 'Periksa', onClick: check, disabled: step.kind === 'meaning' ? option === null : picked.length === 0, quiet: true };
 
   // 1–4 pick an option, Enter is the big button, Backspace takes back a tile, Esc asks before leaving.
@@ -479,22 +500,24 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
   const mascot = <CompanionMascot character={mascotId} state={mood} size={112} sizeLg={160} quirks={false} voice />;
   const canSpeak = !voiceMissing;
 
-  const spoken = (phrase: { text: string; words?: string[] }, extra: { reading?: string; meaning?: string }) => (
+  const spoken = (phrase: { text: string; words?: string[] }, { reading, meaning }: { reading?: string; meaning?: string }) => (
     <SpokenPrompt
       words={wordsOf(phrase)}
       course={course}
       readingLabel={course.readingLabel}
       speed={speed}
+      pace={pace}
       canSpeak={canSpeak}
       onSpeak={(rate) => speak(phrase.text, rate)}
-      onWord={canSpeak ? (word) => speak(word, 1) : undefined}
-      {...extra}
+      onWord={canSpeak ? (word) => speak(word, pace) : undefined}
+      reading={showReading ? reading : undefined}
+      meaning={meaning}
     />
   );
 
   const titleOf = (current: LessonStep) =>
     current.kind === 'intro'
-      ? 'Dengar dan tirukan'
+      ? listening ? 'Dengar dan tirukan' : 'Baca dan tirukan'
       : current.kind === 'speak'
         ? 'Ucapkan kalimat ini'
         : current.kind === 'meaning'
@@ -504,7 +527,7 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
   const renderStep = (current: LessonStep) => {
     if (current.kind === 'intro') {
       const { reading } = phraseForAccent(current.phrase, accent);
-      return <PromptScene mascot={mascot} wide={mascotId === 'dugong'}>{spoken(current.phrase, { reading, meaning: current.phrase.meaning })}</PromptScene>;
+      return <PromptScene mascot={mascot} wide={mascotId === 'dugong'}>{spoken(current.phrase, { reading, meaning: showMeaning ? current.phrase.meaning : undefined })}</PromptScene>;
     }
 
     if (current.kind === 'speak') {
@@ -526,7 +549,7 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
             {recording ? 'Selesai bicara' : heard ? 'Coba lagi' : 'Ketuk, lalu bicara'}
           </button>
           <p role="status" className="mt-4 min-h-12 text-center text-[15px] leading-snug text-[var(--ink-muted)]">
-            {heard && !verdict ? (
+            {micBlocked ? 'Mikrofon belum diizinkan. Lanjut dulu saja. Latihan bicara bisa dimatikan di Pengaturan.' : heard && !verdict ? (
               <>
                 Terdengar: “{heard.text}”.
                 {heard.missed.length > 0 ? ` Perjelas: ${heard.missed.join(', ')}.` : ''}

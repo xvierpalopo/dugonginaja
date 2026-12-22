@@ -14,7 +14,7 @@ import { POPOVER_EXIT, VIEW_ENTER } from '@/lib/motion';
 function Moment({ what }: { what: Celebration }) {
   const { mascotId } = useLearning();
   const ref = useRef<HTMLDivElement>(null);
-  useOverlay(true, endCelebration, ref);
+  useOverlay(true, () => endCelebration(), ref);
   return (
     <motion.div
       ref={ref}
@@ -43,7 +43,7 @@ function Moment({ what }: { what: Celebration }) {
       </div>
       <div className="shrink-0 border-t-2 border-[var(--line)] pb-[env(safe-area-inset-bottom,0px)]">
         <div className="mx-auto w-full max-w-[480px] px-4 py-4">
-          <button type="button" onClick={endCelebration} className="tactile-primary h-12.5 w-full rounded-2xl text-[16px] font-bold tracking-[0.05em] uppercase">
+          <button type="button" onClick={() => endCelebration()} className="tactile-primary h-12.5 w-full rounded-2xl text-[16px] font-bold tracking-[0.05em] uppercase">
             Lanjut
           </button>
         </div>
@@ -58,7 +58,7 @@ export function CelebrationLayer() {
   const pathname = usePathname();
   useEffect(
     () => () => {
-      if (celebrationStore.get()) endCelebration();
+      if (celebrationStore.get()) endCelebration({ left: true });
     },
     [pathname]
   );

@@ -1,5 +1,5 @@
 import type { BridgeSourceLang } from '@dugongin/bridge';
-import type { MascotId } from '@dugongin/mascot';
+import type { CommitmentState } from './commitment';
 import type { LeagueState } from './league';
 
 export type LearningAccent = Extract<BridgeSourceLang, 'en-us' | 'en-gb'>;
@@ -168,6 +168,8 @@ export interface UserCourseProgress {
 }
 
 /** Belongs to the person, whichever language they study. */
+export type DailyLessons = 1 | 2 | 3 | 4;
+
 export interface LearnerProfile {
   gems: number;
   hearts: number;
@@ -178,8 +180,10 @@ export interface LearnerProfile {
   monthlyBadges: Record<string, number>;
   unlockedPackIds: string[];
   profileName: string;
-  dailyTargetXp: number;
+  /** Lessons a day; drives the first daily mission. */
+  dailyLessons: DailyLessons;
   league: LeagueState;
+  commitment: CommitmentState;
 }
 
 /** What the screens read: the person plus the language being studied right now. */
@@ -187,9 +191,3 @@ export interface LearnerProgress extends LearnerProfile, UserCourseProgress {
   courseId: CourseId;
 }
 
-export interface LearnerPreferences {
-  accent: LearningAccent;
-  mascotId: MascotId;
-  courseId: CourseId;
-  sound: boolean;
-}

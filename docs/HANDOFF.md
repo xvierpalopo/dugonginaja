@@ -173,6 +173,18 @@
 - Liga belum tersambung ke server. Untuk peringkat antarorang perlu akun dan penyimpanan bersama.
 - Belum: uji di ponsel fisik, pemeriksaan arti kata oleh penutur asli.
 
+## Fase 7D dan 7E, 22 Desember 2026
+- Bunyi: `lib/sound-engine.ts`, tanpa file audio. Daftar bunyi, lima lagu, dan batasannya ada di `docs/AUDIO_SFX_SPEC.md`. Bunyi ketukan diatur satu tempat di `components/victory/SoundHost.tsx`.
+- Lagu kemenangan: `lib/victory-music.ts`. Panggil `play` langsung di dalam ketukan, jangan lewat `await` atau effect. Kalau YouTube diam 1,2 detik, nada buatan sendiri yang main.
+- Selebrasi: panggil `celebrate` dari `lib/celebration.ts`. Dipakai peti emas, naik liga, dan komitmen.
+- Joget dan lutut: `packages/mascot/docs/MOTION_SPEC_V1_8.md`.
+- Pilihan belajar: `lib/prefs.ts`, satu kunci penyimpanan, ikut cadangan. Pilihan lama `sound` masih terbaca.
+- Target harian sekarang dihitung per pelajaran (`dailyLessons`, 1 sampai 4). Target XP lama diterjemahkan saat dibaca. Id misi `xp-40` sengaja tetap, supaya klaim hari itu tidak hilang.
+- Komitmen streak: aturan di `lib/commitment.ts`, XP di `startCommitment` dan `claimCommitment` pada `lib/progress.ts`, layarnya `components/streak/StreakSheet.tsx`.
+- Satu Beku Streak menutup satu hari bolos. Hari yang diselamatkan tidak dihitung sebagai hari belajar. Toko menjual sampai 2, hadiah boleh menambah di atas itu.
+- Taruhan diambil dari XP bahasa yang sedang dipelajari. XP liga minggu itu tidak dikurangi.
+- Belum: uji lagu di iPhone fisik, dan keputusan soal pemutar 1×1 px (bagian 6 di `docs/AUDIO_SFX_SPEC.md`).
+
 ## Verification Status
 - `npm run verify:all` (exit 0) mencakup keenam suite berikut:
   - `node scripts/verify-wave2.mjs`: exit 0 (`resolveEspeakVoice` aktif, `en-gb -> en-gb-x-rp` ret=0, `ipa_to_indo.onnx` `1.801.947` bytes).

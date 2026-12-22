@@ -2,7 +2,12 @@
 
 DugonginAja mengubah lirik, kutipan, atau paragraf bahasa asing menjadi panduan cara baca santai dalam ejaan bahasa Indonesia alami langsung di peramban — tanpa LLM, tanpa server backend berbayar, dan tanpa kunci API.
 
-Aplikasi saudaranya, **DugonginBahasa** (`apps/english-app`), berisi latihan pendek untuk 16 bahasa. Mengetuk kata di karaoke bisa langsung membuka latihannya di sana.
+Aplikasi saudaranya, **DugonginBahasa** (`apps/english-app`), berisi latihan pendek untuk 16 bahasa. Mengetuk kata di karaoke bisa langsung membuka latihannya di sana. Isinya:
+
+- Pelajaran dengar, arti, susun kata, dan bicara, dengan liga mingguan dan tiga misi harian.
+- Lima teman belajar yang bicara, bereaksi, dan joget dengan lagunya sendiri saat pelajaran selesai.
+- Target harian 1 sampai 4 pelajaran, dan komitmen streak 7, 14, 30, atau 50 hari.
+- Semua progres disimpan di perangkat, dengan cadangan yang bisa diunduh.
 
 ## Fitur Utama
 
@@ -30,7 +35,7 @@ npm install
 npm run dev
 ```
 
-Buka `http://localhost:3000`.
+Buka `http://localhost:3000`. Untuk DugonginBahasa, jalankan `npm run dev:english` lalu buka `http://localhost:3001`. Tesnya `npm test`.
 
 Untuk build produksi lokal:
 

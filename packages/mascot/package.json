@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./lip-sync": "./src/lipSync.ts",
-    "./tempo": "./src/tempo.ts"
+    "./tempo": "./src/tempo.ts",
+    "./types": "./src/types.ts"
   },
   "peerDependencies": {
     "react": "^19.0.0"

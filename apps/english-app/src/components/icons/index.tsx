@@ -215,7 +215,7 @@ export const ClockIcon = icon(
   </>
 );
 
-/** Streak Freeze: a flame-shaped ice cube shield. */
+/** Beku Streak: a flame-shaped ice cube shield. */
 export const FreezeIcon = icon(
   'Freeze',
   <>

@@ -22,7 +22,8 @@ function soundOfTap(target: EventTarget | null): SoundEvent | null {
 
 /** Keeps the sound engine and the song player in step with the settings and the voices. Mounted once. */
 export function SoundHost() {
-  const { sound } = useLearning();
+  const { prefs } = useLearning();
+  const { soundLevel, victorySong } = prefs;
   const landing = usePathname() === '/';
   const host = useRef<HTMLDivElement>(null);
 
@@ -47,10 +48,9 @@ export function SoundHost() {
     []
   );
   useEffect(() => {
-    const level = sound ? 'normal' : 'off';
-    soundEngine.setLevel(level);
-    victoryMusic.configure(level, sound);
-  }, [sound]);
+    soundEngine.setLevel(soundLevel);
+    victoryMusic.configure(soundLevel, victorySong);
+  }, [soundLevel, victorySong]);
   // The front page never talks to YouTube.
   useEffect(() => (landing || !host.current ? undefined : victoryMusic.mount(host.current)), [landing]);
 

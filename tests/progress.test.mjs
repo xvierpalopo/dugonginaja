@@ -74,15 +74,20 @@ test('broken storage falls back to a fresh start', () => {
   store.set(p.PROFILE_STORAGE_KEY, '{oops');
   store.set(p.courseStorageKey('en'), '[]');
   const state = p.loadLearnerProgress('en');
-  assert.deepEqual([state.xp, state.hearts, state.dailyTargetXp], [0, 5, 40]);
+  assert.deepEqual([state.xp, state.hearts, state.dailyLessons], [0, 5, 2]);
 });
 
-test('daily target drives the XP mission', () => {
-  const daily = { ...p.loadLearnerProgress('en').daily, xpEarned: 25 };
-  assert.deepEqual(
-    [20, 60].map((target) => p.getDailyQuestDefs(daily, target).find((q) => q.id === 'xp-40').completed),
-    [true, false]
-  );
+test('the daily target drives the first mission: 1, 2, 3 or 4 lessons', () => {
+  const daily = { ...p.loadLearnerProgress('en').daily, lessonsCompleted: 2 };
+  const first = (lessons) => p.getDailyQuestDefs(daily, lessons)[0];
+  assert.deepEqual(p.DAILY_LESSONS.map((n) => first(n).completed), [true, true, false, false]);
+  assert.deepEqual(p.DAILY_LESSONS.map((n) => first(n).target), [1, 2, 3, 4]);
+  assert.match(first(4).title, /4 pelajaran atau lebih/);
+});
+
+test('a target that was saved in XP becomes the same pace in lessons', () => {
+  assert.deepEqual([20, 40, 60, 999].map((dailyTargetXp) => p.sanitizeProfile({ dailyTargetXp }).dailyLessons), [1, 2, 3, 2]);
+  assert.equal(p.sanitizeProfile({ dailyTargetXp: 20, dailyLessons: 4 }).dailyLessons, 4);
 });
 
 test('voices: exact language first, old Android codes, never Cantonese for Mandarin', () => {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { MASCOT_RIGS } from '@dugongin/mascot';
 import { CompanionMascot } from '@/components/CompanionMascot';
 import { CourseFlag } from '@/components/CourseFlag';
@@ -9,15 +9,26 @@ import { MascotPickerModal } from '@/components/MascotPickerModal';
 import { VoicePreview } from '@/components/VoicePreview';
 import { MiniFooter } from '@/components/layout/RightRail';
 import { useLearning } from '@/components/providers/LearningProvider';
-import { DAILY_TARGETS, todayIsoDate } from '@/lib/progress';
-import { soundEngine } from '@/lib/sound-engine';
-import type { LearningAccent } from '@/lib/types';
+import { DAILY_LESSONS, todayIsoDate } from '@/lib/progress';
+import { soundEngine, type SoundLevel } from '@/lib/sound-engine';
+import { getSpeechRecognitionCtor } from '@/lib/speech';
+import { openStreakSheet } from '@/lib/streak-sheet';
+import type { DailyLessons, LearningAccent } from '@/lib/types';
 
 const ACCENTS: { value: LearningAccent; label: string }[] = [
   { value: 'en-us', label: 'Inggris Amerika (US)' },
   { value: 'en-gb', label: 'Inggris Inggris (UK)' },
 ];
-const TARGET_LABELS: Record<number, string> = { 20: 'Santai', 40: 'Biasa', 60: 'Serius' };
+const TARGET_LABELS: Record<DailyLessons, string> = { 1: 'Santai', 2: 'Reguler', 3: 'Serius', 4: 'Intens' };
+const LEVELS: { value: SoundLevel; label: string }[] = [
+  { value: 'off', label: 'Mati' },
+  { value: 'soft', label: 'Pelan' },
+  { value: 'normal', label: 'Normal' },
+];
+const SPEEDS: { value: 'normal' | 'slow'; label: string }[] = [
+  { value: 'normal', label: 'Normal' },
+  { value: 'slow', label: 'Pelan' },
+];
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -44,15 +55,16 @@ function Row({ title, note, inline = false, children }: { title: string; note?: 
   );
 }
 
-function Toggle({ label, on, onChange }: { label: string; on: boolean; onChange: (next: boolean) => void }) {
+function Toggle({ label, on, disabled = false, onChange }: { label: string; on: boolean; disabled?: boolean; onChange: (next: boolean) => void }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
       aria-label={label}
+      disabled={disabled}
       onClick={() => onChange(!on)}
-      className="toggle hit-44"
+      className="toggle hit-44 disabled:opacity-50"
     >
       <span />
     </button>
@@ -65,16 +77,18 @@ function Choices<T extends string | number>({
   options,
   onChange,
   stacked = false,
+  grid = false,
 }: {
   label: string;
   value: T;
   options: { value: T; label: ReactNode }[];
   onChange: (next: T) => void;
   stacked?: boolean;
+  grid?: boolean;
 }) {
   const name = useId();
   return (
-    <div role="radiogroup" aria-label={label} className={stacked ? 'flex flex-col gap-2' : 'flex gap-2'}>
+    <div role="radiogroup" aria-label={label} className={grid ? 'grid grid-cols-2 gap-2' : stacked ? 'flex flex-col gap-2' : 'flex gap-2'}>
       {options.map((option) => {
         const selected = option.value === value;
         return (
@@ -100,14 +114,14 @@ export function SettingsView() {
     course,
     accent,
     setAccent,
-    sound,
-    setSound,
+    prefs,
+    setPref,
     theme,
     toggleTheme,
     mascotId,
     setMascotId,
     progress,
-    setDailyTarget,
+    setDailyLessons,
     exportBackup,
     importBackup,
   } = useLearning();
@@ -115,6 +129,12 @@ export function SettingsView() {
   const [pending, setPending] = useState<string | null>(null);
   const [backupNote, setBackupNote] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
+  // Known only in the browser; assumed until then, so nothing jumps.
+  const [canListen, setCanListen] = useState(true);
+  useEffect(() => setCanListen(getSpeechRecognitionCtor() !== null), []);
+  const promise = progress.commitment.current;
+  const promiseNote =
+    promise?.status === 'active' ? `Hari ${promise.kept} dari ${promise.days}.` : promise?.status === 'won' ? 'Hadiahmu siap diambil.' : 'Belajar tiap hari, dapat hadiah.';
 
   const handleDownload = () => {
     const url = URL.createObjectURL(new Blob([exportBackup()], { type: 'application/json' }));
@@ -144,7 +164,7 @@ export function SettingsView() {
     <div className="w-full pb-6">
       <h1 className="text-[28px] font-bold sm:text-[32px]">Pengaturan</h1>
 
-      <Group title="Belajar">
+      <Group title="Belajar & Suara">
         <Row title="Bahasa belajar" note="Progres tiap bahasa disimpan terpisah.">
           <LanguageSwitcher wide className="w-full" />
         </Row>
@@ -169,39 +189,66 @@ export function SettingsView() {
           </Row>
         ) : null}
 
-        <Row title="Target harian" note="Dipakai untuk misi harian.">
+        <Row title="Target harian" note="Menentukan misi harianmu.">
           <Choices
             label="Target harian"
-            value={progress.dailyTargetXp}
-            onChange={setDailyTarget}
-            options={DAILY_TARGETS.map((xp) => ({
-              value: xp as number,
+            value={progress.dailyLessons}
+            onChange={setDailyLessons}
+            grid
+            options={DAILY_LESSONS.map((lessons) => ({
+              value: lessons,
               label: (
-                <span className="flex flex-col items-center py-1 leading-tight">
-                  {TARGET_LABELS[xp]}
-                  <span className="text-[11px] font-semibold text-[var(--ink-muted)] tabular-nums">{xp} XP</span>
+                <span className="flex flex-col items-center py-1.5 leading-tight">
+                  <span className="text-[15px]">{TARGET_LABELS[lessons]}</span>
+                  <span className="mt-0.5 text-[12px] font-semibold text-[var(--ink-muted)] tabular-nums">
+                    {lessons * 5} mnt / {lessons === 4 ? '4+' : lessons} pelajaran
+                  </span>
                 </span>
               ),
             }))}
           />
         </Row>
 
-      </Group>
-
-      <Group title="Tampilan dan suara">
-        <Row title="Suara" note="Kalimat dibacakan otomatis, jawaban diberi bunyi." inline>
-          <Toggle
-            label="Suara"
-            on={sound}
-            onChange={(next) => {
-              setSound(next);
-              if (!next) return;
-              soundEngine.setLevel('normal');
-              soundEngine.play('correct');
-            }}
-          />
+        <Row title="Komitmen streak" note={promiseNote}>
+          <button type="button" onClick={() => openStreakSheet()} className="tactile-secondary min-h-12 w-full rounded-2xl px-4 text-[14px] font-bold">
+            {promise ? 'Lihat komitmen' : 'Buat komitmen'}
+          </button>
         </Row>
 
+        <Row title="Latihan mendengarkan" note="Kalimat baru dibacakan otomatis." inline>
+          <Toggle label="Latihan mendengarkan" on={prefs.listening} onChange={(on) => setPref('listening', on)} />
+        </Row>
+        <Row title="Latihan berbicara" note={canListen ? 'Satu kalimat di akhir pelajaran, lewat mikrofon.' : 'Browser ini belum bisa mendengar ucapanmu.'} inline>
+          <Toggle label="Latihan berbicara" on={prefs.speaking && canListen} disabled={!canListen} onChange={(on) => setPref('speaking', on)} />
+        </Row>
+        <Row title="Tampilkan cara baca" note="Matikan kalau mau tantangan." inline>
+          <Toggle label="Tampilkan cara baca" on={prefs.showReading} onChange={(on) => setPref('showReading', on)} />
+        </Row>
+        <Row title="Tampilkan arti" note="Arti per kata tetap muncul kalau diketuk." inline>
+          <Toggle label="Tampilkan arti" on={prefs.showMeaning} onChange={(on) => setPref('showMeaning', on)} />
+        </Row>
+
+        <Row title="Efek suara" note="Bunyi tombol, jawaban, dan hadiah.">
+          <Choices
+            label="Efek suara"
+            value={prefs.soundLevel}
+            onChange={(level) => {
+              setPref('soundLevel', level);
+              soundEngine.setLevel(level);
+              soundEngine.play('correct');
+            }}
+            options={LEVELS}
+          />
+        </Row>
+        <Row title="Lagu kemenangan" note="Lagu teman belajarmu, diputar dari YouTube." inline>
+          <Toggle label="Lagu kemenangan" on={prefs.victorySong} onChange={(on) => setPref('victorySong', on)} />
+        </Row>
+        <Row title="Kecepatan suara">
+          <Choices label="Kecepatan suara" value={prefs.slowVoice ? 'slow' : 'normal'} onChange={(speed) => setPref('slowVoice', speed === 'slow')} options={SPEEDS} />
+        </Row>
+      </Group>
+
+      <Group title="Tampilan">
         <Row title="Tema gelap" inline>
           <Toggle label="Tema gelap" on={theme === 'dark'} onChange={toggleTheme} />
         </Row>

@@ -180,15 +180,15 @@ export function ShopView() {
         </h2>
 
         <div className="editor-card divide-y divide-[var(--border)] overflow-hidden rounded-3xl">
-          {/* Streak Freeze */}
+          {/* Beku Streak */}
           <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-4">
               <FreezeIcon className="h-14 w-14" />
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-[16px] font-bold text-[var(--ink)]">Streak Freeze</p>
+                  <p className="text-[16px] font-bold text-[var(--ink)]">Beku Streak</p>
                   <span className="rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--ink-muted)] tabular-nums">
-                    {progress.streakFreezes} / {MAX_STREAK_FREEZES} terpasang
+                    {progress.streakFreezes} terpasang
                   </span>
                 </div>
                 <p className="max-w-[44ch] text-[13px] leading-relaxed text-[var(--ink-muted)]">
@@ -202,7 +202,7 @@ export function ShopView() {
               disabled={freezeFull || progress.gems < STREAK_FREEZE_COST_GEMS}
               onClick={() => {
                 purchaseStreakFreeze();
-                showNotice('Streak Freeze terpasang.');
+                showNotice('Beku Streak terpasang.');
               }}
               className="tactile-primary inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-2xl px-4 text-[13px] font-bold"
             >

@@ -119,6 +119,7 @@ export function SpokenPrompt({
   readingLabel,
   meaning,
   speed,
+  pace = 1,
   canSpeak,
   onSpeak,
   onWord,
@@ -129,6 +130,8 @@ export function SpokenPrompt({
   readingLabel: string;
   meaning?: string;
   speed: SpeechSpeed | null;
+  /** The speed of the speaker button. When that is slow already, the turtle has nothing to add. */
+  pace?: SpeechSpeed;
   canSpeak: boolean;
   onSpeak: (speed: SpeechSpeed) => void;
   onWord?: (word: string) => void;
@@ -139,9 +142,9 @@ export function SpokenPrompt({
         <button
           type="button"
           disabled={!canSpeak}
-          onClick={() => onSpeak(1)}
+          onClick={() => onSpeak(pace)}
           aria-label="Dengarkan"
-          data-playing={speed === 1 ? '' : undefined}
+          data-playing={speed === pace ? '' : undefined}
           className="speak-btn hit-44 -ml-1"
         >
           <SpeakerIcon className="h-7 w-7" />
@@ -149,17 +152,19 @@ export function SpokenPrompt({
         <p data-testid="target-sentence" className="min-w-0 pt-px text-[20px] leading-8 font-bold text-[var(--ink)] sm:text-[22px]">
           <TappableSentence words={words} course={course} onWord={onWord} />
         </p>
-        <button
-          type="button"
-          disabled={!canSpeak}
-          onClick={() => onSpeak(SLOW)}
-          aria-label="Dengarkan pelan"
-          data-sound="slow"
-          data-playing={speed === SLOW ? '' : undefined}
-          className="speak-btn hit-44"
-        >
-          <TurtleIcon className="h-5.5 w-5.5" />
-        </button>
+        {pace === SLOW ? null : (
+          <button
+            type="button"
+            disabled={!canSpeak}
+            onClick={() => onSpeak(SLOW)}
+            aria-label="Dengarkan pelan"
+            data-sound="slow"
+            data-playing={speed === SLOW ? '' : undefined}
+            className="speak-btn hit-44"
+          >
+            <TurtleIcon className="h-5.5 w-5.5" />
+          </button>
+        )}
       </div>
       {reading ? (
         <p data-testid="reading" className="mt-1.5 pl-8 text-[15px] leading-snug font-medium text-[var(--reading)]">

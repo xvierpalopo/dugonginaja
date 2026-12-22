@@ -20,6 +20,7 @@ import {
 } from '@/components/icons';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { getLessons } from '@/data/curriculum';
+import { LOYAL_TITLE } from '@/lib/commitment';
 import { CHEER_BADGE_ID } from '@/lib/progress';
 
 const fmtNum = new Intl.NumberFormat('id-ID');
@@ -69,6 +70,7 @@ export function ProfileView() {
   };
 
   const mascotRig = MASCOT_RIGS[mascotId];
+  const { medals, loyal } = progress.commitment;
   const hasCheerBadge = progress.unlockedPackIds.includes(CHEER_BADGE_ID);
 
   return (
@@ -106,6 +108,12 @@ export function ProfileView() {
                     Semangat
                   </span>
                 ) : null}
+                {[...(loyal ? [LOYAL_TITLE] : []), ...medals.map((days) => `${days} hari`)].map((label) => (
+                  <span key={label} data-testid="medal" className="inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--surface-subtle)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--streak)] tabular-nums">
+                    <FlameIcon className="h-4 w-4" />
+                    {label}
+                  </span>
+                ))}
               </div>
               <p className="text-[13px] text-[var(--ink-muted)]">
                 Ditemani {mascotRig.displayName}, {mascotRig.role.toLowerCase()}
@@ -228,7 +236,7 @@ export function ProfileView() {
             <FreezeIcon className="h-5 w-5" />
             {progress.streakFreezes}
           </p>
-          <p className="text-[11px] font-medium text-[var(--ink-muted)]">Streak Freeze</p>
+          <p className="text-[11px] font-medium text-[var(--ink-muted)]">Beku Streak</p>
         </div>
       </section>
 

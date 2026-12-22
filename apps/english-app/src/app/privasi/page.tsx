@@ -26,8 +26,16 @@ export default function PrivacyPage() {
           body: <p>Kalimat dibacakan oleh suara di perangkat atau browsermu. Beberapa suara berjalan lewat internet, jadi teks kalimatnya dikirim ke pembuat suara itu.</p>,
         },
         {
+          title: 'Lagu kemenangan',
+          body: (
+            <p>
+              Lagu di akhir pelajaran diputar dari YouTube lewat alamat tanpa cookie. YouTube tetap menerima alamat internetmu, seperti saat kamu membuka videonya. Kalau <InfoLink href="/settings">Lagu kemenangan</InfoLink> dimatikan, YouTube tidak dihubungi.
+            </p>
+          ),
+        },
+        {
           title: 'Tautan ke DugonginAja',
-          body: <p>Saat kamu membuka DugonginAja dari sini, tautannya hanya membawa bahasa dan kata pencarian lagu.</p>,
+          body: <p>Saat kamu membuka DugonginAja dari sini, tautannya hanya membawa bahasa dan lagu yang dicari.</p>,
         },
       ]}
     />

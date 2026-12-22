@@ -122,15 +122,16 @@ test('the league survives reload and backup, and broken data starts over', () =>
   assert.equal(p.markLeagueSeen(state, 4), state);
 });
 
-test('missions: XP, a 90% score and five in a row; each chest opens once and pays into the league', () => {
-  const quest = (state, id) => p.getDailyQuestDefs(state.daily, state.dailyTargetXp).find((q) => q.id === id);
+test('missions: two lessons, a 90% score and five in a row; each chest opens once and pays into the league', () => {
+  const quest = (state, id) => p.getDailyQuestDefs(state.daily, state.dailyLessons).find((q) => q.id === id);
   let state = p.loadLearnerProgress('en', THURSDAY);
   assert.deepEqual(p.getDailyQuestDefs(state.daily).map((q) => q.chest), ['perunggu', 'perak', 'emas']);
   state = p.applyLessonCompletion(state, 'x', 45, 80, THURSDAY);
-  assert.equal(quest(state, 'xp-40').completed, true);
+  assert.deepEqual([quest(state, 'xp-40').current, quest(state, 'xp-40').completed], [1, false]);
   assert.equal(quest(state, 'score-90').completed, false);
   state = p.applyLessonCompletion(state, 'y', 20, 92, THURSDAY);
   assert.equal(quest(state, 'score-90').completed, true);
+  assert.equal(quest(state, 'xp-40').completed, true);
 
   for (const right of [true, true, true, false, true, true, true, true]) state = p.recordAnswer(state, right, THURSDAY);
   assert.equal(quest(state, 'row-5').current, 4);

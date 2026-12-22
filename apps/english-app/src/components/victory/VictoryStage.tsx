@@ -11,7 +11,8 @@ import { speakText, stopSpeech, voiceLips } from '@/lib/speech';
 
 /** The companion dances to its song, says one line, and dances on. */
 export function VictoryStage({ character, moment, size = 262, sizeLg = 290 }: { character: MascotId; moment: MascotLineTrigger; size?: number; sizeLg?: number }) {
-  const { course, sound } = useLearning();
+  const { course, prefs } = useLearning();
+  const silent = prefs.soundLevel === 'off';
   const { run, phase, beatAt } = useVictory();
   const reduced = useReducedMotion();
   // One line per visit; a replay repeats it.
@@ -20,8 +21,8 @@ export function VictoryStage({ character, moment, size = 262, sizeLg = 290 }: { 
 
   useEffect(() => {
     if (phase !== 'talk') return;
-    if (!sound || !speakText(character, saying.current, 'id-ID', 1)) voiceLips.play(saying.current);
-  }, [phase, run, character, sound]);
+    if (silent || !speakText(character, saying.current, 'id-ID', 1)) voiceLips.play(saying.current);
+  }, [phase, run, character, silent]);
   useEffect(() => stopSpeech, []);
 
   const state = phase === 'talk' ? 'victory-sway' : phase === 'done' && !reduced ? 'idle' : 'victory-dance';
