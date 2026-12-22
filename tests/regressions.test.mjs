@@ -107,3 +107,7 @@ test('songs for a saved sentence are searched in its own language', () => {
 test('a week that ends while the league page is open still shows its result', () => {
   assert.match(view('league/LeaderboardView.tsx'), /if \(league\.result && !opened\.result\)/);
 });
+
+test('two purchases in a row: the first notice does not clear the second one early', () => {
+  assert.match(view('ShopView.tsx'), /window\.clearTimeout\(noticeTimer\.current\);\s+noticeTimer\.current = window\.setTimeout\(\(\) => setNotice\(null\), 2600\)/);
+});
