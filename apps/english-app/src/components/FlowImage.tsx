@@ -17,11 +17,13 @@ export type FlowName =
   | `liga-${string}`
   | `peti-${string}`;
 
+export const flowSrc = (name: FlowName) => `/assets/flow/${name}.webp`;
+
 export function FlowImage({ name, height, className = '', alt = '' }: { name: FlowName; height: number; className?: string; alt?: string }) {
   const kind = name.startsWith('liga-') ? 'liga' : name.endsWith('-buka') ? 'peti-buka' : name.startsWith('peti-') ? 'peti' : (name as keyof typeof RATIO);
   return (
     <img
-      src={`/assets/flow/${name}.webp`}
+      src={flowSrc(name)}
       alt={alt}
       width={Math.round(height * RATIO[kind])}
       height={height}

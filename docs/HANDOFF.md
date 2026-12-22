@@ -180,10 +180,16 @@
 - Joget dan lutut: `packages/mascot/docs/MOTION_SPEC_V1_8.md`.
 - Pilihan belajar: `lib/prefs.ts`, satu kunci penyimpanan, ikut cadangan. Pilihan lama `sound` masih terbaca.
 - Target harian sekarang dihitung per pelajaran (`dailyLessons`, 1 sampai 4). Target XP lama diterjemahkan saat dibaca. Id misi `xp-40` sengaja tetap, supaya klaim hari itu tidak hilang.
-- Komitmen streak: aturan di `lib/commitment.ts`, XP di `startCommitment` dan `claimCommitment` pada `lib/progress.ts`, layarnya `components/streak/StreakSheet.tsx`.
+- Komitmen streak: aturan di `lib/commitment.ts`, XP di `startCommitment` dan `claimCommitment` pada `lib/progress.ts`, layarnya di `components/streak/`.
 - Satu Beku Streak menutup satu hari bolos. Hari yang diselamatkan tidak dihitung sebagai hari belajar. Toko menjual sampai 2, hadiah boleh menambah di atas itu.
 - Taruhan diambil dari XP bahasa yang sedang dipelajari. XP liga minggu itu tidak dikurangi.
 - Belum: uji lagu di iPhone fisik, dan keputusan soal pemutar 1×1 px (bagian 6 di `docs/AUDIO_SFX_SPEC.md`).
+
+## Fase 7F, 22 Desember 2026
+- Dua layar penuh menggantikan sheet: `StreakStatus` (ketuk ikon api) dan `PromiseScreen` (pilih 7, 14, 30, atau 50 hari). Keduanya memakai `FullScreen` dan dibuka lewat `openStreak` dan `openPromise` di `lib/streak-screen.ts`.
+- Toggle taruhan hanya ada kalau XP cukup. Tempatnya selalu disisakan, jadi baris lain tidak bergeser.
+- Toko punya kartu Tantangan Taruhan XP.
+- `dayMarks` di profil mencatat dua minggu terakhir: hari belajar dan hari yang ditutup Beku Streak. Progres lama diisi dari panjang streak, jadi hari beku sebelum fase ini tampil sebagai hari belajar.
 
 ## Verification Status
 - `npm run verify:all` (exit 0) mencakup keenam suite berikut:

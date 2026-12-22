@@ -756,11 +756,13 @@
   transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.toggle[aria-checked='true'] {
+.toggle[aria-checked='true'],
+.toggle[data-on] {
   background-color: var(--accent);
 }
 
-.toggle[aria-checked='true'] > span {
+.toggle[aria-checked='true'] > span,
+.toggle[data-on] > span {
   transform: translateX(24px);
 }
 
@@ -1297,4 +1299,29 @@
   .heart-crack {
     animation: none;
   }
+}
+
+/* ---------- The week on the streak screen ---------- */
+
+.week-day {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background-color: var(--line);
+}
+
+[data-mark='done'] > .week-day {
+  background-color: #F0640A;
+  color: #FFFFFF;
+}
+
+[data-mark='beku'] > .week-day {
+  background-color: #BFE6FB;
+}
+
+.week-today {
+  box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px #F0640A;
 }

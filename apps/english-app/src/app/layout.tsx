@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { AppShell } from '@/components/layout/AppShell';
 import { MascotBubbleLayer } from '@/components/MascotSpeechBubble';
-import { StreakSheet } from '@/components/streak/StreakSheet';
+import { StreakScreens } from '@/components/streak/StreakScreens';
 import { CelebrationLayer } from '@/components/victory/CelebrationLayer';
 import { SoundHost } from '@/components/victory/SoundHost';
 import { LearningProvider } from '@/components/providers/LearningProvider';
@@ -71,7 +71,7 @@ export default function RootLayout({
           <MascotBubbleLayer />
           <SoundHost />
           <CelebrationLayer />
-          <StreakSheet />
+          <StreakScreens />
         </LearningProvider>
       </body>
     </html>

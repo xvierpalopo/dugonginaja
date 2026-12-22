@@ -10,7 +10,10 @@ import {
   GemIcon,
   HeartIcon,
 } from '@/components/icons';
+import { FlowImage } from '@/components/FlowImage';
 import { useLearning } from '@/components/providers/LearningProvider';
+import { prizeOf } from '@/lib/commitment';
+import { openPromise, openStreak } from '@/lib/streak-screen';
 import { karaokeHrefFor } from '@/lib/bridge-config';
 import {
   CHEER_BADGE_COST_GEMS,
@@ -59,6 +62,8 @@ export function ShopView() {
   const karaokeHref = karaokeHrefFor(course, accent);
   const heartsFull = progress.hearts >= MAX_HEARTS;
   const freezeFull = progress.streakFreezes >= MAX_STREAK_FREEZES;
+  const running = progress.commitment.current;
+  const promise = running?.status === 'broken' ? null : running;
   const hasCheerBadge = progress.unlockedPackIds.includes(CHEER_BADGE_ID);
 
   return (
@@ -67,7 +72,7 @@ export function ShopView() {
         <div className="space-y-0.5">
           <h1 className="text-[24px] font-bold text-[var(--ink)] sm:text-[28px]">Toko</h1>
           <p className="text-[13px] text-[var(--ink-muted)]">
-            Semuanya dibayar pakai permata dari belajar.
+            Dibayar pakai permata dan XP dari belajar.
           </p>
         </div>
 
@@ -254,6 +259,27 @@ export function ShopView() {
                   {CHEER_BADGE_COST_GEMS}
                 </>
               )}
+            </button>
+          </div>
+
+          {/* A bet on your own streak: paid with XP, not with gems. */}
+          <div data-testid="shop-bet" className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-4">
+              <span className="flex h-14 w-14 shrink-0 items-center justify-center">
+                <FlowImage name="piala" height={52} />
+              </span>
+              <div className="space-y-1">
+                <p className="text-[16px] font-bold text-[var(--ink)]">Tantangan Taruhan XP</p>
+                <p className="max-w-[44ch] text-[13px] leading-relaxed text-[var(--ink-muted)]">Kunci 50 XP, balik 100 XP dalam 7 hari. Hangus kalau streak putus.</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={!promise && progress.xp < prizeOf('taruhan', 7).stake}
+              onClick={() => (promise ? openStreak() : openPromise({ bet: true }))}
+              className="tactile-primary inline-flex min-h-11 shrink-0 items-center justify-center rounded-2xl px-4 text-[13px] font-bold tabular-nums"
+            >
+              {promise ? `Hari ${promise.kept} / ${promise.days}` : progress.xp < prizeOf('taruhan', 7).stake ? 'Mulai dari 50 XP' : 'Pilih hari'}
             </button>
           </div>
         </div>

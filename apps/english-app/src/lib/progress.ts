@@ -4,9 +4,11 @@ import {
   dayDifference,
   emptyCommitment,
   keepPromise,
+  markDay,
   prizeOf,
   promise,
   sanitizeCommitment,
+  sanitizeMarks,
   settleStreak,
   type CommitmentDays,
   type CommitmentMode,
@@ -91,6 +93,7 @@ const DEFAULT_PROFILE: LearnerProfile = {
   streakDays: 0,
   streakFreezes: 0,
   lastStudyDate: null,
+  dayMarks: {},
   daily: createEmptyDaily(''),
   monthlyBadges: {},
   unlockedPackIds: [],
@@ -228,11 +231,14 @@ export function sanitizeProfile(raw: unknown, now: Date = new Date()): LearnerPr
   const today = todayIsoDate(now);
   const p = (raw && typeof raw === 'object' ? raw : {}) as Partial<LearnerProfile> & { dailyTargetXp?: unknown };
 
+  const streakDays = clampNonNegativeInt(p.streakDays, 0);
+  const lastStudyDate = typeof p.lastStudyDate === 'string' ? p.lastStudyDate : null;
   const streak = settleStreak(
     {
-      streakDays: clampNonNegativeInt(p.streakDays, 0),
+      streakDays,
       streakFreezes: clampNonNegativeInt(p.streakFreezes, 0, MOST_FREEZES),
-      lastStudyDate: typeof p.lastStudyDate === 'string' ? p.lastStudyDate : null,
+      lastStudyDate,
+      dayMarks: sanitizeMarks(p.dayMarks, lastStudyDate, streakDays),
       commitment: sanitizeCommitment(p.commitment, today),
     },
     today
@@ -463,6 +469,7 @@ export function applyLessonCompletion(
     gems: current.gems + gainedGems,
     streakDays: nextStreak,
     lastStudyDate: today,
+    dayMarks: markDay(current.dayMarks, today, 'done'),
     commitment: keepPromise(current.commitment, today),
     completedLessonIds: alreadyCompleted
       ? current.completedLessonIds

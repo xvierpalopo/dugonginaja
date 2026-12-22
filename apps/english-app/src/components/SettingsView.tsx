@@ -12,7 +12,7 @@ import { useLearning } from '@/components/providers/LearningProvider';
 import { DAILY_LESSONS, todayIsoDate } from '@/lib/progress';
 import { soundEngine, type SoundLevel } from '@/lib/sound-engine';
 import { getSpeechRecognitionCtor } from '@/lib/speech';
-import { openStreakSheet } from '@/lib/streak-sheet';
+import { openPromise, openStreak } from '@/lib/streak-screen';
 import type { DailyLessons, LearningAccent } from '@/lib/types';
 
 const ACCENTS: { value: LearningAccent; label: string }[] = [
@@ -210,7 +210,7 @@ export function SettingsView() {
         </Row>
 
         <Row title="Komitmen streak" note={promiseNote}>
-          <button type="button" onClick={() => openStreakSheet()} className="tactile-secondary min-h-12 w-full rounded-2xl px-4 text-[14px] font-bold">
+          <button type="button" onClick={() => (promise ? openStreak() : openPromise())} className="tactile-secondary min-h-12 w-full rounded-2xl px-4 text-[14px] font-bold">
             {promise ? 'Lihat komitmen' : 'Buat komitmen'}
           </button>
         </Row>

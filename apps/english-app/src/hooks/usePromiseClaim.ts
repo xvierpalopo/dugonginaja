@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { celebrate } from '@/lib/celebration';
 import { nextDays, prizeText } from '@/lib/commitment';
-import { openStreakSheet } from '@/lib/streak-sheet';
+import { openPromise } from '@/lib/streak-screen';
 
 /** Pays out a kept promise with the trophy and the dance, then offers the next length. Call it from a tap. */
 export function usePromiseClaim(): (then: () => void) => boolean {
@@ -21,7 +21,7 @@ export function usePromiseClaim(): (then: () => void) => boolean {
           note: prizeText(mode, days),
           onDone: () => {
             then();
-            openStreakSheet(nextDays(days), true);
+            openPromise({ days: nextDays(days), next: true });
           },
         },
         'league'

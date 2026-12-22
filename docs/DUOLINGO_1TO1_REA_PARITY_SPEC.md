@@ -214,7 +214,7 @@ Tiga perintah, enam gambar, 0 kredit. Tiga lembar dipakai dan dipotong menjadi 2
 | Peti | `peti-perunggu`, `-perak`, `-emas`, masing-masing juga `-buka` |
 | Dugong dan ikon | `dugong-karaoke`, `petir`, `target`, `api`, `hati`, `hati-patah`, `piala` |
 
-`hati`, `hati-patah`, dan `piala` sudah tersedia tetapi belum dipakai di layar.
+`hati` dan `hati-patah` dipakai untuk nyawa di pelajaran, `piala` di layar selesai dan komitmen (Fase 7D).
 
 ### 10.5 Hasil uji
 
@@ -227,3 +227,29 @@ Tiga perintah, enam gambar, 0 kredit. Tiga lembar dipakai dan dipotong menjadi 2
 | Jarak antarframe p95, CPU 4× | 16,7 ms, DugonginAja di 390 px 16,8 ms |
 | Dua pelajaran sampai selesai, tiga tokoh | XP 47 lalu 64, peringkat 7 lalu 6, peti menambah 20 XP |
 | Suara di Chrome, macOS | Lima tokoh memakai suara atau nada berbeda; tombol pelan 0,65 |
+
+## 11. Fase 7D sampai 7F: layar selesai dan streak
+
+Layar streak meniru susunan Duolingo dari arahan produk. Ukurannya tidak diambil langsung, karena akun uji tidak dibawa ke layar itu.
+
+| Layar | Isi |
+| --- | --- |
+| Pelajaran selesai | Kolom 460 px, maskot 262 px joget, tiga angka, liga dengan satu keterangan, lagu |
+| Streak (ketuk ikon api) | Api, angka 92 px, minggu Senin sampai Minggu, bar komitmen, jumlah Beku Streak |
+| Komitmen | Maskot, satu judul, empat baris setinggi 60 px, satu toggle taruhan, satu tombol |
+
+- Satu layar satu keputusan, tanpa paragraf. Risiko taruhan tertulis di toggle saat dinyalakan dan di kartu Toko.
+- Tempat toggle selalu ada. Baris dan tombol berada di titik yang sama untuk 7, 14, 30, dan 50 hari.
+
+### 11.1 Hasil uji
+
+| Uji | Hasil |
+| --- | --- |
+| Tes | 397 lulus |
+| `npm run typecheck` | Bersih |
+| Build produksi kedua app di salinan terpisah | 0 error |
+| 17 halaman × 4 mode (390 terang dan gelap, 1440 terang, 1024 gelap dengan gerak dikurangi) | 0 error konsol, 0 respons 4xx/5xx, 0 `.riv`, tidak ada geser samping |
+| Jarak antarframe p95, CPU 4× | 16,7 sampai 16,8 ms. Halaman kosong juga 16,8 ms, karena jam browser dibulatkan ke 0,1 ms |
+| Kerja per frame p95, CPU 4× | Joget 2,8 ms, layar streak 3,0 ms, komitmen 3,7 ms, DugonginAja di 390 px 5,5 ms |
+| Lagu di Chrome, macOS | Berbunyi 0,7 detik setelah ketukan, turun ke 22 saat maskot bicara, naik ke 60, lalu habis di 10,5 detik |
+| YouTube diblokir, internet mati | Nada cadangan main, joget tetap jalan |

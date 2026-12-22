@@ -57,12 +57,51 @@ export function dayDifference(fromIso: string, toIso: string): number {
   if (!Number.isFinite(a) || !Number.isFinite(b)) return 999;
   return Math.round((b - a) / 86_400_000);
 }
-const dayBefore = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+const addDays = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+const dayBefore = (iso: string) => addDays(iso, -1);
+
+export function markDay(marks: Record<string, DayMark>, iso: string, mark: DayMark): Record<string, DayMark> {
+  if (marks[iso] === mark || marks[iso] === 'done') return marks;
+  return Object.fromEntries(Object.entries({ ...marks, [iso]: mark }).filter(([day]) => dayDifference(day, iso) < DAYS_KEPT));
+}
+
+/** Older progress only knows the last day and the length of the streak; the days follow from that. */
+export function sanitizeMarks(raw: unknown, lastStudyDate: string | null, streakDays: number): Record<string, DayMark> {
+  const out: Record<string, DayMark> = {};
+  if (raw && typeof raw === 'object') {
+    for (const [day, mark] of Object.entries(raw)) if (/^\d{4}-\d{2}-\d{2}$/.test(day) && (mark === 'done' || mark === 'beku')) out[day] = mark;
+  } else if (lastStudyDate && Number.isFinite(Date.parse(lastStudyDate))) {
+    for (let i = 0; i < Math.min(streakDays, DAYS_KEPT); i += 1) out[addDays(lastStudyDate, -i)] = 'done';
+  }
+  return out;
+}
+
+export interface WeekDay {
+  label: string;
+  iso: string;
+  mark: DayMark | null;
+  today: boolean;
+}
+const DAY_NAMES = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'] as const;
+/** Monday to Sunday of the week `today` is in. */
+export function weekOfMarks(marks: Record<string, DayMark>, today: string): WeekDay[] {
+  const fromMonday = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7;
+  return DAY_NAMES.map((label, i) => {
+    const iso = addDays(today, i - fromMonday);
+    return { label, iso, mark: marks[iso] ?? null, today: i === fromMonday };
+  });
+}
+
+/** What a day was: studied, or saved by a Beku Streak. */
+export type DayMark = 'done' | 'beku';
+/** Days are kept long enough for the week on screen. */
+const DAYS_KEPT = 14;
 
 export interface StreakState {
   streakDays: number;
   streakFreezes: number;
   lastStudyDate: string | null;
+  dayMarks: Record<string, DayMark>;
   commitment: CommitmentState;
 }
 
@@ -97,6 +136,7 @@ export function settleStreak<T extends StreakState>(state: T, today: string): T 
         : { ...active, status: 'broken' };
     next.commitment = { ...commitment, current };
   }
+  for (let i = 1; i <= covered; i += 1) next.dayMarks = markDay(next.dayMarks, addDays(today, -i), 'beku');
   return next;
 }
 
@@ -153,6 +193,11 @@ export function sanitizeCommitment(raw: unknown, today: string): CommitmentState
 }
 
 const fmt = new Intl.NumberFormat('id-ID');
+/** “+100 XP · 1 Beku”, short enough for one row. */
+export function prizeLine(mode: CommitmentMode, days: CommitmentDays): string {
+  const { xp, freezes, stake } = prizeOf(mode, days);
+  return [`${stake ? 'Balik ' : '+'}${fmt.format(xp)} XP`, `${freezes} Beku`, ...(days === 50 ? ['Gelar'] : [])].join(' · ');
+}
 /** “+100 XP, 1 Beku Streak, dan lencana”. */
 export function prizeText(mode: CommitmentMode, days: CommitmentDays): string {
   const { xp, freezes } = prizeOf(mode, days);

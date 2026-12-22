@@ -7,7 +7,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { sayLine, type MascotExpression } from '@dugongin/mascot';
 import { X } from 'lucide-react';
 import { CompanionMascot } from '@/components/CompanionMascot';
-import { FlowImage } from '@/components/FlowImage';
+import { FlowImage, flowSrc } from '@/components/FlowImage';
 import { BoltIcon, FlameIcon, MicIcon, ReviewIcon, StopIcon, TargetIcon } from '@/components/icons';
 import { LessonFooter, type Verdict } from '@/components/lesson/LessonFooter';
 import { rankMessage } from '@/components/league/LeagueCard';
@@ -36,7 +36,7 @@ import {
   type LessonStep,
 } from '@/lib/lesson-steps';
 import { celebrationStore } from '@/lib/celebration';
-import { placeOf, settleLeague, type LessonGain } from '@/lib/league';
+import { LEAGUES, placeOf, settleLeague, type LessonGain } from '@/lib/league';
 import { POPOVER_ENTER, POPOVER_EXIT } from '@/lib/motion';
 import { gainFor } from '@/lib/progress';
 import {
@@ -48,7 +48,7 @@ import {
   type SpeechSpeed,
 } from '@/lib/speech';
 import { isComboMoment, soundEngine } from '@/lib/sound-engine';
-import { openStreakSheet } from '@/lib/streak-sheet';
+import { openPromise } from '@/lib/streak-screen';
 import { victoryMusic } from '@/lib/victory-music';
 import type { LessonItem } from '@/lib/types';
 
@@ -248,6 +248,11 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
   useEffect(() => {
     if (hydrated) victoryMusic.prepare(mascotId);
   }, [hydrated, mascotId]);
+  // So are the pictures of the finish screen: the connection may be gone by then.
+  const shield = LEAGUES[progress.league.tier].id;
+  useEffect(() => {
+    if (hydrated) for (const name of ['piala', `liga-${shield}`] as const) new Image().src = flowSrc(name);
+  }, [hydrated, shield]);
 
   // A lesson opened by link belongs to its own language, whatever was active before.
   useEffect(() => {
@@ -456,7 +461,7 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
           if (claimPromise(leave)) return;
           leave();
           // Offered once, after the first finished lesson.
-          if (!progress.commitment.offered && !progress.commitment.current) openStreakSheet();
+          if (!progress.commitment.offered && !progress.commitment.current) openPromise();
         },
       }
     : verdict

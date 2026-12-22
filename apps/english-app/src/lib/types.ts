@@ -1,5 +1,5 @@
 import type { BridgeSourceLang } from '@dugongin/bridge';
-import type { CommitmentState } from './commitment';
+import type { CommitmentState, DayMark } from './commitment';
 import type { LeagueState } from './league';
 
 export type LearningAccent = Extract<BridgeSourceLang, 'en-us' | 'en-gb'>;
@@ -176,6 +176,8 @@ export interface LearnerProfile {
   streakDays: number;
   streakFreezes: number;
   lastStudyDate: string | null;
+  /** The last two weeks, day by day. */
+  dayMarks: Record<string, DayMark>;
   daily: DailyQuestState;
   monthlyBadges: Record<string, number>;
   unlockedPackIds: string[];

@@ -23,7 +23,7 @@ import {
 import { useLearning } from '@/components/providers/LearningProvider';
 import { suggestMascotBubble } from '@/components/MascotSpeechBubble';
 import { nextMascotLine } from '@/lib/mascot-lines';
-import { openStreakSheet } from '@/lib/streak-sheet';
+import { openStreak } from '@/lib/streak-screen';
 import { RightRail } from './RightRail';
 import { StatusNotices } from './StatusNotices';
 
@@ -142,7 +142,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         title="Streak harian"
         aria-haspopup="dialog"
         data-testid="streak-button"
-        onClick={() => openStreakSheet()}
+        onClick={() => openStreak()}
         className="stat relative min-h-11 rounded-xl px-2 text-[var(--streak)] hover:bg-[var(--surface-subtle)]"
       >
         <StatIcon icon={FlameIcon} value={progress.streakDays} className="h-7 w-7" />

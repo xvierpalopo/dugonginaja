@@ -160,16 +160,55 @@ test('offered once', () => {
   assert.equal(p.dismissCommitment(state).commitment.offered, true);
   assert.equal(p.startCommitment(state, 7, 'apresiasi', day(0)).commitment.offered, true);
   const lesson = readSource('apps/english-app/src/components/LessonPlayerView.tsx');
-  assert.match(lesson, /!progress\.commitment\.offered && !progress\.commitment\.current\) openStreakSheet\(\)/);
+  assert.match(lesson, /!progress\.commitment\.offered && !progress\.commitment\.current\) openPromise\(\)/);
 });
 
-test('the sheet leads with 7 days of Apresiasi, and says what a bet can cost', () => {
-  const sheet = readSource('apps/english-app/src/components/streak/StreakSheet.tsx');
-  assert.match(sheet, /useState<CommitmentMode>\('apresiasi'\)/);
-  assert.match(sheet, /days === 7 \? 'Paling sering dipilih'/);
-  assert.match(sheet, /XP itu hangus/);
-  assert.match(sheet, /Nanti dulu/);
-  assert.match(readSource('apps/english-app/src/lib/streak-sheet.ts'), /days: CommitmentDays = 7/);
+const promiseScreen = readSource('apps/english-app/src/components/streak/PromiseScreen.tsx');
+const status = readSource('apps/english-app/src/components/streak/StreakStatus.tsx');
+const shop = readSource('apps/english-app/src/components/ShopView.tsx');
+
+test('promise screen: the whole screen, four short rows, 7 days first', () => {
+  assert.deepEqual(c.COMMITMENT_DAYS.map((d) => c.prizeLine('apresiasi', d)), ['+100 XP · 1 Beku', '+250 XP · 1 Beku', '+600 XP · 2 Beku', '+1.000 XP · 3 Beku · Gelar']);
+  assert.deepEqual(c.COMMITMENT_DAYS.map((d) => c.prizeLine('taruhan', d)), ['Balik 100 XP · 1 Beku', 'Balik 250 XP · 2 Beku', 'Balik 600 XP · 2 Beku', 'Balik 1.000 XP · 3 Beku · Gelar']);
+  assert.match(readSource('apps/english-app/src/components/streak/FullScreen.tsx'), /fixed inset-0[\s\S]*min-h-\[100dvh\] w-full max-w-\[460px\][^"]*px-5/);
+  assert.match(promiseScreen, /Mau konsisten berapa hari\?/);
+  assert.match(promiseScreen, /n === 7 \? <span[^>]*>Populer/);
+  assert.match(promiseScreen, /Nanti saja/);
+  assert.match(readSource('apps/english-app/src/lib/streak-screen.ts'), /days = 7, next = false, bet = false/);
+});
+
+test('XP at stake: one switch, there only when the XP is, and its place is kept', () => {
+  assert.match(promiseScreen, /affordable = progress\.xp >= stake/);
+  assert.match(promiseScreen, /<div className="mt-3 h-12">\s+\{affordable \? \(\s+<button/);
+  assert.match(promiseScreen, /betting = wish && affordable/);
+  assert.match(promiseScreen, /hangus kalau streak putus/);
+  assert.doesNotMatch(promiseScreen + status + shop, /[Kk]urang \$?\{?|XP lagi|Belum punya Beku/);
+  assert.match(shop, /Tantangan Taruhan XP/);
+  assert.match(shop, /openPromise\(\{ bet: true \}\)/);
+});
+
+test('the week runs from Monday to Sunday and shows studied and saved days', () => {
+  let state = { ...study(fresh(), 0), streakFreezes: 1 };
+  state = study(reopen(state, 1), 1);
+  // Wednesday is missed, a Beku Streak covers it.
+  state = study(reopen(state, 3), 3);
+  const week = c.weekOfMarks(state.dayMarks, '2026-12-10');
+  assert.deepEqual(week.map((d) => d.label), ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min']);
+  assert.deepEqual(week.map((d) => d.mark), ['done', 'done', 'beku', 'done', null, null, null]);
+  assert.deepEqual(week.map((d) => d.today), [false, false, false, true, false, false, false]);
+  assert.equal(c.weekOfMarks({}, '2026-12-13')[6].today, true, 'Sunday closes the week');
+  assert.deepEqual(c.weekOfMarks(state.dayMarks, '2026-12-14').map((d) => d.mark), Array(7).fill(null));
+  assert.match(status, /hari beruntun/);
+  assert.match(status, /Hari \{promise\.kept\} \/ \{promise\.days\}/);
+  assert.match(status, /Pasang target hari/);
+});
+
+test('days: older progress is filled in from the streak, the list stays short, nonsense is dropped', () => {
+  const old = p.sanitizeProfile({ streakDays: 3, lastStudyDate: '2026-12-07' }, day(0));
+  assert.deepEqual(old.dayMarks, { '2026-12-07': 'done', '2026-12-06': 'done', '2026-12-05': 'done' });
+  assert.equal(Object.keys(run(study(fresh(), 0), 1, 40).dayMarks).length, 14);
+  assert.deepEqual(c.sanitizeMarks({ '2026-12-07': 'x', kemarin: 'done', '2026-12-06': 'beku' }, null, 0), { '2026-12-06': 'beku' });
+  assert.equal(c.markDay({ '2026-12-07': 'done' }, '2026-12-07', 'beku')['2026-12-07'], 'done');
 });
 
 /* ---------- Opsi belajar ---------- */

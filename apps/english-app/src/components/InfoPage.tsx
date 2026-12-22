@@ -24,7 +24,7 @@ export function InfoPage({ title, intro, sections }: { title: string; intro: str
 
 export function InfoLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <Link href={href} className="font-bold text-[var(--accent)] underline-offset-4 hover:underline">
+    <Link href={href} className="-mx-2 px-2 py-[13px] font-bold text-[var(--accent)] underline-offset-4 hover:underline">
       {children}
     </Link>
   );
