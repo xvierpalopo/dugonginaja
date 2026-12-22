@@ -15,6 +15,7 @@ export type LyricSourceId =
   | 'lrclib'
   | 'youtube-manual'
   | 'netease'
+  | 'kugou'
   | 'youtube-description'
   | 'youtube-asr'
   | 'lyrics-ovh'

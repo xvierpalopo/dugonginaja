@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { YoutubeCandidate, YoutubeResolveResponse } from '@/lib/karaoke-contracts';
 import { getValidSpotifyToken } from '@/lib/spotify-auth';
 import {
   detectEmeSupport,
@@ -14,7 +15,7 @@ export function detectIsDesktopBrowser(): boolean {
 }
 
 export interface YouTubeTrackMatch {
-  /** Best candidate (closest duration to target, official first). */
+  /** Best candidate. */
   best: YouTubeSearchResult;
   /** Ordered playback queue starting with `best`; used for auto-fallback when embedding fails. */
   candidates: YouTubeSearchResult[];
@@ -23,56 +24,42 @@ export interface YouTubeTrackMatch {
 /** How many ranked candidates are kept as embed-fallback queue. */
 export const YT_CANDIDATE_QUEUE_SIZE = 6;
 
+/**
+ * Best videos for one song. The server has already ranked them (studio audio, lyric video, music video),
+ * compared their length with the studio recording and left out the ones that cannot be embedded.
+ */
 export async function findClosestYouTubeTrack(
   artist: string,
   title: string,
-  targetDurationSec: number
+  targetDurationSec: number,
+  signal?: AbortSignal
 ): Promise<YouTubeTrackMatch | null> {
-  const cleanQuery = `${artist} ${title}`.trim();
-  if (!cleanQuery) return null;
-
-  const queries = [`${cleanQuery} official audio`, cleanQuery];
-  for (const q of queries) {
-    try {
-      const durationQs =
-        targetDurationSec > 0 ? `&duration=${Math.round(targetDurationSec)}` : '';
-      const res = await fetch(
-        `/api/youtube/search?q=${encodeURIComponent(q)}${durationQs}`
-      );
-      if (!res.ok) continue;
-      const data = (await res.json()) as { results?: YouTubeSearchResult[] };
-      const list = Array.isArray(data.results) ? data.results : [];
-      if (list.length === 0) continue;
-
-      let best = list[0];
-      if (targetDurationSec && targetDurationSec > 0) {
-        // Prefer results whose duration sits within ±3s of target. Inside that window keep the
-        // server ranking (Topic/audio before VEVO/MV) instead of re-sorting by duration.
-        const exactWindow = list.filter(
-          (item) => Math.abs(item.durationSeconds - targetDurationSec) <= 3
-        );
-        best =
-          exactWindow[0] ??
-          [...list].sort(
-            (a, b) =>
-              Math.abs(a.durationSeconds - targetDurationSec) -
-              Math.abs(b.durationSeconds - targetDurationSec)
-          )[0] ??
-          list[0];
-      }
-
-      // Server order is already ranked (embed-friendly first); keep it after `best`.
-      const candidates = [best, ...list.filter((item) => item.videoId !== best.videoId)].slice(
-        0,
-        YT_CANDIDATE_QUEUE_SIZE
-      );
-      return { best, candidates };
-    } catch {
-      // Try next query variant
-    }
+  if (!title.trim()) return null;
+  const params = new URLSearchParams({ title, artist, limit: String(YT_CANDIDATE_QUEUE_SIZE) });
+  if (targetDurationSec > 0) params.set('duration', String(Math.round(targetDurationSec)));
+  try {
+    const res = await fetch(`/api/youtube/resolve?${params}`, { signal });
+    if (!res.ok) return null;
+    const { candidates } = (await res.json()) as YoutubeResolveResponse;
+    const videos = candidates.map(toSearchResult);
+    return videos.length > 0 ? { best: videos[0], candidates: videos } : null;
+  } catch {
+    return null;
   }
-  return null;
 }
+
+const toSearchResult = (candidate: YoutubeCandidate): YouTubeSearchResult => ({
+  videoId: candidate.videoId,
+  title: candidate.title,
+  author: candidate.channelName,
+  thumbnail: candidate.thumbnailUrl,
+  hqThumbnail: candidate.thumbnailUrl,
+  durationSeconds: candidate.durationSec,
+  durationText: '',
+  views: 0,
+  viewsText: '',
+  isOfficial: candidate.category !== 'fallback',
+});
 
 let sdkLoadPromise: Promise<void> | null = null;
 

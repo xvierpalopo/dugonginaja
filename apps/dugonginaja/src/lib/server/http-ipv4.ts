@@ -6,93 +6,139 @@ dns.setDefaultResultOrder('ipv4first');
 const DEFAULT_UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
-export function getTextIpv4(
-  url: string,
-  opts?: { timeoutMs?: number; headers?: Record<string, string> }
-): Promise<{ status: number; body: string }> {
-  const timeoutMs = opts?.timeoutMs ?? 9000;
+const MAX_REDIRECTS = 4;
+const MAX_BODY_BYTES = 6 * 1024 * 1024;
+
+export interface HttpResult {
+  status: number;
+  body: string;
+}
+
+export interface HttpOptions {
+  timeoutMs?: number;
+  headers?: Record<string, string>;
+}
+
+/** The two calls every provider needs; tests replace it with canned answers. */
+export interface HttpClient {
+  getText: (url: string, opts?: HttpOptions) => Promise<HttpResult>;
+  postJson: (url: string, payload: unknown, opts?: HttpOptions) => Promise<HttpResult>;
+}
+
+interface RequestSpec {
+  method: 'GET' | 'POST';
+  url: string;
+  headers: Record<string, string | number>;
+  body?: string;
+}
+
+/**
+ * One HTTPS request that always settles by `deadline`. Node's own `timeout` option only measures
+ * silence on the socket, so an upstream that drips bytes, or stalls half-way through the body, could
+ * keep a route waiting far past its budget.
+ */
+function requestOnce(
+  spec: RequestSpec,
+  deadline: number,
+  label: string
+): Promise<HttpResult & { location?: string }> {
   return new Promise((resolve, reject) => {
-    const req = https.get(
-      url,
-      {
-        family: 4,
-        timeout: timeoutMs,
-        headers: {
-          'User-Agent': DEFAULT_UA,
-          Accept: '*/*',
-          ...opts?.headers,
-        },
-      },
-      (res) => {
-        if (
-          res.statusCode &&
-          res.statusCode >= 300 &&
-          res.statusCode < 400 &&
-          res.headers.location
-        ) {
-          res.resume();
-          const nextUrl = new URL(res.headers.location, url).toString();
-          getTextIpv4(nextUrl, opts).then(resolve, reject);
-          return;
-        }
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
+      reject(new Error(`ETIMEDOUT: ${label}`));
+      return;
+    }
 
-        const chunks: Buffer[] = [];
-        res.on('data', (chunk: Buffer) => chunks.push(chunk));
-        res.on('end', () => {
-          resolve({
-            status: res.statusCode ?? 502,
-            body: Buffer.concat(chunks).toString('utf8'),
-          });
-        });
-      }
-    );
-
-    req.on('timeout', () => {
-      req.destroy(new Error(`ETIMEDOUT: GET ${url} timed out after ${timeoutMs}ms`));
+    const req = https.request(spec.url, {
+      method: spec.method,
+      family: 4,
+      headers: spec.headers,
     });
-    req.on('error', reject);
+    const timer = setTimeout(() => fail(new Error(`ETIMEDOUT: ${label}`)), remaining);
+    function fail(err: Error) {
+      clearTimeout(timer);
+      reject(err);
+      req.destroy();
+    }
+
+    req.on('error', fail);
+    req.on('response', (res) => {
+      const status = res.statusCode ?? 502;
+      const { location } = res.headers;
+      if (status >= 300 && status < 400 && location) {
+        clearTimeout(timer);
+        res.resume();
+        resolve({ status, body: '', location });
+        return;
+      }
+      const chunks: Buffer[] = [];
+      let size = 0;
+      res.on('error', fail);
+      res.on('data', (chunk: Buffer) => {
+        size += chunk.length;
+        if (size > MAX_BODY_BYTES) fail(new Error(`EMSGSIZE: ${label}`));
+        else chunks.push(chunk);
+      });
+      res.on('end', () => {
+        clearTimeout(timer);
+        resolve({ status, body: Buffer.concat(chunks).toString('utf8') });
+      });
+    });
+    req.end(spec.body);
   });
 }
 
-export function postJsonIpv4(
+export async function getTextIpv4(url: string, opts?: HttpOptions): Promise<HttpResult> {
+  const timeoutMs = opts?.timeoutMs ?? 9000;
+  const deadline = Date.now() + timeoutMs;
+  let current = url;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const res = await requestOnce(
+      {
+        method: 'GET',
+        url: current,
+        headers: { 'User-Agent': DEFAULT_UA, Accept: '*/*', ...opts?.headers },
+      },
+      deadline,
+      `GET ${url} timed out after ${timeoutMs}ms`
+    );
+    if (!res.location) return { status: res.status, body: res.body };
+    current = new URL(res.location, current).toString();
+  }
+  throw new Error(`ELOOP: GET ${url} redirected too many times`);
+}
+
+export async function postJsonIpv4(
   url: string,
   payload: unknown,
-  opts?: { timeoutMs?: number; headers?: Record<string, string> }
-): Promise<{ status: number; body: string }> {
+  opts?: HttpOptions
+): Promise<HttpResult> {
   const timeoutMs = opts?.timeoutMs ?? 10000;
-  return new Promise((resolve, reject) => {
-    const rawBody = JSON.stringify(payload);
-    const req = https.request(
+  const body = JSON.stringify(payload);
+  const res = await requestOnce(
+    {
+      method: 'POST',
       url,
-      {
-        method: 'POST',
-        family: 4,
-        timeout: timeoutMs,
-        headers: {
-          'Content-Type': 'application/json',
-          'Content-Length': Buffer.byteLength(rawBody),
-          'User-Agent': DEFAULT_UA,
-          Accept: 'application/json',
-          ...opts?.headers,
-        },
+      headers: {
+        'Content-Type': 'application/json',
+        'Content-Length': Buffer.byteLength(body),
+        'User-Agent': DEFAULT_UA,
+        Accept: 'application/json',
+        ...opts?.headers,
       },
-      (res) => {
-        const chunks: Buffer[] = [];
-        res.on('data', (chunk: Buffer) => chunks.push(chunk));
-        res.on('end', () => {
-          resolve({
-            status: res.statusCode ?? 502,
-            body: Buffer.concat(chunks).toString('utf8'),
-          });
-        });
-      }
-    );
+      body,
+    },
+    Date.now() + timeoutMs,
+    `POST ${url} timed out after ${timeoutMs}ms`
+  );
+  return { status: res.status, body: res.body };
+}
 
-    req.on('timeout', () => {
-      req.destroy(new Error(`ETIMEDOUT: POST ${url} timed out after ${timeoutMs}ms`));
-    });
-    req.on('error', reject);
-    req.write(rawBody);
-    req.end();
-  });
+export const ipv4Http: HttpClient = { getText: getTextIpv4, postJson: postJsonIpv4 };
+
+/** Parsed JSON of a 2xx answer. Throws on any other status, on a timeout and on malformed JSON. */
+export async function readJson<T>(pending: Promise<HttpResult>): Promise<T> {
+  const { status, body } = await pending;
+  if (status < 200 || status >= 300) throw new Error(`HTTP ${status}`);
+  return JSON.parse(body) as T;
 }
