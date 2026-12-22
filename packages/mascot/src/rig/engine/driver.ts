@@ -102,6 +102,11 @@ const TALKATIVE: readonly MascotExpression[] = ['idle', 'speaking', 'listening',
 /** After a swap the new mouth springs from the size of the old one. */
 const JAW_TAU_MS = 38;
 const JAW_PERIOD_MS = 190;
+/** Below this the recorded voice is between two words. */
+const QUIET = 0.07;
+/** Height of the open mouth for a soft and for a loud voice. */
+const JAW_SOFT = 0.62;
+const JAW_LOUD = 1.18;
 const JAW_SETTLED_MS = 240;
 /** Units the goatee follows the jaw at full opening (about 1.4 px on a 188 px mascot). */
 const GOATEE_DROP = 4;
@@ -217,6 +222,8 @@ class Driver implements RigDriver {
   private heartNext: number | null = null;
   private readonly heartRand: () => number;
   private readonly visemes: VisemeGenerator;
+  /** Loudness of a recorded voice; null for voices that cannot be measured. */
+  private loud: number | null = null;
   private speech: { track: readonly VisemeKey[]; at: number; tempo: number; start: number } | null = null;
 
   /** Markup default: the original Mouth (Idle_Smile) shows, every variant is display="none". */
@@ -449,6 +456,7 @@ class Driver implements RigDriver {
   speak(track?: readonly VisemeKey[], timing: SpeechTiming = {}): void {
     if (this.disposed) return;
     this.silent = false;
+    this.loud = null;
     // With reduced motion the mouth keeps the pose of the state instead of flickering along.
     this.speech = track && track.length > 0 && !this.reduced ? { track, at: 0, tempo: 1, start: 0 } : null;
     this.syncSpeech({ at: 0, tempo: 1, ...timing });
@@ -462,7 +470,14 @@ class Driver implements RigDriver {
     this.speech.start = now;
   }
 
+  /** The recording decides how far the mouth opens, and closes it in every pause. */
+  loudness(level: number): void {
+    // Opens fast and closes softly, so single waves do not show.
+    this.loud = this.loud === null ? level : this.loud + (level - this.loud) * (level > this.loud ? 0.6 : 0.25);
+  }
+
   hush(): void {
+    this.loud = null;
     this.speech = null;
     this.silent = true;
   }
@@ -649,6 +664,7 @@ class Driver implements RigDriver {
         const t = this.speechTime(now);
         said = t < 0 ? 'rest' : trackViseme(this.speech.track, t);
         if (said === null) this.speech = null;
+        else if (this.loud !== null && this.loud < QUIET) said = 'rest';
       }
       if (clip.mouth === 'visemes') {
         if (!said && !this.silent) {
@@ -1002,7 +1018,8 @@ class Driver implements RigDriver {
       }
       this.mouth = target;
     }
-    const [jawX, jawY] = still ? [1, 1] : this.jawScale(now);
+    const [jawX, settled] = still ? [1, 1] : this.jawScale(now);
+    const jawY = said && said !== 'rest' && this.loud !== null ? settled * (JAW_SOFT + (JAW_LOUD - JAW_SOFT) * this.loud) : settled;
     const popY = still ? 1 : 0.88 + 0.12 * EASES[2](clamp((now - this.popStart) / 50, 0, 1));
     if (this.aquatic) {
       // Mouth layers already ride on the snout.

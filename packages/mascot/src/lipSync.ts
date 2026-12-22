@@ -17,6 +17,8 @@ export interface LipOptions {
   readonly reading?: string;
   /** The words of the text, when spaces do not separate them. */
   readonly words?: readonly string[];
+  /** How long the voice takes, in ms, when that is known: sets the tempo instead of `rate`. */
+  readonly duration?: number;
   /** ms before the first sound. */
   readonly delay?: number;
 }
@@ -93,10 +95,13 @@ export interface LipListener {
   speak(track: readonly VisemeKey[], timing: SpeechTiming): void;
   syncSpeech(timing: SpeechTiming): void;
   hush(): void;
+  /** Loudness of a recorded voice, 0 to 1. The mouth opens as far as the voice is loud. */
+  loudness?(level: number): void;
 }
 
 const now = () => performance.now();
 const TEMPO_RANGE = [0.45, 1.9] as const;
+const clampTempo = (tempo: number) => Math.min(TEMPO_RANGE[1], Math.max(TEMPO_RANGE[0], tempo));
 
 /**
  * Keeps mouths in step with a voice or a speech bubble, outside React.
@@ -115,7 +120,7 @@ export class LipSync {
   /** Returns a ticket for `stop`, so an old bubble never silences a newer sentence. */
   play(text: string, options: LipOptions = {}): number {
     const track = lipTrack(text, options);
-    const tempo = options.rate ?? 1;
+    const tempo = options.duration ? clampTempo(track.duration / options.duration) : (options.rate ?? 1);
     this.cue = { id: ++this.last, track, tempo, at: -(options.delay ?? 0) * tempo, since: now() };
     this.heard = null;
     this.listeners.forEach((l) => this.start(l));
@@ -131,12 +136,17 @@ export class LipSync {
     const when = now();
     if (this.heard && word.t > this.heard.t && when > this.heard.when) {
       const seen = (word.t - this.heard.t) / (when - this.heard.when);
-      cue.tempo = Math.min(TEMPO_RANGE[1], Math.max(TEMPO_RANGE[0], (cue.tempo + seen) / 2));
+      cue.tempo = clampTempo((cue.tempo + seen) / 2);
     }
     this.heard = { t: word.t, when };
     cue.at = word.t;
     cue.since = when;
     this.listeners.forEach((l) => l.syncSpeech({ at: cue.at, tempo: cue.tempo }));
+  }
+
+  /** Called for every frame of a recorded voice. */
+  loudness(level: number): void {
+    if (this.cue) this.listeners.forEach((l) => l.loudness?.(level));
   }
 
   stop(ticket?: number): void {

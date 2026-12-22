@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./dialogue": "./src/dialogue.ts",
     "./lip-sync": "./src/lipSync.ts",
     "./tempo": "./src/tempo.ts",
     "./types": "./src/types.ts"
