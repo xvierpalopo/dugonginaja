@@ -1,8 +1,8 @@
 /**
  * Zero-Skew Offline IPA Corpus Exporter for DugonginAja (Wave 4B-1).
  *
- * Uses the exact bundled browser runtime (`public/espeak/espeak-ng.js` +
- * `public/espeak/espeak-ng.data`) inside Node to export deterministic IPA for
+ * Uses the exact bundled browser runtime (`public/espeak/espeak-core-v1.js` +
+ * `public/espeak/espeak-core-v1.data`) inside Node to export deterministic IPA for
  * 10k-12k top frequency words per Latin language (`en-us`, `en-gb`, `fr-fr`,
  * `de`, `es`, `it`) plus unique Latin lyric tokens from local LRCLIB cache.
  *
@@ -17,8 +17,8 @@ import { pathToFileURL } from 'node:url';
 
 const ROOT = process.cwd();
 const OUT_PATH = path.join(ROOT, 'ml-training', 'datasets', 'espeak_ipa_corpus.jsonl');
-const ESPEAK_JS = path.join(ROOT, 'public', 'espeak', 'espeak-ng.js');
-const ESPEAK_DATA = path.join(ROOT, 'public', 'espeak', 'espeak-ng.data');
+const ESPEAK_JS = path.join(ROOT, 'apps', 'dugonginaja', 'public', 'espeak', 'espeak-core-v1.js');
+const ESPEAK_DATA = path.join(ROOT, 'apps', 'dugonginaja', 'public', 'espeak', 'espeak-core-v1.data');
 const PY_BIN = path.join(ROOT, 'ml-training', '.venv', 'bin', 'python');
 
 const VOICE_MAP = {
@@ -144,7 +144,7 @@ async function main() {
   const limitPerLang = parseLimitArg();
 
   if (!fs.existsSync(ESPEAK_JS) || !fs.existsSync(ESPEAK_DATA)) {
-    throw new Error('Bundled espeak-ng assets missing under public/espeak/. Run npm run postinstall first.');
+    throw new Error('Bundled eSpeak assets missing under apps/dugonginaja/public/espeak/. Run npm run postinstall first.');
   }
 
   console.log(`[export_espeak_ipa] Collecting up to ${limitPerLang} words per language...`);

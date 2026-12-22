@@ -178,11 +178,11 @@ try {
 
   // 5. Real eSpeak-NG + runtime G2P end-to-end soramimi test cases
   const espeakModPath = pathToFileURL(
-    path.join(ROOT, 'node_modules/@echogarden/espeak-ng-emscripten/espeak-ng.js')
+    path.join(ROOT, 'apps/dugonginaja/public/espeak/espeak-core-v1.js')
   ).href;
   const espeakMod = await import(espeakModPath);
   const ESpeakNg = espeakMod.default;
-  const dataBuf = fs.readFileSync(path.join(ROOT, 'apps/dugonginaja/public/espeak/espeak-ng.data')).buffer;
+  const dataBuf = fs.readFileSync(path.join(ROOT, 'apps/dugonginaja/public/espeak/espeak-core-v1.data')).buffer;
   const mod = await ESpeakNg({
     getPreloadedPackage: () => dataBuf,
     print: () => {},

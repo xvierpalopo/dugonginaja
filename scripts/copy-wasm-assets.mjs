@@ -1,6 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  ESPEAK_CORE_DATA,
+  ESPEAK_CORE_JS,
+  ESPEAK_MANDARIN_DICT,
+  buildEspeakCore,
+} from './build-espeak-core.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(scriptDir, '..');
@@ -37,6 +43,19 @@ function syncFiles(srcDir, destDir, filterFn) {
   return wanted.length;
 }
 
+/** Writes generated files ([name, content] pairs) and removes everything else in destDir. */
+function writeGeneratedFiles(destDir, files) {
+  fs.mkdirSync(destDir, { recursive: true });
+  const wanted = new Set(files.map(([name]) => name));
+  for (const existing of fs.readdirSync(destDir, { withFileTypes: true })) {
+    if (existing.isFile() && !wanted.has(existing.name)) {
+      fs.rmSync(path.join(destDir, existing.name));
+    }
+  }
+  for (const [name, content] of files) fs.writeFileSync(path.join(destDir, name), content);
+  return files.length;
+}
+
 function resolvePackageDir(...segments) {
   const candidates = [
     path.join(rootDir, 'node_modules', ...segments),
@@ -51,7 +70,6 @@ function resolvePackageDir(...segments) {
 // imports `onnxruntime-web/wasm` with executionProviders: ['wasm']). The webgpu/jsep, jspi and asyncify
 // builds and the dozens of ort.*.mjs bundles are never requested by the browser.
 const ORT_RUNTIME_FILES = new Set(['ort-wasm-simd-threaded.wasm', 'ort-wasm-simd-threaded.mjs']);
-const ESPEAK_RUNTIME_FILES = new Set(['espeak-ng.data', 'espeak-ng.js']);
 // Lightweight English App core models only (skip Kuromoji dict 17 MB, ja_kanji_lexicon, and soramimi lexicons).
 const ENGLISH_CORE_MODELS = new Set([
   'ipa_to_indo.onnx',
@@ -70,7 +88,16 @@ const dictCount = syncFiles(kuromojiDictSrc, kuromojiDictDest);
 
 const espeakSrc = resolvePackageDir('@echogarden', 'espeak-ng-emscripten');
 const espeakDest = path.join(appPublicDir, 'espeak');
-const espeakCount = syncFiles(espeakSrc, espeakDest, (name) => ESPEAK_RUNTIME_FILES.has(name));
+const espeakCore = fs.existsSync(espeakSrc) ? buildEspeakCore(espeakSrc) : null;
+const espeakFiles = espeakCore
+  ? [
+      [ESPEAK_CORE_JS, espeakCore.js],
+      [ESPEAK_CORE_DATA, espeakCore.data],
+    ]
+  : [];
+const espeakCount = espeakCore
+  ? writeGeneratedFiles(espeakDest, [...espeakFiles, [ESPEAK_MANDARIN_DICT, espeakCore.mandarinDict]])
+  : 0;
 
 if (ortCount !== ORT_RUNTIME_FILES.size && fs.existsSync(ortSrc)) {
   console.warn(
@@ -87,9 +114,9 @@ if (fs.existsSync(englishAppDir)) {
   const enOrtCount = syncFiles(ortSrc, path.join(englishPublicDir, 'ort'), (name) =>
     ORT_RUNTIME_FILES.has(name)
   );
-  const enEspeakCount = syncFiles(espeakSrc, path.join(englishPublicDir, 'espeak'), (name) =>
-    ESPEAK_RUNTIME_FILES.has(name)
-  );
+  const enEspeakCount = espeakCore
+    ? writeGeneratedFiles(path.join(englishPublicDir, 'espeak'), espeakFiles)
+    : 0;
   const modelsSrc = path.join(appPublicDir, 'models');
   const enModelsDest = path.join(englishPublicDir, 'models');
   const enModelCount = syncFiles(modelsSrc, enModelsDest, (name) => ENGLISH_CORE_MODELS.has(name));

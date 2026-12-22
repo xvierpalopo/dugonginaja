@@ -11,7 +11,7 @@ import { ENGINE_ASSET_PATHS, repairKuromojiUrl, resolveAssetPath } from './asset
 export interface AssetProgressSnapshot {
   /** Number of transfers still running. > 0 means the engine is in the `downloading` phase. */
   active: number;
-  /** Name of the running asset with the most bytes left (e.g. `espeak-ng.data`); the last one seen when idle. */
+  /** Name of the running asset with the most bytes left (e.g. `espeak-core-v1.data`); the last one seen when idle. */
   assetName: string | null;
   /** Bytes received so far in the current download burst. */
   loadedBytes: number;

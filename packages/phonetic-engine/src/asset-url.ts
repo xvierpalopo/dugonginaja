@@ -16,10 +16,18 @@ export const ENGINE_ASSET_PATHS = {
   soramimiDir: '/models/soramimi',
   ortDir: '/ort/',
   ortWasm: '/ort/ort-wasm-simd-threaded.wasm',
-  espeakJs: '/espeak/espeak-ng.js',
-  espeakData: '/espeak/espeak-ng.data',
+  // Trimmed package built by scripts/build-espeak-core.mjs (same file names there).
+  espeakJs: '/espeak/espeak-core-v1.js',
+  espeakData: '/espeak/espeak-core-v1.data',
+  espeakMandarinDict: '/espeak/espeak-cmn-v1.dict',
   kuromojiDictDir: '/dict/',
 } as const;
+
+/** Assets no release requests any more; dropped from the asset cache so phones get the space back. */
+export const RETIRED_ASSET_PATHS: readonly string[] = [
+  '/espeak/espeak-ng.js',
+  '/espeak/espeak-ng.data',
+];
 
 export function soramimiLexiconPath(lang: string): string {
   return `${ENGINE_ASSET_PATHS.soramimiDir}/${lang}.json`;

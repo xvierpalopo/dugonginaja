@@ -362,7 +362,7 @@ def train_and_export_ner() -> None:
     print(f"[train_ner] Lexical probe accuracy: {passed}/{len(probes)}")
     assert passed == len(probes), f"Expected all probes to pass, got {passed}/{len(probes)}"
 
-    out_path = REPO_ROOT / "public" / "models" / "entity_ner.onnx"
+    out_path = REPO_ROOT / "apps" / "dugonginaja" / "public" / "models" / "entity_ner.onnx"
     out_path.parent.mkdir(parents=True, exist_ok=True)
     ext = out_path.with_suffix(".onnx.data")
     if ext.exists():

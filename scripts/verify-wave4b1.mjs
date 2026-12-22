@@ -58,10 +58,10 @@ async function checkEnGbVoiceFix() {
   const espeakSrc = fs.readFileSync(path.join(ROOT, 'packages', 'phonetic-engine', 'src', 'g2p', 'espeak.ts'), 'utf8');
   assert.match(espeakSrc, /if\s*\(\s*voice\s*===\s*'en-gb'\s*\)\s*return\s*'en-gb-x-rp'/);
 
-  const espeakUrl = pathToFileURL(path.join(ROOT, 'apps', 'dugonginaja', 'public', 'espeak', 'espeak-ng.js')).href;
+  const espeakUrl = pathToFileURL(path.join(ROOT, 'apps', 'dugonginaja', 'public', 'espeak', 'espeak-core-v1.js')).href;
   const mod = await import(espeakUrl);
   const ESpeakNg = mod.default;
-  const dataBuf = fs.readFileSync(path.join(ROOT, 'apps', 'dugonginaja', 'public', 'espeak', 'espeak-ng.data')).buffer;
+  const dataBuf = fs.readFileSync(path.join(ROOT, 'apps', 'dugonginaja', 'public', 'espeak', 'espeak-core-v1.data')).buffer;
   const inst = await ESpeakNg({ getPreloadedPackage: () => dataBuf, print: () => {}, printErr: () => {} });
   const worker = new inst.eSpeakNGWorker();
 

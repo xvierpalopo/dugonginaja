@@ -236,7 +236,7 @@ export async function runPhoneticPipeline(
           : w.lang === 'ja' && w.nativeReading
             ? katakanaToEasyLyrics(w.nativeReading, readingStyle)
             : w.lang === 'zh' && hasHanzi(w.surface)
-              ? chineseWordToEasyLyrics(w.surface, readingStyle, w.ipa)
+              ? chineseWordToEasyLyrics(w.surface, readingStyle)
               : w.lang === 'th' && hasThai(w.surface)
                 ? thaiWordToEasyLyrics(w.surface, readingStyle)
                 : w.lang === 'tl' && /[a-zA-ZñÑ]/.test(w.surface)

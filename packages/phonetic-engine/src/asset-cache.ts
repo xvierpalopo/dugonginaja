@@ -4,7 +4,7 @@ import {
   endAssetTransfer,
   updateAssetTransfer,
 } from './asset-progress';
-import { resolveRuntimeUrl } from './asset-url';
+import { RETIRED_ASSET_PATHS, resolveRuntimeUrl } from './asset-url';
 
 /**
  * The ONE Cache Storage bucket for heavy static assets (/models/, /ort/, /espeak/, /dict/).
@@ -18,7 +18,7 @@ const DEFAULT_LEGACY_IDB_NAME = 'dugonginaja-asset-db';
 
 /**
  * Default header marking fetches made by this module. The service worker still serves them cache-first
- * but leaves the write to us, so a 24 MB file is not stored twice on every first visit.
+ * but leaves the write to us, so a large file is not stored twice on every first visit.
  */
 export const ASSET_FETCH_HEADER = 'X-Dugongin-Asset';
 
@@ -98,8 +98,8 @@ export class AssetDownloadError extends Error {
     const name = assetDisplayName(url);
     super(
       status !== null
-        ? `Gagal mengunduh ${name} (HTTP ${status}).`
-        : `Gagal mengunduh ${name}. Periksa koneksi internet.`
+        ? 'Unduhan belum berhasil. Coba lagi sebentar.'
+        : 'Unduhan belum berhasil. Cek internetmu, lalu coba lagi.'
     );
     this.name = 'AssetDownloadError';
     this.asset = name;
@@ -232,5 +232,15 @@ export function cleanupLegacyAssetStores(options?: {
   if (typeof caches === 'undefined') return;
   for (const name of legacyCaches) {
     caches.delete(name).catch(() => {});
+  }
+  void removeRetiredAssets();
+}
+
+async function removeRetiredAssets(): Promise<void> {
+  try {
+    const cache = await caches.open(assetCacheConfig.cacheName);
+    await Promise.all(RETIRED_ASSET_PATHS.map((path) => cache.delete(resolveRuntimeUrl(path))));
+  } catch {
+    // Storage blocked or full: the old entry simply stays until the browser evicts it.
   }
 }

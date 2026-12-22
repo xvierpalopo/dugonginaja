@@ -17,7 +17,8 @@
     "start:english": "npm run start --workspace=apps/english-app",
     "postinstall": "node scripts/copy-wasm-assets.mjs",
     "typecheck": "tsc --noEmit -p packages/phonetic-engine/tsconfig.json && tsc --noEmit -p packages/mascot/tsconfig.json && tsc --noEmit -p packages/bridge/tsconfig.json && tsc --noEmit -p apps/dugonginaja/tsconfig.json && tsc --noEmit -p apps/english-app/tsconfig.json",
-    "verify:all": "node scripts/verify-wave2.mjs && node scripts/verify-wave3a.mjs && node scripts/verify-wave3b.mjs && node scripts/verify-wave4a.mjs && node scripts/verify-wave4b1.mjs && node scripts/verify-wave4b2.mjs"
+    "test": "node --import ./scripts/ts-hooks.mjs --test tests/*.test.mjs packages/mascot/test/*.test.ts",
+    "verify:all": "node scripts/verify-wave2.mjs && node scripts/verify-wave3a.mjs && node scripts/verify-wave3b.mjs && node scripts/verify-wave4a.mjs && node scripts/verify-wave4b1.mjs && node scripts/verify-wave4b2.mjs && node scripts/verify-espeak-core.mjs"
   },
   "devDependencies": {
     "typescript": "^5.8.0"

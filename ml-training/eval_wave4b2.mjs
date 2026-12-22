@@ -12,7 +12,7 @@
  *   - ONNX + `applyEnUsOrthographyPostPass` (general rules, no EN_EASY_OVERRIDES)
  *   - Full Runtime Pipeline (`buildCasualReadingWord`, incl. pre-existing overrides)
  *   - Full-song latency (~50 lines / 300 words, warmup + 5 timed runs) vs 10s watchdog
- *   - File size (bytes and MB, Wave 4C INT8 budget 1.2–5.0 MB)
+ *   - File size (bytes and MB, quantized budget, see scripts/verify-wave4b2.mjs)
  *
  * Usage:
  *   node ml-training/eval_wave4b2.mjs
@@ -26,14 +26,14 @@ import ts from 'typescript';
 
 const ROOT = process.cwd();
 const GOLD_PATH = path.join(ROOT, 'ml-training', 'datasets', 'eval_multilang_gold.json');
-const META_PATH = path.join(ROOT, 'public', 'models', 'phoneme_meta.json');
+const META_PATH = path.join(ROOT, 'apps', 'dugonginaja', 'public', 'models', 'phoneme_meta.json');
 const REPORT_PATH = path.join(ROOT, 'ml-training', 'datasets', 'wave4b2_eval_report.json');
-const WASM_PATH = path.join(ROOT, 'public', 'ort', 'ort-wasm-simd-threaded.wasm');
+const WASM_PATH = path.join(ROOT, 'apps', 'dugonginaja', 'public', 'ort', 'ort-wasm-simd-threaded.wasm');
 
 const CANDIDATES = [
-  { id: 'promoted', label: 'Promoted INT8 (Wave 4C)', path: path.join(ROOT, 'public', 'models', 'ipa_to_indo.onnx') },
-  { id: 'fp32', label: 'Candidate FP32', path: path.join(ROOT, 'public', 'models', 'ipa_to_indo_fp32.onnx') },
-  { id: 'int8', label: 'Candidate INT8', path: path.join(ROOT, 'public', 'models', 'ipa_to_indo_int8.onnx') },
+  { id: 'promoted', label: 'Promoted INT8 (Wave 4C)', path: path.join(ROOT, 'apps', 'dugonginaja', 'public', 'models', 'ipa_to_indo.onnx') },
+  { id: 'fp32', label: 'Candidate FP32', path: path.join(ROOT, 'apps', 'dugonginaja', 'public', 'models', 'ipa_to_indo_fp32.onnx') },
+  { id: 'int8', label: 'Candidate INT8', path: path.join(ROOT, 'apps', 'dugonginaja', 'public', 'models', 'ipa_to_indo_int8.onnx') },
 ];
 
 async function loadTsModule(relPath) {
@@ -48,17 +48,17 @@ async function loadTsModule(relPath) {
 }
 
 async function loadParseIpaWord() {
-  return (await loadTsModule('src/lib/ml/ipa-parser.ts')).parseIpaWord;
+  return (await loadTsModule('packages/phonetic-engine/src/ml/ipa-parser.ts')).parseIpaWord;
 }
 
 async function loadSyllabifier() {
-  return loadTsModule('src/lib/ml/syllabifier.ts');
+  return loadTsModule('packages/phonetic-engine/src/ml/syllabifier.ts');
 }
 
 async function initOrtWasm() {
   const ort = await import('onnxruntime-web/wasm');
   const wasmBinary = fs.readFileSync(WASM_PATH);
-  ort.env.wasm.wasmPaths = `${pathToFileURL(path.join(ROOT, 'public', 'ort')).href}/`;
+  ort.env.wasm.wasmPaths = `${pathToFileURL(path.join(ROOT, 'apps', 'dugonginaja', 'public', 'ort')).href}/`;
   ort.env.wasm.wasmBinary = new Uint8Array(wasmBinary);
   ort.env.wasm.numThreads = 1;
   ort.env.wasm.proxy = false;

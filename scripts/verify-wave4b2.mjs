@@ -3,7 +3,7 @@
  *
  * Checks:
  *  1. Zero React/Next.js imports in src/lib/** and src/workers/**
- *  2. No leftover temporary candidate ONNX files in public/models/ (INT8 budget 1.2–5.0 MB) and phoneme_meta.json intact
+ *  2. No leftover temporary candidate ONNX files in public/models/ (size must match phoneme_meta.json) and phoneme_meta.json intact
  *  3. public/models/ipa_to_indo.onnx loads cleanly in onnxruntime-web/wasm with held-out eval + en-gb override guard
  *  4. Full-song latency (~50 lines / 300 words) is far below the 10,000 ms watchdog
  *  5. Key benchmark words print actual promoted ONNX predictions directly from WASM
@@ -64,12 +64,8 @@ function checkArtifactsAndMeta() {
   assert.ok(fs.existsSync(ONNX_PATH), 'ipa_to_indo.onnx missing');
   const bytes = fs.statSync(ONNX_PATH).size;
   const mb = bytes / (1024 * 1024);
-  assert.ok(
-    bytes >= 1_200_000 && bytes <= 5_000_000,
-    `Unexpected ipa_to_indo.onnx size: ${bytes} bytes (${mb.toFixed(2)} MB), expected 1.2–5.0 MB`
-  );
-
   const meta = JSON.parse(fs.readFileSync(META_PATH, 'utf8'));
+  assert.equal(bytes, meta.metrics?.model_size_bytes, 'ipa_to_indo.onnx does not match phoneme_meta.json');
   assert.deepEqual(meta.languages, ['es', 'en-us', 'en-gb', 'fr-fr', 'de', 'it', 'ko', 'ja']);
   assert.equal(Object.keys(meta.phoneme_to_id).length, 145);
   assert.equal(meta.id_to_grapheme.length, 70);
@@ -383,9 +379,9 @@ async function checkWasmInference(meta) {
 
     // 8. End-to-end en-us orthography-aware post-pass regression suite (20+ words outside benchmark)
     const espeakMod = await import(
-      pathToFileURL(path.join(ROOT, 'node_modules/@echogarden/espeak-ng-emscripten/espeak-ng.js')).href
+      pathToFileURL(path.join(ROOT, 'apps/dugonginaja/public/espeak/espeak-core-v1.js')).href
     );
-    const dataBuf = fs.readFileSync(path.join(ROOT, 'apps/dugonginaja/public/espeak/espeak-ng.data')).buffer;
+    const dataBuf = fs.readFileSync(path.join(ROOT, 'apps/dugonginaja/public/espeak/espeak-core-v1.data')).buffer;
     const emMod = await espeakMod.default({ getPreloadedPackage: () => dataBuf, print: () => {}, printErr: () => {} });
     const espeak = new emMod.eSpeakNGWorker();
     assert.equal(espeak.set_voice('en-us', 0), 0, 'en-us eSpeak voice failed');

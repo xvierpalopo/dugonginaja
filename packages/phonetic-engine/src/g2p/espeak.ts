@@ -13,6 +13,16 @@ export interface ESpeakWorkerInstance {
 
 export interface ESpeakModule {
   eSpeakNGWorker: new () => ESpeakWorkerInstance;
+  FS: {
+    createDataFile(
+      parent: string,
+      name: string | null,
+      data: Uint8Array,
+      canRead: boolean,
+      canWrite: boolean,
+      canOwn: boolean
+    ): void;
+  };
 }
 
 export interface ESpeakInitOptions {
@@ -27,14 +37,16 @@ import { trackAssetTask } from '../asset-progress';
 import { ENGINE_ASSET_PATHS, resolveRuntimeUrl } from '../asset-url';
 import type { DetectedLanguageId, G2PWord, SourceToken } from '../types';
 
+let modulePromise: Promise<ESpeakModule> | null = null;
 let workerPromise: Promise<ESpeakWorkerInstance> | null = null;
+let mandarinPromise: Promise<void> | null = null;
 let cachedDataBuffer: ArrayBuffer | null = null;
 let espeakQueue: Promise<unknown> = Promise.resolve();
 
 const VOICE_SWITCH_TAG_RE = /\([a-zA-Z0-9_-]{1,12}\)/g;
 
 /**
- * Maps app voice codes to verified identifiers present in espeak-ng.data.
+ * Maps app voice codes to verified identifiers present in the bundled voice data.
  * Note: 'en-gb' returns error code 2 in the bundled WASM data and silently
  * keeps the previous voice (often en-us), so route it to 'en-gb-x-rp' (code 0).
  */
@@ -75,23 +87,48 @@ async function loadEspeakFactory() {
   return mod.default;
 }
 
-async function getEspeakWorker(): Promise<ESpeakWorkerInstance> {
-  if (!workerPromise) {
-    workerPromise = (async () => {
+function getEspeakModule(): Promise<ESpeakModule> {
+  if (!modulePromise) {
+    modulePromise = (async () => {
       const [ESpeakNg, dataBuf] = await Promise.all([
         loadEspeakFactory(),
         getEspeakDataBuffer(),
       ]);
 
-      const mod = await ESpeakNg({
+      return ESpeakNg({
         ...(dataBuf ? { getPreloadedPackage: () => dataBuf } : {}),
         print: () => {},
         printErr: () => {},
       });
-      return new mod.eSpeakNGWorker();
     })();
   }
+  return modulePromise;
+}
+
+async function getEspeakWorker(): Promise<ESpeakWorkerInstance> {
+  if (!workerPromise) {
+    workerPromise = getEspeakModule().then((mod) => new mod.eSpeakNGWorker());
+  }
   return workerPromise;
+}
+
+/** The Mandarin dictionary is left out of the core package; add it the first time a lyric needs it. */
+function addMandarinDictionary(): Promise<void> {
+  if (!mandarinPromise) {
+    mandarinPromise = Promise.all([
+      getEspeakModule(),
+      cachedFetchArrayBuffer(ENGINE_ASSET_PATHS.espeakMandarinDict),
+    ])
+      .then(([mod, dict]) => {
+        const path = '/usr/share/espeak-ng-data/cmn_dict';
+        mod.FS.createDataFile(path, null, new Uint8Array(dict), true, true, true);
+      })
+      .catch((err) => {
+        mandarinPromise = null;
+        throw err;
+      });
+  }
+  return mandarinPromise;
 }
 
 export async function warmEspeak(): Promise<void> {
@@ -182,6 +219,7 @@ export async function phonemizeSingleEspeakWord(
 ): Promise<string> {
   return enqueueEspeak(async () => {
     const worker = await getEspeakWorker();
+    if (espeakVoice === 'cmn') await addMandarinDictionary();
     worker.set_voice(resolveEspeakVoice(espeakVoice), 0);
     return synthesizeWordSync(worker, word);
   });

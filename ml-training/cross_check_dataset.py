@@ -266,7 +266,7 @@ def run_cross_check(harvest_seeds_limit: int = 35) -> None:
     )
 
     ja_lines = harvest_seed_songs(harvest_seeds_limit)
-    lex_out = REPO_ROOT / "public" / "models" / "ja_kanji_lexicon.json"
+    lex_out = REPO_ROOT / "apps" / "dugonginaja" / "public" / "models" / "ja_kanji_lexicon.json"
     build_ja_kanji_lexicon(lex_out, extra_ja_lines=ja_lines, max_entries=4200)
 
 

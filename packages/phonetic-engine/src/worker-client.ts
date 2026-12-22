@@ -222,7 +222,7 @@ function checkWatchdog() {
 
   if (!workerBooted) {
     if (now - lastActivityAt > BOOT_STALL_MS) {
-      failEngine('stalled', 'Mesin fonetik terlalu lama dimuat. Periksa koneksi internet lalu coba lagi.');
+      failEngine('stalled', 'Cara baca terlalu lama disiapkan. Cek internetmu, lalu coba lagi.');
     }
     return;
   }
@@ -232,7 +232,7 @@ function checkWatchdog() {
       const { assetName } = getEngineState();
       failEngine(
         'stalled',
-        `Unduhan ${assetName ?? 'aset mesin fonetik'} macet karena koneksi lambat atau terputus.`,
+        'Unduhan terhenti karena internet lambat atau terputus. Coba lagi, ya.',
         assetName
       );
     }
@@ -241,7 +241,7 @@ function checkWatchdog() {
 
   const limit = reportedPhase === 'inferring' ? INFER_HANG_MS : INIT_HANG_MS;
   if (now - phaseStartedAt > limit) {
-    failEngine('hang', 'Mesin fonetik berhenti merespons. Coba muat ulang engine.');
+    failEngine('hang', 'Cara baca berhenti di tengah jalan. Coba lagi, ya.');
   }
 }
 
@@ -276,7 +276,12 @@ function handleWorkerMessage(event: MessageEvent<PhoneticWorkerResponse>) {
   const entry = pendingCalls.get(msg.id);
   if (msg.type === 'error' && (msg.kind === 'download' || msg.kind === 'init')) {
     // The engine itself is broken: surface the recoverable error state instead of failing quietly.
-    failEngine(msg.kind, msg.message, msg.asset ?? null);
+    console.warn('[phonetic-engine]', msg.kind, msg.asset ?? '', msg.message);
+    failEngine(
+      msg.kind,
+      msg.kind === 'download' ? msg.message : 'Cara baca belum bisa disiapkan. Coba lagi, ya.',
+      msg.asset ?? null
+    );
     return;
   }
   if (!entry) return;
@@ -310,10 +315,10 @@ function ensureWorker(): Worker {
   worker.onmessage = handleWorkerMessage;
   worker.onerror = (event) => {
     event.preventDefault();
-    failEngine('crashed', 'Mesin fonetik berhenti tiba-tiba. Coba muat ulang engine.');
+    failEngine('crashed', 'Cara baca berhenti di tengah jalan. Coba lagi, ya.');
   };
   worker.onmessageerror = () => {
-    failEngine('crashed', 'Mesin fonetik mengirim data yang tidak terbaca. Coba muat ulang engine.');
+    failEngine('crashed', 'Cara baca berhenti di tengah jalan. Coba lagi, ya.');
   };
 
   workerInstance = worker;
@@ -347,7 +352,7 @@ function callWorker<T>(
   try {
     worker = ensureWorker();
   } catch (err) {
-    failEngine('crashed', 'Mesin fonetik tidak bisa dijalankan di peramban ini.');
+    failEngine('crashed', 'Browser ini belum bisa menampilkan cara baca. Coba perbarui browsermu.');
     return Promise.reject(err instanceof Error ? err : new Error('Worker gagal dibuat.'));
   }
 
@@ -451,7 +456,7 @@ export async function runSoramimiPipelineViaWorker(
  */
 export function resetEngine(): void {
   terminateWorker();
-  rejectAllPending(new EngineUnavailableError('reset', 'Mesin fonetik dimuat ulang.'));
+  rejectAllPending(new EngineUnavailableError('reset', 'Cara baca disiapkan ulang.'));
   patchEngineState({
     phase: 'idle',
     error: null,

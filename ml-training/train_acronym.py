@@ -432,7 +432,7 @@ def train_and_export_acronym() -> None:
     print(f"[train_acronym] Unseen probes accuracy: {probe_passed}/{probe_total}")
 
     repo_root = Path(__file__).resolve().parent.parent
-    out_path = repo_root / "public" / "models" / "acronym_clf.onnx"
+    out_path = repo_root / "apps" / "dugonginaja" / "public" / "models" / "acronym_clf.onnx"
     out_path.parent.mkdir(parents=True, exist_ok=True)
     ext = out_path.with_suffix(".onnx.data")
     if ext.exists():

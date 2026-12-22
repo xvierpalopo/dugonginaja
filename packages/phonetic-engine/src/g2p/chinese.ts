@@ -23,6 +23,12 @@ export function hasUnknownHanzi(text: string): boolean {
 // Multi-character Mandarin overrides (handles tone sandhi & common lyric words)
 const ZH_PHRASE_PINYIN: Record<string, string[]> = {
   谢谢: ['xie', 'xie'],
+  睡觉: ['shui', 'jiao'],
+  长大: ['zhang', 'da'],
+  成长: ['cheng', 'zhang'],
+  银行: ['yin', 'hang'],
+  重新: ['chong', 'xin'],
+  重来: ['chong', 'lai'],
   中国: ['zhong', 'guo'],
   请问: ['qing', 'wen'],
   对不起: ['dui', 'bu', 'qi'],
@@ -452,7 +458,12 @@ const PINYIN_TO_HANZI_GROUPS: [string, string][] = [
   ['zuo', '做作坐昨左座'],
 ];
 
-const CHAR_TO_PINYIN: Record<string, string> = {};
+/** Characters listed under more than one syllable above: the reading that songs use most. */
+const CHAR_TO_PINYIN: Record<string, string> = {
+  呢: 'ne', 那: 'na', 还: 'hai', 行: 'xing', 觉: 'jue', 着: 'zhe', 重: 'zhong', 谁: 'shei', 伤: 'shang',
+  追: 'zhui', 蓝: 'lan', 绿: 'lv', 软: 'ruan', 血: 'xue', 露: 'lu', 圈: 'quan', 校: 'xiao', 恶: 'e',
+  曾: 'ceng', 称: 'cheng',
+};
 for (const [py, chars] of PINYIN_TO_HANZI_GROUPS) {
   for (const ch of chars) {
     if (!CHAR_TO_PINYIN[ch]) {
@@ -550,40 +561,94 @@ export function pinyinSyllableToIndonesian(rawSyllable: string): string {
   return combined;
 }
 
+const ESPEAK_INITIALS: Record<string, string> = {
+  p: 'b', ph: 'p', t: 'd', th: 't', k: 'g', kh: 'k', m: 'm', n: 'n', l: 'l', f: 'f', s: 's',
+  'χ': 'h', 'ʐ': 'r', 'ts.': 'zh', 'ts.h': 'ch', 's.': 'sh', ts: 'z', tsh: 'c', 'tɕ': 'j', 'tɕh': 'q', 'ɕ': 'x',
+};
+
+const ESPEAK_FINALS: Record<string, string> = {
+  'ɑ': 'a', a: 'a', ai: 'ai', 'ɑu': 'ao', ei: 'ei', ou: 'ou', o: 'o', 'o-': 'e', 'ə': 'e', 'ər': 'er',
+  i: 'i', 'i.': 'i', 'i̪': 'i', 'iɑ': 'ia', 'iɛ': 'ie', iou: 'iu', u: 'u', ua: 'ua', uo: 'uo', uai: 'uai',
+  uei: 'ui', 'uə': 'ue', 'onɡ': 'ong', y: 'v', 'yɛ': 've', 'yæ': 'va', 'yə': 'v', yi: 'v',
+};
+
 /**
- * Fallback mapping from eSpeak `cmn` IPA string when a Hanzi character is outside the local lexicon.
+ * Splits eSpeak `cmn` output into syllables. Spaces are not enough: `j_i5_p_ˈei5` (一杯) has none.
+ * Each syllable has one vowel phone; `n` and `ŋ` after it belong to it unless a vowel or glide follows.
  */
-export function mandarinIpaToEasyLyrics(
-  ipa: string,
-  readingStyle: ReadingStyle = 'santai'
-): string {
-  const cleaned = ipa
-    .replace(/[˥˦˧˨˩0-9ˈˌ]/g, '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim();
-  if (!cleaned) return '';
-
-  const mapped = cleaned
+function splitEspeakSyllables(ipa: string): string[][] {
+  const phones = ipa
+    .replace(/\([a-z-]+\)/g, '')
     .split('_')
-    .map((p) => {
-      if (p === 'tɕʰ' || p === 'tʂʰ') return 'ch';
-      if (p === 'tɕ' || p === 'tʂ') return 'j';
-      if (p === 'ɕ' || p === 'ʂ') return 'sy';
-      if (p === 'tsʰ') return 'ts';
-      if (p === 'ts') return 'z';
-      if (p === 'x') return 'h';
-      if (p === 'ŋ') return 'ng';
-      if (p === 'y') return 'yu';
-      if (p === 'ʊ' || p === 'u') return 'u';
-      if (p === 'ə' || p === 'ɤ') return 'e';
-      if (p === 'ɻ' || p === 'ʐ') return 'r';
-      if (p === 'au' || p === 'ɑʊ') return 'au';
-      return p;
-    })
-    .join('');
+    .map((phone) => phone.replace(/[ˈˌ]|[1-5ɜ]+$/g, ''))
+    .filter(Boolean);
+  const isVowel = (phone: string | undefined) => phone !== undefined && phone in ESPEAK_FINALS;
+  const out: string[][] = [];
+  let current: string[] = [];
+  let hasVowel = false;
+  phones.forEach((phone, i) => {
+    const next = phones[i + 1];
+    const opensNext = isVowel(next) || next === 'j' || next === 'w';
+    const isCoda = hasVowel && (phone === 'ŋ' || (phone === 'n' && !opensNext));
+    if (hasVowel && !isCoda) {
+      out.push(current);
+      current = [];
+      hasVowel = false;
+    }
+    current.push(phone);
+    if (isVowel(phone)) hasVowel = true;
+  });
+  if (current.length > 0) out.push(current);
+  return out;
+}
 
-  return readingStyle === 'santai' ? mapped : mapped.replace(/\s+/g, '');
+/** One syllable, e.g. `kh ɑ` or `tɕ iɛ n`, as Pinyin. Null when it is not Mandarin. */
+function espeakSyllableToPinyin(syllable: string[]): string | null {
+  const phones = [...syllable];
+  const initial = ESPEAK_INITIALS[phones[0]] !== undefined ? ESPEAK_INITIALS[phones.shift()!] : '';
+  const glide = phones[0] === 'j' || phones[0] === 'w' ? phones.shift()! : '';
+  const nucleus = ESPEAK_FINALS[phones.shift() ?? ''];
+  if (nucleus === undefined || phones.length > 1) return null;
+  const coda = phones[0] === 'ŋ' ? 'ng' : phones[0] === 'n' ? 'n' : '';
+  if (phones.length === 1 && !coda) return null;
+
+  let final = nucleus + coda;
+  if (final === 'ien') final = 'ian';
+  if (final === 'uen') final = 'un';
+
+  if (initial) {
+    if (glide === 'j') final = `i${final}`;
+    if (glide === 'w' && !final.startsWith('u')) final = `u${final}`;
+    if (final === 'uei') final = 'ui';
+    if (final === 'uen') final = 'un';
+    // Pinyin writes ü as u after j, q and x.
+    return initial + (/^[jqx]$/.test(initial) ? final.replace(/^v/, 'u') : final);
+  }
+  if (glide === 'j') {
+    if (final.startsWith('v')) return `yu${final.slice(1)}`;
+    if (final === 'iu') return 'you';
+    return /^i(?:n|ng)?$/.test(final) ? `y${final}` : `y${final.replace(/^i/, '')}`;
+  }
+  if (glide === 'w') {
+    if (final === 'un') return 'wen';
+    return final === 'u' ? 'wu' : `w${final.replace(/^u/, '')}`;
+  }
+  return final;
+}
+
+/** Readings eSpeak worked out for words with characters outside the table below. */
+const learnedPinyin = new Map<string, string[]>();
+
+/** Stores the eSpeak `cmn` result for `text`, so every reading and script uses the same syllables. */
+export function learnMandarinReading(text: string, espeakIpa: string): void {
+  const chars = [...text];
+  const heard = splitEspeakSyllables(espeakIpa).map(espeakSyllableToPinyin);
+  const aligned = heard.length === chars.length;
+  const syllables = aligned
+    ? chars.map((ch, i) => heard[i] ?? CHAR_TO_PINYIN[ch] ?? null)
+    : heard;
+  const known = syllables.filter((s): s is string => Boolean(s));
+  if (known.length > 0) learnedPinyin.set(text, known);
 }
 
 /**
@@ -596,6 +661,9 @@ export function extractMandarinPinyinSyllables(text: string): string[] | null {
       .map((item) => normalizePinyinAscii(item).replace(/[1-5]/g, ''))
       .filter(Boolean);
   }
+
+  const learned = learnedPinyin.get(text);
+  if (learned) return learned;
 
   const syllables: string[] = [];
   let idx = 0;
@@ -803,8 +871,7 @@ export function chineseWordToIpa(text: string): string {
  */
 export function chineseWordToEasyLyrics(
   text: string,
-  readingStyle: ReadingStyle = 'santai',
-  fallbackIpa?: string
+  readingStyle: ReadingStyle = 'santai'
 ): string {
   const pinyinSylls = extractMandarinPinyinSyllables(text);
   if (pinyinSylls) {
@@ -812,8 +879,5 @@ export function chineseWordToEasyLyrics(
     return readingStyle === 'santai' ? mapped.join(' ') : mapped.join('');
   }
 
-  if (fallbackIpa) {
-    return mandarinIpaToEasyLyrics(fallbackIpa, readingStyle) || text;
-  }
   return text;
 }

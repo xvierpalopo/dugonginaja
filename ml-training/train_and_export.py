@@ -696,7 +696,7 @@ def main() -> None:
     # Export Candidate FP32 + INT8 ONNX (DO NOT overwrite prod!)
     # =========================================================
     repo_root = Path(__file__).resolve().parent.parent
-    models_dir = repo_root / "public" / "models"
+    models_dir = repo_root / "apps" / "dugonginaja" / "public" / "models"
     fp32_path = models_dir / "ipa_to_indo_fp32.onnx"
     int8_path = models_dir / "ipa_to_indo_int8.onnx"
     ext_data_path = models_dir / "ipa_to_indo_fp32.onnx.data"

@@ -23,7 +23,13 @@ import type {
   SourceToken,
   TargetScript,
 } from '../types';
-import { chineseWordToIpa, hasHanzi, hasKana, hasUnknownHanzi } from './chinese';
+import {
+  chineseWordToIpa,
+  hasHanzi,
+  hasKana,
+  hasUnknownHanzi,
+  learnMandarinReading,
+} from './chinese';
 import {
   detectLatinClauseLang,
   formatDetectedSummary,
@@ -56,12 +62,9 @@ export interface Stage1Output {
 }
 
 export async function warmG2PEngine(lang: SourceLanguageSelection): Promise<void> {
-  if (lang === 'ja' || lang === 'auto') {
-    await Promise.all([
-      warmEspeak(),
-      loadJaKanjiLexicon(),
-      lang === 'ja' ? getJapaneseTokenizer() : Promise.resolve(null),
-    ]);
+  // Japanese data (17 MB dictionary + kanji lexicon) loads only for Japanese; `auto` fetches it on first use.
+  if (lang === 'ja') {
+    await Promise.all([warmEspeak(), loadJaKanjiLexicon(), getJapaneseTokenizer()]);
     return;
   }
   await warmEspeak();
@@ -441,10 +444,11 @@ export async function runStage1G2P(
           const g2pText = lowercaseForG2PIndices.has(wIdx)
             ? tok.text.toLowerCase()
             : tok.text;
+          if (isMandarinWord && hasUnknownHanzi(tok.text)) {
+            learnMandarinReading(tok.text, await phonemizeSingleEspeakWord(tok.text, 'cmn'));
+          }
           const ipa = isMandarinWord
-            ? hasUnknownHanzi(tok.text)
-              ? await phonemizeSingleEspeakWord(tok.text, 'cmn')
-              : chineseWordToIpa(tok.text)
+            ? chineseWordToIpa(tok.text)
             : await phonemizeSingleEspeakWord(g2pText, 'en-us');
           lineWords.push({
             wordIndex: wIdx,

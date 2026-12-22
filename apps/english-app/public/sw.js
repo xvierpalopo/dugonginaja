@@ -7,10 +7,10 @@
  *  - SHELL_CACHE: app routes, Next.js static chunks, and small static assets.
  */
 const ASSET_CACHE = 'englishapp-assets-v1';
-const SHELL_CACHE = 'englishapp-shell-v2';
+const SHELL_CACHE = 'englishapp-shell-v4';
 const OUR_CACHES = [ASSET_CACHE, SHELL_CACHE];
 
-const APP_ROUTES = ['/', '/learn', '/practice', '/quests', '/shop', '/profile'];
+const APP_ROUTES = ['/', '/learn', '/practice', '/quests', '/shop', '/profile', '/settings'];
 const OFFLINE_URL = '/offline.html';
 
 const SHELL_PRECACHE = [

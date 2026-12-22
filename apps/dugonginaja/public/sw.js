@@ -6,10 +6,10 @@
  *    src/lib/asset-cache.ts reads and writes, so every byte is stored exactly once. Bump the suffix only when
  *    the assets themselves change (and change it in asset-cache.ts too).
  *  - SHELL_CACHE: app pages, Next.js static chunks and small static files. Safe to bump on any SW change
- *    without making users re-download 40+ MB of engine assets.
+ *    without making users re-download the engine assets.
  */
 const ASSET_CACHE = 'dugonginaja-assets-v2';
-const SHELL_CACHE = 'dugonginaja-shell-v1';
+const SHELL_CACHE = 'dugonginaja-shell-v2';
 const OUR_CACHES = [ASSET_CACHE, SHELL_CACHE];
 const LEGACY_IDB_NAME = 'dugonginaja-asset-db';
 
@@ -26,7 +26,7 @@ const SHELL_PRECACHE = [
   '/icon-maskable-512.png',
   '/logo.jpeg',
 ];
-const ASSET_PRECACHE = ['/models/phoneme_meta.json', '/models/ja_kanji_lexicon.json'];
+const ASSET_PRECACHE = ['/models/phoneme_meta.json'];
 
 const HEAVY_PREFIXES = ['/models/', '/ort/', '/espeak/', '/dict/'];
 const STATIC_FILES = new Set([

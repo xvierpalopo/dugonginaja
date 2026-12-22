@@ -122,11 +122,11 @@ try {
 
   // 1. Real eSpeak-NG WASM test for Indonesian -> KO / JA / EN / Romaji
   const espeakPath = pathToFileURL(
-    path.join(ROOT, 'node_modules/@echogarden/espeak-ng-emscripten/espeak-ng.js')
+    path.join(ROOT, 'apps/dugonginaja/public/espeak/espeak-core-v1.js')
   ).href;
   const espeakMod = await import(espeakPath);
   const ESpeakNg = espeakMod.default;
-  const dataBuf = fs.readFileSync(path.join(ROOT, 'apps/dugonginaja/public/espeak/espeak-ng.data')).buffer;
+  const dataBuf = fs.readFileSync(path.join(ROOT, 'apps/dugonginaja/public/espeak/espeak-core-v1.data')).buffer;
   const mod = await ESpeakNg({
     getPreloadedPackage: () => dataBuf,
     print: () => {},
@@ -209,8 +209,8 @@ try {
   console.log('\n=== 2. 6-LANGUAGE -> ID NON-REGRESSION CHECK ===');
   const onnxPath = path.join(ROOT, 'apps/dugonginaja/public/models/ipa_to_indo.onnx');
   const onnxStat = fs.statSync(onnxPath);
-  assert.ok(onnxStat.size >= 1_200_000 && onnxStat.size <= 5_000_000, `ipa_to_indo.onnx size out of range: ${onnxStat.size} bytes`);
   const metaJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/dugonginaja/public/models/phoneme_meta.json'), 'utf8'));
+  assert.equal(onnxStat.size, metaJson.metrics.model_size_bytes, 'ipa_to_indo.onnx does not match phoneme_meta.json');
   const sixSamples = [
     { voice: 'en-us', lang: 'en-us', text: 'treat you better' },
     { voice: 'en-gb', lang: 'en-gb', text: 'good morning London' },

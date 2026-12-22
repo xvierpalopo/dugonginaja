@@ -30,7 +30,7 @@ export interface EngineErrorInfo {
 
 export interface EngineState {
   phase: EnginePhase;
-  /** Asset currently downloading (or last downloaded), e.g. `espeak-ng.data`. */
+  /** Asset currently downloading (or last downloaded), e.g. `espeak-core-v1.data`. */
   assetName: string | null;
   loadedBytes: number;
   /** 0 when the total is not known. */

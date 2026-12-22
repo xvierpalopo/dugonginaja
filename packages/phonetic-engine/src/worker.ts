@@ -203,7 +203,7 @@ export function registerPhoneticWorker(
         post({
           id: msg.id,
           type: 'error',
-          message: err instanceof Error ? err.message : 'Gagal memproses fonetik di worker.',
+          message: err instanceof Error ? err.message : 'Cara baca belum bisa disiapkan.',
           kind: isDownload ? 'download' : msg.type === 'warm' ? 'init' : 'pipeline',
           ...(isDownload ? { asset: err.asset } : {}),
         });
