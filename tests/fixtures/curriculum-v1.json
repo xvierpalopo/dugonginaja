@@ -1,0 +1,190 @@
+{
+ "en": {
+  "units": [
+   "unit-1-greetings",
+   "unit-2-food-routine",
+   "unit-3-travel-work"
+  ],
+  "lessons": [
+   "u1-salam-santai",
+   "u1-perkenalan-singkat",
+   "u1-ucapan-terima-kasih",
+   "u2-pesan-kopi",
+   "u2-rutinitas-pagi",
+   "u3-tanya-arah",
+   "u3-rapat-kampus",
+   "u3-pendapat-sopan"
+  ]
+ },
+ "ko": {
+  "units": [
+   "ko-salam",
+   "ko-harian",
+   "ko-jalan-jalan"
+  ],
+  "lessons": [
+   "ko-menyapa",
+   "ko-kenalan",
+   "ko-sopan-santun",
+   "ko-di-kafe",
+   "ko-keseharian",
+   "ko-tanya-arah",
+   "ko-bikin-janji",
+   "ko-pendapat"
+  ]
+ },
+ "ja": {
+  "units": [
+   "ja-salam",
+   "ja-harian",
+   "ja-jalan-jalan"
+  ],
+  "lessons": [
+   "ja-menyapa",
+   "ja-kenalan",
+   "ja-sopan-santun",
+   "ja-di-kafe",
+   "ja-keseharian",
+   "ja-tanya-arah",
+   "ja-bikin-janji",
+   "ja-pendapat"
+  ]
+ },
+ "id": {
+  "units": [
+   "id-salam",
+   "id-harian",
+   "id-jalan-kerja"
+  ],
+  "lessons": [
+   "id-menyapa",
+   "id-kenalan",
+   "id-sopan-santun",
+   "id-pesan-makan",
+   "id-keseharian",
+   "id-tanya-arah",
+   "id-kerja",
+   "id-pendapat"
+  ]
+ },
+ "fr": {
+  "units": [
+   "fr-awal"
+  ],
+  "lessons": [
+   "fr-menyapa",
+   "fr-sopan-santun",
+   "fr-bertanya"
+  ]
+ },
+ "es": {
+  "units": [
+   "es-awal"
+  ],
+  "lessons": [
+   "es-menyapa",
+   "es-sopan-santun",
+   "es-bertanya"
+  ]
+ },
+ "de": {
+  "units": [
+   "de-awal"
+  ],
+  "lessons": [
+   "de-menyapa",
+   "de-sopan-santun",
+   "de-bertanya"
+  ]
+ },
+ "zh": {
+  "units": [
+   "zh-awal"
+  ],
+  "lessons": [
+   "zh-menyapa",
+   "zh-sopan-santun",
+   "zh-bertanya"
+  ]
+ },
+ "it": {
+  "units": [
+   "it-awal"
+  ],
+  "lessons": [
+   "it-menyapa",
+   "it-sopan-santun",
+   "it-bertanya"
+  ]
+ },
+ "ar": {
+  "units": [
+   "ar-awal"
+  ],
+  "lessons": [
+   "ar-menyapa",
+   "ar-sopan-santun",
+   "ar-bertanya"
+  ]
+ },
+ "ru": {
+  "units": [
+   "ru-awal"
+  ],
+  "lessons": [
+   "ru-menyapa",
+   "ru-sopan-santun",
+   "ru-bertanya"
+  ]
+ },
+ "th": {
+  "units": [
+   "th-awal"
+  ],
+  "lessons": [
+   "th-menyapa",
+   "th-sopan-santun",
+   "th-bertanya"
+  ]
+ },
+ "pt": {
+  "units": [
+   "pt-awal"
+  ],
+  "lessons": [
+   "pt-menyapa",
+   "pt-sopan-santun",
+   "pt-bertanya"
+  ]
+ },
+ "nl": {
+  "units": [
+   "nl-awal"
+  ],
+  "lessons": [
+   "nl-menyapa",
+   "nl-sopan-santun",
+   "nl-bertanya"
+  ]
+ },
+ "vi": {
+  "units": [
+   "vi-awal"
+  ],
+  "lessons": [
+   "vi-menyapa",
+   "vi-sopan-santun",
+   "vi-bertanya"
+  ]
+ },
+ "tl": {
+  "units": [
+   "tl-awal"
+  ],
+  "lessons": [
+   "tl-menyapa",
+   "tl-sopan-santun",
+   "tl-bertanya"
+  ]
+ }
+}

@@ -2,12 +2,17 @@ import assert from 'node:assert/strict';
 import { beforeEach, mock, test } from 'node:test';
 import { readSource } from './helpers.mjs';
 
-const { LONGEST_MS, RESULT_WAIT_MS, START_WAIT_MS, SpeakingCheck } = await import('../apps/english-app/src/lib/speaking-check.ts');
+const { ALL_HEARD_MS, LONGEST_MS, NOTHING_HEARD_MS, RESULT_WAIT_MS, SILENCE_MS, START_WAIT_MS, SpeakingCheck } = await import('../apps/english-app/src/lib/speaking-check.ts');
 
 beforeEach(() => {
   mock.timers.reset();
-  mock.timers.enable({ apis: ['setTimeout'] });
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] });
 });
+const { joinHeard, matchWords } = await import('../apps/english-app/src/lib/word-match.ts');
+const { CANNOT_SPEAK_MS, cannotSpeak, pauseSpeaking } = await import('../apps/english-app/src/lib/cannot-speak.ts');
+const { accuracyOf, advance, buildSteps, dropSpeaking, speakStep, startRun } = await import('../apps/english-app/src/lib/lesson-steps.ts');
+const { getLessons } = await import('../apps/english-app/src/data/curriculum.ts');
+
 const settle = async () => { for (let i = 0; i < 8; i += 1) await null; };
 const named = (name) => Object.assign(new Error(name), { name });
 
@@ -43,44 +48,122 @@ function phone({ listener = true, recorder = true, refuse = null } = {}) {
 }
 const TEXT = 'Nice to meet you.';
 
-test('listening: the tap itself starts it, and the words come back with a score', () => {
-  const { check, log, state, last } = phone();
+/** What a browser reports: every piece of the session so far. */
+const say = (listener, ...pieces) => listener.onresult({ results: pieces.map((transcript) => [{ transcript }]) });
+
+test('listening: the tap itself starts it, with everything that keeps the microphone open', () => {
+  const { check, state, last } = phone();
   assert.equal(state().mode, 'listen');
   check.toggle(TEXT, 'en-US');
   assert.equal(last().started, true, 'started before toggle() returned');
-  assert.equal(last().lang, 'en-US');
+  assert.deepEqual([last().lang, last().continuous, last().interimResults], ['en-US', true, true]);
   assert.equal(state().phase, 'asking');
   last().onstart();
-  assert.equal(state().phase, 'live');
-  last().onresult({ results: [[{ transcript: 'nice to' }], [{ transcript: 'you' }]] });
-  assert.deepEqual([state().phase, state().heard.percent, state().heard.missed], ['done', 75, ['meet']]);
-  assert.deepEqual(log.heard, [75]);
+  assert.deepEqual([state().phase, state().live], ['live', { text: '', matched: [false, false, false, false] }]);
 });
 
-test('listening: “done” asks for the result and does not wait for ever', () => {
-  const { check, state, last } = phone();
+test('the first word neither closes the microphone nor grades it; words light up while they are said', () => {
+  const { check, log, state, last } = phone();
   check.toggle(TEXT, 'en-US');
   last().onstart();
+  say(last(), 'nice');
+  assert.deepEqual([state().phase, state().live.matched, state().heard], ['live', [true, false, false, false], null]);
+  mock.timers.tick(SILENCE_MS - 100);
+  assert.equal(state().phase, 'live', 'a short pause is fine');
+  say(last(), 'nice to', ' you');
+  assert.deepEqual([state().phase, state().live.text, state().live.matched], ['live', 'nice to you', [true, true, false, true]]);
+  mock.timers.tick(SILENCE_MS - 100);
+  assert.deepEqual([state().phase, last().stopped, log.heard], ['live', undefined, []], 'every word starts the wait again');
+});
+
+test('it stops by itself in two cases only: every word was said, or 2.5 s of silence after the last one', () => {
+  assert.ok(SILENCE_MS >= 2500);
+  const all = phone();
+  all.check.toggle(TEXT, 'en-US');
+  all.last().onstart();
+  say(all.last(), 'nice to meet you');
+  assert.equal(all.state().phase, 'live');
+  mock.timers.tick(ALL_HEARD_MS + 1);
+  assert.deepEqual([all.state().phase, all.log.heard, all.last().aborted], ['done', [100], true]);
+
+  const quiet = phone();
+  quiet.check.toggle(TEXT, 'en-US');
+  quiet.last().onstart();
+  say(quiet.last(), 'nice to', 'you');
+  mock.timers.tick(SILENCE_MS + 1);
+  assert.deepEqual([quiet.last().stopped, quiet.state().phase], [true, 'checking']);
+  quiet.last().onend();
+  assert.deepEqual([quiet.state().phase, quiet.state().heard.percent, quiet.state().heard.missed], ['done', 75, ['meet']]);
+  assert.deepEqual(quiet.log.heard, [75]);
+});
+
+test('“done” grades what was heard, late words included, and does not wait for ever', () => {
+  const { check, state, last, log } = phone();
+  check.toggle(TEXT, 'en-US');
+  last().onstart();
+  say(last(), 'nice to');
   check.toggle(TEXT, 'en-US');
   assert.deepEqual([last().stopped, state().phase], [true, 'checking']);
+  say(last(), 'nice to meet');
   mock.timers.tick(RESULT_WAIT_MS + 1);
-  assert.deepEqual([state().phase, state().issue], ['idle', 'silent']);
+  assert.deepEqual([state().phase, state().heard.percent, log.heard], ['done', 75, [75]]);
+});
+
+test('a browser that closes the listener after a pause: it opens again and nothing said is lost', () => {
+  const { check, log, state, last } = phone();
   check.toggle(TEXT, 'en-US');
   last().onstart();
-  mock.timers.tick(LONGEST_MS + 1);
-  assert.equal(last().stopped, true, 'a forgotten microphone closes by itself');
+  say(last(), 'nice to');
+  mock.timers.tick(1000);
+  const first = last();
+  first.onerror({ error: 'no-speech' });
+  first.onend();
+  assert.equal(log.listeners.length, 2);
+  assert.deepEqual([state().phase, last().started, state().live.matched], ['live', true, [true, true, false, false]]);
+  last().onstart();
+  say(last(), 'meet you');
+  assert.deepEqual([state().live.text, state().live.matched.every(Boolean)], ['nice to meet you', true]);
+  mock.timers.tick(ALL_HEARD_MS + 1);
+  assert.deepEqual(log.heard, [100]);
+});
+
+test('a listener that closes at once, again and again, does not spin', () => {
+  const { check, log, state, last } = phone();
+  check.toggle(TEXT, 'en-US');
+  for (let i = 0; i < 10 && state().phase !== 'idle'; i += 1) {
+    last().onstart();
+    last().onend();
+  }
+  assert.deepEqual([state().phase, state().issue], ['idle', 'silent']);
+  assert.ok(log.listeners.length <= 4, `${log.listeners.length} listeners`);
 });
 
 test('nothing heard: a kind word and another try', () => {
-  for (const quiet of [(l) => l.onerror({ error: 'no-speech' }), (l) => l.onend(), (l) => l.onresult({ results: [[{ transcript: ' ' }]] })]) {
-    const { check, state, last } = phone();
-    check.toggle(TEXT, 'en-US');
-    last().onstart();
-    quiet(last());
-    assert.deepEqual([state().phase, state().issue, state().mode], ['idle', 'silent', 'listen']);
-    check.toggle(TEXT, 'en-US');
-    assert.equal(state().issue, null);
-  }
+  const waits = phone();
+  waits.check.toggle(TEXT, 'en-US');
+  waits.last().onstart();
+  say(waits.last(), ' ');
+  mock.timers.tick(NOTHING_HEARD_MS + 1);
+  assert.deepEqual([waits.state().phase, waits.state().issue], ['idle', 'silent']);
+  const pressed = phone();
+  pressed.check.toggle(TEXT, 'en-US');
+  pressed.last().onstart();
+  pressed.check.toggle(TEXT, 'en-US');
+  mock.timers.tick(RESULT_WAIT_MS + 1);
+  assert.deepEqual([pressed.state().phase, pressed.state().issue, pressed.state().mode], ['idle', 'silent', 'listen']);
+  pressed.check.toggle(TEXT, 'en-US');
+  assert.equal(pressed.state().issue, null);
+});
+
+test('matching words: short forms, small slips, scripts without spaces, doubled words', () => {
+  assert.deepEqual(matchWords(['I', 'would', 'like', 'an', 'iced', 'coffee.'], "I'd like an iced coffee"), Array(6).fill(true));
+  assert.deepEqual(matchWords(['The', 'river', 'is', 'the', 'end'], 'the river is'), [true, true, true, false, false]);
+  assert.deepEqual(matchWords(['手'], '手'), [true]);
+  assert.deepEqual(matchWords(['お水', 'を', 'ください'], 'お水 を'), [true, true, false]);
+  assert.deepEqual(matchWords(['사랑해요'], '사랑 해요'), [true]);
+  assert.deepEqual(matchWords(['ship'], 'sheep'), [false], 'short words have to be right');
+  assert.equal(joinHeard(['nice', 'nice to', 'nice to meet you']), 'nice to meet you', 'phones that repeat the sentence so far');
+  assert.equal(joinHeard(['nice to ', ' meet you']), 'nice to meet you');
 });
 
 test('permission refused while listening: said so, and the next tap asks through the recorder', async () => {
@@ -161,12 +244,34 @@ test('moving on while the browser still asks: the microphone closes at once and 
   assert.deepEqual(l.log.heard, []);
 });
 
-test('the microphone is on screen in lessons and practice, whatever the browser can do', () => {
+test('“Tidak bisa berbicara sekarang”: the question leaves, the score stays whole', () => {
+  const lesson = getLessons('en')[0];
+  let run = startRun([...buildSteps(lesson), speakStep(lesson)]);
+  while (run.queue[0].kind !== 'speak') run = advance(run, 'done');
+  const without = dropSpeaking(run);
+  assert.deepEqual([without.queue.length, accuracyOf(without), without.total], [0, 100, run.total - 1]);
+  assert.equal(dropSpeaking(without), without);
+  pauseSpeaking(1000);
+  assert.equal(cannotSpeak.get(), 1000 + CANNOT_SPEAK_MS);
+  assert.equal(CANNOT_SPEAK_MS, 15 * 60_000);
+  cannotSpeak.set(0);
+  const view = readSource('apps/english-app/src/components/LessonPlayerView.tsx');
+  const handler = view.slice(view.indexOf('const cannotSpeak = () =>'), view.indexOf('const restart'));
+  assert.doesNotMatch(handler, /loseHeart|recordMistake|judge/);
+});
+
+test('every place that says “repeat” shows the same microphone, whatever the browser can do', () => {
+  const read = (file) => readSource(`apps/english-app/src/components/${file}`);
   for (const file of ['LessonPlayerView.tsx', 'PracticeView.tsx', 'SettingsView.tsx']) {
-    const source = readSource(`apps/english-app/src/components/${file}`);
-    assert.doesNotMatch(source, /getSpeechRecognitionCtor|sttSupported|canListen/, file);
-    if (file !== 'SettingsView.tsx') assert.match(source, /<SpeakButton/, file);
+    assert.doesNotMatch(read(file), /getSpeechRecognitionCtor|sttSupported|canListen/, file);
   }
-  assert.match(readSource('apps/english-app/src/components/LessonPlayerView.tsx'), /Lewati soal bicara/);
-  assert.match(readSource('apps/english-app/src/components/lesson/SpeakButton.tsx'), /flex h-16 w-full/);
+  const lesson = read('LessonPlayerView.tsx');
+  assert.equal(lesson.match(/<SpeakButton/g).length, 1, 'one microphone, used by both steps');
+  assert.match(lesson, /current\.kind === 'intro'[\s\S]*?speaking \? microphone\(current\.phrase\) : null[\s\S]*?current\.kind === 'speak'[\s\S]*?\{microphone\(current\.phrase\)\}/);
+  assert.match(lesson, /speaking \? \(listening \? 'lesson\.listenRepeat' : 'lesson\.readRepeat'\) : listening \? 'lesson\.justListen'/, 'without a microphone the title does not ask to repeat');
+  assert.equal(read('PracticeView.tsx').match(/<SpeakButton/g).length, 2, 'the sentences, and the word from DugonginAja');
+  const button = read('lesson/SpeakButton.tsx');
+  assert.match(button, /flex h-16 w-full/);
+  assert.doesNotMatch(button, /(?:sm|md|lg|xl):hidden|hidden (?:sm|md|lg|xl):/, 'on every screen size');
+  assert.match(button, /t\('mic\.cannotSpeak'\)/);
 });

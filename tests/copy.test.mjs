@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readSource, sourceFiles, visibleStrings } from './helpers.mjs';
+import { LOCALES, messagesOf, readSource, sourceFiles, visibleStrings } from './helpers.mjs';
 
 const JARGON =
   /\b(IPA|ONNX|WASM|WebAssembly|eSpeak|Kuromoji|PKCE|G2P|G2p|inferen(?:ce|si)|fonem|phoneme|phonetic|engine|mesin (?:baca|bacanya|pelafalan)|endpoint|payload|metadata|tokenizer|proksi|proxy|upstream|LRCLIB|Soramimi|held-out|worker|localStorage|cache|debug)\b/i;
@@ -38,13 +38,27 @@ for (const app of ['apps/dugonginaja', 'apps/english-app']) {
 
 test('English app: US and UK are only named in Pengaturan', () => {
   const hits = sourceFiles('apps/english-app/src')
-    .filter((file) => !file.endsWith('SettingsView.tsx'))
+    // There the word means a mark on a letter.
+    .filter((file) => !file.endsWith('courses/more.ts'))
     .flatMap((file) =>
       visibleStrings(file)
         .filter(({ text }) => /\((US|UK)\)|\bBritish\b|\baksen\b/i.test(text) && !/^M[\d.]/.test(text))
         .map(({ text, line }) => `${file}:${line} ${text}`)
     );
   assert.deepEqual(hits, []);
+  for (const locale of LOCALES) {
+    const named = Object.entries(messagesOf(locale)).filter(([, text]) => /\((US|UK)\)/.test(text)).map(([key]) => key);
+    assert.deepEqual(named, ['settings.accentUs', 'settings.accentUk'], locale);
+  }
+});
+
+test('English app: the message files have no technical words either', () => {
+  for (const locale of LOCALES) {
+    for (const name of locale === 'id' ? ['id'] : [locale, `content.${locale}`]) {
+      const texts = Object.entries(JSON.parse(readSource(`apps/english-app/src/messages/${name}.json`)));
+      assert.deepEqual(texts.filter(([, text]) => JARGON.test(text) || /[<>](?!\/?[ab]>|[ab]>|\w)/.test(text.replace(/<\/?[ab]>/g, ''))), [], name);
+    }
+  }
 });
 
 test('no leftover promises: nothing says "coming soon"', () => {

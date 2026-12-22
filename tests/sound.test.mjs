@@ -398,7 +398,7 @@ test('the song starts inside the tap, not in an effect or a timer', () => {
   assert.doesNotMatch(next, /await|setTimeout|useEffect/);
 });
 
-test('the video is at least 200 by 200 px, waits out of reach, and is absent from the front page; no sound files ship', () => {
+test('the video is at least 200 by 200 px, waits out of reach, and is absent from the front page; effects are never files', () => {
   const host = readSource('apps/english-app/src/components/victory/SoundHost.tsx');
   assert.match(host, /fixed top-0 left-0 h-\[200px\] w-\[356px\]/);
   assert.match(host, /inert=\{!shown\}/);
@@ -406,10 +406,10 @@ test('the video is at least 200 by 200 px, waits out of reach, and is absent fro
   assert.match(host, /landing \? null/);
   const card = readSource('apps/english-app/src/components/victory/SongCard.tsx');
   assert.match(card, /aspect-video min-h-\[200px\] w-full max-w-\[356px\]/);
-  assert.match(card, /Karaoke di DugonginAja/);
+  assert.match(card, /t\('song\.karaoke'\)/);
   assert.match(card, /CONTROL = 'inline-flex h-12 w-12/);
   const files = sourceFiles('apps/english-app/public', /\.(mp3|ogg|wav|m4a|aac|webm)$/i);
-  assert.deepEqual(files, []);
+  assert.deepEqual(files.filter((file) => !file.startsWith('apps/english-app/public/audio/')), [], 'only recorded voices, see audio.test.mjs');
   assert.ok(!sourceFiles('apps/english-app/src').some((file) => /duolingo\.com|d35aaqx5ub95lt/.test(readSource(file))));
   assert.ok(!fs.existsSync('apps/english-app/src/lib/sfx.ts'));
 });

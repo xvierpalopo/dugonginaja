@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import fs from 'node:fs';
-import { readSource } from './helpers.mjs';
+import { LOCALES, messagesOf, readSource } from './helpers.mjs';
 
 const store = new Map();
 globalThis.window = {
@@ -25,7 +25,7 @@ test('weeks start on Monday and count down to the next one', () => {
 });
 
 test('seven leagues in order, each with a badge, and chests closed and open', () => {
-  assert.deepEqual(l.LEAGUES.map((x) => x.name), ['Perunggu', 'Perak', 'Emas', 'Safir', 'Rubi', 'Zamrud', 'Berlian']);
+  assert.deepEqual(l.LEAGUES.map((_, i) => l.leagueName(i)), ['Perunggu', 'Perak', 'Emas', 'Safir', 'Rubi', 'Zamrud', 'Berlian']);
   const files = fs.readdirSync('apps/english-app/public/assets/flow');
   for (const { id } of l.LEAGUES) assert.ok(files.includes(`liga-${id}.webp`), id);
   for (const chest of ['perunggu', 'perak', 'emas']) for (const end of ['', '-buka']) assert.ok(files.includes(`peti-${chest}${end}.webp`));
@@ -150,10 +150,14 @@ test('missions: two lessons, a 90% score and five in a row; each chest opens onc
 });
 
 test('the league page says that partners are not people, and every small link has a page', () => {
-  assert.match(readSource('apps/english-app/src/components/league/LeaderboardView.tsx'), /teman latihan otomatis, bukan orang sungguhan/);
+  assert.match(readSource('apps/english-app/src/components/league/LeaderboardView.tsx'), /t\('league\.honest'\)/);
+  assert.match(messagesOf('id')['league.honest'], /teman latihan otomatis, bukan orang sungguhan/);
+  for (const locale of LOCALES) assert.match(messagesOf(locale)['league.honest'], /not real people|実在の人ではありません|실제 사람이 아니에요|bukan orang sungguhan/, locale);
   const rail = readSource('apps/english-app/src/components/layout/RightRail.tsx');
   const links = [...rail.matchAll(/<Link href="(\/[a-z]+)"/g)].map((m) => m[1]);
   assert.ok(links.length >= 6);
+  assert.match(rail, /min-h-11/, 'every small link is 44 px high');
+  assert.doesNotMatch(rail, /(?:sm|md|lg|xl):min-h-/, 'on a computer too');
   for (const href of links) assert.ok(fs.existsSync(`apps/english-app/src/app${href}/page.tsx`), href);
   for (const page of ['leaderboard', 'tentang', 'panduan', 'privasi', 'bantuan']) assert.match(readSource('apps/english-app/public/sw.js'), new RegExp(`'/${page}'`));
 });

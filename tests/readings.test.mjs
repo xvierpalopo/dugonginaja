@@ -6,9 +6,10 @@ import { MORE_UNITS } from '../apps/english-app/src/data/courses/more.ts';
 import { scoreLines } from '../ml-training/eval_16lang.mjs';
 
 test('English lesson readings match the reading engine in both accents', async () => {
-  for (const phrase of EN_UNITS.flatMap((u) => u.lessons.flatMap((l) => l.phrases))) {
-    assert.equal(phrase.reading, await readAloud(phrase.text, 'en-us'), phrase.id);
-    assert.equal(phrase.readingUk ?? phrase.reading, await readAloud(phrase.text, 'en-gb'), phrase.id);
+  for (const [text, reading] of EN_UNITS.flatMap((u) => u.lessons.flatMap((l) => l.phrases))) {
+    const [us, uk] = typeof reading === 'string' ? [reading, reading] : reading;
+    assert.equal(us, await readAloud(text, 'en-us'), text);
+    assert.equal(uk, await readAloud(text, 'en-gb'), text);
   }
 });
 

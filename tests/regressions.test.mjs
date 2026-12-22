@@ -97,7 +97,7 @@ test('a double tap never answers for the next button, and Back does not reopen a
 test('two tabs: what one saves, the other one loads, and neither changes the language of the other', () => {
   const provider = view('providers/LearningProvider.tsx');
   assert.match(provider, /addEventListener\('storage', onStorage\)/);
-  assert.match(provider, /\{ \.\.\.loadPrefs\(\), courseId: prev\.courseId \}/);
+  assert.match(provider, /\{ \.\.\.loadPrefs\(\), courseId: prev\.courseId, uiLocale: prev\.uiLocale \}/);
 });
 
 test('songs for a saved sentence are searched in its own language', () => {

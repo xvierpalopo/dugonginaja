@@ -10,7 +10,8 @@ globalThis.window = {
   },
 };
 const p = await import('../apps/english-app/src/lib/progress.ts');
-const { computeWordMatchScore, pickVoice } = await import('../apps/english-app/src/lib/speech.ts');
+const { pickVoice } = await import('../apps/english-app/src/lib/speech.ts');
+const { computeWordMatchScore } = await import('../apps/english-app/src/lib/word-match.ts');
 
 beforeEach(() => store.clear());
 

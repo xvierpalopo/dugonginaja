@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { readSource } from './helpers.mjs';
+import { messagesOf, readSource } from './helpers.mjs';
+
+const texts = messagesOf('id');
 
 const store = new Map();
 globalThis.window = {
@@ -177,11 +179,13 @@ test('promise screen: the whole screen, four short rows, 7 days first', () => {
   assert.deepEqual(c.COMMITMENT_DAYS.map((d) => c.prizeLine('apresiasi', d)), ['+100 XP · 1 Beku', '+250 XP · 1 Beku', '+600 XP · 2 Beku', '+1.000 XP · 3 Beku · Gelar']);
   assert.deepEqual(c.COMMITMENT_DAYS.map((d) => c.prizeLine('taruhan', d)), ['Terima 250 XP · 1 Beku', 'Terima 600 XP · 2 Beku', 'Terima 1.400 XP · 2 Beku', 'Terima 2.300 XP · 3 Beku · Gelar']);
   assert.deepEqual(c.COMMITMENT_DAYS.map(c.betLine), [50, 100, 200, 300].map((xp) => `Taruhan ${xp} XP · Hadiah jadi 2×`));
-  assert.match(shop, /Taruhan 50 XP · Hadiah jadi 2×/);
+  assert.match(shop, /t\('shop\.betNote'\)/);
+  assert.match(texts['shop.betNote'], /Taruhan 50 XP · Hadiah jadi 2×/);
   assert.match(readSource('apps/english-app/src/components/streak/FullScreen.tsx'), /fixed inset-0[\s\S]*min-h-\[100dvh\] w-full max-w-\[460px\][^"]*px-5/);
-  assert.match(promiseScreen, /Mau konsisten berapa hari\?/);
-  assert.match(promiseScreen, /n === 7 \? <span[^>]*>Populer/);
-  assert.match(promiseScreen, /Nanti saja/);
+  assert.match(promiseScreen, /'promise\.broken' : 'promise\.how'/);
+  assert.equal(texts['promise.how'], 'Mau konsisten berapa hari?');
+  assert.match(promiseScreen, /n === 7 \? <span[^>]*>\{t\('promise\.popular'\)\}/);
+  assert.match(promiseScreen, /t\('common\.later'\)/);
   assert.match(readSource('apps/english-app/src/lib/streak-screen.ts'), /days = 7, next = false, bet = false/);
 });
 
@@ -189,9 +193,10 @@ test('XP at stake: one switch, there only when the XP is, and its place is kept'
   assert.match(promiseScreen, /affordable = progress\.xp >= stake/);
   assert.match(promiseScreen, /<div className="mt-3 h-12">\s+\{affordable \? \(\s+<button/);
   assert.match(promiseScreen, /betting = wish && affordable/);
-  assert.match(promiseScreen, /hangus kalau streak putus/);
+  assert.match(promiseScreen, /t\('promise\.risk', \{ n: stake \}\)/);
+  assert.match(texts['promise.risk'], /hangus kalau streak putus/);
   assert.doesNotMatch(promiseScreen + status + shop, /[Kk]urang \$?\{?|XP lagi|Belum punya Beku/);
-  assert.match(shop, /Tantangan Taruhan XP/);
+  assert.match(shop, /t\('shop\.bet'\)/);
   assert.match(shop, /openPromise\(\{ bet: true \}\)/);
 });
 
@@ -206,9 +211,8 @@ test('the week runs from Monday to Sunday and shows studied and saved days', () 
   assert.deepEqual(week.map((d) => d.today), [false, false, false, true, false, false, false]);
   assert.equal(c.weekOfMarks({}, '2026-12-13')[6].today, true, 'Sunday closes the week');
   assert.deepEqual(c.weekOfMarks(state.dayMarks, '2026-12-14').map((d) => d.mark), Array(7).fill(null));
-  assert.match(status, /hari beruntun/);
-  assert.match(status, /Hari \{promise\.kept\} \/ \{promise\.days\}/);
-  assert.match(status, /Pasang target hari/);
+  assert.equal(texts['streak.inARow'], 'hari beruntun');
+  for (const key of ['streak.inARow', 'common.dayOf', 'streak.setTarget']) assert.ok(status.includes(`t('${key}'`), key);
 });
 
 test('days: older progress is filled in from the streak, the list stays short, nonsense is dropped', () => {
@@ -225,7 +229,7 @@ test('preferences: defaults, old switch, nonsense', () => {
   assert.deepEqual(sanitizePrefs(null), DEFAULT_PREFS);
   const old = sanitizePrefs({ accent: 'en-gb', mascotId: 'dugong', courseId: 'ko', sound: false });
   assert.deepEqual([old.accent, old.mascotId, old.courseId, old.soundLevel, old.listening, old.speaking], ['en-gb', 'dugong', 'ko', 'off', false, true]);
-  assert.deepEqual(sanitizePrefs({ accent: 'fr', mascotId: 'x', courseId: 'xx', soundLevel: 'loud', slowVoice: 'yes' }), DEFAULT_PREFS);
+  assert.deepEqual(sanitizePrefs({ accent: 'fr', mascotId: 'x', courseId: 'xx', soundLevel: 'loud', slowVoice: 'yes' }), { ...DEFAULT_PREFS, onboarded: true });
   const mine = { ...DEFAULT_PREFS, showReading: false, showMeaning: false, soundLevel: 'soft', victorySong: false, slowVoice: true, speaking: false };
   assert.deepEqual(sanitizePrefs(JSON.parse(JSON.stringify(mine))), mine);
 });
@@ -249,8 +253,8 @@ test('the backup file carries preferences, target and promise; an old file keeps
 
 test('every option reaches the lesson, and a refused microphone never traps anybody', () => {
   const lesson = readSource('apps/english-app/src/components/LessonPlayerView.tsx');
-  for (const rule of [/!resumed \|\| !speaking/, /!listening \|\| step/, /showReading \? reading/, /showMeaning \? current/, /slowVoice \? SLOW : 1/, /\['denied', 'missing', 'failed'\]/]) assert.match(lesson, rule);
+  for (const rule of [/!resumed \|\| !speaking/, /!listening \|\| step/, /showReading && reading/, /showMeaning \? current/, /slowVoice \? SLOW : 1/, /\['denied', 'missing', 'failed'\]/]) assert.match(lesson, rule);
   const settings = readSource('apps/english-app/src/components/SettingsView.tsx');
-  assert.match(settings, /title="Belajar & Suara"/);
-  assert.match(settings, /course\.id === 'en' \? \(\s+<Row title="Aksen"/);
+  assert.match(settings, /<Group title=\{t\('settings\.study'\)\}>\s+<Row title=\{t\('ui\.title'\)\}[\s\S]{0,160}<Row title=\{t\('settings\.course'\)\}/);
+  assert.match(settings, /course\.id === 'en' \? \(\s+<Row title=\{t\('settings\.accent'\)\}/);
 });

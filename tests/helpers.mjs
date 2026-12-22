@@ -40,3 +40,7 @@ export function visibleStrings(file) {
   visit(source);
   return found;
 }
+
+export const LOCALES = ['id', 'en', 'ja', 'ko'];
+/** The texts of the learning app in one of its languages. */
+export const messagesOf = (locale) => JSON.parse(readSource(`apps/english-app/src/messages/${locale}.json`));
