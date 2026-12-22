@@ -334,9 +334,15 @@ export async function detectProtectedWordIndices(
         (isAcronymCandidate(text) && !inCuratedDict && !isAmbiguousProtected) ||
         (isContraction && !inCuratedDict);
 
+      // A capital says little here: German writes every noun with one, and the first word of a
+      // French, Spanish or Italian line has one whatever it is. Only a listed name stays unread.
+      const lang = tok.detectedLang;
+      const capitalMeansNothing =
+        lang === 'de' || (!isMidSentence && (lang === 'fr-fr' || lang === 'es' || lang === 'it'));
+
       if (forceProtect) {
         protectedIndices.add(idx);
-      } else if (!neverProtect) {
+      } else if (!neverProtect && !capitalMeansNothing) {
         candidates.push({
           wordIndex: idx,
           features: feats,

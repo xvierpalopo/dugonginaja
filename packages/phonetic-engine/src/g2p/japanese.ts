@@ -377,6 +377,8 @@ export async function phonemizeJapaneseParagraph(
         else if (surface === 'を') reading = 'オ';
       } else if (surface === '皆' && reading === 'カイ') {
         reading = 'ミナ';
+      } else if (surface === '何' && reading === 'ナニ' && /^[だでとのな]/.test(nextTok?.surface_form ?? '')) {
+        reading = 'ナン';
       }
 
       // Merge auxiliary verbs / inflectional endings (ます, ました, て, た, ない, etc.) onto preceding word

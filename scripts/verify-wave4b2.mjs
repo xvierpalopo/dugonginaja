@@ -328,11 +328,13 @@ async function checkWasmInference(meta) {
       );
       enGbCheckLog.push(`${w}->${rtPred}`);
     }
-    assert.equal(
-      byLang['en-gb'].rtOk,
-      byLang['en-gb'].ok,
-      `en-gb full runtime EM (${byLang['en-gb'].rtOk}) diverged from raw (${byLang['en-gb'].ok})`
-    );
+    // The sound rules after the model apply to every language: they may only fix words, never break one.
+    const broken = gold
+      .filter((r, i) => preds[i] === r.target && runtimePreds[i] !== r.target)
+      .map((r) => `${r.lang}:${r.word}`);
+    assert.deepEqual(broken, [], 'words the model had right and the rules broke');
+    const runtimeTotal = gold.filter((r, i) => runtimePreds[i] === r.target).length;
+    assert.ok(runtimeTotal >= 204, `full runtime EM fell to ${runtimeTotal}/${gold.length} (Phase 6: 204)`);
 
     // 4. Full-song latency (~50 lines / 300 words) vs 10s watchdog
     const songItems = [];

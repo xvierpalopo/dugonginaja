@@ -21,32 +21,33 @@ function starterPack(greet: Three, polite: Three, ask: Three): readonly UnitSeed
   ];
 }
 
+/** French, Spanish, German and Italian readings match the reading engine (tests/readings.test.mjs). */
 export const MORE_UNITS: Record<Exclude<CourseId, 'en' | 'ko' | 'ja' | 'id'>, readonly UnitSeed[]> = {
   fr: starterPack(
     [
-      ['Bonjour, ça va ?', 'bongzyur sa va', 'Halo, apa kabar?', 'Huruf “ç” dibaca seperti “s”.'],
-      ["Je m'appelle Sara.", 'zye mapel sara', 'Nama saya Sara.'],
+      ['Bonjour, ça va ?', 'bongzur sa va', 'Halo, apa kabar?', 'Huruf “ç” dibaca seperti “s”.'],
+      ["Je m'appelle Sara.", 'ze mapel sara', 'Nama saya Sara.'],
       ['Enchanté de vous connaître.', 'angsyangte de vu konetr', 'Senang berkenalan dengan Anda.'],
     ],
     [
       ['Merci beaucoup.', 'mersi boku', 'Terima kasih banyak.', 'Huruf “p” di akhir “beaucoup” tidak dibaca.'],
-      ['Excusez-moi, monsieur.', 'ekskuze mwa mesye', 'Permisi, Pak.'],
-      ["Parlez plus lentement, s'il vous plaît.", 'parle plu langtemang sil vu ple', 'Tolong bicara lebih pelan.'],
+      ['Excusez-moi, monsieur.', 'ekskyuze mwa mesyeu', 'Permisi, Pak.'],
+      ["Parlez plus lentement, s'il vous plaît.", 'parle plyu langtmang sil vu ple', 'Tolong bicara lebih pelan.'],
     ],
     [
-      ['Je voudrais un café.', 'zye vudre eng kafe', 'Saya mau satu kopi.'],
-      ["C'est combien ?", 'se kombyeng', 'Berapa harganya?'],
+      ['Je voudrais un café.', 'ze vudrez eng kafe', 'Saya mau satu kopi.'],
+      ["C'est combien ?", 'se kongbyeng', 'Berapa harganya?'],
       ['Où est la gare ?', 'u e la gar', 'Stasiun di mana?', 'Huruf di akhir “est” tidak dibaca.'],
     ]
   ),
   es: starterPack(
     [
       ['Hola, ¿cómo estás?', 'ola komo estas', 'Halo, apa kabar?', 'Huruf “h” di awal kata tidak dibaca.'],
-      ['Me llamo Sara.', 'me yamo sara', 'Nama saya Sara.', 'Huruf “ll” dibaca seperti “y”.'],
-      ['Mucho gusto en conocerte.', 'mucho gusto en konoserte', 'Senang berkenalan denganmu.'],
+      ['Me llamo Sara.', 'me lyamo sara', 'Nama saya Sara.', 'Huruf “ll” dibaca seperti “ly”.'],
+      ['Mucho gusto en conocerte.', 'muco gusto en konoserte', 'Senang berkenalan denganmu.'],
     ],
     [
-      ['Muchas gracias.', 'muchas grasias', 'Terima kasih banyak.'],
+      ['Muchas gracias.', 'mucas grasias', 'Terima kasih banyak.'],
       ['Perdón, no entiendo.', 'perdon no entiendo', 'Maaf, saya tidak mengerti.'],
       ['Más despacio, por favor.', 'mas despasio por fabor', 'Tolong lebih pelan.'],
     ],
@@ -92,18 +93,18 @@ export const MORE_UNITS: Record<Exclude<CourseId, 'en' | 'ko' | 'ja' | 'id'>, re
   ),
   it: starterPack(
     [
-      ['Ciao, come stai?', 'chao kome stai', 'Halo, apa kabar?', '“Ciao” bisa berarti halo, bisa juga dadah.'],
-      ['Mi chiamo Sara.', 'mi kiamo sara', 'Nama saya Sara.', 'Huruf “chi” dibaca “ki”.'],
-      ['Piacere di conoscerti.', 'piachere di konosyerti', 'Senang berkenalan denganmu.'],
+      ['Ciao, come stai?', 'cao kome stai', 'Halo, apa kabar?', '“Ciao” bisa berarti halo, bisa juga dadah.'],
+      ['Mi chiamo Sara.', 'mi kyamo sara', 'Nama saya Sara.', 'Huruf “ch” dibaca seperti “k”.'],
+      ['Piacere di conoscerti.', 'pyacere di konosyerti', 'Senang berkenalan denganmu.'],
     ],
     [
-      ['Grazie mille.', 'gratsie mile', 'Terima kasih banyak.'],
+      ['Grazie mille.', 'gratsye mille', 'Terima kasih banyak.'],
       ['Scusi, non capisco.', 'skuzi non kapisko', 'Maaf, saya tidak mengerti.'],
-      ['Può parlare più piano?', 'puo parlare piu piano', 'Bisa bicara lebih pelan?'],
+      ['Può parlare più piano?', 'puo parlare pyu pyano', 'Bisa bicara lebih pelan?'],
     ],
     [
-      ['Vorrei un caffè, per favore.', 'vorei un kafe per favore', 'Saya mau satu kopi.'],
-      ['Quanto costa questo?', 'kuanto kosta kuesto', 'Ini berapa harganya?'],
+      ['Vorrei un caffè, per favore.', 'vorrei un kaffe per favore', 'Saya mau satu kopi.'],
+      ['Quanto costa questo?', 'kwanto kosta kwesto', 'Ini berapa harganya?'],
       ["Dov'è la stazione?", 'dove la statsione', 'Stasiun di mana?'],
     ]
   ),
@@ -133,7 +134,7 @@ export const MORE_UNITS: Record<Exclude<CourseId, 'en' | 'ko' | 'ja' | 'id'>, re
     [
       ['Большое спасибо.', 'balsyoye spasiba', 'Terima kasih banyak.', 'Huruf “o” yang tidak ditekan terdengar seperti “a”.'],
       ['Извините, я не понимаю.', 'izvinite ya ni panimayu', 'Maaf, saya tidak mengerti.'],
-      ['Говорите медленнее, пожалуйста.', 'gavarite myedlinneye pazyalusta', 'Tolong bicara lebih pelan.'],
+      ['Говорите медленнее, пожалуйста.', 'gavarite myedlineye pazyalusta', 'Tolong bicara lebih pelan.'],
     ],
     [
       ['Один кофе, пожалуйста.', 'adin kofye pazyalusta', 'Minta satu kopi, ya.'],
@@ -166,47 +167,47 @@ export const MORE_UNITS: Record<Exclude<CourseId, 'en' | 'ko' | 'ja' | 'id'>, re
     ],
     [
       ['Muito obrigado.', 'muintu obrigadu', 'Terima kasih banyak.', 'Perempuan bilang “obrigada”.'],
-      ['Desculpe, não entendi.', 'deskulpi nau entendi', 'Maaf, saya tidak mengerti.'],
+      ['Desculpe, não entendi.', 'deskuwpi naung entenji', 'Maaf, saya tidak mengerti.'],
       ['Fale mais devagar, por favor.', 'fali mais devagar por favor', 'Tolong bicara lebih pelan.'],
     ],
     [
       ['Eu queria um café.', 'eu keria ung kafe', 'Saya mau satu kopi.'],
       ['Quanto custa isso?', 'kuantu kusta isu', 'Ini berapa harganya?'],
-      ['Onde fica o banheiro?', 'ondi fika u banyeiru', 'Toilet di mana?', 'Huruf “nh” dibaca seperti “ny”.'],
+      ['Onde fica o banheiro?', 'onji fika u banyeiru', 'Toilet di mana?', 'Huruf “nh” dibaca seperti “ny”.'],
     ]
   ),
   nl: starterPack(
     [
       ['Hallo, hoe gaat het?', 'halo hu khat het', 'Halo, apa kabar?', 'Huruf “g” dibaca seperti “kh”.'],
-      ['Ik heet Sara.', 'ik heit sara', 'Nama saya Sara.'],
+      ['Ik heet Sara.', 'ik het sara', 'Nama saya Sara.'],
       ['Leuk je te ontmoeten.', 'leuk ye te ontmuten', 'Senang bertemu denganmu.', 'Huruf “j” dibaca seperti “y”.'],
     ],
     [
       ['Dank je wel.', 'dangk ye wel', 'Terima kasih.'],
       ['Sorry, ik begrijp het niet.', 'sori ik bekhreip het nit', 'Maaf, saya tidak mengerti.'],
-      ['Kun je langzamer praten?', 'kun ye langzamer praten', 'Bisa bicara lebih pelan?'],
+      ['Kun je langzamer praten?', 'keun ye langzamer praten', 'Bisa bicara lebih pelan?'],
     ],
     [
       ['Ik wil graag een koffie.', 'ik wil khrakh en kofi', 'Saya mau satu kopi.', '“Graag” membuat permintaan terdengar sopan.'],
-      ['Hoeveel kost dit?', 'hufeil kost dit', 'Ini berapa harganya?', 'Huruf “oe” dibaca seperti “u”.'],
+      ['Hoeveel kost dit?', 'hufel kost dit', 'Ini berapa harganya?', 'Huruf “oe” dibaca seperti “u”.'],
       ['Waar is het station?', 'war is het stasyon', 'Stasiun di mana?'],
     ]
   ),
   vi: starterPack(
     [
-      ['Xin chào!', 'sin cao', 'Halo!', 'Huruf “x” dibaca seperti “s”.'],
+      ['Xin chào!', 'sin cau', 'Halo!', 'Huruf “x” dibaca seperti “s”.'],
       ['Bạn khỏe không?', 'ban khwe khong', 'Apa kabar?', '“Khong” di akhir membuat kalimat jadi pertanyaan.'],
       ['Tôi tên là Sara.', 'toi ten la sara', 'Nama saya Sara.'],
     ],
     [
-      ['Cảm ơn bạn nhiều.', 'kam en ban nyiu', 'Terima kasih banyak.'],
-      ['Xin lỗi, tôi không hiểu.', 'sin loi toi khong hiu', 'Maaf, saya tidak mengerti.'],
-      ['Làm ơn nói chậm lại.', 'lam en noi cam lai', 'Tolong bicara lebih pelan.', '“Cam” artinya pelan.'],
+      ['Cảm ơn bạn nhiều.', 'kam en ban nyieu', 'Terima kasih banyak.'],
+      ['Xin lỗi, tôi không hiểu.', 'sin loi toi khong hieu', 'Maaf, saya tidak mengerti.'],
+      ['Làm ơn nói chậm lại.', 'lam en noi cem lai', 'Tolong bicara lebih pelan.', '“Cem” artinya pelan.'],
     ],
     [
       ['Cho tôi một ly cà phê.', 'co toi mot li ka fe', 'Minta satu gelas kopi.'],
-      ['Cái này bao nhiêu tiền?', 'kai nai bao nyiu tien', 'Ini berapa harganya?', '“Tien” artinya uang.'],
-      ['Nhà ga ở đâu?', 'nya ga e dau', 'Stasiun di mana?'],
+      ['Cái này bao nhiêu tiền?', 'kai nai bau nyieu tien', 'Ini berapa harganya?', '“Tien” artinya uang.'],
+      ['Nhà ga ở đâu?', 'nya ga e deu', 'Stasiun di mana?'],
     ]
   ),
   tl: starterPack(

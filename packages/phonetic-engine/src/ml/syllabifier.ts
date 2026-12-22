@@ -265,6 +265,53 @@ export function applyEnUsOrthographyPostPass(
   return graphemes;
 }
 
+const VOICELESS_RE = /^(?:p|t|k|f|s|ʃ|ç|x)/;
+const DEVOICED: Record<string, string> = { b: 'p', d: 't', g: 'k' };
+
+/**
+ * Spelling rules that follow from the sounds themselves, so they hold for every word:
+ * glides between two vowels, German devoicing, Italian doubles, and English unstressed “to-”/“or”.
+ */
+export function applySoundRules(
+  predictions: PhonemePrediction[],
+  graphemes: readonly string[],
+  lang: DetectedLanguageId,
+  sourceText: string
+): string[] {
+  const out = [...graphemes];
+  const source = sourceText.toLowerCase();
+  const isEnglish = lang === 'en-us' || lang === 'en-gb';
+
+  for (let i = 0; i < predictions.length; i += 1) {
+    const { ipa } = predictions[i];
+    const next = predictions[i + 1]?.ipa ?? '';
+    const vowelNext = IPA_VOWEL_PREFIX_RE.test(next);
+
+    if (isEnglish) {
+      // crying: krai-ing -> kraying; flower: flau-e -> flauwe
+      if (vowelNext && /^[aeɔ]ɪ$/.test(ipa)) out[i] = `${out[i].replace(/i$/, '')}y`;
+      if (vowelNext && ipa === 'aʊ') out[i] = `${out[i].replace(/w$/, '')}w`;
+      // today, tomorrow, together: the short vowel of “to-” is heard as “u”
+      if (i === 1 && ipa === 'ə' && predictions[0].ipa === 't' && source.startsWith('to')) out[i] = 'u';
+      // British forever, history: a short vowel before r that is spelled “or”
+      if (ipa === 'ə' && next === 'ɹ' && out[i] === 'e') {
+        const vowels = extractOrthographicVowelSpans(source.replace(/[^a-z]/g, ''));
+        const slot = predictions.slice(0, i).filter((p) => IPA_VOWEL_PREFIX_RE.test(p.ipa)).length;
+        const span = vowels[slot];
+        if (span?.text === 'o' && source.replace(/[^a-z]/g, '')[span.end] === 'r') out[i] = 'o';
+      }
+    } else if (lang === 'de') {
+      if (DEVOICED[out[i]] && VOICELESS_RE.test(next)) out[i] = DEVOICED[out[i]];
+    } else if (lang === 'it') {
+      const vowelBefore = i > 0 && IPA_VOWEL_PREFIX_RE.test(predictions[i - 1].ipa);
+      const plainI = ipa === 'i' && !predictions[i].primaryStress;
+      if (vowelNext && out[i] === 'i' && (ipa === 'j' || (plainI && vowelBefore))) out[i] = 'y';
+      if (/^(?:rː|dʒː|tʃː)$/.test(ipa) && out[i].length === 1) out[i] += out[i];
+    }
+  }
+  return out;
+}
+
 /**
  * Formats ONNX phoneme predictions into natural, hyphen-free, diacritic-free
  * casual Indonesian ('Dugong') reading text while preserving natural capitalization.
@@ -287,10 +334,14 @@ export function buildCasualReadingWord(
   if (lang === 'en-us' && readingStyle === 'santai' && EN_EASY_OVERRIDES[normalizedSource]) {
     smoothed = EN_EASY_OVERRIDES[normalizedSource];
   } else {
-    const rawGraphemes =
+    const rawGraphemes = applySoundRules(
+      rawPredictions,
       lang === 'en-us'
         ? applyEnUsOrthographyPostPass(rawPredictions, sourceText)
-        : rawPredictions.map((p) => p.grapheme);
+        : rawPredictions.map((p) => p.grapheme),
+      lang,
+      sourceText
+    );
     const joined = rawGraphemes
       .join('')
       .normalize('NFD')

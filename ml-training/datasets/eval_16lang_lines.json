@@ -1,0 +1,965 @@
+[
+ {
+  "lang": "en-us",
+  "text": "Hold my hand",
+  "targets": [
+   "hold mai hend"
+  ]
+ },
+ {
+  "lang": "en-us",
+  "text": "Dreams come true",
+  "targets": [
+   "drimz kam tru"
+  ]
+ },
+ {
+  "lang": "en-us",
+  "text": "Open the window",
+  "targets": [
+   "open de windo"
+  ]
+ },
+ {
+  "lang": "en-us",
+  "text": "Walking through the rain",
+  "targets": [
+   "woking tru de rein"
+  ]
+ },
+ {
+  "lang": "en-us",
+  "text": "Falling stars",
+  "targets": [
+   "foling starz"
+  ]
+ },
+ {
+  "lang": "en-us",
+  "text": "Every single day",
+  "targets": [
+   "evri singgel dei"
+  ]
+ },
+ {
+  "lang": "en-us",
+  "text": "Playing in the snow",
+  "targets": [
+   "pleying in de sno"
+  ]
+ },
+ {
+  "lang": "en-us",
+  "text": "Buying flowers",
+  "targets": [
+   "baying flawerz"
+  ]
+ },
+ {
+  "lang": "en-us",
+  "text": "Today I found you",
+  "targets": [
+   "tudei ai faund yu"
+  ]
+ },
+ {
+  "lang": "en-us",
+  "text": "Enjoying the party",
+  "targets": [
+   "enjoying de parti"
+  ]
+ },
+ {
+  "lang": "en-us",
+  "text": "Money talks",
+  "targets": [
+   "mani toks"
+  ]
+ },
+ {
+  "lang": "en-us",
+  "text": "Summer breeze",
+  "targets": [
+   "samer briz"
+  ]
+ },
+ {
+  "lang": "en-gb",
+  "text": "Open the window",
+  "targets": [
+   "open de windo"
+  ]
+ },
+ {
+  "lang": "en-gb",
+  "text": "My old friend",
+  "targets": [
+   "mai old frend"
+  ]
+ },
+ {
+  "lang": "en-gb",
+  "text": "Winter nights",
+  "targets": [
+   "winte naits"
+  ]
+ },
+ {
+  "lang": "en-gb",
+  "text": "Shower of light",
+  "targets": [
+   "syawe ov lait"
+  ]
+ },
+ {
+  "lang": "en-gb",
+  "text": "Walking in the park",
+  "targets": [
+   "woking in de pak"
+  ]
+ },
+ {
+  "lang": "en-gb",
+  "text": "Tonight we sing",
+  "targets": [
+   "tunait wi sing"
+  ]
+ },
+ {
+  "lang": "en-gb",
+  "text": "Forget the past",
+  "targets": [
+   "foget de past"
+  ]
+ },
+ {
+  "lang": "en-gb",
+  "text": "Under the bridge",
+  "targets": [
+   "ande de brij"
+  ]
+ },
+ {
+  "lang": "en-gb",
+  "text": "Buying time",
+  "targets": [
+   "baying taim"
+  ]
+ },
+ {
+  "lang": "en-gb",
+  "text": "Paper hearts",
+  "targets": [
+   "peipe hats"
+  ]
+ },
+ {
+  "lang": "en-gb",
+  "text": "My little daughter",
+  "targets": [
+   "mai litel dote"
+  ]
+ },
+ {
+  "lang": "en-gb",
+  "text": "Playing games",
+  "targets": [
+   "pleying geimz"
+  ]
+ },
+ {
+  "lang": "fr-fr",
+  "text": "Bonne nuit mon ange",
+  "targets": [
+   "bon nyui mong angz"
+  ]
+ },
+ {
+  "lang": "fr-fr",
+  "text": "Je veux danser",
+  "targets": [
+   "ze veu dangse"
+  ]
+ },
+ {
+  "lang": "fr-fr",
+  "text": "Regarde la mer",
+  "targets": [
+   "regard la mer"
+  ]
+ },
+ {
+  "lang": "fr-fr",
+  "text": "Tu es belle",
+  "targets": [
+   "tyu e bel"
+  ]
+ },
+ {
+  "lang": "fr-fr",
+  "text": "Viens avec moi",
+  "targets": [
+   "vyeng avek mwa"
+  ]
+ },
+ {
+  "lang": "fr-fr",
+  "text": "Le vent souffle",
+  "targets": [
+   "le vang sufl"
+  ]
+ },
+ {
+  "lang": "fr-fr",
+  "text": "Chante plus fort",
+  "targets": [
+   "syangt plyu for"
+  ]
+ },
+ {
+  "lang": "fr-fr",
+  "text": "Toute ma vie",
+  "targets": [
+   "tut ma vi"
+  ]
+ },
+ {
+  "lang": "fr-fr",
+  "text": "Notre histoire",
+  "targets": [
+   "notr istwar"
+  ]
+ },
+ {
+  "lang": "fr-fr",
+  "text": "Petit garçon",
+  "targets": [
+   "peti garsong"
+  ]
+ },
+ {
+  "lang": "fr-fr",
+  "text": "Sous la neige",
+  "targets": [
+   "su la nez"
+  ]
+ },
+ {
+  "lang": "fr-fr",
+  "text": "Adieu soldat",
+  "targets": [
+   "adyeu solda"
+  ]
+ },
+ {
+  "lang": "de",
+  "text": "Guten Abend",
+  "targets": [
+   "guten abent"
+  ]
+ },
+ {
+  "lang": "de",
+  "text": "Mein kleines Haus",
+  "targets": [
+   "main klaines haus"
+  ]
+ },
+ {
+  "lang": "de",
+  "text": "Der Mond scheint",
+  "targets": [
+   "der mont syaint"
+  ]
+ },
+ {
+  "lang": "de",
+  "text": "Unter dem Baum",
+  "targets": [
+   "unter dem baum"
+  ]
+ },
+ {
+  "lang": "de",
+  "text": "Schöne Augen",
+  "targets": [
+   "syeune augen"
+  ]
+ },
+ {
+  "lang": "de",
+  "text": "Du hast recht",
+  "targets": [
+   "du hast rekht"
+  ]
+ },
+ {
+  "lang": "de",
+  "text": "Wir gehen nach Hause",
+  "targets": [
+   "vir geen nakh hauze"
+  ]
+ },
+ {
+  "lang": "de",
+  "text": "Der letzte Sommer",
+  "targets": [
+   "der letste zomer"
+  ]
+ },
+ {
+  "lang": "de",
+  "text": "Meine große Schwester",
+  "targets": [
+   "maine grose syvester"
+  ]
+ },
+ {
+  "lang": "de",
+  "text": "Das Wasser ist tief",
+  "targets": [
+   "das vaser ist tif"
+  ]
+ },
+ {
+  "lang": "de",
+  "text": "Kleiner Vogel",
+  "targets": [
+   "klainer fogel"
+  ]
+ },
+ {
+  "lang": "de",
+  "text": "Der Wind weht",
+  "targets": [
+   "der vint vet"
+  ]
+ },
+ {
+  "lang": "es",
+  "text": "Buenas noches",
+  "targets": [
+   "buenas noces"
+  ]
+ },
+ {
+  "lang": "es",
+  "text": "Te quiero mucho",
+  "targets": [
+   "te kiero muco"
+  ]
+ },
+ {
+  "lang": "es",
+  "text": "Quiero bailar",
+  "targets": [
+   "kiero bailar"
+  ]
+ },
+ {
+  "lang": "es",
+  "text": "La calle vacía",
+  "targets": [
+   "la kalye basia"
+  ]
+ },
+ {
+  "lang": "es",
+  "text": "Dame la mano",
+  "targets": [
+   "dame la mano"
+  ]
+ },
+ {
+  "lang": "es",
+  "text": "Ojos verdes",
+  "targets": [
+   "ohos berdes"
+  ]
+ },
+ {
+  "lang": "es",
+  "text": "Nunca te olvides",
+  "targets": [
+   "nunka te olbides"
+  ]
+ },
+ {
+  "lang": "es",
+  "text": "El niño pequeño",
+  "targets": [
+   "el ninyo pekenyo"
+  ]
+ },
+ {
+  "lang": "es",
+  "text": "Hace mucho calor",
+  "targets": [
+   "ase muco kalor"
+  ]
+ },
+ {
+  "lang": "es",
+  "text": "Mira las flores",
+  "targets": [
+   "mira las flores"
+  ]
+ },
+ {
+  "lang": "es",
+  "text": "Gente joven",
+  "targets": [
+   "hente hoben"
+  ]
+ },
+ {
+  "lang": "es",
+  "text": "Vamos a la plaza",
+  "targets": [
+   "bamos a la plasa"
+  ]
+ },
+ {
+  "lang": "it",
+  "text": "Buona fortuna",
+  "targets": [
+   "buona fortuna"
+  ]
+ },
+ {
+  "lang": "it",
+  "text": "Vieni qui",
+  "targets": [
+   "vyeni kwi"
+  ]
+ },
+ {
+  "lang": "it",
+  "text": "Il mio bambino",
+  "targets": [
+   "il mio bambino"
+  ]
+ },
+ {
+  "lang": "it",
+  "text": "Questa bella città",
+  "targets": [
+   "kwesta bella citta"
+  ]
+ },
+ {
+  "lang": "it",
+  "text": "Dammi la mano",
+  "targets": [
+   "dammi la mano"
+  ]
+ },
+ {
+  "lang": "it",
+  "text": "Occhi neri",
+  "targets": [
+   "okki neri"
+  ]
+ },
+ {
+  "lang": "it",
+  "text": "Piano piano",
+  "targets": [
+   "pyano pyano"
+  ]
+ },
+ {
+  "lang": "it",
+  "text": "Aspetta ancora",
+  "targets": [
+   "aspetta ankora"
+  ]
+ },
+ {
+  "lang": "it",
+  "text": "Bianca neve",
+  "targets": [
+   "byanka neve"
+  ]
+ },
+ {
+  "lang": "it",
+  "text": "La terra gira",
+  "targets": [
+   "la terra jira"
+  ]
+ },
+ {
+  "lang": "it",
+  "text": "Oggi piove",
+  "targets": [
+   "ojji pyove"
+  ]
+ },
+ {
+  "lang": "it",
+  "text": "Mamma mia",
+  "targets": [
+   "mamma mia"
+  ]
+ },
+ {
+  "lang": "ko",
+  "text": "사랑해",
+  "targets": [
+   "saranghe"
+  ]
+ },
+ {
+  "lang": "ko",
+  "text": "보고 싶어요",
+  "targets": [
+   "bogo sipoyo"
+  ]
+ },
+ {
+  "lang": "ko",
+  "text": "하늘을 봐요",
+  "targets": [
+   "haneureul bwayo"
+  ]
+ },
+ {
+  "lang": "ko",
+  "text": "너의 목소리",
+  "targets": [
+   "noe moksori",
+   "noui moksori"
+  ]
+ },
+ {
+  "lang": "ko",
+  "text": "같이 가요",
+  "targets": [
+   "gachi gayo"
+  ]
+ },
+ {
+  "lang": "ko",
+  "text": "한국 음악",
+  "targets": [
+   "hanguk eumak"
+  ]
+ },
+ {
+  "lang": "ko",
+  "text": "꿈을 꿔요",
+  "targets": [
+   "kkumeul kkwoyo"
+  ]
+ },
+ {
+  "lang": "ko",
+  "text": "좋은 사람",
+  "targets": [
+   "joeun saram"
+  ]
+ },
+ {
+  "lang": "ko",
+  "text": "어디에 있어",
+  "targets": [
+   "odie isso"
+  ]
+ },
+ {
+  "lang": "ko",
+  "text": "봄날",
+  "targets": [
+   "bomnal"
+  ]
+ },
+ {
+  "lang": "ko",
+  "text": "작은 별",
+  "targets": [
+   "jageun byol"
+  ]
+ },
+ {
+  "lang": "ko",
+  "text": "읽어 주세요",
+  "targets": [
+   "ilgo juseyo"
+  ]
+ },
+ {
+  "lang": "ja",
+  "text": "桜が咲く",
+  "targets": [
+   "sakura ga saku"
+  ]
+ },
+ {
+  "lang": "ja",
+  "text": "君が好きです",
+  "targets": [
+   "kimi ga suki desu"
+  ]
+ },
+ {
+  "lang": "ja",
+  "text": "明日は雨です",
+  "targets": [
+   "ashita wa ame desu"
+  ]
+ },
+ {
+  "lang": "ja",
+  "text": "東京へ行きます",
+  "targets": [
+   "tookyoo e ikimasu"
+  ]
+ },
+ {
+  "lang": "ja",
+  "text": "空を見上げて",
+  "targets": [
+   "sora o miagete"
+  ]
+ },
+ {
+  "lang": "ja",
+  "text": "さようなら",
+  "targets": [
+   "sayoonara"
+  ]
+ },
+ {
+  "lang": "ja",
+  "text": "夢を見る",
+  "targets": [
+   "yume o miru"
+  ]
+ },
+ {
+  "lang": "ja",
+  "text": "一緒に歩こう",
+  "targets": [
+   "issho ni arukoo"
+  ]
+ },
+ {
+  "lang": "ja",
+  "text": "私の友達",
+  "targets": [
+   "watashi no tomodachi"
+  ]
+ },
+ {
+  "lang": "ja",
+  "text": "ここにいる",
+  "targets": [
+   "koko ni iru"
+  ]
+ },
+ {
+  "lang": "ja",
+  "text": "もう一度",
+  "targets": [
+   "moo ichido"
+  ]
+ },
+ {
+  "lang": "ja",
+  "text": "今夜は寒い",
+  "targets": [
+   "konya wa samui"
+  ]
+ },
+ {
+  "lang": "zh",
+  "text": "我爱你",
+  "targets": [
+   "wo ai ni"
+  ]
+ },
+ {
+  "lang": "zh",
+  "text": "月亮",
+  "targets": [
+   "ywe lyang",
+   "yue lyang"
+  ]
+ },
+ {
+  "lang": "zh",
+  "text": "朋友",
+  "targets": [
+   "peng you",
+   "peng yu"
+  ]
+ },
+ {
+  "lang": "zh",
+  "text": "明天见",
+  "targets": [
+   "ming tyan jyan"
+  ]
+ },
+ {
+  "lang": "zh",
+  "text": "生日快乐",
+  "targets": [
+   "syeng re kwai le",
+   "syeng ri kwai le"
+  ]
+ },
+ {
+  "lang": "zh",
+  "text": "你的眼睛",
+  "targets": [
+   "ni de yan jing"
+  ]
+ },
+ {
+  "lang": "zh",
+  "text": "天空",
+  "targets": [
+   "tyan kong"
+  ]
+ },
+ {
+  "lang": "zh",
+  "text": "回家",
+  "targets": [
+   "hwei jya"
+  ]
+ },
+ {
+  "lang": "zh",
+  "text": "不要走",
+  "targets": [
+   "bu yau zou"
+  ]
+ },
+ {
+  "lang": "zh",
+  "text": "中国",
+  "targets": [
+   "jong gwo"
+  ]
+ },
+ {
+  "lang": "zh",
+  "text": "下雨了",
+  "targets": [
+   "sya yu le"
+  ]
+ },
+ {
+  "lang": "zh",
+  "text": "开心",
+  "targets": [
+   "kai syin"
+  ]
+ },
+ {
+  "lang": "th",
+  "text": "ฉันรักเธอ",
+  "targets": [
+   "chan rak te",
+   "chan rak theo",
+   "chan rak toe"
+  ]
+ },
+ {
+  "lang": "th",
+  "text": "ไม่เป็นไร",
+  "targets": [
+   "mai pen rai"
+  ]
+ },
+ {
+  "lang": "th",
+  "text": "อากาศร้อน",
+  "targets": [
+   "akat ron"
+  ]
+ },
+ {
+  "lang": "th",
+  "text": "กินข้าว",
+  "targets": [
+   "kin kao"
+  ]
+ },
+ {
+  "lang": "th",
+  "text": "ไปไหน",
+  "targets": [
+   "pai nai"
+  ]
+ },
+ {
+  "lang": "th",
+  "text": "บ้านใหญ่",
+  "targets": [
+   "ban yai"
+  ]
+ },
+ {
+  "lang": "th",
+  "text": "น้ำเย็น",
+  "targets": [
+   "nam yen"
+  ]
+ },
+ {
+  "lang": "th",
+  "text": "โรงเรียน",
+  "targets": [
+   "rong rian"
+  ]
+ },
+ {
+  "lang": "th",
+  "text": "คิดถึง",
+  "targets": [
+   "kit teung",
+   "kit tung"
+  ]
+ },
+ {
+  "lang": "th",
+  "text": "หัวใจ",
+  "targets": [
+   "hua jai",
+   "hua cai",
+   "hua chai"
+  ]
+ },
+ {
+  "lang": "th",
+  "text": "เพลงนี้",
+  "targets": [
+   "pleng ni"
+  ]
+ },
+ {
+  "lang": "th",
+  "text": "ดีใจ",
+  "targets": [
+   "di jai",
+   "di cai",
+   "di chai"
+  ]
+ },
+ {
+  "lang": "tl",
+  "text": "Mahal kita",
+  "targets": [
+   "mahal kita"
+  ]
+ },
+ {
+  "lang": "tl",
+  "text": "Ang puso ko",
+  "targets": [
+   "ang puso ko"
+  ]
+ },
+ {
+  "lang": "tl",
+  "text": "Magandang umaga",
+  "targets": [
+   "magandang umaga"
+  ]
+ },
+ {
+  "lang": "tl",
+  "text": "Kaibigan",
+  "targets": [
+   "kaibigan"
+  ]
+ },
+ {
+  "lang": "tl",
+  "text": "Mga bata",
+  "targets": [
+   "manga bata"
+  ]
+ },
+ {
+  "lang": "tl",
+  "text": "Dulo ng araw",
+  "targets": [
+   "dulo nang araw"
+  ]
+ },
+ {
+  "lang": "tl",
+  "text": "Siya lamang",
+  "targets": [
+   "siya lamang"
+  ]
+ },
+ {
+  "lang": "tl",
+  "text": "Ngayong gabi",
+  "targets": [
+   "ngayong gabi"
+  ]
+ },
+ {
+  "lang": "tl",
+  "text": "Walang iba",
+  "targets": [
+   "walang iba"
+  ]
+ },
+ {
+  "lang": "tl",
+  "text": "Nandito ako",
+  "targets": [
+   "nandito ako"
+  ]
+ },
+ {
+  "lang": "tl",
+  "text": "Buong buhay",
+  "targets": [
+   "buong buhay"
+  ]
+ },
+ {
+  "lang": "tl",
+  "text": "Malakas ang ulan",
+  "targets": [
+   "malakas ang ulan"
+  ]
+ },
+ {
+  "lang": "id",
+  "text": "Aku rindu kamu",
+  "targets": [
+   "aku rindu kamu"
+  ]
+ },
+ {
+  "lang": "id",
+  "text": "Selamat pagi dunia",
+  "targets": [
+   "selamat pagi dunia"
+  ]
+ },
+ {
+  "lang": "id",
+  "text": "Hujan turun lagi",
+  "targets": [
+   "hujan turun lagi"
+  ]
+ },
+ {
+  "lang": "id",
+  "text": "Jangan pergi dulu",
+  "targets": [
+   "jangan pergi dulu"
+  ]
+ }
+]
