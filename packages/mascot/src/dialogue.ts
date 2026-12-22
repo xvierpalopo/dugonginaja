@@ -12,6 +12,8 @@ export type DialogueContext =
   | 'streak'
   | 'lesson_complete'
   | 'rank_up_or_safe'
+  /** A gold chest, a higher league, a kept promise. */
+  | 'triumph'
   | 'karaoke_invite'
   | 'loading_tip';
 
@@ -25,6 +27,7 @@ export const DIALOGUE: Readonly<Record<MascotId, Readonly<Record<DialogueContext
     streak: ['Wah, nyambung terus!', 'Lancar banget!', 'Jangan berhenti dulu!'],
     lesson_complete: ['Selesai! Tepuk tangan dulu, dong.', 'Satu pelajaran beres. Aku ikut senang!', 'Yang tadi bagus. Besok lagi, ya!'],
     rank_up_or_safe: ['Lihat peringkatmu. Asyik, kan?', 'Minggu ini kamu rajin banget!'],
+    triumph: ['Dapat lagi! Aku joget duluan, ya.', 'Hasil kerjamu, nih. Rayakan!'],
     karaoke_invite: ['Ada lagu {bahasa}, nih. Nyanyi, yuk!', 'Istirahat sambil nyanyi lagu {bahasa}?'],
     loading_tip: ['Dengar dulu, baru ikuti. Lebih gampang.', 'Kalau lupa kata, ingat nadanya.'],
   },
@@ -37,6 +40,7 @@ export const DIALOGUE: Readonly<Record<MascotId, Readonly<Record<DialogueContext
     streak: ['Rapi. Pertahankan.', 'Benar terus. Bagus.', 'Fokusmu lagi bagus.'],
     lesson_complete: ['Selesai. Kerjamu rapi.', 'Beres. Besok jam segini lagi.', 'Bagus. Yang salah tadi, ulang sekali.'],
     rank_up_or_safe: ['Posisimu bagus. Jaga sampai Minggu.', 'Peringkat aman kalau besok kamu datang.'],
+    triumph: ['Ini hasil kerjamu. Terima saja.', 'Boleh joget sebentar. Kamu pantas.'],
     karaoke_invite: ['Capek baca? Nyanyi lagu {bahasa} saja.', 'Satu lagu {bahasa}, lalu balik ke sini.'],
     loading_tip: ['Ucapkan keras-keras. Jangan cuma dibaca.', 'Sedikit tiap hari. Itu yang nempel.'],
   },
@@ -49,6 +53,7 @@ export const DIALOGUE: Readonly<Record<MascotId, Readonly<Record<DialogueContext
     streak: ['Ini kamu nyontek siapa?', 'Benar terus. Aku curiga.', 'Sisain satu buat aku, dong.'],
     lesson_complete: ['Selesai. Aku bahkan belum duduk.', 'Beres juga. Traktir dirimu, sana.', 'Habis. Kamu cepat, aku yang capek.'],
     rank_up_or_safe: ['Peringkatmu lebih rapi dari kamarku.', 'Minggu ini kamu yang di depan. Aku nonton.'],
+    triumph: ['Aku yang joget, kamu yang menang. Adil.', 'Kamu dapat hadiah. Aku dapat keringat.'],
     karaoke_invite: ['Suaraku pas-pasan, tapi ada lagu {bahasa}.', 'Lagu {bahasa}, aku hafal reff-nya doang.'],
     loading_tip: ['Sebentar, internetnya lagi mikir.', 'Kata yang bunyinya lucu paling gampang diingat.'],
   },
@@ -61,6 +66,7 @@ export const DIALOGUE: Readonly<Record<MascotId, Readonly<Record<DialogueContext
     streak: ['Kamu mulai hafal polanya.', 'Tenang, dan benar semua.', 'Dari tadi nggak ada yang lewat.'],
     lesson_complete: ['Selesai. Kata mana yang paling kamu ingat?', 'Tadi kamu lebih tenang dari kemarin.', 'Cukup untuk hari ini. Istirahat, ya.'],
     rank_up_or_safe: ['Naiknya pelan, tapi kelihatan.', 'Peringkatmu aman. Nggak perlu buru-buru.'],
+    triumph: ['Pelan-pelan, sampai juga.', 'Nikmati dulu. Kamu sudah usaha.'],
     karaoke_invite: ['Lirik lagu {bahasa} enak dibaca pelan-pelan.', 'Coba satu lagu {bahasa}. Dengar kata yang kamu kenal.'],
     loading_tip: ['Tutup mata sebentar, lalu dengarkan.', 'Kalimat pendek lebih gampang diingat.'],
   },
@@ -73,6 +79,7 @@ export const DIALOGUE: Readonly<Record<MascotId, Readonly<Record<DialogueContext
     streak: ['Kamu berenang kencang banget!', 'Benar lagi! Aku sampai salto.', 'Wah, arusnya lagi bagus!'],
     lesson_complete: ['Sampai pantai! Kamu keren.', 'Selesai! Aku mau pamer ke ikan-ikan.', 'Hore! Peluk sirip dulu.'],
     rank_up_or_safe: ['Kamu mengapung di atas! Aku lihat dari bawah.', 'Posisimu enak. Kayak tidur di ombak.'],
+    triumph: ['Kita dapat! Siripku pegal tepuk tangan.', 'Hore! Ekorku nggak bisa diam.'],
     karaoke_invite: ['Aku bisa lagu {bahasa}! Blub di bagian reff.', 'Nyanyi lagu {bahasa}, yuk. Ikan-ikan ikut.'],
     loading_tip: ['Aku ambil napas dulu. Kamu juga, ya.', 'Belajar itu kayak ombak. Datang lagi, datang lagi.'],
   },

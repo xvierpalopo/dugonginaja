@@ -25,6 +25,8 @@ interface RigSvgProps {
   activity: boolean;
   /** Counts taps: every change plays the character's reaction. */
   poke: number;
+  /** When a beat of the song falls (`performance.now()`). */
+  beatAt: number | null;
   lipSync?: LipSync;
 }
 
@@ -58,6 +60,7 @@ export function RigSvg({
   quirks,
   activity,
   poke,
+  beatAt,
   lipSync,
 }: RigSvgProps) {
   const reactId = useId();
@@ -106,6 +109,7 @@ export function RigSvg({
     poked.current = poke;
     driver.current?.poke();
   }, [poke]);
+  useIsoLayoutEffect(() => driver.current?.alignBeat(beatAt), [beatAt, html, character, reactId, quirks, activity]);
   useIsoLayoutEffect(() => driver.current?.setReduced(reduced), [reduced]);
   // The mouth follows the voice without the reaction delay, and without re-rendering.
   useIsoLayoutEffect(() => {

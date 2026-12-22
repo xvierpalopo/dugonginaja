@@ -33,6 +33,8 @@ const EXPRESSION_LABELS: Record<MascotExpression, string> = {
   thinking: 'berpikir',
   oops: 'kaget',
   streak: 'merayakan',
+  'victory-dance': 'berjoget',
+  'victory-sway': 'berjoget pelan',
 };
 
 const EXPRESSION_ANIMATION_CLASS: Record<MascotExpression, string> = {
@@ -45,6 +47,8 @@ const EXPRESSION_ANIMATION_CLASS: Record<MascotExpression, string> = {
   thinking: styles.stateListening,
   oops: styles.stateRetry,
   streak: styles.stateHappy,
+  'victory-dance': styles.stateHappy,
+  'victory-sway': styles.stateSpeaking,
 };
 
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
@@ -226,6 +230,7 @@ export function Mascot({
   quirks = true,
   activity = false,
   poke = 0,
+  beatAt = null,
   lipSync,
   rigConfig,
 }: MascotProps) {
@@ -331,6 +336,7 @@ export function Mascot({
             quirks={quirks}
             activity={activity}
             poke={poke}
+            beatAt={beatAt}
             lipSync={lipSync}
           />
         ) : showSvgAsset ? (

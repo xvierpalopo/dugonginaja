@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { FlowImage } from '@/components/FlowImage';
 import { LEAGUES, type LeagueZone } from '@/lib/league';
@@ -14,7 +15,8 @@ export interface Move {
 }
 
 /** After a lesson: the old rank makes room for the new one. */
-export function LeagueMove({ move }: { move: Move }) {
+/** `note`: one line about what is next. */
+export function LeagueMove({ move, note }: { move: Move; note?: ReactNode }) {
   const { id, name } = LEAGUES[move.tier];
   const climbed = move.from === null || move.to < move.from;
   const text = move.from === null
@@ -33,12 +35,15 @@ export function LeagueMove({ move }: { move: Move }) {
       data-zone-up={move.zoneUp ? '' : undefined}
       initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0, transition: { delay: 0.55, duration: 0.32, ease: EASE_OUT } }}
-      className={`flex w-full max-w-[520px] items-center gap-4 rounded-2xl border-2 px-4 py-3 text-left ${
+      className={`flex w-full items-center gap-3.5 rounded-2xl border-2 px-3.5 py-2.5 text-left ${
         move.zoneUp ? 'border-[var(--success-border)] bg-[var(--success-soft)]' : 'border-[var(--line)]'
       }`}
     >
       <FlowImage name={`liga-${id}`} height={52} />
-      <p className="min-w-0 flex-1 text-[17px] leading-snug font-bold">{text}</p>
+      <div className="min-w-0 flex-1">
+        <p className="text-[17px] leading-tight font-bold">{text}</p>
+        {note ? <p className="mt-0.5 text-[14px] leading-tight text-[var(--ink-muted)] tabular-nums">{note}</p> : null}
+      </div>
       <span className="relative flex h-11 min-w-14 items-center justify-end overflow-hidden text-[24px] font-bold tabular-nums">
         {move.from !== null && climbed ? (
           <motion.span

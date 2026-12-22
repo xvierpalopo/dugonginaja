@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { AppShell } from '@/components/layout/AppShell';
 import { MascotBubbleLayer } from '@/components/MascotSpeechBubble';
+import { CelebrationLayer } from '@/components/victory/CelebrationLayer';
 import { SoundHost } from '@/components/victory/SoundHost';
 import { LearningProvider } from '@/components/providers/LearningProvider';
 import './globals.css';
@@ -68,6 +69,7 @@ export default function RootLayout({
           <AppShell>{children}</AppShell>
           <MascotBubbleLayer />
           <SoundHost />
+          <CelebrationLayer />
         </LearningProvider>
       </body>
     </html>

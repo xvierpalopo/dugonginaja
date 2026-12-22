@@ -33,6 +33,13 @@ export const CHANNELS = [
   'wristR.rot',
   'spreadL',
   'spreadR',
+  // Real knees: 1 bends the leg as much as the hip came down, 0 squeezes it like before
+  'kneeL',
+  'kneeR',
+  'footL.tx',
+  'footL.ty',
+  'footR.tx',
+  'footR.ty',
   'shoeL.rot',
   'shoeR.rot',
   'browL.ty',
@@ -55,6 +62,8 @@ export const CHANNELS = [
   'fx.note',
   'fx.glint',
   'fx.bubble',
+  // Heart between the hands: its size
+  'fx.heart',
   // Book held in both hands: 0 = put away, 1 = open
   'prop',
 ] as const;
@@ -89,6 +98,8 @@ export interface SpeechTiming {
 
 export interface Clip {
   readonly duration: number;
+  /** ms per beat, for clips that follow a song. */
+  readonly beat?: number;
   readonly tracks: Partial<Record<Channel, Track>>;
   readonly mouth: MouthShape | 'visemes';
   /** ms after entering the state before the mouth swaps (happy: crouch keeps the closed smile). */
@@ -244,6 +255,8 @@ export interface RigDriver {
   poke(): void;
   /** 0..100 like the Rive inputs; undefined = centre. */
   setLook(x?: number, y?: number): void;
+  /** A beat of the song falls at this time (same clock as `clock`); the dance moves over to it. */
+  alignBeat(at: number | null): void;
   setReduced(reduced: boolean): void;
   setVisible(visible: boolean): void;
   setSize(px: number | undefined): void;

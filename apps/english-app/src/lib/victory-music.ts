@@ -1,6 +1,6 @@
 import type { MascotId } from '@dugongin/mascot';
 import { DANCE_BPM } from '@dugongin/mascot/tempo';
-import { DUCKED, soundEngine, type SoundEngine, type SoundLevel } from './sound-engine';
+import { DUCKED, type SoundEvent, soundEngine, type SoundEngine, type SoundLevel } from './sound-engine';
 
 /**
  * Ten seconds of a character's own song after a lesson. The song streams from YouTube in a tiny player
@@ -88,7 +88,7 @@ export class VictoryMusic {
   private readonly online: () => boolean;
 
   private host: HTMLElement | null = null;
-  private player: SongPlayer | null = null;
+  private loaded: SongPlayer | null = null;
   private making = false;
   private playable = false;
   /** Asked for, and the video the player holds. */
@@ -99,7 +99,8 @@ export class VictoryMusic {
 
   private enabled = true;
   private level: SoundLevel = 'normal';
-  private talking = false;
+  /** A voice is speaking right now. */
+  private voice = false;
   private volume = 0;
   private ramp: ReturnType<typeof setInterval> | null = null;
   private timers: ReturnType<typeof setTimeout>[] = [];
@@ -127,7 +128,7 @@ export class VictoryMusic {
     this.level = level;
     this.enabled = enabled;
     if (level === 'off' || !enabled) this.silence();
-    else if (this.state.source === 'song') this.rampTo(this.target(), 120);
+    else this.rampTo(this.target(), 120);
   }
 
   /** Where the player lives. Without a place there is only the tune. */
@@ -136,8 +137,8 @@ export class VictoryMusic {
     if (this.wanted) this.prepare(this.wanted);
     return () => {
       this.stop();
-      this.player?.destroy();
-      this.host = this.player = this.cued = null;
+      this.loaded?.destroy();
+      this.host = this.loaded = this.cued = null;
       this.making = this.playable = false;
     };
   }
@@ -152,13 +153,13 @@ export class VictoryMusic {
    * Starts the show. Has to run inside the tap itself: Safari only lets a song play from there,
    * so nothing here may wait.
    */
-  play(id: MascotId): void {
+  play(id: MascotId, chime: SoundEvent = 'finish'): void {
     this.clear();
     this.wanted = id;
-    this.engine.play('finish');
+    this.engine.play(chime);
     const musical = this.enabled && this.level !== 'off';
     const { player } = this;
-    const song = musical && player && this.playable && this.cued === id && !this.refused.has(id) && this.online();
+    const song = musical && player && this.cued === id && !this.refused.has(id) && this.online();
     this.set({ id, run: this.state.run + 1, phase: 'intro', source: musical ? 'waiting' : 'off', beatAt: this.now() + SHOW.dance, muted: false });
     if (song) {
       this.volume = this.target();
@@ -174,10 +175,13 @@ export class VictoryMusic {
       this.after(SHOW.dance, () => this.playTune(id));
     }
     this.after(SHOW.dance, () => this.set({ phase: 'dance' }));
-    this.after(SHOW.talk, () => this.set({ phase: 'talk' }));
+    this.after(SHOW.talk, () => {
+      this.set({ phase: 'talk' });
+      this.rampTo(this.target(), 350);
+    });
     this.after(SHOW.outro, () => {
       this.set({ phase: 'outro' });
-      this.rampTo(this.target() * OUTRO_LEVEL, 500);
+      this.rampTo(this.target(), 500);
       this.after(SHOW.end - SHOW.outro - FADE_FROM_MS, () => this.rampTo(0, FADE_FROM_MS - 100));
     });
     this.after(SHOW.end, () => {
@@ -188,9 +192,9 @@ export class VictoryMusic {
 
   /** A mascot starts or stops talking. */
   duck(on: boolean): void {
-    if (this.talking === on) return;
-    this.talking = on;
-    if (this.state.source === 'song') this.rampTo(this.target() * (this.state.phase === 'outro' ? OUTRO_LEVEL : 1), on ? 260 : 420);
+    if (this.voice === on) return;
+    this.voice = on;
+    this.rampTo(this.target(), on ? 260 : 420);
   }
 
   setMuted(muted: boolean): void {
@@ -208,6 +212,11 @@ export class VictoryMusic {
   }
 
   // ---------- internals ----------
+
+  /** YouTube's methods exist only once it says it is ready. */
+  private get player(): SongPlayer | null {
+    return this.playable ? this.loaded : null;
+  }
 
   private set(change: Partial<VictoryState>): void {
     this.state = { ...this.state, ...change };
@@ -236,7 +245,8 @@ export class VictoryMusic {
   }
 
   private target(): number {
-    return LEVEL[this.level] * (this.talking ? DUCKED : 1);
+    const { phase } = this.state;
+    return LEVEL[this.level] * (this.voice || phase === 'talk' ? DUCKED : phase === 'outro' ? OUTRO_LEVEL : 1);
   }
 
   private rampTo(to: number, ms: number): void {
@@ -273,7 +283,6 @@ export class VictoryMusic {
       void this.create();
       return;
     }
-    if (!this.playable) return;
     this.cued = id;
     this.player.cueVideoById({ videoId: VICTORY_SONGS[id].videoId, startSeconds: VICTORY_SONGS[id].start });
   }
@@ -293,7 +302,7 @@ export class VictoryMusic {
       });
       if (this.host !== host) player.destroy();
       else {
-        this.player = player;
+        this.loaded = player;
         if (this.playable) this.cue();
       }
     } catch {
@@ -312,7 +321,7 @@ export class VictoryMusic {
     }
     if (muted) this.player?.mute();
     this.set({ source: 'song', beatAt: this.now() + VICTORY_SONGS[id].beat * 1000 });
-    if (this.talking) this.rampTo(this.target(), 200);
+    if (this.voice) this.rampTo(this.target(), 200);
   }
 
   private onError(): void {

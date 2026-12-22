@@ -2,6 +2,17 @@
 
 Versi di sini adalah tahap maskot, bukan versi npm paket.
 
+## v1.8 (2026-12-22) Joget kemenangan
+
+Spec: `docs/MOTION_SPEC_V1_8.md`.
+
+- Status `victory-dance` dan `victory-sway`, dengan tempo lagu tiap tokoh (`./tempo`) dan prop `beatAt`.
+- Lutut yang benar-benar menekuk: celana melengkung mengikuti turunnya pinggul, telapak tetap menapak.
+- Kaki bebas terangkat saat pinggul pindah ke kaki lain.
+- `FX_Heart`: hati di antara dua tangan atau sirip.
+- Kalimat baru `triumph` untuk peti emas, naik liga, dan komitmen.
+- `scripts/filmstrip.mjs --sheets=dance`: satu lembar, setengah ketukan per kotak.
+
 ## v1.7 (2026-12-22) Lengan lentur dan bank dialog
 
 Spec: `docs/MOTION_SPEC_V1_7.md`, `docs/CHARACTER_VOICE_BIBLE.md`.

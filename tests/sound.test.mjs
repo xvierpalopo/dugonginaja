@@ -163,7 +163,7 @@ const pass = (ms) => {
   }
 };
 
-async function show({ online = true, fail = false, unlocked = true } = {}) {
+async function show({ online = true, fail = false, unlocked = true, ready = true } = {}) {
   const calls = [];
   const audio = engineWith();
   if (unlocked) audio.engine.unlock();
@@ -186,7 +186,7 @@ async function show({ online = true, fail = false, unlocked = true } = {}) {
   music.mount({});
   music.prepare('nath');
   await settle();
-  events?.onReady();
+  if (ready) events?.onReady();
   return { music, calls, names, events: () => events, audio, settle };
 }
 
@@ -310,4 +310,36 @@ test('the player is one pixel, laid out, untouchable and absent from the front p
   assert.deepEqual(files, []);
   assert.ok(!sourceFiles('apps/english-app/src').some((file) => /duolingo\.com|d35aaqx5ub95lt/.test(readSource(file))));
   assert.ok(!fs.existsSync('apps/english-app/src/lib/sfx.ts'));
+});
+
+test('played before YouTube is ready: its methods are left alone and the tune plays', async () => {
+  const { music, names } = await show({ ready: false });
+  music.play('nath');
+  music.setMuted(true);
+  music.setMuted(false);
+  pass(SHOW.end + 50);
+  music.play('nath', 'chest');
+  music.stop();
+  assert.deepEqual(names(), []);
+});
+
+test('the three big moments start the same show, each with its own chime, and none of them twice', () => {
+  const quest = readSource('apps/english-app/src/components/quests/QuestList.tsx');
+  assert.match(quest, /if \(!gold\) soundEngine\.play\('chest'\);\s+else celebrate\(/);
+  assert.match(quest, /\}, 'chest'\)/);
+  const league = readSource('apps/english-app/src/components/league/LeaderboardView.tsx');
+  assert.match(league, /!cheered\.current && opened\.result && opened\.result\.to > opened\.result\.from/);
+  assert.match(league, /\}, 'league'\)/);
+  assert.match(readSource('apps/english-app/src/components/LessonPlayerView.tsx'), /<VictoryStage/);
+});
+
+test('finish screen: narrow column, bubble that hugs its text without a close button, footer inside the screen', () => {
+  const stage = readSource('apps/english-app/src/components/victory/VictoryStage.tsx');
+  assert.match(stage, /w-fit max-w-\[280px\]/);
+  assert.doesNotMatch(stage, /<button|Tutup|×/);
+  assert.match(readSource('apps/english-app/src/components/lesson/LessonFooter.tsx'), /mx-auto flex w-full max-w-\[480px\] items-center gap-3 px-4/);
+  const lesson = readSource('apps/english-app/src/components/LessonPlayerView.tsx');
+  assert.match(lesson, /data-testid="lesson-done" className="flex w-full max-w-\[460px\]/);
+  assert.match(lesson, /name="piala"/);
+  assert.match(readSource('apps/english-app/src/components/lesson/HeartMeter.tsx'), /name="hati"[\s\S]*name="hati-patah"/);
 });

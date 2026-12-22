@@ -11,12 +11,15 @@ export function LessonFooter({
   title,
   detail,
   left,
+  narrow = false,
   primary,
 }: {
   verdict?: Verdict;
   title?: string;
   detail?: ReactNode;
   left?: ReactNode;
+  /** Two equal buttons under a narrow column, as on the finish screen. */
+  narrow?: boolean;
   primary: { label: string; onClick: () => void; disabled?: boolean; /** The click brings its own sound. */ quiet?: boolean };
 }) {
   const Icon = verdict === 'correct' ? CheckIcon : CrossIcon;
@@ -33,9 +36,13 @@ export function LessonFooter({
       }`}
     >
       <div
-        className={`mx-auto flex w-full max-w-[1000px] gap-4 px-4 py-4 sm:min-h-[138px] sm:flex-row sm:items-center sm:justify-between sm:px-10 sm:py-5 ${
-          verdict ? 'flex-col' : 'items-center'
-        }`}
+        className={
+          narrow
+            ? 'mx-auto flex w-full max-w-[480px] items-center gap-3 px-4 py-4 [&>button]:min-w-0 [&>button]:flex-1'
+            : `mx-auto flex w-full max-w-[1000px] gap-4 px-4 py-4 sm:min-h-[138px] sm:flex-row sm:items-center sm:justify-between sm:px-10 sm:py-5 ${
+                verdict ? 'flex-col' : 'items-center'
+              }`
+        }
       >
         <div role="status" className={verdict ? 'min-w-0 flex-1' : 'contents'}>
           {verdict ? (
@@ -61,8 +68,8 @@ export function LessonFooter({
           data-sound={primary.quiet ? 'none' : undefined}
           disabled={primary.disabled}
           onClick={primary.onClick}
-          className={`h-12.5 shrink-0 rounded-2xl px-6 text-[16px] font-bold tracking-[0.05em] uppercase sm:ml-auto sm:w-auto sm:min-w-[150px] ${
-            verdict ? 'w-full' : 'flex-1 sm:flex-none'
+          className={`h-12.5 shrink-0 rounded-2xl px-6 text-[16px] font-bold tracking-[0.05em] uppercase ${narrow ? '' : 'sm:ml-auto sm:w-auto sm:min-w-[150px]'} ${
+            verdict ? 'w-full' : narrow ? 'flex-1' : 'flex-1 sm:flex-none'
           } ${verdict === 'wrong' ? 'tactile-danger' : verdict === 'correct' ? 'tactile-success' : 'tactile-primary'}`}
         >
           {primary.label}

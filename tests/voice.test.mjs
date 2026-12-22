@@ -73,7 +73,7 @@ test('joke voices are never used and the region of the lesson wins', () => {
 
 // ---------- dialogue ----------
 
-const CONTEXTS = ['tap_idle', 'greeting', 'correct', 'wrong', 'streak', 'lesson_complete', 'rank_up_or_safe', 'karaoke_invite', 'loading_tip'];
+const CONTEXTS = ['tap_idle', 'greeting', 'correct', 'wrong', 'streak', 'lesson_complete', 'rank_up_or_safe', 'triumph', 'karaoke_invite', 'loading_tip'];
 const every = IDS.flatMap((id) => CONTEXTS.flatMap((c) => DIALOGUE[id][c].map((text) => ({ id, c, text }))));
 
 test('voice bible: every character has several lines for every moment, and no line is shared', () => {

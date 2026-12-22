@@ -9,6 +9,7 @@ import { MOUTH_SIZE, MOUTH_VARIANTS } from '../faceShapes';
 import { writeAquaticBody } from './aquatic';
 import { ARM_LIMITS, RELAX_OUT, hanging, limitJoint, sleevePath, sleeveRings, type ArmShape } from './arm';
 import { CLIPS } from './clips';
+import { PANT_POINTS, creasePath, kneeBow, pantPath, type PantShape } from './leg';
 import {
   EASES,
   apply,
@@ -167,6 +168,7 @@ class Driver implements RigDriver {
   private state: MascotExpression;
   private clip: Clip;
   private stateStart: number;
+  private beatAt: number | null = null;
   private reduced: boolean;
   private visible = true;
   private disposed = false;
@@ -219,6 +221,7 @@ class Driver implements RigDriver {
   private readonly scl: number;
   private readonly pupilMax: [number, number];
   private readonly arms: { L: ArmShape | null; R: ArmShape | null };
+  private readonly pants: { L: PantShape | null; R: PantShape | null };
   private readonly bend: number;
   private readonly torsoH: number;
   private readonly lidTravel: { L: number; R: number };
@@ -267,6 +270,11 @@ class Driver implements RigDriver {
       return a && { radii: [a[0], a[1], a[2]], cuff: [a[3], a[4]] };
     };
     this.arms = { L: arm('L'), R: arm('R') };
+    const pant = (side: 'L' | 'R'): PantShape | null => {
+      const a = parseNums(this.node(`Pant_${side}`)?.el.getAttribute('data-pant') ?? null, PANT_POINTS * 2);
+      return a && Array.from({ length: PANT_POINTS }, (_, i): Point => [a[2 * i], a[2 * i + 1]]);
+    };
+    this.pants = { L: pant('L'), R: pant('R') };
     this.bend = motion?.bend ?? 0;
     const lid = (side: 'L' | 'R') => Number(this.node(`Eye_${side}`)?.el.getAttribute('data-lid') ?? 0) || 0;
     this.lidTravel = { L: lid('L'), R: lid('R') };
@@ -279,6 +287,7 @@ class Driver implements RigDriver {
       blushR: center(box('Blush_R')),
       mouth: pivotAttr('Mouth_Solo'),
       glint: pivotAttr('FX_Glint'),
+      heart: pivotAttr('FX_Heart'),
     };
     this.browDown = this.node('Glasses') ? 0.75 : 1;
 
@@ -319,8 +328,9 @@ class Driver implements RigDriver {
       } else if (next === 'happy') {
         this.guard = null;
       }
-      const at0 = sampleClip(nextClip, this.clipTime(now, next, now), emptyPose());
-      const at1 = sampleClip(nextClip, this.clipTime(now + 1, next, now), emptyPose());
+      const start = this.startOf(nextClip, now);
+      const at0 = sampleClip(nextClip, this.clipTime(now, next, start), emptyPose());
+      const at1 = sampleClip(nextClip, this.clipTime(now + 1, next, start), emptyPose());
       // A running quirk hands its pose to the blend, so it never stacks on the next state's gesture.
       for (const ch of CHANNELS) if (!isFx(ch)) this.pose[ch] += this.added[ch] ?? 0;
       this.added = {};
@@ -340,8 +350,21 @@ class Driver implements RigDriver {
     if (next !== 'idle') this.silent = false;
     this.state = next;
     this.clip = nextClip;
-    this.stateStart = now;
+    this.stateStart = this.startOf(nextClip, now);
     if (this.reduced) this.renderStatic();
+  }
+
+  alignBeat(at: number | null): void {
+    this.beatAt = at;
+    const { beat } = this.clip;
+    if (this.disposed || this.reduced || at === null || !beat) return;
+    const now = this.clock();
+    // Over to the nearest beat; the pose glides across instead of jumping.
+    const late = mod(at - this.stateStart, beat);
+    const from = sampleClip(this.clip, this.clipTime(now), emptyPose());
+    this.stateStart += late > beat / 2 ? late - beat : late;
+    const to = sampleClip(this.clip, this.clipTime(now), emptyPose());
+    for (const ch of CHANNELS) if (!isFx(ch)) this.off[ch].x += from[ch] - to[ch];
   }
 
   poke(): void {
@@ -499,6 +522,11 @@ class Driver implements RigDriver {
     const rate = motion && PACED.includes(state) ? motion.tempo ** 0.35 : 1;
     const offset = motion && state === 'idle' ? motion.phase * clip.duration : 0;
     return mod((now - start) * rate + offset, clip.duration);
+  }
+
+  /** A dance starts on the beat that is under way, everything else right now. */
+  private startOf(clip: Clip, now: number): number {
+    return clip.beat && this.beatAt !== null ? now - mod(now - this.beatAt, clip.beat) : now;
   }
 
   private speechTime(now: number): number {
@@ -695,13 +723,25 @@ class Driver implements RigDriver {
         const plantY = this.rig.footPlantY;
         const L = plantY - hip[1];
         // Foot target in Body space with the body squash undone, so soles never slide on the floor.
-        const footX = ground[0] + (hip[0] - ground[0]) / bodySx;
-        const footY = ground[1] + (plantY - ground[1]) / bodySy;
+        const footX = ground[0] + (hip[0] + c(`foot${side}.tx`) - ground[0]) / bodySx;
+        const footY = ground[1] + (plantY + c(`foot${side}.ty`) - ground[1]) / bodySy;
         const [hx, hy] = apply(U, hip[0], hip[1]);
         const rot = (Math.atan2(hx - footX, footY - hy) * 180) / Math.PI + c(`spread${side}`);
         const sy2 = Math.hypot(footX - hx, footY - hy) / L;
         const leg = chain(translate(hx - hip[0], hy - hip[1]), rotateAt(rot, hip[0], hip[1]), scaleAt(1, sy2, hip[0], hip[1]));
         this.write(`Leg_${side}`, leg);
+        const pant = this.pants[side];
+        if (pant) {
+          const bow = (side === 'L' ? -1 : 1) * c(`knee${side}`) * kneeBow(L, L * sy2);
+          const bent = Math.abs(bow) > 0.3;
+          this.setAttr(`Pant_${side}`, 'd', pantPath(pant, bent ? bow : 0));
+          const fold = clamp((Math.abs(bow) - 6) / 16, 0, 1) * 0.55;
+          this.setAttr(`Knee_Fold_${side}`, 'display', fold > 0.02 ? null : 'none');
+          if (fold > 0.02) {
+            this.setAttr(`Knee_Fold_${side}`, 'd', creasePath(pant, bow));
+            this.setAttr(`Knee_Fold_${side}`, 'stroke-opacity', fold.toFixed(2));
+          }
+        }
         // Shoes live in world space: rigid (no body squash), hung on the leg's foot, toes about the heel.
         const [fx, fy] = apply(B, ...apply(leg, hip[0], plantY));
         const heel = J[`heel${side}`];
@@ -841,6 +881,13 @@ class Driver implements RigDriver {
     // Three bubbles share one play: each starts a little later and drifts its own way.
     for (const [i, drift] of [6, -9, 4].entries()) {
       this.writeFx(`FX_Bubble_${i + 1}`, still ? 0 : (c('fx.bubble') - i * 0.17) / 0.66, (p) => translate(drift * Math.sin(p * Math.PI * 2), -74 * p));
+    }
+    // The heart is a pose, not a play: it also shows in the still picture.
+    const heart = Math.max(0, c('fx.heart'));
+    if (this.node('FX_Heart')) {
+      this.setAttr('FX_Heart', 'display', heart > 0.04 ? null : 'none');
+      const [hx, hy] = P.heart ?? [256, 236];
+      if (heart > 0.04) this.write('FX_Heart', chain(this.aquatic ? headM : Uup, scaleAt(heart, heart, hx, hy)));
     }
     const prop = clamp(c('prop'), 0, 1);
     if (this.node('Prop_Book')) {

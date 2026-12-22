@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { ArrowDown, ArrowUp } from 'lucide-react';
@@ -9,7 +9,7 @@ import { FlowImage } from '@/components/FlowImage';
 import { ClockIcon } from '@/components/icons';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { useNow } from '@/hooks/useNow';
-import { soundEngine } from '@/lib/sound-engine';
+import { celebrate } from '@/lib/celebration';
 import { DEMOTED, LEAGUES, PROMOTED, daysLeft, placeOf, standings, type LeagueResult, type LeagueZone, type Standing } from '@/lib/league';
 
 const CLIMB_AFTER_MS = 800;
@@ -90,6 +90,7 @@ export function LeaderboardView() {
   const { league, profileName } = progress;
   const [opened, setOpened] = useState<{ rank: number | null; result: LeagueResult | null } | null>(null);
   const [climbed, setClimbed] = useState(false);
+  const cheered = useRef(false);
 
   const place = hydrated ? placeOf(league, now) : null;
   const rank = place?.rank ?? null;
@@ -102,10 +103,13 @@ export function LeaderboardView() {
       return;
     }
     const timer = window.setTimeout(() => setClimbed(true), CLIMB_AFTER_MS);
-    if (opened.result && opened.result.to > opened.result.from) soundEngine.play('league');
+    if (!cheered.current && opened.result && opened.result.to > opened.result.from) {
+      cheered.current = true;
+      celebrate(mascotId, { art: `liga-${LEAGUES[opened.result.to].id}`, title: `Naik ke Liga ${LEAGUES[opened.result.to].name}!`, note: `Minggu lalu kamu di peringkat ${opened.result.rank}.` }, 'league');
+    }
     seeLeague(rank);
     return () => window.clearTimeout(timer);
-  }, [hydrated, opened, league.seenRank, league.result, rank, seeLeague]);
+  }, [hydrated, opened, league.seenRank, league.result, rank, seeLeague, mascotId]);
 
   const rows = useMemo(() => {
     if (!hydrated) return [];

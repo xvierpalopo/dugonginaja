@@ -3,7 +3,7 @@
  * Filmstrip + performance QA for the inline-SVG rig (v1.3: five characters, quirks), in headless Chrome over the DevTools
  * protocol (no Playwright, no npm dependencies; Node ≥ 23 for TS stripping and global WebSocket).
  *
- *   node packages/mascot/scripts/filmstrip.mjs [--out=<dir>] [--only=nath,jejes] [--scale=2] [--skip-perf] [--sheets-only] [--webkit]
+ *   node packages/mascot/scripts/filmstrip.mjs [--out=<dir>] [--only=nath,jejes] [--scale=2] [--skip-perf] [--sheets-only] [--sheets=dance] [--webkit]
  *
  * 1. Serves the package sources (TypeScript stripped on the fly) and the FigCraft SVGs from
  *    apps/english-app/public/mascot/svg on 127.0.0.1.
@@ -13,7 +13,8 @@
  *    headroom (figure ≥ 2 units inside the viewBox), exactly one mouth and one eye shape visible,
  *    every transform finite, Mole_L / Chin_Goatee on top at their own pixels (elementFromPoint),
  *    Glasses framing both eyes.
- *    Then two sheets for all characters together: faces (every mouth) and poses (every state, activity, tap).
+ *    Then two sheets for all characters together: faces (every mouth), poses (every state, activity, tap)
+ *    and dance (the victory dance, half a beat per cell).
  * 3. Gate 7.5: five mascots (68, 72, 76, 76, 92 px) on the shared rAF scheduler, CPU throttled 4×,
  *    6 s trace: tick p95, frame interval p95, update rate (30 Hz below 96 px), main-thread time per
  *    second by phase (script, style, layout, paint/composite).
@@ -298,6 +299,34 @@ async function poses() {
   return { id: 'poses', theme: document.documentElement.dataset.theme, cells: cols.length, problems };
 }
 
+/** The dance, half a beat per cell: one row per character, first half of the loop, then the mirrored one. */
+async function dance() {
+  const problems = [];
+  for (const id of q.get('ids').split(',')) {
+    const norm = await load(id);
+    const { beat } = RIG_PROFILES[id].motion.clips['victory-dance'];
+    for (const [from, name] of [[0, id], [8, id + ' mirrored']]) {
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.innerHTML = '<b>' + name + '</b>';
+      app.appendChild(row);
+      for (let b = from; b < from + 8; b += 0.5) {
+        const cell = document.createElement('div');
+        cell.className = 'cell';
+        cell.innerHTML = '<div class="box"></div><span>beat ' + b + '</span>';
+        row.appendChild(cell);
+        const clock = { now: 0 };
+        const { svg, d } = makeRig(cell.firstChild, id, norm, 168, { schedule: false, clock: () => clock.now, quirks: false });
+        steps(d, clock, 300);
+        d.setState('victory-dance');
+        steps(d, clock, (16 + b) * beat);
+        checkCell(id, svg, problems, name + ' / beat ' + b);
+      }
+    }
+  }
+  return { id: 'dance', theme: document.documentElement.dataset.theme, cells: problems.length, problems };
+}
+
 async function perf() {
   const sizes = (q.get('sizes') || '68,72,76,76,92').split(',').map(Number);
   const ids = ['nath', 'jejes', 'vanvan', 'zazam', 'dugong'];
@@ -335,7 +364,7 @@ async function perf() {
 }
 
 window.addEventListener('error', (e) => { window.qaResult = window.qaResult || { error: 'page: ' + e.message }; });
-window.qaReady = (mode === 'perf' ? perf() : mode === 'faces' ? faces() : mode === 'poses' ? poses() : strip(q.get('id'))).then((r) => { window.qaResult = r; return r; }, (e) => { window.qaResult = { error: String(e && e.stack || e) }; return window.qaResult; });
+window.qaReady = (mode === 'perf' ? perf() : mode === 'faces' ? faces() : mode === 'poses' ? poses() : mode === 'dance' ? dance() : strip(q.get('id'))).then((r) => { window.qaResult = r; return r; }, (e) => { window.qaResult = { error: String(e && e.stack || e) }; return window.qaResult; });
 </script></body></html>`;
 
 function serve() {
@@ -598,8 +627,8 @@ try {
       if (problems.length) failed = true;
     }
   }
-  for (const sheet of ['faces', 'poses']) for (const theme of THEMES) {
-    const page = await openPage(cdp, `${base}/?mode=${sheet}&ids=${IDS.join(',')}&theme=${theme}`, 3200, 1400);
+  for (const sheet of (arg('sheets') ?? 'faces,poses,dance').split(',')) for (const theme of THEMES) {
+    const page = await openPage(cdp, `${base}/?mode=${sheet}&ids=${IDS.join(',')}&theme=${theme}`, 3200, 2100);
     const file = path.join(OUT, `${sheet}-${theme}.png`);
     await screenshot(page, file);
     await page.close();

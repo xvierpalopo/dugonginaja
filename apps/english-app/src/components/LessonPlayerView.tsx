@@ -7,16 +7,22 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { sayLine, type MascotExpression } from '@dugongin/mascot';
 import { X } from 'lucide-react';
 import { CompanionMascot } from '@/components/CompanionMascot';
-import { BoltIcon, FlameIcon, HeartIcon, MicIcon, ReviewIcon, StopIcon, TargetIcon } from '@/components/icons';
+import { FlowImage } from '@/components/FlowImage';
+import { BoltIcon, FlameIcon, MicIcon, ReviewIcon, StopIcon, TargetIcon } from '@/components/icons';
 import { LessonFooter, type Verdict } from '@/components/lesson/LessonFooter';
+import { rankMessage } from '@/components/league/LeagueCard';
 import { LeagueMove, type Move } from '@/components/league/LeagueMove';
+import { HeartMeter } from '@/components/lesson/HeartMeter';
 import { PromptScene, SpokenPrompt } from '@/components/lesson/PromptBubble';
 import { WordBank } from '@/components/lesson/WordBank';
 import { useLearning } from '@/components/providers/LearningProvider';
+import { SongPill } from '@/components/victory/SongPill';
+import { VictoryStage } from '@/components/victory/VictoryStage';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { getCourse, phraseLangFor, speechLocaleFor } from '@/data/courses/registry';
 import { phraseForAccent, soundOf, wordsOf } from '@/data/curriculum';
 import { announceNavigation } from '@/hooks/usePendingPath';
+import { useNow } from '@/hooks/useNow';
 import { useVoiceMissing } from '@/hooks/useVoice';
 import {
   accuracyOf,
@@ -40,15 +46,12 @@ import {
 } from '@/lib/speech';
 import { isComboMoment, soundEngine } from '@/lib/sound-engine';
 import { victoryMusic } from '@/lib/victory-music';
-import { SongPill } from '@/components/victory/SongPill';
 import type { LessonItem } from '@/lib/types';
 
 /** Enough of the sentence came through to call it right. */
 const SPOKEN_WELL = 60;
 /** Right answers in a row before the mascot pumps its fist instead of hopping. */
 const STREAK_AT = 3;
-const DONE_HAPPY_MS = 3200;
-const DONE_STREAK_MS = 3400;
 const ZONE_ORDER = { demotion: 0, safe: 1, promotion: 2 } as const;
 
 function deterministicShuffle(tokens: string[], seed: string): string[] {
@@ -137,20 +140,10 @@ function ExitConfirmModal({
   );
 }
 
-/** Lesson finished: the mascot, one line and what was earned. */
+/** Lesson finished: the companion dances, and what was earned stands right under it. */
 function LessonDone({ gain, accuracy, streak, move }: { gain: LessonGain | null; accuracy: number; streak: number; move: Move | null }) {
-  const { mascotId } = useLearning();
-  const [mood, setMood] = useState<MascotExpression>('happy');
-
-  // Jump for the lesson, a fist pump for the streak, then rest.
-  useEffect(() => {
-    const pump = window.setTimeout(() => setMood('streak'), DONE_HAPPY_MS);
-    const rest = window.setTimeout(() => setMood('idle'), DONE_HAPPY_MS + DONE_STREAK_MS);
-    return () => {
-      window.clearTimeout(pump);
-      window.clearTimeout(rest);
-    };
-  }, []);
+  const { mascotId, progress } = useLearning();
+  const now = useNow();
 
   const extras = ([['akurasi', gain?.accuracy], ['beruntun', gain?.combo], ['streak', gain?.streak]] as const).filter(([, xp]) => xp);
   const results = [
@@ -160,29 +153,32 @@ function LessonDone({ gain, accuracy, streak, move }: { gain: LessonGain | null;
   ];
 
   return (
-    <section data-testid="lesson-done" className="flex w-full flex-col items-center gap-7 text-center">
-      <CompanionMascot character={mascotId} size={196} sizeLg={232} state={mood} moment={move?.zoneUp ? 'rank_up_or_safe' : 'lesson_complete'} />
-      <h1 data-bubble-avoid="30" className="text-[28px] leading-tight font-bold text-[var(--xp)] sm:text-[32px]">Pelajaran selesai!</h1>
-      <dl data-bubble-avoid="30" className="grid w-full max-w-[520px] grid-cols-3 gap-2.5 sm:gap-4">
+    <section data-testid="lesson-done" className="flex w-full max-w-[460px] flex-col items-center gap-3 text-center">
+      <div className="relative">
+        <VictoryStage character={mascotId} moment={move?.zoneUp ? 'rank_up_or_safe' : 'lesson_complete'} />
+        <FlowImage name="piala" height={58} className="stat-pop absolute right-0 bottom-3" />
+      </div>
+      <h1 className="text-[28px] leading-none font-bold text-[var(--xp)] sm:text-[32px]">Pelajaran selesai!</h1>
+      <dl className="grid w-full grid-cols-3 gap-2 sm:gap-3">
         {results.map(({ label, value, icon: Icon, tone }) => (
-          <div key={label} className="flex flex-col rounded-2xl border-2" style={{ borderColor: tone, backgroundColor: tone }}>
+          <div key={label} className="flex min-w-0 flex-col rounded-2xl border-2" style={{ borderColor: tone, backgroundColor: tone }}>
             <dt className="py-1 text-[13px] leading-4 font-bold text-[var(--bg)]">{label}</dt>
             <dd
-              className="flex h-[66px] items-center justify-center gap-1.5 rounded-[14px] bg-[var(--bg)] text-[20px] font-bold tabular-nums"
+              className="flex h-[58px] items-center justify-center gap-1 rounded-[14px] bg-[var(--bg)] text-[25px] font-extrabold tracking-tight tabular-nums"
               style={{ color: tone }}
             >
-              <Icon className="h-6 w-6" />
+              <Icon className="h-6 w-6 shrink-0" />
               {value}
             </dd>
           </div>
         ))}
       </dl>
       {extras.length > 0 ? (
-        <p data-testid="xp-extras" className="-mt-3 text-[15px] text-[var(--ink-muted)] tabular-nums">
+        <p data-testid="xp-extras" className="text-[14px] leading-tight text-[var(--ink-muted)] tabular-nums">
           Bonus: {extras.map(([label, xp]) => `${label} +${xp}`).join(', ')}
         </p>
       ) : null}
-      {move ? <LeagueMove move={move} /> : null}
+      {move ? <LeagueMove move={move} note={rankMessage(progress.league, now)} /> : null}
       <SongPill character={mascotId} />
     </section>
   );
@@ -637,20 +633,13 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
               fillClass="bg-[var(--success)]"
               minVisibleRatio={0.04}
             />
-            <span
-              key={progress.hearts}
-              aria-label={`Sisa ${progress.hearts} nyawa`}
-              className="stat-pop ml-1.5 inline-flex shrink-0 items-center gap-1 text-[17px] font-bold text-[var(--heart)] tabular-nums sm:ml-3"
-            >
-              <HeartIcon className="h-8 w-8" />
-              {progress.hearts}
-            </span>
+            <HeartMeter hearts={progress.hearts} />
           </div>
         </header>
       )}
 
       <div className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain" data-testid="lesson-canvas">
-        <div className={`mx-auto flex min-h-full w-full max-w-[632px] justify-center px-4 py-6 sm:items-center sm:py-8 ${done ? 'items-center' : 'items-start'}`}>
+        <div className={`mx-auto flex min-h-full w-full max-w-[632px] justify-center px-4 sm:items-center ${done ? 'items-center py-4' : 'items-start py-6 sm:py-8'}`}>
           {done ? (
             <LessonDone gain={reward?.gain ?? null} accuracy={accuracy} streak={progress.streakDays} move={reward?.move ?? null} />
           ) : (
@@ -685,6 +674,7 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
       </div>
 
       <LessonFooter
+        narrow={done}
         verdict={verdict}
         title={skipped ? 'Ini jawabannya' : sayLine(mascotId, verdict === 'wrong' ? 'wrong' : inARow >= STREAK_AT ? 'streak' : 'correct', screen)}
         detail={
@@ -703,7 +693,7 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
             data-testid="lesson-skip"
             data-sound={done ? undefined : 'skip'}
             onClick={done ? restart : skip}
-            className="tactile-secondary h-12.5 shrink-0 rounded-2xl px-5 text-[16px] font-bold tracking-[0.05em] text-[var(--ink-muted)]! uppercase sm:min-w-[150px]"
+            className={`tactile-secondary h-12.5 shrink-0 rounded-2xl px-5 text-[16px] font-bold tracking-[0.05em] text-[var(--ink-muted)]! uppercase ${done ? '' : 'sm:min-w-[150px]'}`}
           >
             {done ? 'Ulangi' : 'Lewati'}
           </button>

@@ -4,6 +4,7 @@
  * solver derives them from `upper.*` (§6.2). Happy deviations from scene.rml are §2.5/§9.1 (apex 32).
  */
 import type { MascotExpression } from '../../types';
+import { danceClips } from './dance';
 import type { Clip, Shot, Track } from './types';
 
 const idle: Clip = {
@@ -316,4 +317,5 @@ export const CLIPS: Readonly<Record<MascotExpression, Clip>> = {
   thinking: { ...thinking, enter: ENTER_RAISE },
   oops,
   streak,
+  ...danceClips('nath'),
 };

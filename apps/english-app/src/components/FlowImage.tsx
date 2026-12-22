@@ -12,12 +12,12 @@ const RATIO = {
   'peti-buka': 201 / 224,
 } as const;
 
-type Name =
+export type FlowName =
   | Exclude<keyof typeof RATIO, 'liga' | 'peti' | 'peti-buka'>
   | `liga-${string}`
   | `peti-${string}`;
 
-export function FlowImage({ name, height, className = '', alt = '' }: { name: Name; height: number; className?: string; alt?: string }) {
+export function FlowImage({ name, height, className = '', alt = '' }: { name: FlowName; height: number; className?: string; alt?: string }) {
   const kind = name.startsWith('liga-') ? 'liga' : name.endsWith('-buka') ? 'peti-buka' : name.startsWith('peti-') ? 'peti' : (name as keyof typeof RATIO);
   return (
     <img

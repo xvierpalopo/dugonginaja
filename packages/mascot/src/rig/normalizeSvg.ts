@@ -22,6 +22,7 @@
  */
 
 import { sleevePath, sleeveRings } from './engine/arm';
+import { PANT_POINTS, creasePath, pantPath } from './engine/leg';
 import { arcLimitFromMark, happyArc, mouthVariants, type MouthLip } from './faceShapes';
 
 export const RIG_SCOPE_TOKEN = '__mscope__';
@@ -497,6 +498,34 @@ function bendArms(markup: string, defs: string[]): string {
   return out;
 }
 
+/** Leg_Pant_* → a path the driver can bend at the knee (engine/leg.ts), with a fold that shows when it does. */
+function bendLegs(markup: string): string {
+  let out = markup;
+  for (const side of ['L', 'R'] as const) {
+    const g = findGroup(out, `Leg_Pant_${side}`);
+    const paths = g ? [...out.slice(g.openEnd, g.close).matchAll(/<path\b([^>]*)>/g)] : [];
+    if (!g || paths.length !== 1) continue;
+    const attrs = paths[0][1];
+    const d = /\sd="([^"]*)"/.exec(attrs)?.[1] ?? '';
+    const fill = /\sfill="(#[0-9A-Fa-f]{3,8})"/.exec(attrs)?.[1];
+    const mt = parseMatrix(attrs);
+    if (!mt || !fill || d.replace(/[^A-Za-z]/g, '') !== 'MCLCLCLZ') continue;
+    const nums = (d.match(/-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?/gi) ?? []).map(Number);
+    if (nums.length !== PANT_POINTS * 2) continue;
+    const [a, b, c, dd, e, f] = mt;
+    const points = Array.from({ length: PANT_POINTS }, (_, i): [number, number] => {
+      const [x, y] = [nums[2 * i], nums[2 * i + 1]];
+      return [round(a * x + c * y + e), round(b * x + dd * y + f)];
+    });
+    out =
+      out.slice(0, g.openEnd) +
+      `<path data-rig="Pant_${side}" data-pant="${points.flat().join(' ')}" d="${pantPath(points, 0)}" fill="${fill}"/>` +
+      `<path data-rig="Knee_Fold_${side}" display="none" d="${creasePath(points, 0)}" fill="none" stroke="#0F1D27" stroke-width="3" stroke-linecap="round"/>` +
+      out.slice(g.close);
+  }
+  return out;
+}
+
 /** Small music note beside the head; a quirk floats it up (v1.3 §4). */
 const NOTE =
   '<g data-rig="FX_Note" display="none">' +
@@ -520,11 +549,22 @@ const BUBBLES = [[418, 176, 9], [434, 190, 6], [410, 196, 5]]
   )
   .join('');
 
+/** Heart that grows between the hands in the victory dance (v1.8). `x`, `y`: its middle. */
+const heart = (x: number, y: number, k: number) => {
+  const p = (dx: number, dy: number) => `${round(x + dx * k)} ${round(y + dy * k)}`;
+  return (
+    `<g data-rig="FX_Heart" data-pivot="${x} ${y}" display="none">` +
+    `<path d="M${p(0, 26)}C${p(-10, 17)} ${p(-31, 3)} ${p(-31, -12)}C${p(-31, -24)} ${p(-22, -30)} ${p(-14, -30)}C${p(-7, -30)} ${p(-2, -26)} ${p(0, -20)}C${p(2, -26)} ${p(7, -30)} ${p(14, -30)}C${p(22, -30)} ${p(31, -24)} ${p(31, -12)}C${p(31, 3)} ${p(10, 17)} ${p(0, 26)}Z" fill="#F43F5E"/>` +
+    `<path d="M${p(-23, -12)}C${p(-23, -19)} ${p(-18, -23)} ${p(-13, -23)}" fill="none" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="${round(4.5 * k)}" stroke-linecap="round"/></g>`
+  );
+};
+
 /** Hidden decorations that activities, quirks and taps switch on. */
 function injectFx(markup: string): string {
   const swimmer = findGroup(markup, 'Body_Group');
   if (swimmer) {
-    const at = swimmer.close + '</g>'.length;
+    markup = markup.slice(0, swimmer.close) + heart(300, 282, 1.2) + markup.slice(swimmer.close);
+    const at = findGroup(markup, 'Body_Group')!.close + '</g>'.length;
     return markup.slice(0, at) + BUBBLES + markup.slice(at);
   }
   const head = findGroup(markup, 'Head_Group');
@@ -540,7 +580,7 @@ function injectFx(markup: string): string {
     glint = `<g data-rig="FX_Glint" data-pivot="${x} ${y}" display="none"><path d="${star}" fill="#FFFFFF"/></g>`;
   }
   const at = body.close + '</g>'.length;
-  return markup.slice(0, head.close) + glint + markup.slice(head.close, body.close) + BOOK + markup.slice(body.close, at) + NOTE + markup.slice(at);
+  return markup.slice(0, head.close) + glint + markup.slice(head.close, body.close) + BOOK + heart(256, 230, 1.25) + markup.slice(body.close, at) + NOTE + markup.slice(at);
 }
 
 function withHeadroom(viewBox: string): string {
@@ -586,6 +626,7 @@ export function normalizeRigSvg(source: string, character?: string): NormalizedR
   inner = clipPupil(inner, 'R', defs, skin);
   inner = injectEyeSolo(injectEyeSolo(inner, 'L'), 'R');
   inner = liftMarks(inner);
+  inner = bendLegs(inner);
   inner = bendArms(injectFx(injectMouthSolo(inner, defs, character)), defs);
   if (defs.length > 0) inner = `<defs>${defs.join('')}</defs>${inner}`;
 

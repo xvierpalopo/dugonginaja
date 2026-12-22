@@ -1,19 +1,27 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FlowImage } from '@/components/FlowImage';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { soundEngine } from '@/lib/sound-engine';
+import { celebrate } from '@/lib/celebration';
+import { victoryMusic } from '@/lib/victory-music';
 import type { DailyQuestDef, DailyQuestId } from '@/lib/types';
 
 const ICON: Record<DailyQuestId, 'petir' | 'target' | 'api'> = { 'xp-40': 'petir', 'score-90': 'target', 'row-5': 'api' };
 
 /** Closed until the mission is done, then it shakes and opens with a tap. */
 function QuestChest({ quest }: { quest: DailyQuestDef }) {
-  const { claimQuest } = useLearning();
+  const { claimQuest, mascotId } = useLearning();
   const [opened, setOpened] = useState(false);
   const name = `peti-${quest.chest}` as const;
+  // The gold chest is the big one: it gets the dance.
+  const gold = quest.chest === 'emas';
+  const ready = quest.completed && !quest.claimed;
+  useEffect(() => {
+    if (gold && ready) victoryMusic.prepare(mascotId);
+  }, [gold, ready, mascotId]);
 
   if (quest.claimed) {
     return (
@@ -41,7 +49,8 @@ function QuestChest({ quest }: { quest: DailyQuestDef }) {
       onClick={() => {
         setOpened(true);
         claimQuest(quest.id);
-        soundEngine.play('chest');
+        if (!gold) soundEngine.play('chest');
+        else celebrate(mascotId, { art: 'peti-emas-buka', title: 'Peti emas terbuka!', note: `+${quest.rewardXp} XP dan ${quest.rewardGems} permata` }, 'chest');
       }}
       aria-label={`Buka peti: ${quest.title}`}
       className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"

@@ -10,7 +10,9 @@ export type MascotExpression =
   | 'retry'
   | 'thinking'
   | 'oops'
-  | 'streak';
+  | 'streak'
+  | 'victory-dance'
+  | 'victory-sway';
 
 export type MascotState = MascotExpression;
 
@@ -54,6 +56,8 @@ export interface MascotProps {
   activity?: boolean;
   /** Count of taps; every change plays the four-phase reaction. */
   poke?: number;
+  /** When a beat of the song falls, on the clock of `performance.now()`; the victory dance lines up with it. */
+  beatAt?: number | null;
   /** Moves the mouth along with a voice or a speech bubble. */
   lipSync?: LipSync;
   rigConfig?: Partial<MascotRigConfig>;
@@ -71,6 +75,8 @@ export const MASCOT_EXPRESSIONS: readonly MascotExpression[] = [
   'thinking',
   'oops',
   'streak',
+  'victory-dance',
+  'victory-sway',
 ];
 
 export const MASCOT_EXPRESSION_INDEX: Record<MascotExpression, number> = {
@@ -83,6 +89,8 @@ export const MASCOT_EXPRESSION_INDEX: Record<MascotExpression, number> = {
   thinking: 6,
   oops: 7,
   streak: 8,
+  'victory-dance': 9,
+  'victory-sway': 10,
 };
 
 export const MASCOT_RIGS: Record<MascotId, MascotRigConfig> = {

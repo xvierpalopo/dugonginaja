@@ -45,6 +45,7 @@ Ujian cepat: tutup nama tokohnya. Kalau kalimat itu cocok diucapkan siapa saja, 
 | `streak` | Pengganti `correct` mulai tiga benar beruntun |
 | `lesson_complete` | Layar pelajaran selesai |
 | `rank_up_or_safe` | Pengganti `lesson_complete` saat zona liga naik |
+| `triumph` | Peti emas, naik liga, dan komitmen tercapai |
 | `karaoke_invite` | Balon dengan tautan DugonginAja, dan ketukan penyanyi di DugonginAja |
 | `loading_tip` | Layar muat dan celetukan saat halaman didiamkan |
 

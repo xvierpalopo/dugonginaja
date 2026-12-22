@@ -6,6 +6,7 @@
  */
 import type { MascotExpression, MascotId } from '../../types';
 import { CLIPS, ENTER_LEAN } from './clips';
+import { danceClips } from './dance';
 import type { Channel, Clip, Key, MotionProfile, Poke, Quirk, Track } from './types';
 
 const INV_PHI = (Math.sqrt(5) - 1) / 2;
@@ -413,6 +414,7 @@ const clap = (rest: number, open: number, shut: number): Track => [
   [1180, open * 0.35 + shut * 0.65, 3], [1320, shut, 1], [1650, rest], [D_CLAP, rest],
 ];
 const dugong: Record<MascotExpression, Clip> = {
+  ...danceClips('dugong'),
   idle: {
     duration: D_DUGONG,
     mouth: 'Idle_Smile',
@@ -904,7 +906,7 @@ const profile = (
   period: number,
   clips: Partial<Record<MascotExpression, Clip>>,
   rest: Pick<MotionProfile, 'reactMs' | 'blink' | 'follow' | 'quirks' | 'bend'>
-): MotionProfile => ({ tempo: BASE_IDLE_MS / period, phase: phaseOf(n), clips: { ...CLIPS, ...clips }, activity: ACTIVITIES[id], poke: POKES[id], ...rest });
+): MotionProfile => ({ tempo: BASE_IDLE_MS / period, phase: phaseOf(n), clips: { ...CLIPS, ...danceClips(id), ...clips }, activity: ACTIVITIES[id], poke: POKES[id], ...rest });
 
 export const MOTION_PROFILES: Readonly<Record<MascotId, MotionProfile>> = {
   nath: profile('nath', 1, D_NATH, nath, {

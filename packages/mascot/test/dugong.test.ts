@@ -36,7 +36,7 @@ test('dugong: flat, lineless artwork in the agreed palette with every layer in p
 });
 
 test('dugong: one mouth, one eye shape, finite transforms and headroom in every state and look', () => {
-  const expected = { idle: 'Mouth_Neutral', listening: 'Mouth_Thinking', happy: 'Mouth_Happy', encourage: 'Mouth_Encourage_Warm', retry: 'Mouth_Retry_Hmm', thinking: 'Mouth_Thinking', oops: 'Mouth_Oops', streak: 'Mouth_Neutral' } as const;
+  const expected = { idle: 'Mouth_Neutral', listening: 'Mouth_Thinking', happy: 'Mouth_Happy', encourage: 'Mouth_Encourage_Warm', retry: 'Mouth_Retry_Hmm', thinking: 'Mouth_Thinking', oops: 'Mouth_Oops', streak: 'Mouth_Neutral', 'victory-dance': 'Mouth_Happy', 'victory-sway': 'Mouth_Encourage_Warm' } as const;
   for (const [lx, ly] of [[50, 50], [0, 0], [100, 100], [0, 100], [100, 0]]) {
     const { root, d, run } = mount('dugong', { lookX: lx, lookY: ly });
     for (const state of STATES) {
@@ -47,8 +47,9 @@ test('dugong: one mouth, one eye shape, finite transforms and headroom in every 
         assert.equal(m.length, 1, `${state} ${m}`);
         seen.add(m[0]!);
         for (const s of ['L', 'R']) {
-          assert.equal(F.isVisible(root.rig(`Eye_${s}_Happy`)), state === 'happy');
-          assert.equal(F.isVisible(root.rig(`Eye_${s}`)), state !== 'happy');
+          const smiles = state === 'happy' || state === 'victory-dance';
+          assert.equal(F.isVisible(root.rig(`Eye_${s}_Happy`)), smiles);
+          assert.equal(F.isVisible(root.rig(`Eye_${s}`)), !smiles);
         }
         const b = box(root, 'Root');
         assert.ok(Object.values(b).every(Number.isFinite), state);
