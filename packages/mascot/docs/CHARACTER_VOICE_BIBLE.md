@@ -61,6 +61,24 @@ Satu contoh per tokoh:
 
 ## 5. Suara
 
+### 5.1 Rekaman
+
+Semua kalimat Indonesia di buku ini, dan semua kalimat kursus Inggris, sudah direkam dengan suara neural. Cara membuatnya ada di bagian 6 `docs/AUDIO_SFX_SPEC.md`.
+
+| Tokoh | Indonesia | Inggris US | Inggris UK | Tempo | Nada |
+| --- | --- | --- | --- | ---: | ---: |
+| `nath` | Gadis | Jenny | Sonia | +5% | +8 Hz |
+| `jejes` | Gadis | Jenny | Sonia | +4% | -4 Hz |
+| `vanvan` | Ardi | Guy | Ryan | 0 | 0 |
+| `zazam` | Ardi | Guy | Ryan | -8% | -6 Hz |
+| `dugong` | Gadis | Jenny | Sonia | +10% | +20 Hz |
+
+Tempo dan nada hanya berlaku untuk rekaman Indonesia. Kalimat yang berubah harus direkam ulang; tes gagal kalau ada yang tertinggal.
+
+### 5.2 Suara perangkat
+
+Dipakai untuk bahasa lain dan teks yang tidak direkam.
+
 | Tokoh | Suara | Nada | Tempo |
 | --- | --- | ---: | ---: |
 | `nath` | perempuan pertama | 1,08 | 1,00 |

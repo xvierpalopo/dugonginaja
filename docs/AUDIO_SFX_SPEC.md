@@ -1,6 +1,6 @@
-# Bunyi dan lagu kemenangan
+# Bunyi, suara, dan lagu kemenangan
 
-Berlaku untuk DugonginBahasa (`apps/english-app`). Kodenya di `src/lib/sound-engine.ts` dan `src/lib/victory-music.ts`, tesnya di `tests/sound.test.mjs`.
+Berlaku untuk DugonginBahasa (`apps/english-app`). Kodenya di `src/lib/sound-engine.ts`, `src/lib/victory-music.ts`, dan `src/lib/voice-clips.ts`. Tesnya di `tests/sound.test.mjs` dan `tests/audio.test.mjs`.
 
 ## 1. Yang diamati di Duolingo
 
@@ -24,7 +24,7 @@ Yang ditiru: bunyi benar pelan dan langsung berbunyi saat tombol ditekan. Nada d
 
 ## 2. Daftar bunyi
 
-Semua dibuat saat itu juga dengan Web Audio. Tidak ada file suara, jadi 0 KB dan tetap jalan tanpa internet. Bunyi CC0 dari luar tidak dipakai.
+Semua efek dibuat saat itu juga dengan Web Audio. Tidak ada file untuk efek, jadi 0 KB dan tetap jalan tanpa internet. Bunyi CC0 dari luar tidak dipakai.
 
 | Nama | Kapan | Bentuk |
 | --- | --- | --- |
@@ -44,7 +44,7 @@ Semua dibuat saat itu juga dengan Web Audio. Tidak ada file suara, jadi 0 KB dan
 
 - Audio dibuka pada sentuhan atau tombol pertama, dan dibuka lagi kalau terputus, misalnya karena telepon.
 - Bunyi yang sama dalam 50 ms diabaikan.
-- Saat maskot bicara, efek dan lagu turun ke 22%, lalu kembali.
+- Saat kalimat dibacakan, efek turun ke 22%, lalu kembali.
 - Bunyi ketukan dipasang di satu tempat, `SoundHost`. Atribut `data-sound` mengganti bunyinya, dan `none` mematikannya.
 
 ## 4. Lima lagu
@@ -63,24 +63,58 @@ Dicek lewat IFrame API di `localhost` dengan `youtube-nocookie.com`. Kelimanya d
 - Awal reff diambil dari lonjakan energi, dibantu waktu lirik dan grafik “paling sering diputar ulang” kalau ada.
 - “Genderang UI dengan Lirik” dari FORMAKARA (`7NQuDS4X8a4`) menolak disematkan (error 150), jadi tidak dipakai.
 
-## 5. Urutan sepuluh detik
+## 5. Layar selesai, 28 detik
 
 | Waktu | Lagu | Maskot |
 | --- | --- | --- |
 | 0 | Bunyi `finish`, lagu diminta | Ancang-ancang |
-| 0,3 dtk | Lagu 100% | Joget |
+| 0,3 dtk | Lagu penuh | Joget |
 | 1,2 dtk | Kalau YouTube belum berbunyi, nada buatan sendiri masuk | Joget |
-| 5,0 dtk | Turun ke 22% | Bicara satu kalimat sambil berayun |
-| 7,5 dtk | Naik ke 60%, lalu memudar | Joget |
-| 10,5 dtk | Diam | Santai |
+| 25,5 dtk | Memudar | Joget |
+| 28 dtk | Diam | Santai |
 
-- Pemutar YouTube berukuran 1×1 px dan dipasang setelah sentuhan pertama, saat pelajaran dimulai atau tokoh dipilih. Halaman depan tidak pernah menghubungi YouTube.
-- `seekTo` dan `playVideo` dipanggil di dalam ketukan LANJUT terakhir.
+- Lagunya tampil sebagai video YouTube di layar selesai: rasio 16:9, tinggi minimal 200 px, lebar maksimal 356 px. Ini memenuhi batas 200×200 px dari YouTube.
+- Maskot tidak bicara sendiri di layar selesai. Kalimatnya hanya dibacakan kalau maskotnya diketuk.
+- Lagu yang baru siap belakangan tetap main penuh, jadi panjangnya 27 sampai 28 detik.
+- Pemutarnya satu untuk seluruh aplikasi, di `components/victory/SoundHost.tsx`, dan dipasang setelah sentuhan pertama. Halaman depan tidak pernah menghubungi YouTube.
 - Nada cadangan tiap tokoh ditulis untuk aplikasi ini. Temponya sama dengan lagunya, melodinya tidak.
 
-## 6. Yang tidak bisa dijamin
+## 6. Suara rekaman
+
+Kalimat Inggris dan semua kalimat Indonesia kelima tokoh sudah direkam lebih dulu dengan suara neural Microsoft lewat `edge-tts`, lalu disimpan di repo.
+
+| Folder | Isi | Suara | Berkas |
+| --- | --- | --- | ---: |
+| `public/audio/en-us/` | Kalimat dan kata kursus Inggris | Jenny, Guy | 458 |
+| `public/audio/en-gb/` | Sama, aksen Inggris | Sonia, Ryan | 458 |
+| `public/audio/mascot/` | Kalimat lima tokoh | Gadis (Nath, Jejes, Dugong), Ardi (Vanvan, Zazam) | 190 |
+
+Totalnya 1.106 berkas, 5,25 MB. Nath, Jejes, dan Dugong memakai suara cewek; Vanvan dan Zazam memakai suara cowok.
+
+- Format: MP3 32 kbps mono, 24 kHz, target -16 LUFS, hening di awal dan akhir dipotong.
+- Nama berkas adalah hash isinya. Teks yang berubah mendapat nama baru, jadi cache lama tidak pernah salah.
+- `manifest.json` memetakan teks ke berkas. Kunci kata tunggal ditulis kecil tanpa tanda baca.
+
+Membuat ulang setelah kalimat berubah, dari root repo, dengan Python yang punya `edge-tts` dan `ffmpeg` di PATH:
+
+```bash
+python3 scripts/generate-tts.py
+```
+
+Yang direkam hanya yang belum ada. Skrip lalu memeriksa semua berkas (di atas 1 KB, di atas 0,25 detik, tidak bisu) dan berhenti dengan galat kalau ada yang cacat.
+
+Saat diputar:
+
+1. `speakText` mencari teksnya di manifest. Manifest diambil setelah pengguna masuk ke aplikasi, bukan di halaman depan.
+2. Berkasnya diunduh saat pertama diputar dan disimpan di Cache Storage `englishapp-audio-v1`.
+3. Tombol pelan memakai berkas yang sama dengan `playbackRate` 0,72 dan `preservesPitch`.
+4. Volume suaranya dibaca `AnalyserNode`, dan bukaan rahang maskot mengikutinya.
+5. Teks di luar manifest dibacakan suara bawaan perangkat. Ini berlaku untuk 15 bahasa lain, kata dari DugonginAja, dan kalimat yang diketik sendiri.
+
+## 7. Yang tidak bisa dijamin
 
 - YouTube bisa menayangkan iklan dulu. Kalau begitu, atau kalau internetnya lambat, nada cadangan yang terdengar.
-- Safari di iPhone sering menolak lagu di pemutar sematan. Belum diuji di ponsel fisik.
+- Safari di iPhone sering menolak lagu di pemutar sematan. Lagu dan rekaman belum diuji di ponsel fisik.
 - Pemilik video bisa melarang penyematan kapan saja. Video yang menolak tidak diminta lagi sampai halaman dimuat ulang.
-- Aturan YouTube meminta pemutar yang terlihat dan berukuran minimal 200×200 px. Pemutar 1×1 px tidak memenuhinya, jadi ini perlu diputuskan sebelum aplikasi dipromosikan luas. Dengan “Lagu kemenangan” dimatikan, tidak ada yang diminta dari YouTube.
+- `edge-tts` memakai layanan Read Aloud di Edge tanpa perjanjian resmi. Berkas yang sudah ada tetap jalan, tetapi layanannya bisa berhenti kapan saja. Izin pemakaian suaranya perlu diperiksa sebelum aplikasi dijual.
+- Hanya ada dua suara Indonesia untuk lima tokoh. Bedanya tempo dan geseran nada paling jauh 20 Hz.

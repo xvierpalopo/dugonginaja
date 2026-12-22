@@ -194,7 +194,7 @@
 ## Fase 7G, 22 Desember 2026
 Joget: `packages/mascot/docs/MOTION_SPEC_V1_9.md`. Ukuran dan hasil uji: bagian 12 di `docs/DUOLINGO_1TO1_REA_PARITY_SPEC.md`.
 
-- Lagu kemenangan sekarang tampil sebagai video YouTube dan main sekitar 28 detik tanpa suara maskot. `docs/AUDIO_SFX_SPEC.md` masih menggambarkan pemutar 1×1 dan lagu 10 detik; yang berlaku `lib/victory-music.ts`.
+- Lagu kemenangan sekarang tampil sebagai video YouTube dan main sekitar 28 detik tanpa suara maskot. Urutannya di bagian 5 `docs/AUDIO_SFX_SPEC.md`.
 - Pemutarnya satu untuk seluruh aplikasi, di `components/victory/SoundHost.tsx`. Ia menempel di atas kotak kosong pada `SongCard` lewat `lib/song-slot.ts`. Jangan pindahkan iframe di DOM, karena videonya akan dimuat ulang.
 - YouTube menjawab galat 2 kalau diperintah main sebelum videonya terpasang. `VictoryMusic` menunggu status 5 dulu, dan galat 2 tidak dihitung sebagai penolakan.
 - Taruhan membayar taruhannya kembali ditambah dua kali hadiah Apresiasi: 250, 600, 1.400, dan 2.300 XP. Liga hanya menghitung kemenangannya.
@@ -226,6 +226,25 @@ Bug yang ditemukan dan diperbaiki, masing-masing punya tes di `tests/regressions
 | Lagu gagal kalau pemutar baru siap setelah ketukan terakhir | Lagu menyusul begitu siap |
 
 Belum: uji mikrofon dan lagu di ponsel fisik.
+
+## Fase 8A, 22 Desember 2026
+
+Ukuran, batas pengamatan Duolingo, dan hasil uji: bagian 13 di `docs/DUOLINGO_1TO1_REA_PARITY_SPEC.md`. Suara rekaman: bagian 6 di `docs/AUDIO_SFX_SPEC.md`. Login, Supabase, dan sinkronisasi sengaja belum dikerjakan; data tetap di perangkat.
+
+- `uiLocale` (id, en, ja, ko) terpisah dari kursus. Teks tombol di `src/messages/{locale}.json`, dibaca dengan `t('kunci')`. Arti, tips, dan kalimat maskot di `src/messages/content.{en,ja,ko}.json`, dibaca dengan `tr('teks Indonesia')`.
+- Kalimat Indonesia adalah kuncinya. Kalau diubah, terjemahannya ikut diubah; `scripts/list-content-texts.mjs en` menampilkan yang belum ada, dan `tests/locale.test.mjs` gagal.
+- Cara baca selalu ditulis dengan ejaan Indonesia di `data/courses/`. `lib/reading-script.ts` mengubahnya ke ejaan Inggris, Katakana, atau Hangul.
+- Semua id pelajaran lama tetap ada. `tests/fixtures/curriculum-v1.json` menyimpan daftarnya; jangan ganti id yang sudah pernah dirilis.
+- Orang yang sudah punya data tidak melihat layar sambutan dan tetap memakai bahasa Indonesia. Kursus Indonesia mereka tersembunyi selama aplikasinya berbahasa Indonesia, datanya tetap utuh.
+- Setelah kalimat Inggris atau kalimat maskot berubah, jalankan `python3 scripts/generate-tts.py`. Hanya yang baru yang direkam.
+- `useUiLocale` ada di `hooks/`, bukan di `lib/i18n.ts`, karena halaman server juga membaca `lib/i18n.ts`.
+- Mikrofon menilai hanya saat selesai, tidak pernah di hasil pertama. Aturannya di `lib/speaking-check.ts`.
+
+Belum:
+
+- Uji mikrofon, rekaman, dan lagu di ponsel fisik.
+- Pemeriksaan terjemahan dan kalimat oleh penutur asli. Semua terjemahan Inggris, Jepang, dan Korea serta kalimat 16 kursus ditulis tanpa penutur asli.
+- Izin suara `edge-tts` untuk pemakaian komersial.
 
 ## Verification Status
 - `npm run verify:all` (exit 0) mencakup keenam suite berikut:

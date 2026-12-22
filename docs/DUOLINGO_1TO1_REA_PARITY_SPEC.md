@@ -277,3 +277,48 @@ Tautan “Putar di YouTube” hanya tampil saat videonya tidak ada. Tombol “Pu
 | Unduh cadangan, kosongkan, pulihkan | Tiga bahasa kembali |
 | 14 halaman × 4 mode (390 dan 1440, terang dan gelap, dengan dan tanpa gerak dikurangi) | 0 error konsol, 0 respons 4xx/5xx, 0 `.riv`, tidak ada geser samping |
 | Layar selesai, CPU 4× | Jarak antarframe p95 16,8 ms, kerja per frame rata-rata 3,8 ms |
+
+## 13. Fase 8A: mikrofon, 16 kursus, dan bahasa aplikasi
+
+### 13.1 Yang bisa dan tidak bisa diamati di Duolingo
+
+22 Desember 2026, Chrome di macOS, akun yang sudah login, kursus Indonesia. Satu pelajaran latihan dibuka, satu soal dijawab, lalu ditinggalkan. Nyawa tidak berkurang.
+
+| Pertanyaan | Hasil |
+| --- | --- |
+| Beda soal bicara dengan soal dengar dan susun kata | Tidak teramati. Pengaturan kursus Indonesia tidak punya sakelar “Speaking exercises”, jadi soal bicaranya tidak muncul |
+| Kapan rekaman mulai dan berhenti | Tidak teramati. Panggilan ke `SpeechRecognition`, `getUserMedia`, dan `MediaRecorder` dipantau dan tetap kosong |
+| Sorotan kata saat bicara | Tidak teramati |
+| “Tidak bisa berbicara sekarang” | Tidak teramati, dan pencarian web tidak menemukan penjelasan resmi |
+
+Kursus akunnya tidak diganti demi pengamatan ini. Perilaku di bawah mengikuti permintaan pemilik proyek, bukan hasil ukur Duolingo.
+
+### 13.2 Mikrofon
+
+| Bagian | Aturan |
+| --- | --- |
+| Tempat | Setiap “Dengar dan tirukan”, setiap soal ucapkan, Latihan, dan kata dari DugonginAja. Komponennya satu, tinggi 64 px, di semua ukuran layar |
+| Mendengarkan | `continuous` dan `interimResults`. Semua potongan digabung, dan kata yang cocok menjadi hijau saat itu juga |
+| Berhenti | Tombol Selesai, semua kata sudah cocok, atau hening 2,5 detik setelah kata terakhir. Tanpa suara sama sekali, berhenti setelah 20 detik |
+| Browser menutup sendiri | Dibuka lagi, dan kata yang sudah terdengar tetap dihitung |
+| Tanpa pengenal suara | Rekam dan dengarkan sendiri. Rekamannya tidak diunggah |
+| “Tidak bisa berbicara sekarang” | Soal bicara dilewati tanpa mengurangi nyawa atau skor, di pelajaran itu dan selama 15 menit |
+
+### 13.3 Kursus dan bahasa aplikasi
+
+- Inggris, Korea, Jepang, dan Indonesia: 4 unit, 18 pelajaran, 54 kalimat. Dua belas bahasa lain: 2 unit, 7 pelajaran, 21 kalimat.
+- Aplikasinya tersedia dalam Indonesia, Inggris, Jepang, dan Korea. Arti, tips, dan cara baca ikut berganti.
+- Kursus yang sama dengan bahasa aplikasi disembunyikan. Progresnya tetap tersimpan dan muncul lagi kalau bahasa aplikasinya diganti.
+
+### 13.4 Hasil uji
+
+| Uji | Hasil |
+| --- | --- |
+| Tes | 489 lulus |
+| `npm run typecheck` | Bersih |
+| Build produksi kedua app di salinan terpisah | 0 error |
+| 14 halaman × 6 mode (1440, 1024, dan 390 px; terang, gelap, gerak dikurangi; empat bahasa) | 0 error konsol, 0 respons 4xx/5xx, 0 `.riv`, tidak ada geser samping, target sentuh minimal 44 px |
+| Halaman depan | 0 unduhan suara, model, atau YouTube |
+| Rekaman US, UK, dan maskot | Diputar, tombol pelan 0,72 dengan nada tetap |
+| Gerak mulut | Skala rahang 0,42 sampai 1,54 mengikuti suara |
+| Mikrofon di 1440 dan 390 px | Kata pertama tidak mematikannya, tiga dari empat kata menyala hijau, selesai otomatis setelah semua cocok. Pengenal suaranya disimulasikan |
