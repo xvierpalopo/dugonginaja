@@ -1,3 +1,4 @@
+import type { LipSync } from './lipSync';
 export type MascotId = 'nath' | 'jejes' | 'vanvan' | 'zazam' | 'dugong';
 
 export type MascotExpression =
@@ -53,6 +54,8 @@ export interface MascotProps {
   activity?: boolean;
   /** Count of taps; every change plays the four-phase reaction. */
   poke?: number;
+  /** Moves the mouth along with a voice or a speech bubble. */
+  lipSync?: LipSync;
   rigConfig?: Partial<MascotRigConfig>;
 }
 

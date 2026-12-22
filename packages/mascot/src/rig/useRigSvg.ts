@@ -20,7 +20,7 @@ function isSameOrigin(src: string): boolean {
   }
 }
 
-function ensureLoaded(src: string): void {
+function ensureLoaded(src: string, character?: string): void {
   if (store.has(src) || inflight.has(src)) return;
   // Inline injection is only allowed for our own static assets.
   if (!isSameOrigin(src) || typeof fetch !== 'function') {
@@ -34,7 +34,7 @@ function ensureLoaded(src: string): void {
       if (!res.ok) throw new Error(String(res.status));
       return res.text();
     })
-    .then((text) => store.set(src, normalizeRigSvg(text) ?? 'error'))
+    .then((text) => store.set(src, normalizeRigSvg(text, character) ?? 'error'))
     .catch(() => store.set(src, 'error'))
     .finally(() => {
       inflight.delete(src);
@@ -50,7 +50,7 @@ const getServerSnapshot = (): RigSvgSnapshot => null;
  * Server render and hydration see `null`, so the caller renders its <img> fallback first and
  * swaps to inline markup after hydration without a mismatch.
  */
-export function useRigSvg(src: string | undefined): RigSvgSnapshot {
+export function useRigSvg(src: string | undefined, character?: string): RigSvgSnapshot {
   const subscribe = useCallback(
     (onChange: () => void) => {
       if (!src) return noop;
@@ -60,12 +60,12 @@ export function useRigSvg(src: string | undefined): RigSvgSnapshot {
         listeners.set(src, set);
       }
       set.add(onChange);
-      ensureLoaded(src);
+      ensureLoaded(src, character);
       return () => {
         set.delete(onChange);
       };
     },
-    [src]
+    [src, character]
   );
   const getSnapshot = useCallback(
     (): RigSvgSnapshot => (src ? (store.get(src) ?? null) : null),

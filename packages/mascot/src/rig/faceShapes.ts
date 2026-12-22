@@ -13,7 +13,11 @@ export type MouthShape =
   | 'Speak_MBP'
   | 'Speak_FV'
   | 'Encourage_Warm'
-  | 'Retry_Hmm';
+  | 'Retry_Hmm'
+  | 'Wow_O'
+  | 'Focus_Press'
+  | 'Smirk'
+  | 'Oops';
 
 export type EyeShape = 'Open' | 'Happy_Arc';
 
@@ -27,7 +31,45 @@ export const MOUTH_VARIANTS: readonly Exclude<MouthShape, 'Idle_Smile'>[] = [
   'Speak_FV',
   'Encourage_Warm',
   'Retry_Hmm',
+  'Wow_O',
+  'Focus_Press',
+  'Smirk',
+  'Oops',
 ];
+
+/** Width and opening of each shape, 1 = the big laugh. A swap starts from the size of the old shape. */
+export const MOUTH_SIZE: Readonly<Record<MouthShape, readonly [wide: number, open: number]>> = {
+  Idle_Smile: [0.8, 0.3],
+  Encourage_Warm: [0.9, 0.35],
+  Smirk: [0.75, 0.3],
+  Focus_Press: [0.55, 0.2],
+  Retry_Hmm: [0.75, 0.35],
+  Oops: [0.4, 0.6],
+  Wow_O: [0.65, 1],
+  Happy_Open: [1, 1],
+  Speak_MBP: [0.6, 0.2],
+  Speak_FV: [0.6, 0.4],
+  Speak_E: [0.7, 0.5],
+  Speak_O: [0.4, 0.75],
+  Speak_A: [0.6, 0.85],
+};
+
+/** How one character opens its mouth (v1.6 §2). */
+interface MouthStyle {
+  /** Factors for width and depth of open mouths. */
+  w: number;
+  d: number;
+  /** One corner of the laugh sits higher, in units. */
+  lift: number;
+}
+const STYLES: Readonly<Record<string, MouthStyle>> = {
+  nath: { w: 1.08, d: 1.04, lift: 0 },
+  jejes: { w: 1, d: 1.04, lift: 0 },
+  vanvan: { w: 1.02, d: 0.86, lift: 2.4 },
+  // The goatee leaves 13 units below the lip line; the jaw drop adds the rest.
+  zazam: { w: 1.02, d: 0.92, lift: 0 },
+};
+const PLAIN: MouthStyle = { w: 1, d: 0.92, lift: 0 };
 
 const CAVITY = '#5C2320';
 const TONGUE = '#E97C7C';
@@ -78,6 +120,10 @@ const KIND: Record<Exclude<MouthShape, 'Idle_Smile'>, 'stroke' | 'open'> = {
   Speak_MBP: 'stroke',
   Encourage_Warm: 'stroke',
   Retry_Hmm: 'stroke',
+  Focus_Press: 'stroke',
+  Smirk: 'stroke',
+  Wow_O: 'open',
+  Oops: 'open',
 };
 
 function strokePath(d: string, lip: MouthLip, k: number, factor: number): string {
@@ -85,47 +131,85 @@ function strokePath(d: string, lip: MouthLip, k: number, factor: number): string
 }
 
 /** Inner markup of one variant in template space; `clip` is a scoped clipPath id for teeth/tongue. */
-function variantBody(shape: Exclude<MouthShape, 'Idle_Smile'>, lip: MouthLip, k: number, clip: string): {
+function variantBody(shape: Exclude<MouthShape, 'Idle_Smile'>, lip: MouthLip, k: number, clip: string, style: MouthStyle): {
   body: string;
   def?: string;
 } {
-  const clipped = (cavity: string, inner: string) => ({
-    def: `<clipPath id="${clip}">${cavity.replace(/ fill="[^"]*"/, '')}</clipPath>`,
-    body: `${cavity}<g clip-path="url(#${clip})">${inner}</g>`,
+  const { w: W, d: D, lift } = style;
+  const n = (v: number) => String(r3(v));
+  // The cavity is drawn with a round stroke of its own colour, so its corners are soft.
+  const cavity = (d: string) =>
+    `<path d="${d}" fill="${CAVITY}" stroke="${CAVITY}" stroke-width="2" stroke-linejoin="round"/>`;
+  const clipped = (outline: string, inner: string) => ({
+    def: `<clipPath id="${clip}">${outline.replace(/ (?:fill|stroke[a-z-]*)="[^"]*"/g, '')}</clipPath>`,
+    body: `${outline}<g clip-path="url(#${clip})">${inner}</g>`,
   });
+  const teeth = (x: number, y: number, w: number, h: number) =>
+    `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${TEETH}"/>`;
+  const tongue = (cx: number, cy: number, rx: number, ry: number) =>
+    `<ellipse cx="${n(cx)}" cy="${n(cy)}" rx="${n(rx)}" ry="${n(ry)}" fill="${TONGUE}"/>`;
   switch (shape) {
-    case 'Happy_Open':
+    case 'Happy_Open': {
+      const w = 16 * W;
+      const d = 11 * D;
+      const top = -3 - lift;
       return clipped(
-        `<path d="M-14 -1C-5.06 0.08 5.07 0.09 14 -1C10.97 15.73 -10.94 15.72 -14 -1Z" fill="${CAVITY}"/>`,
-        `<rect x="-13" y="-0.9" width="26" height="4.6" rx="1.5" fill="${TEETH}"/>` +
-          `<ellipse cx="0" cy="9.6" rx="7.5" ry="4.5" fill="${TONGUE}"/>`
+        cavity(
+          `M${n(-w)} -3C${n(-w * 0.45)} -0.6 ${n(w * 0.45)} ${n(-0.6 - lift * 0.4)} ${n(w)} ${n(top)}` +
+            `C${n(w)} ${n(d * 0.6)} ${n(w * 0.56)} ${n(d)} 0 ${n(d)}C${n(-w * 0.56)} ${n(d)} ${n(-w)} ${n(d * 0.6)} ${n(-w)} -3Z`
+        ),
+        `<path d="M${n(-w)} -5C${n(-w * 0.45)} -2 ${n(w * 0.45)} ${n(-2 - lift * 0.4)} ${n(w)} ${n(top - 2)}L${n(w)} ${n(top + 4.6)}C${n(w * 0.5)} ${n(3.6 - lift * 0.4)} ${n(-w * 0.5)} 3.6 ${n(-w)} 1.6Z" fill="${TEETH}"/>` +
+          tongue(lift ? -2 : 0, d + 0.6, w * 0.52, d * 0.44)
+      );
+    }
+    case 'Wow_O':
+      return clipped(
+        `<ellipse cx="0" cy="${n(3.2 * D)}" rx="${n(8.8 * W)}" ry="${n(8.8 * D)}" fill="${CAVITY}"/>`,
+        tongue(0, 11 * D, 6.2 * W, 4.6 * D)
       );
     case 'Speak_A':
       return clipped(
-        `<ellipse cx="0" cy="4" rx="7.5" ry="6.5" fill="${CAVITY}"/>`,
-        `<rect x="-7" y="-3.2" width="14" height="3.6" fill="${TEETH}"/>` +
-          `<ellipse cx="0" cy="9" rx="5" ry="3" fill="${TONGUE}"/>`
+        cavity(`M${n(-8.4 * W)} -1.6C-4 -3 4 -3 ${n(8.4 * W)} -1.6C${n(8.8 * W)} ${n(5.6 * D)} ${n(5 * W)} ${n(9.8 * D)} 0 ${n(9.8 * D)}C${n(-5 * W)} ${n(9.8 * D)} ${n(-8.8 * W)} ${n(5.6 * D)} ${n(-8.4 * W)} -1.6Z`),
+        teeth(-9, -4, 18, 3.8) + tongue(0, 10 * D, 5.6 * W, 3.6 * D)
       );
     case 'Speak_O':
-      return { body: `<ellipse cx="0" cy="3.5" rx="5" ry="5.5" fill="${CAVITY}"/>` };
+      return {
+        body: `<ellipse cx="0" cy="${n(3 * D)}" rx="5" ry="${n(6 * D)}" fill="${CAVITY}" stroke="${lip.stroke}" stroke-width="3"/>`,
+      };
     case 'Speak_E':
       return clipped(
-        `<rect x="-11" y="-1.75" width="22" height="7.5" rx="3.75" fill="${CAVITY}"/>`,
-        `<rect x="-10" y="-2.1" width="20" height="3" fill="${TEETH}"/>`
+        `<rect x="${n(-11.5 * W)}" y="-2.2" width="${n(23 * W)}" height="${n(8.4 * D)}" rx="${n(4.1 * D)}" fill="${CAVITY}"/>`,
+        teeth(-12 * W, -3, 24 * W, 4) + tongue(0, 6.8 * D, 6.5 * W, 2.2)
       );
     case 'Speak_FV': {
       const c = clipped(
-        `<rect x="-9" y="-1.6" width="18" height="5" rx="2.5" fill="${CAVITY}"/>`,
-        `<rect x="-8" y="-1.9" width="16" height="3.2" rx="1" fill="${TEETH}"/>`
+        `<rect x="-9.5" y="-2" width="19" height="6" rx="3" fill="${CAVITY}"/>`,
+        teeth(-8.5, -2.4, 17, 4.4)
       );
-      return { def: c.def, body: c.body + strokePath('M-8.5 3.4C-3 5.4 3 5.4 8.5 3.4', lip, k, 0.9) };
+      return { def: c.def, body: c.body + strokePath('M-8.5 4C-3 6 3 6 8.5 4', lip, k, 1) };
     }
     case 'Speak_MBP':
-      return { body: strokePath('M-10 1.2C-4 2 4 2 10 1.2', lip, k, 1.25) };
+      return { body: strokePath('M-8.5 1.4C-4 2.6 4 2.6 8.5 1.4', lip, k, 1.6) };
     case 'Encourage_Warm':
-      return { body: strokePath('M-15 -2C-6.64 6.61 6.65 6.62 15 -2', lip, k, 1.1) };
+      return {
+        body:
+          strokePath('M-15 -2.5C-7.5 7.6 7.5 7.6 15 -2.5', lip, k, 1.1) +
+          strokePath('M-17.6 -2.2C-16.8 -4 -15 -4.8 -13.4 -4.6M17.6 -2.2C16.8 -4 15 -4.8 13.4 -4.6', lip, k, 0.7),
+      };
     case 'Retry_Hmm':
-      return { body: strokePath('M-9 3C-1.95 0.43 3.53 2.57 11 0', lip, k, 1) };
+      return { body: strokePath('M-13 3.4C-10.5 -2.4 -6.5 -2.4 -4 1.6C-1.8 5.4 2 5.4 4.2 1.4C6.4 -2.6 10.4 -2.8 13 1', lip, k, 1.1) };
+    case 'Focus_Press':
+      return {
+        body: strokePath('M-8 3.4C-3 2.2 3 0.8 8.6 -1.4', lip, k, 0.95) + strokePath('M-2.6 7.4C-0.6 8 1.8 7.6 3.6 6.4', lip, k, 0.6),
+      };
+    case 'Smirk':
+      return {
+        body: strokePath('M-11.5 2C-4.5 6.8 5.5 5.4 12 -3.6', lip, k, 1.1) + strokePath('M10.4 -6.2C13 -6 14.8 -4.2 14.9 -1.6', lip, k, 0.75),
+      };
+    case 'Oops': {
+      const d = 8.4 * D;
+      return { body: cavity(`M-2.6 ${n(d * 0.45)}C-3.4 -0.6 1.6 -3 5.4 -1C9 1 7 ${n(d)} 2.4 ${n(d)}C-0.6 ${n(d)} -2.2 ${n(d * 0.8)} -2.6 ${n(d * 0.45)}Z`) };
+    }
   }
 }
 
@@ -133,12 +217,12 @@ function variantBody(shape: Exclude<MouthShape, 'Idle_Smile'>, lip: MouthLip, k:
  * Hidden variant groups for Mouth_Solo plus the clipPaths they need.
  * `scope` is the id prefix token (normalizeSvg's RIG_SCOPE_TOKEN).
  */
-export function mouthVariants(lip: MouthLip, scope: string): { groups: string; defs: string[] } {
+export function mouthVariants(lip: MouthLip, scope: string, character?: string): { groups: string; defs: string[] } {
   const defs: string[] = [];
   let groups = '';
   for (const shape of MOUTH_VARIANTS) {
     const p = mouthPlacement(lip, KIND[shape]);
-    const v = variantBody(shape, lip, p.k, `${scope}clip-${shape}`);
+    const v = variantBody(shape, lip, p.k, `${scope}clip-${shape}`, STYLES[character ?? ''] ?? PLAIN);
     if (v.def) defs.push(v.def);
     groups += `<g data-rig="Mouth_${shape}" display="none" transform="${placement(lip, p)}">${v.body}</g>`;
   }

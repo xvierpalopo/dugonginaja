@@ -12,3 +12,5 @@ export {
   type MascotState,
 } from './types';
 export { useFocusGaze, type Gaze } from './useFocusGaze';
+export { LipSync, lipTrack, type LipOptions } from './lipSync';
+export { useLipSync } from './useLipSync';

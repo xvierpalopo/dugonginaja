@@ -76,7 +76,7 @@ export const RIG_PROFILES: Record<MascotId, CharacterRig> = {
       Blush_L: 'Cheek_L', Blush_R: 'Cheek_R',
       Mouth: 'Mouth_Neutral',
       Mouth_Happy_Open: 'Mouth_Happy',
-      Mouth_Retry_Hmm: 'Mouth_Thinking',
+      Mouth_Focus_Press: 'Mouth_Thinking',
     },
   },
 };

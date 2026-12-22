@@ -1,10 +1,8 @@
 /** Rig engine contracts (MOTION_SPEC_V1_2 §3.3, MOTION_SPEC_V1_3 §3). */
 import type { MascotExpression } from '../../types';
-import type { EyeShape, MouthShape as FaceMouth } from '../faceShapes';
+import type { EyeShape, MouthShape } from '../faceShapes';
 
-export type { EyeShape };
-/** `Oops` exists only on rigs that draw their own mouths; others fall back to the resting smile. */
-export type MouthShape = FaceMouth | 'Oops';
+export type { EyeShape, MouthShape };
 
 /** 0 = hold; 1–7 = E1–E7 (spec §6.1) towards the next key. */
 export type EaseId = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
@@ -81,6 +79,14 @@ export interface VisemeKey {
   readonly v: Viseme;
 }
 
+/** Plays a viseme track against a clock that can run slower or faster than written. */
+export interface SpeechTiming {
+  /** Track ms per real ms: 0.75 for the slow button. */
+  readonly tempo?: number;
+  /** Track position at the moment of the call; negative waits. */
+  readonly at?: number;
+}
+
 export interface Clip {
   readonly duration: number;
   readonly tracks: Partial<Record<Channel, Track>>;
@@ -91,6 +97,8 @@ export interface Clip {
   readonly mouthSettle?: number;
   /** Per-channel delay in ms inside the loop: overlapping action without re-keying. */
   readonly lag?: Partial<Record<Channel, number>>;
+  /** Small mouth movements inside the loop: [ms, shape, how long]. */
+  readonly mutter?: readonly (readonly [number, MouthShape, number])[];
   readonly eyes: EyeShape;
   /** Body leaves the ground in [from, land]; squash settles by `settle` (spec §6.10 airborne guard). */
   readonly airborne?: { readonly from: number; readonly land: number; readonly settle: number };
@@ -238,7 +246,11 @@ export interface RigDriver {
   setVisible(visible: boolean): void;
   setSize(px: number | undefined): void;
   /** External viseme timing; without a track the procedural generator runs while speaking. */
-  speak(track?: readonly VisemeKey[]): void;
+  speak(track?: readonly VisemeKey[], timing?: SpeechTiming): void;
+  /** Moves the running track to `at`, for example when the voice reports a word. */
+  syncSpeech(timing: SpeechTiming): void;
+  /** The voice stopped: close the mouth now, even if the state still says `speaking`. */
+  hush(): void;
   /** One frame at `now` (ms, same clock as `clock`). Called by the shared scheduler. */
   tick(now: number): void;
   readonly stats: Readonly<DriverStats>;

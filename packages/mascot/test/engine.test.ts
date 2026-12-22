@@ -221,7 +221,7 @@ for (const id of IDS) {
           assert.equal(happy, state === 'happy');
         }
       });
-      const expect = { idle: 'Mouth', listening: 'Mouth', happy: 'Mouth_Happy_Open', encourage: 'Mouth_Encourage_Warm', retry: 'Mouth_Retry_Hmm' } as const;
+      const expect = { idle: 'Mouth', listening: 'Mouth_Focus_Press', happy: 'Mouth_Happy_Open', encourage: 'Mouth_Encourage_Warm', retry: 'Mouth_Retry_Hmm' } as const;
       if (state !== 'speaking') assert.deepEqual(visibleMouths(root), [expect[state]], state);
     }
     for (const v of ['Mouth_Speak_A', 'Mouth_Speak_E', 'Mouth_Speak_O', 'Mouth_Speak_MBP', 'Mouth_Speak_FV', 'Mouth']) {
@@ -337,7 +337,7 @@ for (const to of ['listening', 'retry'] as const) {
     near(F.worldPoint(root.rig('Body'), [256, 480])[1], 480, 0.5);
     // Listening: head -7..-8°, yaw -0.35 adds 3°·u ≈ -1°, upper body -1..-1.5°.
     if (to === 'listening') near(rotationOf(root.rig('Head_Group')), -9.75, 1.5, 'listening head tilt');
-    assert.deepEqual(visibleMouths(root), [to === 'listening' ? 'Mouth' : 'Mouth_Retry_Hmm']);
+    assert.deepEqual(visibleMouths(root), [to === 'listening' ? 'Mouth_Focus_Press' : 'Mouth_Retry_Hmm']);
   });
 }
 

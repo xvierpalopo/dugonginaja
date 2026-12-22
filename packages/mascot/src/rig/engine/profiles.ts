@@ -413,7 +413,7 @@ const dugong: Record<MascotExpression, Clip> = {
   },
   listening: {
     duration: 3600,
-    mouth: 'Idle_Smile',
+    mouth: 'Focus_Press',
     eyes: 'Open',
     staticAt: 0,
     saccade: { rx: 0.6, ry: 0.3, every: [900, 1700] },
@@ -508,7 +508,7 @@ const dugong: Record<MascotExpression, Clip> = {
   // Flipper to the snout, eyes up and away.
   thinking: {
     duration: 4600,
-    mouth: 'Retry_Hmm',
+    mouth: 'Focus_Press',
     eyes: 'Open',
     staticAt: 1200,
     saccade: { rx: 0.5, ry: 0.3, every: [1400, 2800] },
@@ -552,7 +552,7 @@ const dugong: Record<MascotExpression, Clip> = {
   // Dips, shoots up with both flippers wide, holds, then floats down with a ringing tail.
   streak: {
     duration: 3600,
-    mouth: 'Happy_Open',
+    mouth: 'Wow_O',
     mouthDelay: 130,
     mouthSettle: 2500,
     eyes: 'Open',
@@ -631,6 +631,15 @@ const D_HUM = D_NATH * 2;
 const nathActivity: Clip = {
   ...nathIdle,
   duration: D_HUM,
+  // Hums along on the beat, one bar out of two.
+  mutter: [
+    [0.06 * D_HUM, 'Speak_O', 250],
+    [0.125 * D_HUM, 'Speak_MBP', 200],
+    [0.188 * D_HUM, 'Speak_O', 250],
+    [0.25 * D_HUM, 'Speak_E', 220],
+    [0.56 * D_HUM, 'Speak_O', 420],
+    [0.69 * D_HUM, 'Speak_MBP', 260],
+  ],
   lag: { 'hairBack.rot': 60, 'hairBack.ty': 60 },
   tracks: {
     'upper.rot': loop(D_HUM, [[0, -2.2, 1], [0.125, 2.2, 1], [0.25, -2.2, 1], [0.375, 2.2, 1], [0.5, -2.2, 1], [0.625, 2.2, 1], [0.75, -2.2, 1], [0.875, 2.2, 1], [1, -2.2]]),
@@ -657,6 +666,11 @@ const NOD = [0.24, 0.29, 0.78] as const;
 const jejesActivity: Clip = {
   ...jejesIdle,
   duration: D_FOCUS,
+  // Lips press together while the eyes narrow.
+  mutter: [
+    [0.14 * D_FOCUS, 'Focus_Press', 1900],
+    [0.7 * D_FOCUS, 'Focus_Press', 1500],
+  ],
   saccade: { rx: 2.4, ry: 0.4, every: [1200, 2600] },
   lag: {},
   tracks: {
@@ -687,6 +701,10 @@ const D_CHILL = D_VANVAN * 1.75;
 const vanvanActivity: Clip = {
   ...vanvanIdle,
   duration: D_CHILL,
+  mutter: [
+    [0.4 * D_CHILL, 'Smirk', 1000],
+    [0.8 * D_CHILL, 'Smirk', 1000],
+  ],
   lag: { 'hairBack.rot': 60, 'hairBack.ty': 60 },
   tracks: {
     'upper.tx': loop(D_CHILL, [[0, -3.4, 1], [0.5, -2.2, 1], [1, -3.4]]),
@@ -716,6 +734,15 @@ const D_READ = D_ZAZAM * 1.5;
 const zazamActivity: Clip = {
   ...zazamIdle,
   duration: D_READ,
+  // Reads a few words under his breath.
+  mutter: [
+    [0.08 * D_READ, 'Speak_MBP', 160],
+    [0.1 * D_READ, 'Speak_E', 180],
+    [0.135 * D_READ, 'Speak_MBP', 160],
+    [0.3 * D_READ, 'Speak_E', 170],
+    [0.33 * D_READ, 'Speak_O', 190],
+    [0.68 * D_READ, 'Focus_Press', 900],
+  ],
   saccade: null,
   lag: { 'hairBack.rot': 70, 'hairBack.ty': 70 },
   tracks: {
@@ -747,6 +774,11 @@ const D_SWIM = D_DUGONG;
 const dugongActivity: Clip = {
   ...dugong.idle,
   duration: D_SWIM,
+  // Every bubble leaves through a small round mouth.
+  mutter: [
+    [0.05 * D_SWIM, 'Speak_O', 420],
+    [0.59 * D_SWIM, 'Speak_O', 420],
+  ],
   lag: { 'head.rot': 300, 'shadow.sx': 0 },
   tracks: {
     ...swim(D_SWIM, { bob: 15, roll: 3, tail: 8, paddle: 9 }),
@@ -810,7 +842,7 @@ const POKES: Readonly<Record<MascotId, Poke>> = {
   }),
   // Short and firm: one nod with a raised brow.
   jejes: pokeOf({
-    hop: 6, squash: 0.6, turn: -4, mouth: 'Encourage_Warm',
+    hop: 6, squash: 0.6, turn: -4, mouth: 'Smirk',
     add: {
       'head.ty': spring(-2.2, 5.4, -1.2, 35), 'hairBack.ty': spring(-2.4, 5.6, -1.6, 90),
       'armL.rot': spring(-3, 8, -2, 20), 'elbowL.rot': spring(3, -10, 3, 60),
@@ -819,7 +851,7 @@ const POKES: Readonly<Record<MascotId, Poke>> = {
   }),
   // Points with the free hand while the glasses flash.
   vanvan: pokeOf({
-    hop: 6, squash: 0.75, turn: -7, mouth: 'Happy_Open',
+    hop: 6, squash: 0.75, turn: -7, mouth: 'Smirk',
     add: {
       'armR.rot': spring(10, -58, -14, 20), 'elbowR.rot': spring(8, -48, -10, 60), 'wristR.rot': spring(6, -18, 8, 90),
       'fx.glint': [[0, 0], [260, 0, 4], [860, 1], [861, 0]],

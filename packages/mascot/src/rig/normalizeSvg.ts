@@ -397,19 +397,20 @@ function mouthLip(markup: string): MouthLip | null {
 }
 
 /** Mouth → `<g data-rig="Mouth_Solo">` holding the original (Idle_Smile) plus hidden variants. */
-function injectMouthSolo(markup: string, defs: string[]): string {
+function injectMouthSolo(markup: string, defs: string[], character?: string): string {
   const lip = mouthLip(markup);
   const g = findGroup(markup, 'Mouth');
   if (!lip || !g) return markup;
-  const variants = mouthVariants(lip, T);
+  const variants = mouthVariants(lip, T, character);
   defs.push(...variants.defs);
   const end = g.close + '</g>'.length;
   return (
     markup.slice(0, g.start) +
-    `<g data-rig="Mouth_Solo" data-pivot="${round(lip.ax)} ${round(lip.ay)}">` +
+    // The jaw stretches around the lip line, the Solo keeps its place on the face.
+    `<g data-rig="Mouth_Jaw"><g data-rig="Mouth_Solo" data-pivot="${round(lip.ax)} ${round(lip.ay)}">` +
     markup.slice(g.start, end) +
     variants.groups +
-    '</g>' +
+    '</g></g>' +
     markup.slice(end)
   );
 }
@@ -495,7 +496,8 @@ function withHeadroom(viewBox: string): string {
   return `${round(x - pad / 2)} ${round(y - pad)} ${round(w + pad)} ${round(h + pad)}`;
 }
 
-export function normalizeRigSvg(source: string): NormalizedRigSvg | null {
+/** `character` picks how the mouth opens; without it the shapes are neutral. */
+export function normalizeRigSvg(source: string, character?: string): NormalizedRigSvg | null {
   const root = /<svg\b([^>]*)>([\s\S]*)<\/svg>\s*$/i.exec(source.trim());
   if (!root) return null;
   const attrs = root[1];
@@ -529,7 +531,7 @@ export function normalizeRigSvg(source: string): NormalizedRigSvg | null {
   inner = clipPupil(inner, 'R', defs, skin);
   inner = injectEyeSolo(injectEyeSolo(inner, 'L'), 'R');
   inner = liftMarks(inner);
-  inner = injectFx(injectMouthSolo(inner, defs));
+  inner = injectFx(injectMouthSolo(inner, defs, character));
   if (defs.length > 0) inner = `<defs>${defs.join('')}</defs>${inner}`;
 
   return { viewBox: withHeadroom(viewBox), sourceViewBox: viewBox, inner };

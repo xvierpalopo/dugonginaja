@@ -36,7 +36,7 @@ test('dugong: flat, lineless artwork in the agreed palette with every layer in p
 });
 
 test('dugong: one mouth, one eye shape, finite transforms and headroom in every state and look', () => {
-  const expected = { idle: 'Mouth_Neutral', listening: 'Mouth_Neutral', happy: 'Mouth_Happy', encourage: 'Mouth_Neutral', retry: 'Mouth_Thinking', thinking: 'Mouth_Thinking', oops: 'Mouth_Oops', streak: 'Mouth_Neutral' } as const;
+  const expected = { idle: 'Mouth_Neutral', listening: 'Mouth_Thinking', happy: 'Mouth_Happy', encourage: 'Mouth_Encourage_Warm', retry: 'Mouth_Retry_Hmm', thinking: 'Mouth_Thinking', oops: 'Mouth_Oops', streak: 'Mouth_Neutral' } as const;
   for (const [lx, ly] of [[50, 50], [0, 0], [100, 100], [0, 100], [100, 0]]) {
     const { root, d, run } = mount('dugong', { lookX: lx, lookY: ly });
     for (const state of STATES) {

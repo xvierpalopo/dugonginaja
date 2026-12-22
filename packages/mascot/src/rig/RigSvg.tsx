@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useLayoutEffect, useMemo, useRef } from 'react';
+import type { LipSync } from '../lipSync';
 import type { MascotExpression, MascotId } from '../types';
 import { createRigDriver } from './engine/driver';
 import type { RigDriver } from './engine/types';
@@ -24,6 +25,7 @@ interface RigSvgProps {
   activity: boolean;
   /** Counts taps: every change plays the character's reaction. */
   poke: number;
+  lipSync?: LipSync;
 }
 
 /** FNV-1a, so every instance gets its own deterministic blink/saccade/fidget sequence. */
@@ -56,6 +58,7 @@ export function RigSvg({
   quirks,
   activity,
   poke,
+  lipSync,
 }: RigSvgProps) {
   const reactId = useId();
   const ref = useRef<SVGSVGElement>(null);
@@ -104,6 +107,11 @@ export function RigSvg({
     driver.current?.poke();
   }, [poke]);
   useIsoLayoutEffect(() => driver.current?.setReduced(reduced), [reduced]);
+  // The mouth follows the voice without the reaction delay, and without re-rendering.
+  useIsoLayoutEffect(() => {
+    const d = driver.current;
+    return d && lipSync ? lipSync.subscribe(d) : undefined;
+  }, [lipSync, html, character, reactId, quirks, activity]);
   useEffect(() => driver.current?.setLook(lookX, lookY), [lookX, lookY]);
   useEffect(() => driver.current?.setSize(size), [size]);
 

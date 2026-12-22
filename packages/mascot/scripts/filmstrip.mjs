@@ -77,7 +77,7 @@ const mode = q.get('mode');
 document.documentElement.dataset.theme = q.get('theme') || 'light';
 const app = document.getElementById('app');
 const SVGNS = 'http://www.w3.org/2000/svg';
-const load = async (id) => normalizeRigSvg(await (await fetch('/svg/' + id + '.svg')).text());
+const load = async (id) => normalizeRigSvg(await (await fetch('/svg/' + id + '.svg')).text(), id);
 
 let uid = 0;
 function makeRig(parent, id, norm, size, opts) {
@@ -236,6 +236,9 @@ async function faces() {
     ['retry', (d, c) => { d.setState('retry'); steps(d, c, 1500); }],
     ['thinking', (d, c) => { d.setState('thinking'); steps(d, c, 1200); }],
     ['oops', (d, c) => { d.setState('oops'); steps(d, c, 700); }],
+    ['listening', (d, c) => { d.setState('listening'); steps(d, c, 900); }],
+    ['streak', (d, c) => { d.setState('streak'); steps(d, c, 1000); }],
+    ['tap', (d, c) => { d.poke(); steps(d, c, 560); }],
     ['look 0,50', (d, c) => { d.setLook(0, 50); steps(d, c, 600); }],
     ['look 100,50', (d, c) => { d.setLook(100, 50); steps(d, c, 600); }],
     ['look 50,0', (d, c) => { d.setLook(50, 0); steps(d, c, 600); }],

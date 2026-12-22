@@ -2,6 +2,16 @@
 
 Versi di sini adalah tahap maskot, bukan versi npm paket.
 
+## v1.6 (2026-12-22) Mulut ekspresif dan lip-sync
+
+Spec: `docs/MOTION_SPEC_V1_6.md`.
+
+- 13 bentuk mulut per tokoh. Baru: `Wow_O`, `Focus_Press`, `Smirk`, dan `Oops` untuk manusia. Bentuk lama digambar ulang lebih besar.
+- `assets/dugong.svg`: bibir bawah dan enam bentuk mulut baru.
+- Rahang memantul saat bentuk berganti; janggut `zazam` ikut turun.
+- `LipSync` dan prop `lipSync`: mulut mengikuti suara, tempo pelan, dan balon ucapan.
+- `Clip.mutter`: gumaman kecil selama kegiatan di jalur belajar.
+
 ## v1.5 (2026-12-22) Kegiatan di jalur belajar dan reaksi ketuk
 
 Spec: `docs/MOTION_SPEC_V1_5.md`.

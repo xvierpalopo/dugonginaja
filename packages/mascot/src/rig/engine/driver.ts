@@ -5,7 +5,7 @@
  * `display` toggles. Every layer is optional: missing nodes or joints are skipped.
  */
 import type { MascotExpression } from '../../types';
-import { MOUTH_VARIANTS } from '../faceShapes';
+import { MOUTH_SIZE, MOUTH_VARIANTS } from '../faceShapes';
 import { writeAquaticBody } from './aquatic';
 import { CLIPS } from './clips';
 import {
@@ -57,6 +57,8 @@ import {
   type RigDriver,
   type RigElement,
   type RigRoot,
+  type SpeechTiming,
+  type Viseme,
   type VisemeKey,
 } from './types';
 
@@ -90,6 +92,17 @@ const AIRBORNE: readonly Channel[] = [
 const AIR_COMPRESS_MS = 180;
 /** A second tap restarts the reaction only after this long, so drumming on the mascot never jams it. */
 const POKE_GAP_MS = 320;
+/** A talking mascot shows its tap face this long, then goes on talking. */
+const POKE_FACE_TALKING_MS = 420;
+/** States that leave a running sentence alone. */
+const TALKATIVE: readonly MascotExpression[] = ['idle', 'speaking', 'listening', 'encourage', 'thinking'];
+/** After a swap the new mouth springs from the size of the old one. */
+const JAW_TAU_MS = 38;
+const JAW_PERIOD_MS = 190;
+const JAW_SETTLED_MS = 240;
+/** Units the goatee follows the jaw at full opening (about 1.4 px on a 188 px mascot). */
+const GOATEE_DROP = 4;
+const ACCENT_GAP_MS = 520;
 
 /** Sub-layer parallax ratios relative to Head_Group, × p (x) and × q (y) (spec §5). */
 const PARALLAX = {
@@ -189,10 +202,15 @@ class Driver implements RigDriver {
   private readonly pokeMotion: Poke | null;
   private poking: { start: number } | null = null;
   private readonly visemes: VisemeGenerator;
-  private speech: { track: readonly VisemeKey[]; start: number } | null = null;
+  private speech: { track: readonly VisemeKey[]; at: number; tempo: number; start: number } | null = null;
 
   /** Markup default: the original Mouth (Idle_Smile) shows, every variant is display="none". */
   private mouth: MouthShape = 'Idle_Smile';
+  private jaw: SpringState = { x: 0, v: 0 };
+  private jawFrom: readonly [number, number] = [1, 1];
+  private silent = false;
+  private lastSaid: Viseme = 'rest';
+  private accentAt = -Infinity;
   private eyes: EyeShape | null = null;
   private popStart = -Infinity;
 
@@ -257,7 +275,7 @@ class Driver implements RigDriver {
 
     // Same DOM may outlive an earlier driver (React StrictMode remount): start from the markup's Solo state.
     this.setAttr('Mouth', 'display', null);
-    for (const v of [...MOUTH_VARIANTS, 'Oops']) this.setAttr(`Mouth_${v}`, 'display', 'none');
+    for (const v of MOUTH_VARIANTS) this.setAttr(`Mouth_${v}`, 'display', 'none');
 
     const now = this.clock();
     this.stateStart = now;
@@ -308,7 +326,9 @@ class Driver implements RigDriver {
       if (nextClip.blinkOnEnter) this.blinker.onEnter(now);
       if (next === 'speaking') this.visemes.reset(now);
     }
-    this.speech = null;
+    // A feeling interrupts the sentence; talking, listening or resting does not.
+    if (!TALKATIVE.includes(next)) this.speech = null;
+    if (next !== 'idle') this.silent = false;
     this.state = next;
     this.clip = nextClip;
     this.stateStart = now;
@@ -373,8 +393,25 @@ class Driver implements RigDriver {
     this.root.setAttribute('data-lod', lod);
   }
 
-  speak(track?: readonly VisemeKey[]): void {
-    this.speech = track && track.length > 0 ? { track, start: this.clock() } : null;
+  speak(track?: readonly VisemeKey[], timing: SpeechTiming = {}): void {
+    if (this.disposed) return;
+    this.silent = false;
+    // With reduced motion the mouth keeps the pose of the state instead of flickering along.
+    this.speech = track && track.length > 0 && !this.reduced ? { track, at: 0, tempo: 1, start: 0 } : null;
+    this.syncSpeech({ at: 0, tempo: 1, ...timing });
+  }
+
+  syncSpeech({ at, tempo }: SpeechTiming): void {
+    if (!this.speech) return;
+    const now = this.clock();
+    this.speech.at = at ?? this.speechTime(now);
+    this.speech.tempo = tempo ?? this.speech.tempo;
+    this.speech.start = now;
+  }
+
+  hush(): void {
+    this.speech = null;
+    this.silent = true;
   }
 
   tick(now: number): void {
@@ -455,6 +492,18 @@ class Driver implements RigDriver {
     return mod((now - start) * rate + offset, clip.duration);
   }
 
+  private speechTime(now: number): number {
+    return this.speech ? this.speech.at + (now - this.speech.start) * this.speech.tempo : 0;
+  }
+
+  /** 1 at rest; right after a swap, the size of the previous mouth, then a small overshoot. */
+  private jawScale(now: number): readonly [number, number] {
+    const t = now - this.popStart;
+    if (t >= JAW_SETTLED_MS) return [1, 1];
+    const k = Math.exp(-t / JAW_TAU_MS) * Math.cos((2 * Math.PI * t) / JAW_PERIOD_MS);
+    return [1 + (this.jawFrom[0] - 1) * k, 1 + (this.jawFrom[1] - 1) * k];
+  }
+
   private renderStatic(): void {
     this.evaluate(this.clock(), 0, true);
   }
@@ -502,23 +551,38 @@ class Driver implements RigDriver {
 
     // Additive one-shots (idle fidgets, speech accents) and discrete face state.
     const add: Partial<Record<Channel, number>> = {};
+    let said: Viseme | null = null;
     let mouth: MouthShape = clip.mouth === 'visemes' ? 'Idle_Smile' : clip.mouth;
     if (!still) {
       if (clip.fidgets) this.fidgets?.update(now, this.shots);
+      if (this.speech) {
+        const t = this.speechTime(now);
+        said = t < 0 ? 'rest' : trackViseme(this.speech.track, t);
+        if (said === null) this.speech = null;
+      }
       if (clip.mouth === 'visemes') {
-        const external = this.speech ? trackViseme(this.speech.track, now - this.speech.start) : null;
-        if (this.speech && external === null) this.speech = null;
-        if (external) mouth = VISEME_SHAPE[external];
-        else if (!this.speech) {
+        if (!said && !this.silent) {
           const g = this.visemes.at(now);
           mouth = VISEME_SHAPE[g.v];
           if (g.accent) this.shots.play(ACCENT, now);
         }
+      } else if (clip.mutter) {
+        const t = this.clipTime(now);
+        mouth = clip.mutter.find(([from, , len]) => t >= from && t < from + len)?.[1] ?? mouth;
       } else if (clip.mouthDelay && now - this.stateStart < clip.mouthDelay) {
         mouth = 'Idle_Smile';
       } else if (clip.mouthSettle && now - this.stateStart >= clip.mouthSettle) {
         mouth = 'Idle_Smile';
       }
+      // Between words the face goes back to what the state shows.
+      if (said && said !== 'rest') {
+        mouth = VISEME_SHAPE[said];
+        if (this.lastSaid === 'rest' && now - this.accentAt > ACCENT_GAP_MS) {
+          this.accentAt = now;
+          this.shots.play(ACCENT, now);
+        }
+      }
+      this.lastSaid = said ?? 'rest';
       this.shots.addInto(add, now);
     } else {
       this.shots.clear();
@@ -533,7 +597,7 @@ class Driver implements RigDriver {
       else {
         for (const [ch, track] of Object.entries(tracks) as [Channel, Track][]) add[ch] = (add[ch] ?? 0) + sampleTrack(track, t);
         if (t >= face[0] && t < face[1]) {
-          mouth = shape;
+          if (!said || t < POKE_FACE_TALKING_MS) mouth = shape;
           if (smileEyes) eyes = 'Happy_Arc';
         }
       }
@@ -726,7 +790,10 @@ class Driver implements RigDriver {
     }
     this.write('Nose', translate(sx * PARALLAX.nose[0], sy * PARALLAX.nose[1]));
     this.write('Mole_L', translate(sx * PARALLAX.mole[0], sy * PARALLAX.mole[1]));
-    this.write('Chin_Goatee', translate(sx * PARALLAX.goatee[0], sy * PARALLAX.goatee[1]));
+    const jawGoal = clamp((MOUTH_SIZE[mouth][1] - 0.35) / 0.65, 0, 1);
+    if (still) this.jaw = { x: jawGoal, v: 0 };
+    else followCritical(this.jaw, jawGoal, 0.03, dt);
+    this.write('Chin_Goatee', translate(sx * PARALLAX.goatee[0], sy * PARALLAX.goatee[1] + GOATEE_DROP * this.jaw.x));
     this.write('Glasses', translate(sx * PARALLAX.glasses[0], sy * PARALLAX.glasses[1] + softClamp(0.12 * faceLag, 1.2)));
     this.write(
       'Hair_Front',
@@ -787,17 +854,25 @@ class Driver implements RigDriver {
     if (target !== this.mouth) {
       this.setAttr(this.mouth === 'Idle_Smile' ? 'Mouth' : `Mouth_${this.mouth}`, 'display', 'none');
       this.setAttr(target === 'Idle_Smile' ? 'Mouth' : `Mouth_${target}`, 'display', null);
-      if (this.stats.updates > 0 && !still) this.popStart = now;
+      if (this.stats.updates > 0 && !still) {
+        const [kx, ky] = this.jawScale(now);
+        const [w0, o0] = MOUTH_SIZE[this.mouth];
+        const [w1, o1] = MOUTH_SIZE[target];
+        this.jawFrom = [clamp((w0 * kx) / w1, 0.78, 1.25), clamp((o0 * ky) / o1, 0.45, 1.4)];
+        this.popStart = now;
+      }
       this.mouth = target;
     }
+    const [jawX, jawY] = still ? [1, 1] : this.jawScale(now);
     const popY = still ? 1 : 0.88 + 0.12 * EASES[2](clamp((now - this.popStart) / 50, 0, 1));
     if (this.aquatic) {
       // Mouth layers already ride on the snout.
-      this.write(this.mouth === 'Idle_Smile' ? 'Mouth' : `Mouth_${this.mouth}`, scaleAt(1, popY, 324, 202));
+      this.write(this.mouth === 'Idle_Smile' ? 'Mouth' : `Mouth_${this.mouth}`, scaleAt(jawX, popY * jawY, 324, 204));
       this.stats.updates += 1;
       return;
     }
     const mouthP = P.mouth;
+    if (mouthP) this.write('Mouth_Jaw', scaleAt(jawX, jawY, mouthP[0], mouthP[1]));
     const mouthT = translate(sx * PARALLAX.mouth[0], sy * PARALLAX.mouth[1]);
     this.write(
       this.node('Mouth_Solo') ? 'Mouth_Solo' : 'Mouth',

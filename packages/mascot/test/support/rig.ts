@@ -16,7 +16,7 @@ export const IDS: MascotId[] = ['nath', 'jejes', 'vanvan', 'zazam', 'dugong'];
 export const STATES: MascotExpression[] = ['idle', 'listening', 'speaking', 'happy', 'encourage', 'retry', 'thinking', 'oops', 'streak'];
 const dir = fileURLToPath(new URL('../../../../apps/english-app/public/mascot/svg/', import.meta.url));
 export const source = (id: MascotId) => readFileSync(`${dir}${id}.svg`, 'utf8');
-export const normalized = Object.fromEntries(IDS.map((id) => [id, normalizeRigSvg(source(id))!])) as Record<
+export const normalized = Object.fromEntries(IDS.map((id) => [id, normalizeRigSvg(source(id), id)!])) as Record<
   MascotId,
   NonNullable<ReturnType<typeof normalizeRigSvg>>
 >;

@@ -226,6 +226,7 @@ export function Mascot({
   quirks = true,
   activity = false,
   poke = 0,
+  lipSync,
   rigConfig,
 }: MascotProps) {
   const systemReduced = usePrefersReducedMotion();
@@ -280,7 +281,7 @@ export function Mascot({
 
   const showSvgAsset = Boolean(mergedRig.svgSrc) && !svgFailed;
   // Inline articulated rig once the SVG is fetched (client-only); <img> until then / on failure.
-  const rigSvg = useRigSvg(showSvgAsset ? mergedRig.svgSrc : undefined);
+  const rigSvg = useRigSvg(showSvgAsset ? mergedRig.svgSrc : undefined, character);
   const inlineRig = rigSvg !== null && rigSvg !== 'error' ? rigSvg : null;
   const riveActive = shouldUseRive && riveLoaded;
   const label =
@@ -330,6 +331,7 @@ export function Mascot({
             quirks={quirks}
             activity={activity}
             poke={poke}
+            lipSync={lipSync}
           />
         ) : showSvgAsset ? (
           <img

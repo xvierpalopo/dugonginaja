@@ -34,7 +34,7 @@ const idle: Clip = {
 
 const listening: Clip = {
   duration: 3000,
-  mouth: 'Idle_Smile',
+  mouth: 'Focus_Press',
   eyes: 'Open',
   staticAt: 0,
   saccade: { rx: 0.6, ry: 0.3, every: [800, 1600] },
@@ -208,7 +208,7 @@ const retry: Clip = {
 /** Hand to the chin, eyes up and away (v1.3 §5). */
 const thinking: Clip = {
   duration: 4000,
-  mouth: 'Retry_Hmm',
+  mouth: 'Focus_Press',
   eyes: 'Open',
   staticAt: 1000,
   saccade: { rx: 0.5, ry: 0.3, every: [1400, 2800] },
@@ -235,7 +235,7 @@ const thinking: Clip = {
 /** Small startle, shoulders up, then a sheepish settle (v1.3 §5). */
 const oops: Clip = {
   duration: 3000,
-  mouth: 'Speak_O',
+  mouth: 'Oops',
   eyes: 'Open',
   staticAt: 700,
   saccade: { rx: 1, ry: 0.4, every: [700, 1500] },
@@ -264,7 +264,7 @@ const pump = (dip: number, peak: number, hold: number, drop: number, lag = 0, re
 ];
 const streak: Clip = {
   duration: 3400,
-  mouth: 'Happy_Open',
+  mouth: 'Wow_O',
   mouthDelay: 130,
   mouthSettle: 2300,
   eyes: 'Open',
