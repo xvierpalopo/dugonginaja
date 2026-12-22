@@ -20,6 +20,21 @@ export function findVoiceForLocale(locale: string): SpeechSynthesisVoice | null 
   return isSpeechSynthesisSupported() ? pickVoice(window.speechSynthesis.getVoices(), locale) : null;
 }
 
+const voiceListeners = new Set<(talking: boolean) => void>();
+/** Tells whether a voice is speaking right now, so music and effects can step back. */
+export function onVoice(listener: (talking: boolean) => void): () => void {
+  voiceListeners.add(listener);
+  return () => {
+    voiceListeners.delete(listener);
+  };
+}
+/** The sentence that is being read. A cancelled one reports its end late, after the next has begun. */
+let speaking: SpeechSynthesisUtterance | null = null;
+function setSpeaking(next: SpeechSynthesisUtterance | null) {
+  if (Boolean(speaking) !== Boolean(next)) voiceListeners.forEach((fn) => fn(Boolean(next)));
+  speaking = next;
+}
+
 /** The device has voices, but none for this language. */
 export function isVoiceMissing(locale: string): boolean {
   if (!isSpeechSynthesisSupported()) return true;
@@ -28,6 +43,7 @@ export function isVoiceMissing(locale: string): boolean {
 
 export function stopSpeech(): void {
   voiceLips.stop();
+  setSpeaking(null);
   if (isSpeechSynthesisSupported()) window.speechSynthesis.cancel();
 }
 
@@ -59,6 +75,7 @@ export function speakText(
   let mouth = 0;
   utterance.onstart = () => {
     mouth = voiceLips.play(utterance.text, { ...sound, rate });
+    setSpeaking(utterance);
     callbacks?.onStart?.();
   };
   utterance.onboundary = (event) => {
@@ -66,10 +83,12 @@ export function speakText(
   };
   utterance.onend = () => {
     voiceLips.stop(mouth);
+    if (speaking === utterance) setSpeaking(null);
     callbacks?.onEnd?.();
   };
   utterance.onerror = () => {
     voiceLips.stop(mouth);
+    if (speaking === utterance) setSpeaking(null);
     callbacks?.onError?.();
   };
 

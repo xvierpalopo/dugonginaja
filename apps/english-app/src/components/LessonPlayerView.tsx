@@ -38,7 +38,9 @@ import {
   stopSpeech,
   type SpeechSpeed,
 } from '@/lib/speech';
-import { playEffect } from '@/lib/sfx';
+import { isComboMoment, soundEngine } from '@/lib/sound-engine';
+import { victoryMusic } from '@/lib/victory-music';
+import { SongPill } from '@/components/victory/SongPill';
 import type { LessonItem } from '@/lib/types';
 
 /** Enough of the sentence came through to call it right. */
@@ -181,6 +183,7 @@ function LessonDone({ gain, accuracy, streak, move }: { gain: LessonGain | null;
         </p>
       ) : null}
       {move ? <LeagueMove move={move} /> : null}
+      <SongPill character={mascotId} />
     </section>
   );
 }
@@ -228,8 +231,14 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
     return () => {
       stopSpeech();
       recognitionRef.current?.abort();
+      victoryMusic.stop();
     };
   }, [lesson]);
+
+  // The song is cued while the learner is still answering.
+  useEffect(() => {
+    if (hydrated) victoryMusic.prepare(mascotId);
+  }, [hydrated, mascotId]);
 
   // A lesson opened by link belongs to its own language, whatever was active before.
   useEffect(() => {
@@ -239,7 +248,6 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
   useEffect(() => {
     if (!done || savedRef.current || progress.courseId !== lesson.courseId) return;
     savedRef.current = true;
-    if (sound) playEffect('finish');
     const now = new Date();
     const gain = gainFor(progress, lesson.id, lesson.xpReward, accuracy, bestRow, now);
     const before = settleLeague(progress.league, now);
@@ -256,7 +264,7 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
       },
     });
     completeLesson(lesson.id, lesson.xpReward, accuracy, bestRow);
-  }, [done, accuracy, bestRow, completeLesson, progress, lesson, sound]);
+  }, [done, accuracy, bestRow, completeLesson, progress, lesson]);
 
   const speak = useCallback(
     (text: string, rate: SpeechSpeed) => {
@@ -298,6 +306,8 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
 
   const next = (result: 'done' | 'wrong' | 'skipped') => {
     stopSpeech();
+    // Still inside the tap, which is what lets the song play.
+    if (advance(run, result).queue.length === 0) victoryMusic.play(mascotId);
     recognitionRef.current?.abort();
     setRun((prev) => advance(prev, result));
     setScreen((n) => n + 1);
@@ -314,8 +324,8 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
   const judge = (right: boolean) => {
     if (!step || verdict) return;
     setVerdict(right ? 'correct' : 'wrong');
-    if (sound) playEffect(right ? 'correct' : 'wrong');
     const streak = right ? inARow + 1 : 0;
+    soundEngine.play(!right ? 'wrong' : isComboMoment(streak) ? 'combo' : 'correct', streak);
     setInARow(streak);
     setBestRow((best) => Math.max(best, streak));
     logAnswer(right);
@@ -411,6 +421,8 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
   };
 
   const restart = () => {
+    victoryMusic.stop();
+    victoryMusic.prepare(mascotId);
     savedRef.current = false;
     shownRef.current = -1;
     setInARow(0);
@@ -436,7 +448,7 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
         ? { label: 'Lanjut', onClick: () => next('done') }
         : step.kind === 'speak'
           ? { label: 'Lanjut', onClick: () => next('done'), disabled: !heard }
-          : { label: 'Periksa', onClick: check, disabled: step.kind === 'meaning' ? option === null : picked.length === 0 };
+          : { label: 'Periksa', onClick: check, disabled: step.kind === 'meaning' ? option === null : picked.length === 0, quiet: true };
 
   // 1–4 pick an option, Enter is the big button, Backspace takes back a tile, Esc asks before leaving.
   const keysRef = useRef<(e: KeyboardEvent) => void>(() => {});
@@ -689,6 +701,7 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
           <button
             type="button"
             data-testid="lesson-skip"
+            data-sound={done ? undefined : 'skip'}
             onClick={done ? restart : skip}
             className="tactile-secondary h-12.5 shrink-0 rounded-2xl px-5 text-[16px] font-bold tracking-[0.05em] text-[var(--ink-muted)]! uppercase sm:min-w-[150px]"
           >

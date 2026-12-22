@@ -14,6 +14,7 @@ import { COURSES } from '@/data/courses/registry';
 import { getLessons, getUnits } from '@/data/curriculum';
 import type { MascotLine } from '@/lib/mascot-lines';
 import { POPOVER_ENTER, POPOVER_EXIT } from '@/lib/motion';
+import { soundEngine } from '@/lib/sound-engine';
 import { UNIT_CHEST_GEMS, UNIT_CHEST_XP } from '@/lib/progress';
 import type { CourseId, CurriculumUnit, LessonItem } from '@/lib/types';
 
@@ -375,6 +376,7 @@ export function LearningPathView() {
                       disabled={!ready}
                       onClick={() => {
                         claimChest(unit.id);
+                        soundEngine.play('chest');
                         setCheering(unit.id);
                       }}
                       aria-label={

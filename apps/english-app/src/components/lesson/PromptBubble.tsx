@@ -154,6 +154,7 @@ export function SpokenPrompt({
           disabled={!canSpeak}
           onClick={() => onSpeak(SLOW)}
           aria-label="Dengarkan pelan"
+          data-sound="slow"
           data-playing={speed === SLOW ? '' : undefined}
           className="speak-btn hit-44"
         >

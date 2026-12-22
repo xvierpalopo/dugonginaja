@@ -25,6 +25,11 @@ export function karaokeHrefFor(course: CourseMeta, accent: LearningAccent): stri
     : null;
 }
 
+/** The victory song of a character, ready to sing. */
+export function karaokeHrefForSong({ title, artist, videoId }: { title: string; artist: string; videoId: string }): string {
+  return buildDugongKaraokeHref({ query: `${artist} ${title}`, videoId, sourceLang: 'id' });
+}
+
 export function buildDugongKaraokeHref(payload: Omit<KaraokeLinkPayload, 'origin'>): string {
   return buildKaraokeLink(getDugongKaraokeBaseUrl(), {
     ...payload,

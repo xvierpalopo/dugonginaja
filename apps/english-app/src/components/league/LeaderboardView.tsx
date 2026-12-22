@@ -9,6 +9,7 @@ import { FlowImage } from '@/components/FlowImage';
 import { ClockIcon } from '@/components/icons';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { useNow } from '@/hooks/useNow';
+import { soundEngine } from '@/lib/sound-engine';
 import { DEMOTED, LEAGUES, PROMOTED, daysLeft, placeOf, standings, type LeagueResult, type LeagueZone, type Standing } from '@/lib/league';
 
 const CLIMB_AFTER_MS = 800;
@@ -101,6 +102,7 @@ export function LeaderboardView() {
       return;
     }
     const timer = window.setTimeout(() => setClimbed(true), CLIMB_AFTER_MS);
+    if (opened.result && opened.result.to > opened.result.from) soundEngine.play('league');
     seeLeague(rank);
     return () => window.clearTimeout(timer);
   }, [hydrated, opened, league.seenRank, league.result, rank, seeLeague]);

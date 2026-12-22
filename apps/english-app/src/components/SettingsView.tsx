@@ -10,7 +10,7 @@ import { VoicePreview } from '@/components/VoicePreview';
 import { MiniFooter } from '@/components/layout/RightRail';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { DAILY_TARGETS, todayIsoDate } from '@/lib/progress';
-import { playEffect } from '@/lib/sfx';
+import { soundEngine } from '@/lib/sound-engine';
 import type { LearningAccent } from '@/lib/types';
 
 const ACCENTS: { value: LearningAccent; label: string }[] = [
@@ -195,7 +195,9 @@ export function SettingsView() {
             on={sound}
             onChange={(next) => {
               setSound(next);
-              if (next) playEffect('correct');
+              if (!next) return;
+              soundEngine.setLevel('normal');
+              soundEngine.play('correct');
             }}
           />
         </Row>

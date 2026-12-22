@@ -17,7 +17,7 @@ export function LessonFooter({
   title?: string;
   detail?: ReactNode;
   left?: ReactNode;
-  primary: { label: string; onClick: () => void; disabled?: boolean };
+  primary: { label: string; onClick: () => void; disabled?: boolean; /** The click brings its own sound. */ quiet?: boolean };
 }) {
   const Icon = verdict === 'correct' ? CheckIcon : CrossIcon;
   return (
@@ -58,6 +58,7 @@ export function LessonFooter({
         <button
           type="button"
           data-testid="lesson-primary"
+          data-sound={primary.quiet ? 'none' : undefined}
           disabled={primary.disabled}
           onClick={primary.onClick}
           className={`h-12.5 shrink-0 rounded-2xl px-6 text-[16px] font-bold tracking-[0.05em] uppercase sm:ml-auto sm:w-auto sm:min-w-[150px] ${

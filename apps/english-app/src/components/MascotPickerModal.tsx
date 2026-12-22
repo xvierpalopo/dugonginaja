@@ -8,6 +8,7 @@ import { VoicePreview } from '@/components/VoicePreview';
 import { MASCOT_INTRO } from '@/lib/mascot-lines';
 import { POPOVER_ENTER, POPOVER_EXIT } from '@/lib/motion';
 import { stopSpeech, voiceLips } from '@/lib/speech';
+import { victoryMusic } from '@/lib/victory-music';
 
 interface MascotPickerModalProps {
   open: boolean;
@@ -134,6 +135,7 @@ export function MascotPickerModal({
                 type="button"
                 onClick={() => {
                   onSelect(draft);
+                  victoryMusic.prepare(draft);
                   onClose();
                 }}
                 className="tactile-primary min-h-12 w-full rounded-2xl text-[14px] font-bold tracking-wide uppercase"

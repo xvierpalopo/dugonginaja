@@ -14,4 +14,5 @@ export {
 export { useFocusGaze, type Gaze } from './useFocusGaze';
 export { LipSync, lipTrack, type LipOptions } from './lipSync';
 export { useLipSync } from './useLipSync';
+export { DANCE_BPM } from './tempo';
 export { DIALOGUE, sayLine, type DialogueContext } from './dialogue';

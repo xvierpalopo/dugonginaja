@@ -4,14 +4,14 @@ import { useState } from 'react';
 import { FlowImage } from '@/components/FlowImage';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { ProgressBar } from '@/components/ui/ProgressBar';
-import { playEffect } from '@/lib/sfx';
+import { soundEngine } from '@/lib/sound-engine';
 import type { DailyQuestDef, DailyQuestId } from '@/lib/types';
 
 const ICON: Record<DailyQuestId, 'petir' | 'target' | 'api'> = { 'xp-40': 'petir', 'score-90': 'target', 'row-5': 'api' };
 
 /** Closed until the mission is done, then it shakes and opens with a tap. */
 function QuestChest({ quest }: { quest: DailyQuestDef }) {
-  const { claimQuest, sound } = useLearning();
+  const { claimQuest } = useLearning();
   const [opened, setOpened] = useState(false);
   const name = `peti-${quest.chest}` as const;
 
@@ -41,7 +41,7 @@ function QuestChest({ quest }: { quest: DailyQuestDef }) {
       onClick={() => {
         setOpened(true);
         claimQuest(quest.id);
-        if (sound) playEffect('finish');
+        soundEngine.play('chest');
       }}
       aria-label={`Buka peti: ${quest.title}`}
       className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
