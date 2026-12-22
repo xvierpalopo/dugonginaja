@@ -103,7 +103,7 @@
   - Hardened `src/lib/spotify-auth.ts`: dual `sessionStorage` + `localStorage` PKCE payload with 10-minute TTL and immediate cleanup (resilient across mobile tab switches), origin-consistent `redirect_uri`, fixed `401` retry bug to force-refresh token, proactive refresh leeway (2 min) plus background timer in `useSpotifySession.ts`, clean sign-out clearing PKCE + recs cache, and clean HTTP `403` Development Mode allowlist classification (`dev-mode-forbidden`) without leaving broken half-sessions.
   - Guarded `/auth/spotify/callback` against React StrictMode double execution and rendered friendly Indonesian beta allowlist guidance with a direct "Lanjut Karaoke via YouTube" CTA.
   - Added `src/components/SpotifyCapabilityBadge.tsx` (`SpotifyCapabilityBadge` + `SpotifyPreLoginNotes`) wired into `WelcomeView`, `TopBar`, `SpotifyLibrarySection`, `HomeRecommendations`, and `KaraokeView`. Renamed `GlobalBottomPlayer` active Spotify badge to `Spotify Premium`.
-  - **Extended Quota Mode note**: Spotify Development Mode limits login to allowlisted accounts (up to 25). To open Spotify login to the general public, submit the app for Extended Quota Mode in Spotify Developer Dashboard.
+  - **Extended Quota Mode note**: Spotify Development Mode limits login to allowlisted accounts (up to 5 since February 2026, and the app owner needs Premium). To open Spotify login to the general public, submit the app for Extended Quota Mode in Spotify Developer Dashboard.
 - **Home (`/`) multi-signal recommendation engine**:
   - Added `src/lib/recommendations/catalog.ts` (25 verified tracks with HTTP 200 YouTube thumbnails across K-Pop, J-Pop, Barat, Indo, T-Pop, OPM, and Latin; reused by `KaraokeView` Popular tab) and pure `src/lib/recommendations/engine.ts` (0 React/Next.js).
   - Spotify path uses active non-deprecated endpoints only (`me/top/tracks` short/medium, `me/player/recently-played`, `me/top/artists`, `me/tracks`, and `/v1/search?type=track` for top 2–3 favorite artists) via `Promise.allSettled` with 15-min cache TTL. Never calls `/v1/recommendations`, `/v1/audio-features`, or `/v1/artists/{id}/related-artists`.
@@ -147,9 +147,17 @@
    - **[Prioritas 3 — Opsional/Fase Lanjut] Halaman Shop (`/shop`) & Leaderboards (`/leaderboards`):** Toko lokal berbasis koin XP (mis. *Streak Freeze*, tema/stiker maskot) tanpa paywall, serta liga papan peringkat + grid status stiker maskot (lokal dulu sebelum ada backend auth).
 2. **Tes Perangkat Asli (iPhone Safari iOS):** Verifikasi real-device OAuth redirect tab switch, audio playback routing, Safe Area, dan performa Web Worker Soramimi di Safari iOS.
 3. **Integrasi Gemini API (`GEMINI_API_KEY`):** Sambungkan slot `createGeminiProvider` yang sudah disiapkan di `src/lib/translate/provider.ts` untuk terjemahan lirik kontekstual (dengan fallback otomatis ke provider gratis bila key kosong atau limit).
-4. **Extended Quota Mode Spotify:** Ajukan aplikasi di Spotify Developer Dashboard untuk membuka login Spotify ke publik (di luar batas 25 akun allowlist Development Mode).
+4. **Extended Quota Mode Spotify:** Ajukan aplikasi di Spotify Developer Dashboard untuk membuka login Spotify ke publik (di luar batas 5 akun Development Mode).
 5. **Desain Maskot FigCraft:** Siapkan desain maskot saat aset siap untuk menggantikan slot visual secara rapi tanpa menyentuh `design/`, `MASKOT/`, atau `MAKARA/` sebelum waktunya.
 6. **Fase 4 Monorepo:** Konsolidasi paket dan struktur monorepo setelah verifikasi lapangan selesai.
+
+## Fase 5, 22 Desember 2026
+- english-app punya 16 bahasa: `en`, `ko`, `ja`, `id` masing-masing 8 pelajaran, 12 lainnya masing-masing 3. Isi di `apps/english-app/src/data/courses/`, progres disimpan per bahasa.
+- Aksen US/UK hanya ada di `/settings`.
+- Login: hanya Spotify (PKCE). english-app menyimpan progres di perangkat, dengan unduh dan pulihkan cadangan.
+- Tes: `npm test` di root. Rincian model ada di `docs/AI_EVOLUTION.md`.
+- Lokal: YouTube menolak video musik di `127.0.0.1`, sedangkan Spotify menolak nama `localhost`. Uji lagu di `localhost`, uji login di `127.0.0.1`.
+- Belum: pemeriksaan penutur asli untuk bacaan `ar`, `ru`, `pt`, `nl`, `vi`, dan uji di iPhone asli.
 
 ## Verification Status
 - `npm run verify:all` (exit 0) mencakup keenam suite berikut:

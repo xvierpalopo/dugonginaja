@@ -1,30 +1,34 @@
 # Kronologi evolusi AI dan ML DugonginAja
 
-Catatan ini merekam perjalanan sistem AI, fonetik, dan pemrosesan bahasa DugonginAja dari commit awal 1 Desember 2026 sampai penutupan Wave 4C pada 19 Desember 2026. Semua angka, contoh output, dan hash commit ditarik langsung dari riwayat git, kode sumber, serta hasil evaluasi lokal.
+Catatan ini merekam perjalanan sistem AI, fonetik, dan pemrosesan bahasa DugonginAja dari commit awal 1 Desember 2026 sampai Fase 5 pada 22 Desember 2026. Semua angka, contoh output, dan hash commit ditarik langsung dari riwayat git, kode sumber, serta hasil evaluasi lokal.
 
 ## 1. Ringkasan eksekutif dan peta komponen AI
 
 DugonginAja memproses teks dan lirik secara offline di browser lewat Web Worker agar tetap cepat di perangkat seluler dan aman tanpa biaya inferensi per klik. Layanan cloud hanya aktif di satu jalur opsional untuk terjemahan kontekstual server-side dan skrip panen label silver offline.
 
+Path di bagian 2 sampai 5 ditulis sesuai tata letak saat entri itu dibuat. Sejak 20 Desember 2026, src/lib milik mesin baca berada di packages/phonetic-engine/src, dan public/ berada di apps/dugonginaja/public.
+
 Komponen aktif aplikasi ini:
 
-- Model fonetik utama: public/models/ipa_to_indo.onnx v2.1.0 terkuantisasi int8_dynamic berukuran 1,72 MB atau 1.801.947 bytes, turun 2.333.489 bytes atau 56,4% dari FP32 4.135.436 bytes. Arsitektur residual 1D-CNN dan BiGRU berjumlah 1.031.351 parameter, dilatih 2 tahap pada Wave 4B-2 memakai korpus browser espeak-ng.js dan label silver Gemini terverifikasi. Kontrak 8 bahasa tetap utuh dengan 95,41% porsi Stage 1 di enam bahasa Latin yaitu en-us, en-gb, fr-fr, de, es, dan it serta retensi ringan ko dan ja.
+- Model fonetik utama: public/models/ipa_to_indo.onnx v2.1.0 terkuantisasi int8 berukuran 1,02 MB atau 1.068.817 bytes, turun 3.066.619 bytes atau 74,2% dari FP32 4.135.436 bytes. Sejak Fase 5 bobot GRU ikut disimpan sebagai INT8. Arsitektur residual 1D-CNN dan BiGRU berjumlah 1.031.351 parameter, dilatih 2 tahap pada Wave 4B-2 memakai korpus browser espeak-ng.js dan label silver Gemini terverifikasi. Kontrak 8 bahasa tetap utuh dengan 95,41% porsi Stage 1 di enam bahasa Latin yaitu en-us, en-gb, fr-fr, de, es, dan it serta retensi ringan ko dan ja.
 - Post-pass ortografi en-us: applyEnUsOrthographyPostPass di src/lib/ml/syllabifier.ts, bebas React dan Next.js. Aturan ini meringkas rr artifisial pada urutan ɚ diikuti ɹ, menyelaraskan er ke or bila ortografi sumber memuat or pada slot vokal yang cocok, dan memetakan flap ɾ kembali ke t bila sumber memakai t tanpa d di antara vokal yang bersesuaian.
 - Klasifikator akronim dan inisialisme: public/models/acronym_clf.onnx berukuran 18,9 KB, bekerja bersama kamus pengecualian src/lib/acronym-dict.json dan kode src/lib/ml/acronym-classifier.ts.
 - Pelindung entitas dan nama diri: public/models/entity_ner.onnx berukuran 16,4 KB, bekerja bersama src/lib/protected-entities.json dan 5.990 kata sehari-hari di src/lib/ner/entity-protector.ts.
 - Detektor bahasa otomatis campuran: src/lib/g2p/detector.ts berbasis skrip Unicode, kata fungsi, pola diakritik, dan prior dokumen.
-- Mesin G2P browser: eSpeak-NG WASM dari public/espeak/espeak-ng.js dan espeak-ng.data melalui src/lib/g2p/espeak.ts, Kuromoji 17 MB untuk Jepang di src/lib/g2p/japanese.ts plus kamus kanji ja_kanji_lexicon.json 89 KB, serta modul aturan lokal untuk Korea, Mandarin, Thailand, dan Filipina.
+- Mesin G2P browser: eSpeak-NG WASM dari public/espeak/espeak-core-v1.js dan espeak-core-v1.data 2,48 MB melalui src/lib/g2p/espeak.ts, kamus Mandarin terpisah espeak-cmn-v1.dict 1,57 MB yang hanya diunduh saat ada hanzi di luar tabel, Kuromoji 17 MB untuk Jepang di src/lib/g2p/japanese.ts plus kamus kanji ja_kanji_lexicon.json 89 KB, serta modul aturan lokal untuk Korea, Mandarin, Thailand, dan Filipina.
 - Mode Soramimi atau plesetan offline: src/lib/phonetics/soramimi.ts berbasis beam search lintas batas kata dengan 11 kamus frekuensi di public/models/soramimi/.
 - Terjemahan lirik opsional: endpoint POST /api/translate memakai src/lib/translate/provider.ts dengan Gemini 3.5 Flash Lite sebagai jalur utama saat GEMINI_API_KEY aktif, lalu jatuh ke Google Translate gtx dan MyMemory bila key kosong atau kuota habis.
 
 Papan skor evolusi komponen utama:
 
-| Komponen | Kondisi awal | Kondisi sekarang di Wave 4C | Target berikutnya |
+| Komponen | Kondisi awal | Kondisi sekarang, 22 Desember 2026 | Target berikutnya |
 | --- | --- | --- | --- |
-| ipa_to_indo.onnx | Validasi sintetis 99,92%, probe unseen 62,3% atau 33/53 kata, en-gb 1/5 | Dipromosikan INT8 dynamic v2.1.0 berukuran 1,72 MB atau 1.801.947 bytes, latensi 300 kata WASM 513,3 ms sampai 527,8 ms. Raw ONNX held-out 216 kata: Word EM 86,6% atau 187/216, CER 2,7%. Dengan post-pass en-us tanpa override: Word EM 88,0% atau 190/216, CER 2,3%. Full Runtime syllabifier.ts: Word EM 88,9% atau 192/216, CER 2,2%, en-gb 30/36 atau 83,3%, en-us 30/36 atau 83,3% | Tambah data silver untuk en-us dan fr-fr; evaluasi kecenderungan Italian j menjadi i |
+| ipa_to_indo.onnx | Validasi sintetis 99,92%, probe unseen 62,3% atau 33/53 kata, en-gb 1/5 | INT8 v2.1.0 dengan bobot GRU INT8, 1,02 MB atau 1.068.817 bytes, latensi 300 kata WASM 517,7 ms sampai 549,6 ms. Raw ONNX held-out 216 kata: Word EM 86,6% atau 187/216, CER 2,7%. Dengan post-pass en-us tanpa override: Word EM 88,0% atau 190/216, CER 2,3%. Full Runtime syllabifier.ts: Word EM 88,9% atau 192/216, CER 2,2%, en-gb 30/36 atau 83,3%, en-us 30/36 atau 83,3% | Tambah data silver untuk en-us dan fr-fr; evaluasi kecenderungan Italian j menjadi i |
 | acronym_clf.onnx | Raw 70,0% atau 21/30, non-kamus 7/11 | Raw 90,6% atau 29/32, runtime 100,0% atau 32/32, ukuran 18,9 KB | Jaga akurasi di atas 95% pada token karaoke baru tanpa menambah ukuran di atas 40 KB |
 | entity_ner.onnx | Raw tanpa kamus 76,9% atau 20/26, runtime 20/26 | Raw tanpa kamus 96,7% atau 29/30, runtime 100,0% atau 30/30, ukuran 16,4 KB | Uji pada korpus lirik asli multibahasa agar kata langka awal baris tidak ikut membeku |
 | Voice en-gb eSpeak | Kode en-gb mengembalikan error 2 dan diam-diam jatuh ke voice en-us | Dipetakan ke en-gb-x-rp kode 0, IPA British RP aktif di runtime dan exporter | Pastikan akurasi en-gb ikut naik di model fonetik baru |
+| Paket eSpeak | 459 file, 24.014.553 bytes, Brotli 10.160.173 | 164 file, 2.482.833 bytes, Brotli 976.406, ditambah kamus Mandarin 1.566.347 bytes yang diunduh saat perlu | Ukur ulang tiap ada bahasa sumber baru |
+| Bacaan Mandarin di luar tabel | Potongan simbol fonetik mentah, misalnya wojjɑus.ɑlɑ | Pinyin yang diubah ke ejaan Indonesia, misalnya wo jyau sya la | Uji dengar penutur asli untuk karakter berbacaan ganda |
 | detector.ts | Prior en-us 0,25 menjatuhkan frasa pendek Indonesia ke Inggris atau Spanyol | 24/24 lolos pada uji adversarial 7 bahasa Latin | Perluas uji untuk lirik campur tiga bahasa dan slang pendek |
 | Soramimi 11 bahasa | Tanpa bobot frekuensi sehingga kata langka psi dan od menang | Ranking frekuensi wordfreq aktif, filter kata langka di 11 kamus | Tambah variasi frasa populer dan evaluasi uji dengar manusia |
 | /api/translate | Literal per baris via Google gtx dan MyMemory tanpa konteks lagu | Slot Gemini 3.5 Flash Lite terpasang dengan circuit breaker 429, 503 maks 15 detik, dan 401/403 plus fallback gratis | Verifikasi live di lingkungan produksi setelah GEMINI_API_KEY aktif |
@@ -117,6 +121,31 @@ Wave 4 ditutup dengan promosi varian INT8 dan perbaikan umum pasca-ONNX untuk en
 - Latensi ulang setelah patch pada 300 kata WASM tercatat 513,3 ms rata-rata dan 515,2 ms maks di eval_wave4b2.mjs serta 516,7 ms di verify-wave4b2.mjs.
 - Pada uji regresi di luar benchmark dengan IPA asli espeak-ng.js en-us dan ONNX INT8 WASM, 35 dari 35 kata lolos tepat sasaran, termasuk 16 kata flap t (better, city, little, party, matter, water, pretty, letter, butter, bottle, hospital, computer, daughter, editor, saturday, creative), 6 kata kontrol d (daddy, ready, body, ladder, shadow, wedding), dan 13 kata kontrol rhotic (history, memory, favorite, factory, her, hurt, world, sorry, worry, mirror, tomorrow, generous, natural). Tiga uji sintetis urutan ɚ_ɹ dengan rr ganda (ferrever, memerriz, generres) juga lolos menjadi forever, memoriz, dan jeneres.
 
+### Pindah ke monorepo di commit ae0a31f dan 1454971 pada 20 Desember 2026
+Mesin baca dipisah menjadi packages/phonetic-engine supaya dugonginaja dan english-app memakai kode yang sama. Aset model tetap satu sumber di apps/dugonginaja/public dan disalin ke english-app saat build. Model, kamus, dan skor held-out tidak berubah pada tahap ini.
+
+### Fase 5 di commit 9b841f1 pada 22 Desember 2026
+Tahap ini mengecilkan unduhan tanpa melatih ulang. Akurasi held-out tetap, bukan naik.
+
+- Bobot GRU: ml-training/quantize_gru_weights.py menyimpan bobot GRU sebagai INT8 dengan satu skala per unit tersembunyi, lalu DequantizeLinear mengembalikannya ke float saat sesi dibuat. Varian dipilih dari 9.000 kata korpus (9.000 dari 9.000 sama dengan model lama), bukan dari held-out.
+- Gerbang held-out 216 kata, sebelum dibanding sesudah:
+
+| | Sebelum | Sesudah |
+| --- | --- | --- |
+| Ukuran raw | 1.801.947 bytes | 1.068.817 bytes |
+| Gzip | 1.561.577 bytes | 886.296 bytes |
+| Brotli | 1.555.109 bytes | 879.755 bytes |
+| Raw ONNX | 187/216, CER 2,7% | 187/216, CER 2,7% |
+| Dengan post-pass en-us | 190/216, CER 2,3% | 190/216, CER 2,3% |
+| Full Runtime | 192/216, CER 2,2% | 192/216, CER 2,2% |
+
+- Paket eSpeak: scripts/build-espeak-core.mjs hanya menyimpan bahasa yang dipakai. IPA lama dan baru sama pada 72.000 kata korpus, 216 kata held-out, dan 93.372 teks Mandarin.
+- Koreksi: pangkasan pertama ikut membuang kamus Mandarin, sehingga lirik dengan hanzi di luar tabel tidak terbaca. Uji awal hanya mencakup enam suara Latin, jadi celahnya lolos. Kesalahan ini ditemukan dan diperbaiki sebelum rilis. Kamus Mandarin sekarang berupa file terpisah.
+- Bug lama ikut ditemukan: hanzi di luar tabel memang dibaca eSpeak, tetapi hasilnya tampil sebagai simbol fonetik mentah. learnMandarinReading di g2p/chinese.ts mengubahnya ke Pinyin dulu. Pada 1.635 karakter yang ada di keduanya, 1.594 sama dengan tabel aplikasi. Sebanyak 41 lainnya kebanyakan karakter berbacaan ganda.
+- Set inti per aplikasi (ORT, eSpeak, model): 41.608.812 menjadi 19.319.748 bytes, atau 14.778.786 menjadi 4.916.786 bytes Brotli (turun 66,7%).
+- Unduhan ditunda: landing kedua aplikasi tidak mengambil aset mesin. Lagu contoh Jepang baru diproses saat dibuka atau diputar, jadi kamus Kuromoji 17 MB tidak lagi terunduh di /karaoke atau untuk lagu berbahasa lain.
+- english-app memakai bacaan Inggris US dan UK yang dibuat mesin ini. tests/readings.test.mjs mencocokkan keduanya. Bacaan ar, ru, pt, nl, dan vi ditulis tangan karena mesin belum mendukung bahasa itu, dan belum diperiksa penutur asli.
+
 ## 4. Galeri sebelum vs sesudah
 
 ### Deteksi bahasa otomatis
@@ -136,6 +165,12 @@ Wave 4 ditutup dengan promosi varian INT8 dan perbaikan umum pasca-ONNX untuk en
 | ayam sayur ke it | hai ama sai od, kata langka od masuk kamus | hai ama sai il dan hai amo sai il |
 | ayam sayur ke ja | Belum berperingkat frekuensi | 綾 作用 dengan bacaan aya sayou |
 | aku sayang kamu ke ko | Belum berperingkat frekuensi | 아 그 사 양 게 무 dengan bacaan a geu sa yang ge mu |
+
+### Bacaan Mandarin di luar tabel, Fase 5
+
+| Lirik | Sebelum | Sesudah |
+| --- | --- | --- |
+| 我叫莎拉 | wojjɑus.ɑlɑ | wo jyau sya la |
 
 ### Akronim dan pelindung entitas
 
@@ -207,6 +242,8 @@ Pada jalur Full Runtime, dua kata en-us lain terbantu oleh EN_EASY_OVERRIDES lam
 - Profilkan bottleneck PyTorch sebelum menyalahkan jumlah thread. Pada macOS CPU, backward Conv1d panjang 5 memakan 85,7% waktu epoch (311,5 ms vs 37,8 ms GRU). Penggantian unfold dan F.linear saat training memangkas durasi total dari sekitar 40 menit menjadi 6,8 menit tanpa mengubah graf ONNX hasil ekspor.
 - Selaraskan batas ukuran skrip verifikasi lama dengan rentang sehat model terkuantisasi. Rentang 1,2 MB sampai 5,0 MB di scripts/verify-wave2.mjs dan scripts/verify-wave4b2.mjs tetap menolak file kosong atau korup sambil menerima INT8 1,72 MB.
 - Laporkan skor Raw ONNX, post-pass aturan umum, dan Full Runtime secara terpisah. Pengukuran terpisah di Wave 4C langsung menyingkap override lama en-us yang diam-diam menimpa lima kata British RP en-gb.
+- Uji semua jalur yang memakai aset sebelum memangkasnya. Kamus Mandarin sempat hilang karena uji hanya memakai suara yang terdaftar, padahal eSpeak juga dipanggil sebagai cadangan untuk hanzi.
+- Pilih varian kuantisasi dari korpus, lalu pakai held-out sekali sebagai gerbang. Memilih dari held-out membuat skornya tidak jujur.
 
 ## 6. Roadmap evolusi berikutnya
 
@@ -219,12 +256,12 @@ Status Wave 4 telah selesai pada Wave 4C:
 
 Langkah berikutnya yang masih terbuka:
 - Ekspansi aturan dan data silver untuk pola sisa en-us (because, rhythm, tonight, akhiran s/z dan vokal lemah pada memories dan beautiful) dan schwa Prancis (maintenant, ensemble), serta evaluasi ulang kecenderungan Italian j menjadi i (kasus fiamma).
-- Putuskan nasib dead head foreignness_score: sambungkan kembali ke ForeignHintPopover.tsx atau hapus dari arsitektur pada versi mayor model berikutnya.
+- Putuskan nasib dead head foreignness_score: komponen ForeignHintPopover.tsx sudah dihapus di Fase 5, jadi hapus juga dari arsitektur pada versi mayor model berikutnya.
 - Evaluasi lanjutan:
   - Tambah pengujian perangkat asli iPhone Safari iOS untuk redirect OAuth Spotify, audio routing, safe area, dan performa Web Worker Soramimi.
   - Ekspansi eval set manusia di luar 216 kata Latin termasuk sampel lirik Asia dan frasa campuran tiga bahasa.
-  - Ajukan Extended Quota Mode di Spotify Developer Dashboard bila login publik dibutuhkan di luar batas 25 akun allowlist.
-  - Persiapan Fase 4 Monorepo untuk memisahkan packages/phonetic-engine setelah akurasi model stabil.
+  - Ajukan Extended Quota Mode di Spotify Developer Dashboard bila login publik dibutuhkan di luar batas 5 akun Development Mode.
+  - Minta penutur asli memeriksa bacaan ar, ru, pt, nl, dan vi di english-app.
 
 ## 7. Aturan pemeliharaan dokumen
 

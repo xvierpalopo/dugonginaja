@@ -39,3 +39,6 @@ Sumber referensi lokal: `referensiduo/deskripsi.md` (screenshot PNG/JPG lokal di
 7. **Halaman Shop (`/shop`) & Leaderboards (`/leaderboards`) [Opsional / Fase Lanjut]:**
    - Shop lokal berbasis koin XP (mis. *Streak Freeze*, tema/stiker maskot) tanpa paywall.
    - Leaderboards liga mingguan + kartu `Set your status` dengan grid stiker ekspresi 2x6 (lokal dulu sebelum ada backend auth).
+
+## Fase 5 (22 Desember 2026)
+Selesai: banyak bahasa, Pengaturan, dan login jujur. Rancangannya di `docs/PHASE_5_UX_MULTILANG_SPEC.md`, `docs/AUTH_REALITY_AUDIT.md`, dan `docs/ML_FOOTPRINT_OPTIMIZATION_SPEC.md`.
