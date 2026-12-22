@@ -5,17 +5,18 @@ import { ArrowDown, ArrowUp } from 'lucide-react';
 import { FlowImage } from '@/components/FlowImage';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { useNow } from '@/hooks/useNow';
-import { LEAGUES, PROMOTED, placeOf, standings, type LeagueState } from '@/lib/league';
+import { LEAGUES, leagueName, PROMOTED, placeOf, standings, type LeagueState } from '@/lib/league';
+import { t } from '@/lib/i18n';
 
 /** What the rank means and what to do next, in one sentence. */
 export function rankMessage(league: LeagueState, now: Date): string {
   const place = placeOf(league, now);
-  if (!place) return 'Selesaikan 1 pelajaran untuk ikut minggu ini.';
-  if (place.zone === 'promotion') return `Kamu di zona naik ke Liga ${LEAGUES[league.tier + 1].name}.`;
-  if (place.zone === 'demotion') return 'Kamu di zona turun. Satu pelajaran lagi, yuk.';
-  if (league.tier === LEAGUES.length - 1) return 'Ini liga tertinggi. Pertahankan!';
+  if (!place) return t('league.join');
+  if (place.zone === 'promotion') return t('league.inUp', { name: leagueName(league.tier + 1) });
+  if (place.zone === 'demotion') return t('league.inDown');
+  if (league.tier === LEAGUES.length - 1) return t('league.atTop');
   const ahead = standings(league, '', now)[PROMOTED - 1].xp - league.xp + 1;
-  return `Kurang ${ahead} XP untuk masuk zona naik.`;
+  return t('league.missing', { xp: ahead });
 }
 
 export function LeagueCard() {
@@ -30,9 +31,9 @@ export function LeagueCard() {
   return (
     <section aria-labelledby="rail-league" data-testid="rail-league" className="shrink-0 rounded-2xl border-2 border-[var(--line)] p-4.5">
       <div className="flex items-center justify-between gap-2">
-        <h2 id="rail-league" className="text-[19px] font-bold">Liga {tier.name}</h2>
+        <h2 id="rail-league" className="text-[19px] font-bold">{t('league.of', { name: leagueName(league.tier) })}</h2>
         <Link href="/leaderboard" className="-my-3 inline-flex min-h-11 items-center text-[14px] font-bold whitespace-nowrap text-[var(--accent)] uppercase">
-          Lihat liga
+          {t('league.see')}
         </Link>
       </div>
       <div className="mt-2.5 flex items-center gap-4">
@@ -51,14 +52,14 @@ export function LeagueCard() {
         <div className="min-w-0">
           {place ? (
             <p className="text-[17px] font-bold">
-              Kamu di peringkat{' '}
+              {t('league.rank')}{' '}
               <span key={place.rank} className={`stat-pop inline-block ${place.zone === 'demotion' ? 'text-[var(--danger)]' : 'text-[var(--success)]'}`}>
                 #{place.rank}
               </span>
             </p>
           ) : null}
           <p className="text-[16px] leading-snug text-[var(--ink-muted)]">
-            {league.result && league.result.to > league.result.from && !place ? `Kamu naik ke Liga ${tier.name}!` : hydrated ? rankMessage(league, now) : ' '}
+            {league.result && league.result.to > league.result.from && !place ? t('league.up', { name: leagueName(league.tier) }) : hydrated ? rankMessage(league, now) : ' '}
           </p>
         </div>
       </div>

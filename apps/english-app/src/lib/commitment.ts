@@ -1,3 +1,5 @@
+import { formatNumber, intlLocale, t } from './i18n';
+
 /** A promise to study a number of days in a row. Nothing here leaves the device. */
 export type CommitmentDays = 7 | 14 | 30 | 50;
 export type CommitmentMode = 'apresiasi' | 'taruhan';
@@ -30,7 +32,6 @@ export interface CommitmentState {
 }
 
 export const COMMITMENT_DAYS: readonly CommitmentDays[] = [7, 14, 30, 50];
-export const LOYAL_TITLE = 'Dugong Setia';
 const PRIZES: Readonly<Record<CommitmentMode, Readonly<Record<CommitmentDays, CommitmentPrize>>>> = {
   apresiasi: {
     7: { xp: 100, freezes: 1, stake: 0 },
@@ -83,13 +84,13 @@ export interface WeekDay {
   mark: DayMark | null;
   today: boolean;
 }
-const DAY_NAMES = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'] as const;
 /** Monday to Sunday of the week `today` is in. */
 export function weekOfMarks(marks: Record<string, DayMark>, today: string): WeekDay[] {
   const fromMonday = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7;
-  return DAY_NAMES.map((label, i) => {
+  const name = new Intl.DateTimeFormat(intlLocale(), { weekday: 'short', timeZone: 'UTC' });
+  return Array.from({ length: 7 }, (_, i) => {
     const iso = addDays(today, i - fromMonday);
-    return { label, iso, mark: marks[iso] ?? null, today: i === fromMonday };
+    return { label: name.format(new Date(`${iso}T00:00:00Z`)), iso, mark: marks[iso] ?? null, today: i === fromMonday };
   });
 }
 
@@ -193,17 +194,20 @@ export function sanitizeCommitment(raw: unknown, today: string): CommitmentState
   };
 }
 
-const fmt = new Intl.NumberFormat('id-ID');
 /** “+100 XP · 1 Beku”, short enough for one row. With a stake: what comes back in all. */
 export function prizeLine(mode: CommitmentMode, days: CommitmentDays): string {
   const { xp, freezes, stake } = prizeOf(mode, days);
-  return [`${stake ? 'Terima ' : '+'}${fmt.format(xp)} XP`, `${freezes} Beku`, ...(days === 50 ? ['Gelar'] : [])].join(' · ');
+  return [
+    stake ? t('promise.get', { xp: formatNumber(xp) }) : `+${formatNumber(xp)} XP`,
+    t('promise.freezes', { n: freezes }),
+    ...(days === 50 ? [t('promise.title')] : []),
+  ].join(' · ');
 }
 /** “Taruhan 50 XP · Hadiah jadi 2×”. */
-export const betLine = (days: CommitmentDays): string => `Taruhan ${fmt.format(prizeOf('taruhan', days).stake)} XP · Hadiah jadi 2×`;
+export const betLine = (days: CommitmentDays): string => t('promise.bet', { n: formatNumber(prizeOf('taruhan', days).stake) });
 /** “+100 XP, 1 Beku Streak, dan lencana”. */
 export function prizeText(mode: CommitmentMode, days: CommitmentDays): string {
   const { xp, freezes } = prizeOf(mode, days);
-  const extra = days === 50 ? `gelar ${LOYAL_TITLE}` : mode === 'apresiasi' ? 'lencana' : null;
-  return extra ? `+${fmt.format(xp)} XP, ${freezes} Beku Streak, dan ${extra}` : `+${fmt.format(xp)} XP dan ${freezes} Beku Streak`;
+  const key = days === 50 ? 'promise.prizeTitle' : mode === 'apresiasi' ? 'promise.prizeBadge' : 'promise.prize';
+  return t(key, { xp: formatNumber(xp), freezes });
 }

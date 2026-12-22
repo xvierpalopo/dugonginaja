@@ -1,5 +1,6 @@
 'use client';
 
+import { courseName } from '@/data/courses/registry';
 import { useEffect, useState, type FormEvent } from 'react';
 import { MASCOT_RIGS } from '@dugongin/mascot';
 import Link from 'next/link';
@@ -19,22 +20,21 @@ import {
   SettingsIcon,
 } from '@/components/icons';
 import { useLearning } from '@/components/providers/LearningProvider';
-import { getLessons } from '@/data/curriculum';
-import { LOYAL_TITLE } from '@/lib/commitment';
-import { CHEER_BADGE_ID } from '@/lib/progress';
+import { countLessons } from '@/data/curriculum';
+import { CHEER_BADGE_ID, shownName } from '@/lib/progress';
+import { formatNumber, t, tr } from '@/lib/i18n';
 
-const fmtNum = new Intl.NumberFormat('id-ID');
 const AVATAR_HAPPY_SETTLE_MS = 3200;
 
 export function ProfileView() {
   const { course, accent, mascotId, setMascotId, progress, updateProfileName } = useLearning();
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [nameDraft, setNameDraft] = useState(progress.profileName);
+  const [nameDraft, setNameDraft] = useState(shownName(progress.profileName));
   const [savedToast, setSavedToast] = useState(false);
   const [avatarState, setAvatarState] = useState<'happy' | 'idle'>('happy');
 
   useEffect(() => {
-    setNameDraft(progress.profileName);
+    setNameDraft(shownName(progress.profileName));
   }, [progress.profileName]);
 
   // Greet with ~2 happy jump cycles, then relax to idle unless reduced motion is active.
@@ -75,7 +75,7 @@ export function ProfileView() {
 
   return (
     <div data-course-content className="flex w-full flex-col gap-6 pb-6">
-      <h1 className="sr-only">Profil</h1>
+      <h1 className="sr-only">{t('nav.profile')}</h1>
 
       {/* Profile avatar banner */}
       <section className="editor-card overflow-hidden rounded-3xl">
@@ -86,7 +86,7 @@ export function ProfileView() {
           <button
             type="button"
             onClick={() => setPickerOpen(true)}
-            aria-label="Ganti maskot pendamping"
+            aria-label={t('profile.changeMascot')}
             data-bubble-avoid="8"
             className="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-white/25 bg-white/15 text-white hover:bg-white/25 absolute top-4 right-4"
           >
@@ -101,14 +101,14 @@ export function ProfileView() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <p className="text-[22px] font-bold text-[var(--ink)]">{progress.profileName}</p>
+                <p className="text-[22px] font-bold text-[var(--ink)]">{shownName(progress.profileName)}</p>
                 {hasCheerBadge ? (
                   <span className="inline-flex items-center gap-1 rounded-full border border-[var(--xp-border)] bg-[var(--xp-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--xp)]">
                     <CheerIcon className="h-4 w-4" />
-                    Semangat
+                    {t('profile.cheer')}
                   </span>
                 ) : null}
-                {[...(loyal ? [LOYAL_TITLE] : []), ...medals.map((days) => `${days} hari`)].map((label) => (
+                {[...(loyal ? [t('promise.loyal')] : []), ...medals.map((days) => t('common.days', { n: days }))].map((label) => (
                   <span key={label} data-testid="medal" className="inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--surface-subtle)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--streak)] tabular-nums">
                     <FlameIcon className="h-4 w-4" />
                     {label}
@@ -116,7 +116,7 @@ export function ProfileView() {
                 ))}
               </div>
               <p className="text-[13px] text-[var(--ink-muted)]">
-                Ditemani {mascotRig.displayName}, {mascotRig.role.toLowerCase()}
+                {t('profile.with', { name: mascotRig.displayName, role: tr(mascotRig.role) })}
               </p>
             </div>
 
@@ -125,7 +125,7 @@ export function ProfileView() {
               onClick={() => setPickerOpen(true)}
               className="tactile-secondary min-h-11 rounded-2xl px-4 text-[13px] font-bold"
             >
-              Ganti teman
+              {t('settings.changeBuddy')}
             </button>
           </div>
 
@@ -135,7 +135,7 @@ export function ProfileView() {
                 htmlFor="profile-alias-input"
                 className="text-[12px] font-bold text-[var(--ink-muted)]"
               >
-                Nama panggilan
+                {t('profile.name')}
               </label>
               <input
                 id="profile-alias-input"
@@ -143,7 +143,7 @@ export function ProfileView() {
                 value={nameDraft}
                 onChange={(e) => setNameDraft(e.target.value)}
                 maxLength={32}
-                placeholder="Pembelajar"
+                placeholder={t('profile.defaultName')}
                 className="min-h-11 w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-4 text-[15px] text-[var(--ink)]"
               />
             </div>
@@ -154,10 +154,10 @@ export function ProfileView() {
               {savedToast ? (
                 <>
                   <CheckIcon className="h-4 w-4" />
-                  Tersimpan
+                  {t('common.saved')}
                 </>
               ) : (
-                'Simpan nama'
+                t('profile.saveName')
               )}
             </button>
           </form>
@@ -167,7 +167,7 @@ export function ProfileView() {
       {/* Statistics 2x2 grid */}
       <section className="space-y-3" aria-labelledby="profile-stats-heading">
         <h2 id="profile-stats-heading" className="text-[20px] font-bold text-[var(--ink)]">
-          Statistik
+          {t('profile.stats')}
         </h2>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -175,9 +175,9 @@ export function ProfileView() {
             <FlameIcon className="h-11 w-11" />
             <div>
               <p className="text-[20px] font-bold text-[var(--ink)] tabular-nums">
-                {fmtNum.format(progress.streakDays)}
+                {formatNumber(progress.streakDays)}
               </p>
-              <p className="text-[12px] font-medium text-[var(--ink-muted)]">Streak harian</p>
+              <p className="text-[12px] font-medium text-[var(--ink-muted)]">{t('nav.streak')}</p>
             </div>
           </div>
 
@@ -185,9 +185,9 @@ export function ProfileView() {
             <BoltIcon className="h-11 w-11" />
             <div>
               <p className="text-[20px] font-bold text-[var(--ink)] tabular-nums">
-                {fmtNum.format(progress.xp)}
+                {formatNumber(progress.xp)}
               </p>
-              <p className="text-[12px] font-medium text-[var(--ink-muted)]">XP bahasa ini</p>
+              <p className="text-[12px] font-medium text-[var(--ink-muted)]">{t('profile.xpHere')}</p>
             </div>
           </div>
 
@@ -195,9 +195,9 @@ export function ProfileView() {
             <BookIcon className="h-11 w-11" />
             <div>
               <p className="text-[20px] font-bold text-[var(--ink)] tabular-nums">
-                {progress.completedLessonIds.length} / {getLessons(course.id).length}
+                {progress.completedLessonIds.length} / {countLessons(course.id)}
               </p>
-              <p className="text-[12px] font-medium text-[var(--ink-muted)]">Pelajaran selesai</p>
+              <p className="text-[12px] font-medium text-[var(--ink-muted)]">{t('profile.lessonsDone')}</p>
             </div>
           </div>
 
@@ -207,9 +207,9 @@ export function ProfileView() {
             </span>
             <div>
               <p className="text-[20px] font-bold text-[var(--ink)]">
-                {course.name}
+                {courseName(course.id)}
               </p>
-              <p className="text-[12px] font-medium text-[var(--ink-muted)]">Sedang dipelajari</p>
+              <p className="text-[12px] font-medium text-[var(--ink-muted)]">{t('profile.learning')}</p>
             </div>
           </div>
         </div>
@@ -222,21 +222,21 @@ export function ProfileView() {
             <SavedIcon className="h-5 w-5" />
             {progress.savedPhrases.length}
           </p>
-          <p className="text-[11px] font-medium text-[var(--ink-muted)]">Tersimpan</p>
+          <p className="text-[11px] font-medium text-[var(--ink-muted)]">{t('common.saved')}</p>
         </div>
         <div className="px-2">
           <p className="inline-flex items-center gap-1 text-[18px] font-bold text-[var(--ink)] tabular-nums">
             <ReviewIcon className="h-5 w-5" />
             {progress.mistakes.length}
           </p>
-          <p className="text-[11px] font-medium text-[var(--ink-muted)]">Perlu diulang</p>
+          <p className="text-[11px] font-medium text-[var(--ink-muted)]">{t('practice.reviewTitle')}</p>
         </div>
         <div className="px-2">
           <p className="inline-flex items-center gap-1 text-[18px] font-bold text-[var(--ink)] tabular-nums">
             <FreezeIcon className="h-5 w-5" />
             {progress.streakFreezes}
           </p>
-          <p className="text-[11px] font-medium text-[var(--ink-muted)]">Beku Streak</p>
+          <p className="text-[11px] font-medium text-[var(--ink-muted)]">{t('freeze.name')}</p>
         </div>
       </section>
 
@@ -245,7 +245,7 @@ export function ProfileView() {
         className="tactile-secondary flex min-h-14 items-center gap-3 rounded-2xl px-5 text-[15px] font-bold"
       >
         <SettingsIcon className="h-8 w-8" />
-        Pengaturan
+        {t('nav.settings')}
       </Link>
 
       <MascotPickerModal

@@ -3,8 +3,9 @@
 import type { ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { FlowImage } from '@/components/FlowImage';
-import { LEAGUES, type LeagueZone } from '@/lib/league';
+import { LEAGUES, leagueName, type LeagueZone } from '@/lib/league';
 import { EASE_OUT } from '@/lib/motion';
+import { t } from '@/lib/i18n';
 
 export interface Move {
   tier: number;
@@ -17,17 +18,18 @@ export interface Move {
 /** After a lesson: the old rank makes room for the new one. */
 /** `note`: one line about what is next. */
 export function LeagueMove({ move, note }: { move: Move; note?: ReactNode }) {
-  const { id, name } = LEAGUES[move.tier];
+  const { id } = LEAGUES[move.tier];
+  const name = leagueName(move.tier);
   const climbed = move.from === null || move.to < move.from;
   const text = move.from === null
-    ? `Kamu masuk Liga ${name}`
+    ? t('league.moveIn', { name })
     : move.zoneUp && move.zone === 'promotion'
-      ? 'Kamu masuk zona naik!'
+      ? t('league.moveZoneUp')
       : move.zoneUp
-        ? 'Kamu keluar dari zona turun!'
+        ? t('league.moveZoneOut')
         : climbed
-          ? `Naik ${move.from - move.to} peringkat di Liga ${name}`
-          : `Tetap di Liga ${name}`;
+          ? t('league.moveUp', { n: move.from - move.to, name })
+          : t('league.moveStay', { name });
   return (
     <motion.div
       role="status"

@@ -9,8 +9,8 @@ import { QuestList } from '@/components/quests/QuestList';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { useNow } from '@/hooks/useNow';
 import { MONTHLY_BADGE_TARGET, currentMonthKey, hoursUntilMidnight } from '@/lib/progress';
+import { formatNumber, intlLocale, t } from '@/lib/i18n';
 
-const fmtNum = new Intl.NumberFormat('id-ID');
 const QUEST_HAPPY_SETTLE_MS = 3200;
 
 export function QuestsView() {
@@ -42,7 +42,7 @@ export function QuestsView() {
       mq.removeEventListener('change', onChange);
     };
   }, [doneCount, mascotId]);
-  const monthLabel = new Intl.DateTimeFormat('id-ID', {
+  const monthLabel = new Intl.DateTimeFormat(intlLocale(), {
     month: 'long',
     year: 'numeric',
   }).format(new Date());
@@ -53,11 +53,11 @@ export function QuestsView() {
 
   return (
     <div className="flex w-full flex-col gap-6 pb-6">
-      <h1 className="sr-only">Misi harian dan lencana bulanan</h1>
+      <h1 className="sr-only">{t('quests.heading')}</h1>
 
       {/* Character top banner */}
       <section
-        aria-label="Ringkasan misi harian"
+        aria-label={t('quests.summary')}
         className="relative overflow-hidden rounded-3xl p-5 text-white sm:p-6"
         style={{
           backgroundColor: 'var(--panel-bg)',
@@ -67,10 +67,10 @@ export function QuestsView() {
         <div className="flex items-center justify-between gap-3">
           <div data-bubble-avoid="4" className="min-w-0 space-y-1.5">
             <h2 className="text-[22px] leading-snug font-bold sm:text-[26px]">
-              {doneCount === dailyQuests.length ? 'Misi hari ini beres!' : 'Tiga misi kecil hari ini'}
+              {t(doneCount === dailyQuests.length ? 'quests.allDone' : 'quests.three')}
             </h2>
             <p className="text-[14px] text-white/88 tabular-nums">
-              {doneCount} dari {dailyQuests.length} selesai. Hadiahnya XP dan permata.
+              {t('quests.count', { done: doneCount, n: dailyQuests.length })}
             </p>
           </div>
           <CompanionMascot
@@ -89,11 +89,11 @@ export function QuestsView() {
       <section className="space-y-3" aria-labelledby="daily-quests-heading">
         <div className="flex items-center justify-between gap-2">
           <h2 id="daily-quests-heading" className="text-[20px] font-bold text-[var(--ink)]">
-            Misi harian
+            {t('quests.title')}
           </h2>
           <span className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[var(--xp)] tabular-nums">
             <ClockIcon className="h-5 w-5" />
-            <span suppressHydrationWarning>Sisa {hoursLeft} jam</span>
+            <span suppressHydrationWarning>{t('quests.hoursLeft', { n: hoursLeft })}</span>
           </span>
         </div>
 
@@ -107,10 +107,10 @@ export function QuestsView() {
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1">
             <h2 id="monthly-badge-heading" className="text-[18px] font-bold text-[var(--ink)]">
-              Lencana bulanan
+              {t('quests.badge')}
             </h2>
             <p className="text-[13px] text-[var(--ink-muted)] tabular-nums">
-              Klaim {MONTHLY_BADGE_TARGET} misi selama {monthLabel} dan lencananya jadi milikmu.
+              {t('quests.badgeNote', { n: MONTHLY_BADGE_TARGET, month: monthLabel })}
             </p>
           </div>
           <MedalIcon className="h-13 w-13" />
@@ -118,15 +118,15 @@ export function QuestsView() {
 
         <div className="space-y-1.5">
           <div className="flex justify-between text-[12px] font-bold text-[var(--ink-muted)] tabular-nums">
-            <span>Progres bulan ini</span>
+            <span>{t('quests.thisMonth')}</span>
             <span>
-              {fmtNum.format(monthlyQuestsCount)} / {MONTHLY_BADGE_TARGET}
+              {formatNumber(monthlyQuestsCount)} / {MONTHLY_BADGE_TARGET}
             </span>
           </div>
           <ProgressBar
             value={Math.min(MONTHLY_BADGE_TARGET, monthlyQuestsCount)}
             max={MONTHLY_BADGE_TARGET}
-            label="Progres lencana bulanan"
+            label={t('quests.badgeProgress')}
             heightClass="h-3.5"
             fillClass={
               monthlyQuestsCount >= MONTHLY_BADGE_TARGET ? 'bg-[var(--success)]' : 'bg-[var(--xp)]'
@@ -137,7 +137,7 @@ export function QuestsView() {
 
         {pastBadges.length > 0 ? (
           <div className="border-t border-[var(--border)] pt-3">
-            <p className="text-[12px] font-semibold text-[var(--ink-muted)]">Lencana sebelumnya</p>
+            <p className="text-[12px] font-semibold text-[var(--ink-muted)]">{t('quests.earlier')}</p>
             <div className="mt-2 flex flex-wrap gap-2">
               {pastBadges.map(([key]) => (
                 <span

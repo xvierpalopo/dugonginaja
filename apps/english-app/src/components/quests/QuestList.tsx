@@ -8,6 +8,7 @@ import { soundEngine } from '@/lib/sound-engine';
 import { celebrate } from '@/lib/celebration';
 import { victoryMusic } from '@/lib/victory-music';
 import type { DailyQuestDef, DailyQuestId } from '@/lib/types';
+import { t } from '@/lib/i18n';
 
 const ICON: Record<DailyQuestId, 'petir' | 'target' | 'api'> = { 'xp-40': 'petir', 'score-90': 'target', 'row-5': 'api' };
 
@@ -26,7 +27,7 @@ function QuestChest({ quest }: { quest: DailyQuestDef }) {
   if (quest.claimed) {
     return (
       <span className="relative flex h-11 w-11 shrink-0 items-end justify-center">
-        <FlowImage key="open" name={`${name}-buka`} height={42} alt="Hadiah sudah diambil" className={opened ? 'chest-pop' : ''} />
+        <FlowImage key="open" name={`${name}-buka`} height={42} alt={t('quests.chestTaken')} className={opened ? 'chest-pop' : ''} />
         {opened ? (
           <span aria-hidden="true" className="chest-gain absolute -top-3 right-0 text-[14px] font-bold whitespace-nowrap text-[var(--xp)]">
             +{quest.rewardXp} XP
@@ -51,9 +52,9 @@ function QuestChest({ quest }: { quest: DailyQuestDef }) {
         if (!claimQuest(quest.id)) return;
         setOpened(true);
         if (!gold) soundEngine.play('chest');
-        else celebrate(mascotId, { art: 'peti-emas-buka', title: 'Peti emas terbuka!', note: `+${quest.rewardXp} XP dan ${quest.rewardGems} permata` }, 'chest');
+        else celebrate(mascotId, { art: 'peti-emas-buka', title: t('quests.goldTitle'), note: t('quests.goldNote', { xp: quest.rewardXp, gems: quest.rewardGems }) }, 'chest');
       }}
-      aria-label={`Buka peti: ${quest.title}`}
+      aria-label={t('quests.openChest', { title: quest.title })}
       className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
     >
       <FlowImage name={name} height={36} className="chest-ready" />

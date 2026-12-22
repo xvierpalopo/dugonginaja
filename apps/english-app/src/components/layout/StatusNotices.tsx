@@ -8,6 +8,7 @@ import { ProgressBar } from '@/components/ui/ProgressBar';
 import { useEngineState } from '@/hooks/useEngineState';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { resetEnglishEngine } from '@/lib/phonetic-worker';
+import { t, uiLocale } from '@/lib/i18n';
 
 const INIT_NOTICE_DELAY_MS = 1500;
 
@@ -33,9 +34,9 @@ function OfflineNotice() {
     >
       <OfflineIcon className="mt-0.5 h-5 w-5" />
       <p>
-        <span className="font-semibold">Koneksi terputus.</span>{' '}
+        <span className="font-semibold">{t('notice.offline')}</span>{' '}
         <span className="text-[var(--ink-muted)]">
-          Pelajaran yang pernah dibuka tetap bisa dipakai.
+          {t('notice.offlineNote')}
         </span>
       </p>
     </div>
@@ -55,15 +56,15 @@ function EngineNotice() {
         data-testid="engine-error"
         className="ocean-glass pointer-events-auto w-full max-w-lg space-y-2.5 rounded-2xl px-4 py-3 text-[13px] leading-snug text-[var(--ink)]"
       >
-        <p className="font-semibold">Cara baca belum siap</p>
-        <p className="text-[var(--ink-muted)]">{engine.error.message}</p>
+        <p className="font-semibold">{t('notice.readingFailed')}</p>
+        <p className="text-[var(--ink-muted)]">{uiLocale() === 'id' ? engine.error.message : t('notice.readingFailedNote')}</p>
         <button
           type="button"
           onClick={resetEnglishEngine}
           className="tactile-primary inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-[13px] font-semibold"
         >
           <RefreshCw className="h-4 w-4" aria-hidden="true" />
-          Coba lagi
+          {t('common.retry')}
         </button>
       </div>
     );
@@ -82,7 +83,7 @@ function EngineNotice() {
         : engine.loadedBytes > 0
           ? formatBytes(engine.loadedBytes)
           : null,
-      'cukup sekali',
+      t('notice.once'),
     ]
       .filter(Boolean)
       .join(' · ');
@@ -95,7 +96,7 @@ function EngineNotice() {
         className="ocean-glass pointer-events-auto w-full max-w-sm space-y-1.5 rounded-2xl px-4 py-2.5 text-[12px] leading-snug text-[var(--ink)]"
       >
         <div className="flex items-baseline justify-between gap-3">
-          <span className="font-semibold">Menyiapkan cara baca</span>
+          <span className="font-semibold">{t('notice.preparing')}</span>
           {percent !== null ? (
             <span className="tabular-nums text-[var(--ink-muted)]">{percent}%</span>
           ) : null}
@@ -103,7 +104,7 @@ function EngineNotice() {
         <ProgressBar
           value={percent ?? 30}
           max={100}
-          label="Progres menyiapkan cara baca"
+          label={t('notice.progress')}
           heightClass="h-2"
           indeterminate={percent === null}
           minVisibleRatio={0}
@@ -121,7 +122,7 @@ function EngineNotice() {
         data-testid="engine-initializing"
         className="ocean-glass pointer-events-auto rounded-full px-4 py-2 text-[12px] font-semibold text-[var(--ink-muted)]"
       >
-        Menyiapkan cara baca…
+        {t('practice.preparing')}
       </div>
     );
   }

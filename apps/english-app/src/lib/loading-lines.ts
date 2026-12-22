@@ -1,7 +1,8 @@
+import { t, tr } from './i18n';
 import type { CourseId } from './types';
 
 /** One small thing to read while a page loads, in the language being learned. */
-const LINES: Record<CourseId, string> = {
+export const LINES: Record<CourseId, string> = {
   en: 'Sebentar, ya. “Almost there!”',
   ko: 'Sebentar, ya. Orang Korea bilang “jamkkanmanyo”.',
   ja: 'Sebentar, ya. Orang Jepang bilang “chotto matte”.',
@@ -21,5 +22,5 @@ const LINES: Record<CourseId, string> = {
 };
 
 export function loadingLine(courseId: CourseId | null): string {
-  return courseId ? LINES[courseId] : 'Sebentar, ya…';
+  return courseId ? tr(LINES[courseId]) : t('common.moment');
 }

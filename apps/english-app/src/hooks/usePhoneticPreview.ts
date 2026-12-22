@@ -4,7 +4,9 @@ import { useEffect, useState } from 'react';
 import type { PipelineResult } from '@dugongin/phonetic-engine/types';
 import { useEngineEpoch } from './useEngineState';
 import { runEnglishPhoneticPipeline } from '@/lib/phonetic-worker';
+import { readingIn } from '@/lib/reading-script';
 import type { LearningAccent } from '@/lib/types';
+import { t, uiLocale } from '@/lib/i18n';
 
 export interface PhoneticWordSummary {
   source: string;
@@ -21,6 +23,8 @@ export interface PhoneticPreviewState {
   error: string | null;
 }
 
+const inOwnSpelling = (reading: string) => readingIn(uiLocale(), 'en', reading);
+
 function summarizePipeline(result: PipelineResult): {
   readingLine: string;
   ipaLine: string;
@@ -34,11 +38,11 @@ function summarizePipeline(result: PipelineResult): {
     const lineTokens: string[] = [];
     for (const tok of para.tokens) {
       if (tok.kind === 'word') {
-        lineTokens.push(tok.word.readingText);
+        lineTokens.push(inOwnSpelling(tok.word.readingText));
         if (tok.word.ipa) ipaParts.push(tok.word.ipa);
         words.push({
           source: tok.word.sourceText,
-          reading: tok.word.readingText,
+          reading: inOwnSpelling(tok.word.readingText),
           ipa: tok.word.ipa,
           hasHint: tok.word.hasForeignSound,
         });
@@ -111,9 +115,7 @@ export function usePhoneticPreview(
             words: [],
             loading: false,
             error:
-              err instanceof Error
-                ? err.message
-                : 'Cara bacanya belum keluar. Coba lagi, ya.',
+              err instanceof Error && uiLocale() === 'id' ? err.message : t('practice.readingFailed'),
           });
         });
     }, debounceMs);

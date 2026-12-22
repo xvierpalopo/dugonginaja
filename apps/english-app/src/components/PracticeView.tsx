@@ -7,6 +7,7 @@ import { parsePracticeLink } from '@dugongin/bridge';
 import type { MascotExpression } from '@dugongin/mascot';
 import { ExternalLink, Loader2, Trash2, X } from 'lucide-react';
 import { CompanionMascot } from '@/components/CompanionMascot';
+import { TappableSentence } from '@/components/lesson/PromptBubble';
 import { SpeakButton } from '@/components/lesson/SpeakButton';
 import { TileText } from '@/components/TileText';
 import {
@@ -20,21 +21,19 @@ import {
   TurtleIcon,
 } from '@/components/icons';
 import { useLearning } from '@/components/providers/LearningProvider';
-import { courseIdOf, getCourse, phraseLangFor, speechLocaleFor } from '@/data/courses/registry';
-import { getLessonById, getLessons, phraseForAccent, soundOf } from '@/data/curriculum';
+import { courseIdOf, courseName, getCourse, phraseLangFor, speechLocaleFor } from '@/data/courses/registry';
+import { SAMPLE_PROMPTS } from '@/data/sample-prompts';
+import { getLessonById, getLessons, localizeMistake, phraseForAccent, soundOf, wordsOf } from '@/data/curriculum';
 import { usePhoneticPreview } from '@/hooks/usePhoneticPreview';
 import { useSpeakingCheck } from '@/hooks/useSpeakingCheck';
 import { useVoiceMissing } from '@/hooks/useVoice';
 import { buildDugongKaraokeHref } from '@/lib/bridge-config';
+import { readingIn } from '@/lib/reading-script';
 import { EASE_OUT, POPOVER_ENTER, POPOVER_EXIT, SUCCESS_PULSE_ANIMATE } from '@/lib/motion';
 import { SLOW, speakText, stopSpeech, type SpeechSpeed } from '@/lib/speech';
 import type { CourseMeta, MistakeItem, PhraseLang } from '@/lib/types';
+import { t, uiLocale } from '@/lib/i18n';
 
-const SAMPLE_PROMPTS = [
-  'Could I get a glass of water please?',
-  'I better finish this report before noon.',
-  'Never mind, let us meet tomorrow morning.',
-];
 
 /** Rebuild a sentence that went wrong, from the same tiles as in the lesson. */
 function OrderReview({
@@ -111,8 +110,13 @@ export function PracticeView() {
   const bridgeCourse = getCourse(courseIdOf(bridgeLang));
   // Only English is read again here. Other languages keep the reading DugonginAja sent.
   const bridgeInEnglish = bridgeCourse.id === 'en';
+  // It arrives in Indonesian spelling.
+  const bridgeReading = incomingBridge?.reading ? readingIn(uiLocale(), bridgeCourse.id, incomingBridge.reading) : undefined;
   const phraseLang = phraseLangFor(course.id, accent);
   const voiceMissing = useVoiceMissing(speechLocaleFor(phraseLang));
+  // Typed or sent texts have no recording.
+  const freeVoiceMissing = useVoiceMissing(speechLocaleFor(phraseLang), true);
+  const bridgeVoiceMissing = useVoiceMissing(speechLocaleFor(bridgeLang), true);
   const [mascotState, setMascotState] = useState<MascotExpression>('listening');
   const [justSavedKey, setJustSavedKey] = useState<string | null>(null);
   const mascotTimerRef = useRef<number | null>(null);
@@ -143,6 +147,12 @@ export function PracticeView() {
     setTransientMascot(percent >= 70 ? 'happy' : 'encourage', percent >= 70 ? 2800 : undefined);
     logPracticeSentence();
   });
+  /** The word from DugonginAja has a microphone of its own. */
+  const { check: bridgeMic, state: bridgeMicState } = useSpeakingCheck((percent) => {
+    setTransientMascot(percent >= 70 ? 'happy' : 'encourage', percent >= 70 ? 2800 : undefined);
+    logPracticeSentence();
+  });
+  useEffect(() => bridgeMic.reset(), [bridgeMic, incomingBridge]);
   // Closing the panel lets the microphone go.
   useEffect(() => {
     if (!shadowOpen) mic.reset();
@@ -187,6 +197,8 @@ export function PracticeView() {
   }, [progress.savedPhrases]);
 
   const handleSpeak = (text: string, lang: PhraseLang, rate: SpeechSpeed) => {
+    // An open microphone would hear the example.
+    for (const open of [mic, bridgeMic]) if (['asking', 'live'].includes(open.getState().phase)) open.reset();
     setMascotState('speaking');
     const started = speakText(mascotId, text, speechLocaleFor(lang), rate, {
       onStart: () => setMascotState('speaking'),
@@ -287,7 +299,7 @@ export function PracticeView() {
 
   return (
     <div data-course-content className="flex w-full flex-col gap-7 pb-6">
-      <h1 className="sr-only">Latihan bahasa {course.name}</h1>
+      <h1 className="sr-only">{t('practice.title', { language: courseName(course.id) })}</h1>
 
       {/* Section 1: Latihan Hari Ini (Bridge Inbox if deep-linked, else Listen & Shadow hero banner) */}
       <section className="space-y-3" aria-labelledby="today-practice-heading">
@@ -295,7 +307,7 @@ export function PracticeView() {
           id="today-practice-heading"
           className="text-[20px] font-bold tracking-tight text-[var(--ink)] sm:text-[22px]"
         >
-          Latihan hari ini
+          {t('practice.today')}
         </h2>
 
         {incomingBridge ? (
@@ -309,10 +321,8 @@ export function PracticeView() {
               <div className="min-w-0 space-y-1.5">
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3 py-1 text-[12px] font-bold text-[var(--accent)]">
                   <NoteIcon className="h-4 w-4" />
-                  {incomingBridge.origin === 'dugonginaja'
-                    ? 'Kiriman dari DugonginAja'
-                    : 'Kiriman'}
-                  {` · ${bridgeCourse.name}`}
+                  {t(incomingBridge.origin === 'dugonginaja' ? 'practice.fromAja' : 'practice.sent')}
+                  {` · ${courseName(bridgeCourse.id)}`}
                 </span>
                 <p
                   lang={bridgeCourse.id}
@@ -323,7 +333,7 @@ export function PracticeView() {
                 </p>
                 {incomingBridge.context ? (
                   <p className="max-w-[58ch] text-[13px] text-[var(--ink-muted)]">
-                    Dari lirik: “{incomingBridge.context}”
+                    {t('practice.fromLyric', { text: incomingBridge.context })}
                   </p>
                 ) : null}
               </div>
@@ -332,16 +342,16 @@ export function PracticeView() {
 
             <div className="mt-4 rounded-2xl border-2 border-[var(--accent-border)] bg-[var(--accent-tint)] px-5 py-4">
               <p className="text-[12px] font-bold text-[var(--accent)]">
-                Cara baca
+                {t('common.reading')}
               </p>
               <p className="mt-1 min-h-7 text-[21px] font-bold text-[var(--ink)] sm:text-[24px]">
                 {bridgePhonetic.loading && !bridgePhonetic.readingLine ? (
                   <span className="inline-flex items-center gap-2 text-[14px] font-medium text-[var(--ink-muted)]">
                     <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />
-                    Menyiapkan cara baca…
+                    {t('practice.preparing')}
                   </span>
                 ) : (
-                  bridgePhonetic.readingLine || incomingBridge.reading || '…'
+                  bridgePhonetic.readingLine || bridgeReading || '…'
                 )}
               </p>
             </div>
@@ -349,21 +359,21 @@ export function PracticeView() {
             <div className="mt-4 flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
-                disabled={voiceMissing}
+                disabled={bridgeVoiceMissing}
                 onClick={() => handleSpeak(incomingBridge.word, bridgeLang, 1.0)}
                 className="tactile-secondary inline-flex min-h-11 items-center gap-2 rounded-2xl px-4 text-[13px] font-bold disabled:opacity-45"
               >
                 <SpeakerIcon className="h-5 w-5" />
-                Dengar suara
+                {t('practice.hear')}
               </button>
               <button
                 type="button"
-                disabled={voiceMissing}
+                disabled={bridgeVoiceMissing}
                 onClick={() => handleSpeak(incomingBridge.word, bridgeLang, SLOW)}
                 className="tactile-secondary inline-flex min-h-11 items-center gap-2 rounded-2xl px-4 text-[13px] font-bold disabled:opacity-45"
               >
                 <TurtleIcon className="h-5 w-5" />
-                Pelan
+                {t('common.slow')}
               </button>
               <motion.button
                 type="button"
@@ -372,7 +382,7 @@ export function PracticeView() {
                   handleSave({
                     text: incomingBridge.word,
                     sourceLang: bridgeLang,
-                    reading: bridgePhonetic.readingLine || incomingBridge.reading,
+                    reading: bridgePhonetic.readingLine || bridgeReading,
                     context: incomingBridge.context,
                     origin: incomingBridge.origin ?? 'dugonginaja',
                     videoId: incomingBridge.videoId,
@@ -387,8 +397,18 @@ export function PracticeView() {
                 ) : (
                   <BookmarkIcon className="h-4 w-4" />
                 )}
-                {bridgeAlreadySaved ? 'Tersimpan' : 'Simpan'}
+                {t(bridgeAlreadySaved ? 'common.saved' : 'common.save')}
               </motion.button>
+            </div>
+
+            <div className="mt-5">
+              <SpeakButton
+                check={bridgeMic}
+                state={bridgeMicState}
+                text={incomingBridge.word}
+                locale={speechLocaleFor(bridgeLang)}
+                onExample={bridgeVoiceMissing ? undefined : () => handleSpeak(incomingBridge.word, bridgeLang, 1.0)}
+              />
             </div>
           </motion.div>
         ) : (
@@ -402,10 +422,10 @@ export function PracticeView() {
             <div className="relative z-10 flex items-center justify-between gap-3">
               <div data-bubble-avoid="4" className="max-w-[42ch] min-w-0 space-y-2">
                 <h3 className="text-[22px] leading-snug font-bold sm:text-[26px]">
-                  Dengar, lalu tirukan
+                  {t('practice.shadowTitle')}
                 </h3>
                 <p className="text-[13px] leading-relaxed text-white/85 sm:text-[14px]">
-                  {shadowPool.length} kalimat {course.name}. Pilih, putar, ucapkan.
+                  {t('practice.shadowText', { n: shadowPool.length, language: courseName(course.id) })}
                 </p>
                 <div className="pt-2">
                   <button
@@ -413,7 +433,7 @@ export function PracticeView() {
                     onClick={() => setShadowOpen((v) => !v)}
                     className="tactile-white inline-flex min-h-11 items-center justify-center rounded-2xl px-5 text-[13px] font-bold tracking-[0.02em] uppercase"
                   >
-                    {shadowOpen ? 'Tutup sesi' : 'Mulai latihan'}
+                    {t(shadowOpen ? 'practice.closeSession' : 'practice.startSession')}
                   </button>
                 </div>
               </div>
@@ -443,12 +463,12 @@ export function PracticeView() {
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[12px] font-bold text-[var(--accent)] tabular-nums">
-                  Kalimat {(shadowIdx % shadowPool.length) + 1} dari {shadowPool.length}
+                  {t('practice.sentenceOf', { i: (shadowIdx % shadowPool.length) + 1, n: shadowPool.length })}
                 </span>
                 <button
                   type="button"
                   onClick={() => setShadowOpen(false)}
-                  aria-label="Tutup latihan dengar dan ucap"
+                  aria-label={t('practice.closeShadow')}
                   className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
@@ -461,14 +481,14 @@ export function PracticeView() {
                   dir={course.dir}
                   className="text-[22px] leading-snug font-bold text-[var(--ink)] sm:text-[26px]"
                 >
-                  {currentShadow.text}
+                  <TappableSentence words={wordsOf(currentShadow)} course={course} matched={micState.live?.matched} />
                 </p>
                 <p className="text-[14px] text-[var(--ink-muted)]">{currentShadow.meaning}</p>
               </div>
 
               <div className="rounded-2xl border border-[var(--accent-border)] bg-[var(--accent-tint)] px-4 py-3">
                 <p className="text-[11px] font-bold text-[var(--accent)]">
-                  {course.readingLabel}
+                  {t('common.reading')}
                 </p>
                 <p className="mt-0.5 text-[18px] font-bold text-[var(--ink)]">
                   {shadowReading}
@@ -483,7 +503,7 @@ export function PracticeView() {
                   className="tactile-secondary inline-flex min-h-11 items-center gap-2 rounded-2xl px-4 text-[13px] font-bold disabled:opacity-45"
                 >
                   <SpeakerIcon className="h-5 w-5" />
-                  Dengar
+                  {t('common.listen')}
                 </button>
                 <button
                   type="button"
@@ -492,7 +512,7 @@ export function PracticeView() {
                   className="tactile-secondary inline-flex min-h-11 items-center gap-2 rounded-2xl px-4 text-[13px] font-bold disabled:opacity-45"
                 >
                   <TurtleIcon className="h-5 w-5" />
-                  Pelan
+                  {t('common.slow')}
                 </button>
                 <button
                   type="button"
@@ -511,20 +531,20 @@ export function PracticeView() {
                   ) : (
                     <BookmarkIcon className="h-4 w-4" />
                   )}
-                  {savedKeys.has(shadowKey) ? 'Tersimpan' : 'Simpan'}
+                  {t(savedKeys.has(shadowKey) ? 'common.saved' : 'common.save')}
                 </button>
                 <button
                   type="button"
                   onClick={handleNextShadowPhrase}
                   className="tactile-primary ml-auto inline-flex min-h-11 items-center rounded-2xl px-4 text-[13px] font-bold"
                 >
-                  Berikutnya
+                  {t('practice.next')}
                 </button>
               </div>
 
               {voiceMissing ? (
                 <p role="status" className="text-[13px] text-[var(--ink-muted)]">
-                  Suara {course.name} belum ada di perangkat ini. Ikuti ejaannya dulu, ya.
+                  {t('practice.voiceMissing', { language: courseName(course.id) })}
                 </p>
               ) : null}
 
@@ -532,6 +552,7 @@ export function PracticeView() {
                 check={mic}
                 state={micState}
                 text={currentShadow.text}
+                words={wordsOf(currentShadow)}
                 locale={speechLocaleFor(phraseLang)}
                 onExample={voiceMissing ? undefined : () => handleSpeak(currentShadow.text, phraseLang, 1.0)}
               />
@@ -549,7 +570,7 @@ export function PracticeView() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface-subtle)] px-5 py-3.5">
           <div className="flex items-center gap-2">
             <h2 id="free-practice-heading" className="text-[15px] font-bold text-[var(--ink)]">
-              Tulis kalimatmu
+              {t('practice.write')}
             </h2>
           </div>
         </div>
@@ -561,7 +582,7 @@ export function PracticeView() {
               htmlFor="free-practice-input"
               className="text-[12px] font-bold tracking-wide text-[var(--accent)] uppercase"
             >
-              Kalimat Inggris
+              {t('practice.englishSentence')}
             </label>
 
             <textarea
@@ -596,7 +617,7 @@ export function PracticeView() {
                 disabled={!draftText.trim()}
                 className="tactile-primary min-h-11 rounded-2xl px-5 text-[13px] font-bold"
               >
-                Lihat cara baca
+                {t('practice.seeReading')}
               </button>
             </div>
           </form>
@@ -604,7 +625,7 @@ export function PracticeView() {
           {/* Output reading pane */}
           <div className="flex flex-col gap-3.5 p-5">
             <span className="text-[12px] font-bold tracking-wide text-[var(--accent)] uppercase">
-              Cara baca
+              {t('common.reading')}
             </span>
 
             <div className="rounded-2xl border-2 border-[var(--accent-border)] bg-[var(--accent-tint)] px-4 py-3.5">
@@ -612,7 +633,7 @@ export function PracticeView() {
                 {freePhonetic.loading && !freePhonetic.readingLine ? (
                   <span className="inline-flex items-center gap-2 text-[14px] font-medium text-[var(--ink-muted)]">
                     <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />
-                    Menyiapkan cara baca…
+                    {t('practice.preparing')}
                   </span>
                 ) : freePhonetic.error ? (
                   <span className="text-[14px] font-medium text-[var(--danger)]">
@@ -620,7 +641,7 @@ export function PracticeView() {
                   </span>
                 ) : (
                   freePhonetic.readingLine || (
-                    <span className="text-[14px] font-medium text-[var(--ink-muted)]">Muncul di sini.</span>
+                    <span className="text-[14px] font-medium text-[var(--ink-muted)]">{t('practice.appearsHere')}</span>
                   )
                 )}
               </p>
@@ -648,21 +669,21 @@ export function PracticeView() {
             <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
               <button
                 type="button"
-                disabled={voiceMissing || !practiceText.trim()}
+                disabled={freeVoiceMissing || !practiceText.trim()}
                 onClick={() => handleSpeak(practiceText, accent, 1.0)}
                 className="tactile-secondary inline-flex min-h-11 items-center gap-1.5 rounded-2xl px-3.5 text-[12px] font-bold disabled:opacity-45"
               >
                 <SpeakerIcon className="h-5 w-5" />
-                Dengar
+                {t('common.listen')}
               </button>
               <button
                 type="button"
-                disabled={voiceMissing || !practiceText.trim()}
+                disabled={freeVoiceMissing || !practiceText.trim()}
                 onClick={() => handleSpeak(practiceText, accent, SLOW)}
                 className="tactile-secondary inline-flex min-h-11 items-center gap-1.5 rounded-2xl px-3.5 text-[12px] font-bold disabled:opacity-45"
               >
                 <TurtleIcon className="h-5 w-5" />
-                Pelan
+                {t('common.slow')}
               </button>
               <motion.button
                 type="button"
@@ -683,7 +704,7 @@ export function PracticeView() {
                 ) : (
                   <BookmarkIcon className="h-4 w-4" />
                 )}
-                {freeAlreadySaved ? 'Tersimpan' : 'Simpan'}
+                {t(freeAlreadySaved ? 'common.saved' : 'common.save')}
               </motion.button>
 
               {karaokeHref ? (
@@ -694,7 +715,7 @@ export function PracticeView() {
                   className="tactile-primary inline-flex min-h-11 items-center gap-1.5 rounded-2xl px-3.5 text-[12px] font-bold"
                 >
                   <NoteIcon className="h-5 w-5" />
-                  Cari lagunya
+                  {t('practice.findSong')}
                   <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                 </a>
               ) : null}
@@ -711,7 +732,7 @@ export function PracticeView() {
           id="collections-heading"
           className="text-[20px] font-bold tracking-tight text-[var(--ink)] sm:text-[22px]"
         >
-          Koleksimu
+          {t('practice.collection')}
         </h2>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -728,9 +749,9 @@ export function PracticeView() {
               </span>
             ) : null}
             <div className="space-y-1">
-              <p className="text-[16px] font-bold text-[var(--ink)]">Kalimat tersimpan</p>
+              <p className="text-[16px] font-bold text-[var(--ink)]">{t('practice.savedTitle')}</p>
               <p className="text-[13px] text-[var(--ink-muted)]">
-                Yang kamu simpan sendiri.
+                {t('practice.savedNote')}
               </p>
             </div>
             <SavedIcon className="h-12 w-12" />
@@ -749,11 +770,9 @@ export function PracticeView() {
               </span>
             ) : null}
             <div className="space-y-1">
-              <p className="text-[16px] font-bold text-[var(--ink)]">Perlu diulang</p>
+              <p className="text-[16px] font-bold text-[var(--ink)]">{t('practice.reviewTitle')}</p>
               <p className="text-[13px] text-[var(--ink-muted)]">
-                {progress.mistakes.length === 0
-                  ? 'Belum ada yang salah.'
-                  : 'Soal yang tadi keliru. Coba lagi.'}
+                {t(progress.mistakes.length === 0 ? 'practice.reviewNone' : 'practice.reviewNote')}
               </p>
             </div>
             <ReviewIcon className="h-12 w-12" />
@@ -771,10 +790,10 @@ export function PracticeView() {
             >
               {progress.mistakes.length === 0 ? (
                 <div className="rounded-2xl bg-[var(--surface-subtle)] px-5 py-5 text-[13px] text-[var(--ink-muted)]">
-                  Kosong. Soal yang keliru muncul di sini.
+                  {t('practice.reviewEmpty')}
                 </div>
               ) : (
-                progress.mistakes.map((mistake) => {
+                progress.mistakes.map(localizeMistake).map((mistake) => {
                   const fb = mistakeFeedback[mistake.id];
                   return (
                     <div
@@ -783,7 +802,7 @@ export function PracticeView() {
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="rounded-full border border-[var(--streak-border)] bg-[var(--streak-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--streak)]">
-                          {mistake.kind === 'meaning' ? 'Pilihan arti' : 'Susun kata'} ·{' '}
+                          {t(mistake.kind === 'meaning' ? 'practice.kindMeaning' : 'practice.kindOrder')} ·{' '}
                           {mistake.lessonTitle}
                         </span>
                         <button
@@ -791,7 +810,7 @@ export function PracticeView() {
                           onClick={() => dismissMistake(mistake.id)}
                           className="inline-flex min-h-11 items-center rounded-xl px-2.5 text-[12px] font-semibold text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
                         >
-                          Lewati
+                          {t('lesson.skip')}
                         </button>
                       </div>
 
@@ -853,7 +872,7 @@ export function PracticeView() {
                               handleCheckMistake(mistake);
                             }
                           }}
-                          placeholder="Ketik kalimat yang tepat…"
+                          placeholder={t('practice.typeSentence')}
                           className="min-h-11 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] px-3.5 text-[15px] text-[var(--ink)]"
                         />
                       )}
@@ -861,12 +880,12 @@ export function PracticeView() {
                       {fb === 'correct' ? (
                         <p className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[var(--success)]">
                           <CheckIcon className="h-4 w-4" />
-                          Benar! +5 XP &amp; +2 Permata.
+                          {t('practice.rightGain')}
                         </p>
                       ) : fb === 'wrong' ? (
                         <p className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--danger)]">
                           <CrossIcon className="h-4 w-4" />
-                          Belum tepat. {mistake.explanation ?? 'Coba lagi, ya.'}
+                          {t('practice.notYet', { hint: mistake.explanation ?? t('practice.tryAgain') })}
                         </p>
                       ) : null}
 
@@ -876,7 +895,7 @@ export function PracticeView() {
                           onClick={() => handleCheckMistake(mistake)}
                           className="tactile-primary min-h-11 rounded-2xl px-4 text-[13px] font-bold"
                         >
-                          Periksa ulang
+                          {t('practice.recheck')}
                         </button>
                       </div>
                     </div>
@@ -891,7 +910,7 @@ export function PracticeView() {
         {showSavedList ? (
           progress.savedPhrases.length === 0 ? (
             <div className="rounded-2xl bg-[var(--surface-subtle)] px-5 py-6 text-[13px] leading-relaxed text-[var(--ink-muted)]">
-              Belum ada. Tekan Simpan saat latihan.
+              {t('practice.savedEmpty')}
             </div>
           ) : (
             <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -903,12 +922,12 @@ export function PracticeView() {
                   <div className="space-y-1.5">
                     <div className="flex items-start justify-between gap-2">
                       <span className="inline-flex items-center rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 py-1 text-[11px] font-bold text-[var(--ink-muted)]">
-                        {item.origin === 'dugonginaja' ? 'Dari lirik' : course.name}
+                        {item.origin === 'dugonginaja' ? t('practice.fromLyrics') : courseName(course.id)}
                       </span>
                       <button
                         type="button"
                         onClick={() => deletePhrase(item.id)}
-                        aria-label={`Hapus ${item.text}`}
+                        aria-label={t('practice.delete', { text: item.text })}
                         className="inline-flex h-11 w-11 min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full border border-transparent text-[var(--ink-muted)] hover:border-[var(--danger-border)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
                       >
                         <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -942,17 +961,17 @@ export function PracticeView() {
                         }}
                         className="tactile-secondary inline-flex min-h-11 items-center rounded-2xl px-3 text-[12px] font-bold"
                       >
-                        Latih lagi
+                        {t('practice.again')}
                       </button>
                     ) : null}
                     <button
                       type="button"
-                      disabled={voiceMissing}
+                      disabled={freeVoiceMissing}
                       onClick={() => handleSpeak(item.text, item.sourceLang, SLOW)}
                       className="tactile-secondary inline-flex min-h-11 items-center gap-1 rounded-2xl px-3 text-[12px] font-bold disabled:opacity-45"
                     >
                       <SpeakerIcon className="h-5 w-5" />
-                      Dengar
+                      {t('common.listen')}
                     </button>
                     {item.origin === 'dugonginaja' ? (
                     <a
@@ -965,7 +984,7 @@ export function PracticeView() {
                       rel="noopener noreferrer"
                       className="inline-flex min-h-11 items-center gap-1 rounded-2xl border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3 text-[12px] font-bold text-[var(--accent)] hover:border-[var(--accent)]"
                     >
-                      Karaoke
+                      {t('practice.karaoke')}
                       <ExternalLink className="h-3 w-3" aria-hidden="true" />
                     </a>
                     ) : null}

@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import { MASCOT_RIGS, Mascot, useFocusGaze, useLipSync, type DialogueContext, type MascotExpression, type MascotId } from '@dugongin/mascot';
 import { showMascotBubble, suggestMascotBubble, useBubbleVoice } from '@/components/MascotSpeechBubble';
 import { useLearning } from '@/components/providers/LearningProvider';
-import { voiceLips } from '@/lib/speech';
+import { speakText, voiceLips } from '@/lib/speech';
 import { nextMascotLine, type MascotLine } from '@/lib/mascot-lines';
+import { intlLocale, t, tr } from '@/lib/i18n';
 
 const REACTION_MS = 1900;
 const THEME_REPLY_MS = 260;
@@ -32,6 +33,8 @@ interface CompanionMascotProps {
   quirks?: boolean;
   /** Speaks the sentences read aloud on this page. */
   voice?: boolean;
+  /** Somebody is talking into the microphone: a tap gets a bubble, but no voice. */
+  hush?: boolean;
   className?: string;
 }
 
@@ -49,9 +52,10 @@ export function CompanionMascot({
   activity,
   quirks,
   voice = false,
+  hush = false,
   className = '',
 }: CompanionMascotProps) {
-  const { theme, hydrated, course } = useLearning();
+  const { theme, hydrated, course, prefs } = useLearning();
   const courseId = course.id;
   const ref = useRef<HTMLButtonElement>(null);
   const gaze = useFocusGaze(ref);
@@ -75,7 +79,7 @@ export function CompanionMascot({
       const said = suggestMascotBubble(
         ref.current,
         character,
-        () => greeting ?? nextMascotLine(character, 'greeting', courseId),
+        () => (greeting ? { ...greeting, text: tr(greeting.text) } : null) ?? nextMascotLine(character, 'greeting', courseId),
         GREET_GAP_MS
       );
       if (said) greeted.add(greetKey);
@@ -108,7 +112,10 @@ export function CompanionMascot({
   const handleTap = () => {
     if (!ref.current) return;
     setTaps((n) => n + 1);
-    showMascotBubble(ref.current, character, nextMascotLine(character, 'tap', courseId));
+    const line = nextMascotLine(character, 'tap', courseId);
+    showMascotBubble(ref.current, character, line);
+    // Only an answer to a tap is spoken; remarks that come by themselves stay quiet.
+    if (!hush && prefs.soundLevel !== 'off') speakText(character, line.text, intlLocale(), 1, {}, undefined, lips);
   };
 
   return (
@@ -117,7 +124,7 @@ export function CompanionMascot({
       type="button"
       data-mascot-slot={character}
       onClick={handleTap}
-      aria-label={`Sapa ${MASCOT_RIGS[character].displayName}`}
+      aria-label={t('mascot.greet', { name: MASCOT_RIGS[character].displayName })}
       className={`flex shrink-0 items-center justify-center rounded-3xl ${className}`}
     >
       <Mascot

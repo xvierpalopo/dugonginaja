@@ -1,4 +1,5 @@
-import { computeWordMatchScore, getSpeechRecognitionCtor, type SpeechRecognitionLike } from './speech';
+import { getSpeechRecognitionCtor, type SpeechRecognitionLike } from './speech';
+import { computeWordMatchScore, joinHeard, matchWords } from './word-match';
 
 /**
  * Checks what the learner says. Where the browser can listen it compares the words; everywhere else the
@@ -16,6 +17,8 @@ export type SpeakingIssue = 'denied' | 'missing' | 'silent' | 'switched' | 'fail
 export interface SpeakingState {
   mode: SpeakingMode;
   phase: SpeakingPhase;
+  /** While the microphone is open: everything heard so far, and which words of the sentence it covers. */
+  live: { text: string; matched: boolean[] } | null;
   heard: { text: string; percent: number; missed: string[] } | null;
   /** Address of the recording. */
   clip: string | null;
@@ -54,10 +57,19 @@ export interface SpeakingDevices {
 
 /** No answer at all from the listener, not even “started”: some in-app browsers never reply. */
 export const START_WAIT_MS = 12_000;
-/** One sentence never takes longer. */
+/** A recording stops by itself after this time. */
 export const LONGEST_MS = 12_000;
-/** After “done” the result has to come within this time. */
-export const RESULT_WAIT_MS = 4000;
+/** After “done” the last words have to come within this time; what was heard before counts anyway. */
+export const RESULT_WAIT_MS = 1500;
+/** Quiet for this long after the last word: the learner is finished. */
+export const SILENCE_MS = 2500;
+/** Nobody said anything at all. */
+export const NOTHING_HEARD_MS = 20_000;
+/** The last word lights up before the microphone closes. */
+export const ALL_HEARD_MS = 450;
+/** A listener that closes right after it opened, this many times in a row, is broken. */
+const SHORTEST_SESSION_MS = 400;
+const MOST_FALSE_STARTS = 3;
 const TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'];
 
 export const browserDevices: SpeakingDevices = {
@@ -76,7 +88,7 @@ export const browserDevices: SpeakingDevices = {
 /** Browsers that show a listener but refuse to run it are remembered until the page is loaded again. */
 const refused = new WeakSet<SpeakingDevices>();
 
-export const EMPTY_CHECK: SpeakingState = { mode: 'listen', phase: 'idle', heard: null, clip: null, playing: false, issue: null };
+export const EMPTY_CHECK: SpeakingState = { mode: 'listen', phase: 'idle', live: null, heard: null, clip: null, playing: false, issue: null };
 
 export class SpeakingCheck {
   private state: SpeakingState = EMPTY_CHECK;
@@ -90,6 +102,10 @@ export class SpeakingCheck {
   private stream: Stream | null = null;
   private player: Clip | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private target: { text: string; words: readonly string[] } = { text: '', words: [] };
+  /** Finished pieces from listeners that closed by themselves; browsers do that after a pause. */
+  private kept: string[] = [];
+  private falseStarts = 0;
 
   constructor({ devices = browserDevices, onHeard = () => {} }: { devices?: SpeakingDevices; onHeard?: (percent: number) => void } = {}) {
     this.devices = devices;
@@ -112,12 +128,13 @@ export class SpeakingCheck {
   }
 
   /** The big button: starts, or finishes what is running. Has to be called from the tap itself. */
-  toggle(target: string, locale: string): void {
+  toggle(target: string, locale: string, words: readonly string[] = target.split(/\s+/)): void {
     const { phase, mode } = this.state;
     if (phase === 'live') return this.finish();
     if (phase === 'asking' || phase === 'checking') return this.cancel();
     this.forget();
-    if (mode === 'listen') this.listen(target, locale);
+    this.target = { text: target, words };
+    if (mode === 'listen') this.listen(locale);
     else if (mode === 'record') void this.record();
     else this.set({ issue: 'missing' });
   }
@@ -188,18 +205,20 @@ export class SpeakingCheck {
     this.release();
     this.stopClip();
     if (this.state.clip) this.devices.dropUrl(this.state.clip);
-    const { phase, heard, clip } = this.state;
-    if (phase !== 'idle' || heard || clip) this.set({ phase: 'idle', heard: null, clip: null });
+    this.kept = [];
+    this.falseStarts = 0;
+    const { phase, live, heard, clip } = this.state;
+    if (phase !== 'idle' || live || heard || clip) this.set({ phase: 'idle', live: null, heard: null, clip: null });
   }
 
   private cancel(): void {
     this.release();
-    this.set({ phase: 'idle' });
+    this.set({ phase: 'idle', live: null });
   }
 
   private fail(issue: SpeakingIssue, mode?: SpeakingMode): void {
     this.release();
-    this.set({ phase: 'idle', issue, ...(mode ? { mode } : {}) });
+    this.set({ phase: 'idle', live: null, issue, ...(mode ? { mode } : {}) });
   }
 
   /** The browser has a listener, but it does not work here. */
@@ -212,52 +231,86 @@ export class SpeakingCheck {
   private finish(): void {
     this.set({ phase: 'checking' });
     if (this.recognition) {
-      this.wait(RESULT_WAIT_MS, () => this.fail('silent'));
+      this.wait(RESULT_WAIT_MS, () => this.grade());
       this.recognition.stop();
     } else if (this.recorder && this.recorder.state !== 'inactive') this.recorder.stop();
+    else this.grade();
   }
 
-  private listen(target: string, locale: string): void {
+  /** Closes the microphone and judges everything that was heard. */
+  private grade(): void {
+    const text = this.state.live?.text ?? '';
+    if (!text) return this.fail('silent');
+    const { percent, missedWords } = computeWordMatchScore(this.target.text, text);
+    const whole = this.state.live?.matched.every(Boolean) ?? false;
+    this.release();
+    this.set({ phase: 'done', heard: { text, percent: whole ? 100 : percent, missed: whole ? [] : missedWords } });
+    this.onHeard(whole ? 100 : percent);
+  }
+
+  /** Never closes the microphone on a first word: only on “done”, a complete sentence, or a long pause. */
+  private hear(pieces: readonly string[]): void {
+    const text = joinHeard([...this.kept, ...pieces]);
+    if (!text || text === this.state.live?.text) return;
+    const matched = matchWords(this.target.words, text);
+    this.set({ live: { text, matched } });
+    if (this.state.phase !== 'live') return;
+    if (matched.every(Boolean)) this.wait(ALL_HEARD_MS, () => this.grade());
+    else this.wait(SILENCE_MS, () => this.finish());
+  }
+
+  private listen(locale: string): void {
     const Listener = this.devices.recognition();
     if (!Listener) return this.giveUpListening();
     const turn = this.turn;
-    const mine = () => turn === this.turn;
-    this.set({ phase: 'asking', issue: null });
+    const resumed = this.state.phase === 'live';
+    if (!resumed) this.set({ phase: 'asking', issue: null });
     try {
       const rec = new Listener();
+      const mine = () => turn === this.turn && rec === this.recognition;
+      let pieces: string[] = [];
+      let openedAt = Date.now();
       this.recognition = rec;
       rec.lang = locale;
-      rec.interimResults = false;
+      rec.continuous = true;
+      rec.interimResults = true;
       rec.maxAlternatives = 1;
       rec.onstart = () => {
         if (!mine()) return;
-        this.set({ phase: 'live' });
-        this.wait(LONGEST_MS, () => this.finish());
+        openedAt = Date.now();
+        if (resumed) return;
+        this.set({ phase: 'live', live: { text: '', matched: this.target.words.map(() => false) } });
+        this.wait(NOTHING_HEARD_MS, () => this.fail('silent'));
       };
       rec.onresult = (event) => {
         if (!mine()) return;
-        const text = Array.from(event.results, (result) => result[0]?.transcript ?? '').join(' ').trim();
-        if (!text) return this.fail('silent');
-        const { percent, missedWords } = computeWordMatchScore(target, text);
-        this.release();
-        this.set({ phase: 'done', heard: { text, percent, missed: missedWords } });
-        this.onHeard(percent);
+        // The list holds the whole session: finished pieces first, then the guess for what is being said.
+        pieces = Array.from(event.results, (result) => result[0]?.transcript ?? '');
+        this.hear(pieces);
       };
       rec.onerror = ({ error }) => {
-        if (!mine() || error === 'aborted') return;
+        // A pause is not a mistake: the listener closes and is opened again.
+        if (!mine() || error === 'aborted' || error === 'no-speech') return;
         // A refused permission also shows up when only the listener is blocked; recording asks once more.
         if (error === 'not-allowed') return this.fail('denied', this.recordMode() === 'record' ? 'record' : undefined);
         if (error === 'audio-capture') return this.fail('missing');
-        if (error === 'no-speech') return this.fail('silent');
+        if (this.state.live?.text) return this.grade();
         this.giveUpListening();
       };
       rec.onend = () => {
-        if (mine()) this.fail('silent');
+        if (!mine()) return;
+        if (this.state.phase !== 'live') return this.state.phase === 'checking' ? this.grade() : this.fail('silent');
+        // Closed by the browser, not by the learner. What was said stays, and the microphone opens again.
+        this.kept = [...this.kept, ...pieces];
+        this.falseStarts = Date.now() - openedAt < SHORTEST_SESSION_MS ? this.falseStarts + 1 : 0;
+        if (this.falseStarts >= MOST_FALSE_STARTS) return this.grade();
+        this.listen(locale);
       };
-      this.wait(START_WAIT_MS, () => this.giveUpListening());
+      if (!resumed) this.wait(START_WAIT_MS, () => this.giveUpListening());
       rec.start();
     } catch {
-      this.giveUpListening();
+      if (this.state.live?.text) this.grade();
+      else this.giveUpListening();
     }
   }
 

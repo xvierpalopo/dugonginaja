@@ -9,21 +9,22 @@ import { getLessons, soundOf } from '@/data/curriculum';
 import { useVoiceMissing } from '@/hooks/useVoice';
 import { MASCOT_INTRO } from '@/lib/mascot-lines';
 import { speakText } from '@/lib/speech';
+import { intlLocale, t, tr } from '@/lib/i18n';
 
-/** Lets the learner hear a character: in Indonesian, or in the course language when that voice is missing. */
+/** Lets the learner hear a character: in the language of the app, or in the course language when that voice is missing. */
 export function VoicePreview({ character, className = '' }: { character: MascotId; className?: string }) {
   const { course, accent } = useLearning();
   const [playing, setPlaying] = useState(false);
   const courseLocale = speechLocaleFor(phraseLangFor(course.id, accent));
-  const noIndonesian = useVoiceMissing('id-ID');
+  const noOwn = useVoiceMissing(intlLocale());
   const noCourse = useVoiceMissing(courseLocale);
-  if (noIndonesian && noCourse) return null;
+  if (noOwn && noCourse) return null;
 
   const play = () => {
     const quiet = () => setPlaying(false);
-    const text = noIndonesian ? getLessons(course.id)[0].phrases[0].text : MASCOT_INTRO[character];
+    const text = noOwn ? getLessons(course.id)[0].phrases[0].text : tr(MASCOT_INTRO[character]);
     const calls = { onStart: () => setPlaying(true), onEnd: quiet, onError: quiet };
-    if (!speakText(character, text, noIndonesian ? courseLocale : 'id-ID', 1, calls, noIndonesian ? soundOf(course.id, text) : undefined)) quiet();
+    if (!speakText(character, text, noOwn ? courseLocale : intlLocale(), 1, calls, noOwn ? soundOf(course.id, text) : undefined)) quiet();
   };
 
   return (
@@ -32,11 +33,11 @@ export function VoicePreview({ character, className = '' }: { character: MascotI
       onClick={play}
       data-playing={playing ? '' : undefined}
       data-testid="voice-preview"
-      aria-label={`Dengar suara ${MASCOT_RIGS[character].displayName}`}
+      aria-label={t('mascot.voice', { name: MASCOT_RIGS[character].displayName })}
       className={`speak-btn tactile-secondary inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl px-4 text-[14px] font-bold ${className}`}
     >
       <SpeakerIcon className="h-5 w-5" />
-      Dengar suara
+      {t('practice.hear')}
     </button>
   );
 }

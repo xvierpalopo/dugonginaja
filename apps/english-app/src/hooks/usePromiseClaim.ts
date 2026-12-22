@@ -3,6 +3,7 @@ import { useLearning } from '@/components/providers/LearningProvider';
 import { celebrate } from '@/lib/celebration';
 import { nextDays, prizeText } from '@/lib/commitment';
 import { openPromise } from '@/lib/streak-screen';
+import { t } from '@/lib/i18n';
 
 /** Pays out a kept promise with the trophy and the dance, then offers the next length. Call it from a tap. */
 export function usePromiseClaim(): (then: () => void) => boolean {
@@ -17,7 +18,7 @@ export function usePromiseClaim(): (then: () => void) => boolean {
         mascotId,
         {
           art: 'piala',
-          title: `${days} hari, tuntas!`,
+          title: t('promise.kept', { n: days }),
           note: prizeText(mode, days),
           onDone: () => {
             then();

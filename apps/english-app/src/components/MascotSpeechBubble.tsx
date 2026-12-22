@@ -18,6 +18,7 @@ import { NoteIcon } from '@/components/icons';
 import { karaokeHrefFor } from '@/lib/bridge-config';
 import type { MascotLine } from '@/lib/mascot-lines';
 import { EASE_IN } from '@/lib/motion';
+import { t } from '@/lib/i18n';
 
 type Side = 'top' | 'bottom' | 'left' | 'right';
 
@@ -285,13 +286,13 @@ function BubbleCard({ bubble }: { bubble: Bubble }) {
             className="hit-44 mt-1.5 inline-flex min-h-8 items-center gap-1.5 text-[12px] font-bold text-[var(--accent)] underline-offset-4 hover:underline"
           >
             <NoteIcon className="h-4 w-4" />
-            Buka karaoke
+            {t('mascot.karaoke')}
           </a>
         ) : null}
         <button
           type="button"
           onClick={hideMascotBubble}
-          aria-label="Tutup balon"
+          aria-label={t('mascot.closeBubble')}
           className="absolute top-1 right-1 inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--ink-muted)] after:absolute after:-inset-2 after:content-[''] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
         >
           <X className="h-3.5 w-3.5" aria-hidden="true" />

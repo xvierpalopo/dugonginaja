@@ -9,6 +9,7 @@ import { MASCOT_INTRO } from '@/lib/mascot-lines';
 import { POPOVER_ENTER, POPOVER_EXIT } from '@/lib/motion';
 import { stopSpeech, voiceLips } from '@/lib/speech';
 import { victoryMusic } from '@/lib/victory-music';
+import { t, tr } from '@/lib/i18n';
 
 interface MascotPickerModalProps {
   open: boolean;
@@ -54,7 +55,7 @@ export function MascotPickerModal({
         >
           <motion.button
             type="button"
-            aria-label="Tutup pemilih maskot"
+            aria-label={t('picker.close')}
             onClick={onClose}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -72,16 +73,16 @@ export function MascotPickerModal({
             <div className="flex items-start justify-between gap-3">
               <div className="space-y-1">
                 <h2 id="mascot-picker-title" className="text-[20px] font-bold text-[var(--ink)]">
-                  Siapa yang nemenin kamu?
+                  {t('picker.title')}
                 </h2>
                 <p className="text-[13px] text-[var(--ink-muted)]">
-                  Ia ikut ke jalur belajar, latihan, dan profil.
+                  {t('picker.note')}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Tutup modal"
+                aria-label={t('common.close')}
                 className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
@@ -97,17 +98,17 @@ export function MascotPickerModal({
                 <Mascot character={draft} state="happy" size={148} lipSync={voiceLips} />
               </div>
               <p className="text-[16px] font-bold text-[var(--ink)]">{activeRig.displayName}</p>
-              <p className="text-[13px] text-[var(--ink-muted)]">{activeRig.role}</p>
+              <p className="text-[13px] text-[var(--ink-muted)]">{tr(activeRig.role)}</p>
               <VoicePreview character={draft} className="mt-2" />
               <p className="mt-1 min-h-10 max-w-[30ch] text-[14px] text-balance leading-snug font-semibold">
-                “{MASCOT_INTRO[draft]}”
+                “{tr(MASCOT_INTRO[draft])}”
               </p>
             </div>
 
             {/* Character slots */}
             <div
               role="radiogroup"
-              aria-label="Daftar maskot"
+              aria-label={t('picker.list')}
               className="grid grid-cols-5 gap-1.5 sm:gap-2"
             >
               {MASCOT_IDS.map((id) => {
@@ -140,14 +141,14 @@ export function MascotPickerModal({
                 }}
                 className="tactile-primary min-h-12 w-full rounded-2xl text-[14px] font-bold tracking-wide uppercase"
               >
-                Pakai {activeRig.displayName}
+                {t('picker.use', { name: activeRig.displayName })}
               </button>
               <button
                 type="button"
                 onClick={onClose}
                 className="inline-flex min-h-11 w-full items-center justify-center rounded-2xl text-[13px] font-bold text-[var(--ink-muted)] hover:text-[var(--ink)]"
               >
-                Nanti saja
+                {t('common.later')}
               </button>
             </div>
           </motion.div>

@@ -8,6 +8,7 @@ import { usePathname } from 'next/navigation';
 import { LayoutGroup } from 'framer-motion';
 import type { MascotId } from '@dugongin/mascot';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
+import { Onboarding } from '@/components/Onboarding';
 import {
   DugongLogo,
   FlameIcon,
@@ -26,19 +27,20 @@ import { nextMascotLine } from '@/lib/mascot-lines';
 import { openStreak } from '@/lib/streak-screen';
 import { RightRail } from './RightRail';
 import { StatusNotices } from './StatusNotices';
+import { DEFAULT_UI_LOCALE, formatNumber, t, uiLocale, type MessageKey } from '@/lib/i18n';
+import { voiceClips } from '@/lib/voice-clips';
 
 const NAV_ITEMS = [
-  { href: '/learn', label: 'Belajar', icon: LearnIcon },
-  { href: '/practice', label: 'Latihan', icon: PracticeIcon },
-  { href: '/leaderboard', label: 'Liga', icon: LeagueIcon },
-  { href: '/quests', label: 'Misi', icon: QuestIcon },
-  { href: '/shop', label: 'Toko', icon: ShopIcon },
-  { href: '/profile', label: 'Profil', icon: ProfileIcon },
+  { href: '/learn', label: 'nav.learn', icon: LearnIcon },
+  { href: '/practice', label: 'nav.practice', icon: PracticeIcon },
+  { href: '/leaderboard', label: 'nav.league', icon: LeagueIcon },
+  { href: '/quests', label: 'nav.quests', icon: QuestIcon },
+  { href: '/shop', label: 'nav.shop', icon: ShopIcon },
+  { href: '/profile', label: 'nav.profile', icon: ProfileIcon },
 ] as const;
 
-const SETTINGS_ITEM = { href: '/settings', label: 'Pengaturan', icon: SettingsIcon } as const;
+const SETTINGS_ITEM = { href: '/settings', label: 'nav.settings', icon: SettingsIcon } as const;
 
-const fmtNum = new Intl.NumberFormat('id-ID');
 const REMARK_CHECK_MS = 15_000;
 
 function isNavActive(pathname: string, href: string): boolean {
@@ -71,7 +73,17 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const isLandingRoute = pathname === '/';
   const isLessonRoute = pathname.startsWith('/learn/');
-  const { course, progress } = useLearning();
+  const { course, progress, prefs, hydrated } = useLearning();
+  const locale = uiLocale();
+
+  // The server writes Indonesian titles.
+  useEffect(() => {
+    if (hydrated && locale !== DEFAULT_UI_LOCALE) document.title = `DugonginBahasa: ${t('app.tagline')}`;
+  }, [hydrated, locale, pathname]);
+  // The list of recordings; the front page downloads nothing of the kind.
+  useEffect(() => {
+    if (hydrated && !isLandingRoute) void voiceClips.prepare();
+  }, [hydrated, isLandingRoute]);
 
   // Now and then the companion says something on its own. `suggestMascotBubble` enforces the long
   // cooldown; practice and lessons are off limits because the learner is typing or answering there.
@@ -98,6 +110,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     );
   }
 
+  // A word sent over from DugonginAja opens right away; the questions come with the next page.
+  if (hydrated && !prefs.onboarded && !(pathname === '/practice' && window.location.search)) return <Onboarding />;
+
   if (isLessonRoute) {
     return (
       <LayoutGroup id="english-app-lesson-shell">
@@ -112,14 +127,14 @@ export function AppShell({ children }: { children: ReactNode }) {
     );
   }
 
-  const navLink = (item: { href: string; label: string; icon: typeof LearnIcon }) => {
+  const navLink = (item: { href: string; label: MessageKey; icon: typeof LearnIcon }) => {
     const active = isNavActive(pathname, item.href);
     return (
       <Link
         key={item.href}
         href={item.href}
-        title={item.label}
-        aria-label={item.label}
+        title={t(item.label)}
+        aria-label={t(item.label)}
         aria-current={active ? 'page' : undefined}
         className={`flex h-13 items-center justify-center gap-5 rounded-xl border-2 text-[15px] font-bold tracking-[0.05em] uppercase xl:justify-start xl:px-2.5 ${
           active
@@ -128,7 +143,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         }`}
       >
         <item.icon className="nav-icon h-8 w-8 shrink-0" />
-        <span className="hidden xl:inline">{item.label}</span>
+        <span className="hidden xl:inline">{t(item.label)}</span>
       </Link>
     );
   };
@@ -139,20 +154,20 @@ export function AppShell({ children }: { children: ReactNode }) {
       <LanguageSwitcher />
       <button
         type="button"
-        title="Streak harian"
+        title={t('nav.streak')}
         aria-haspopup="dialog"
         data-testid="streak-button"
         onClick={() => openStreak()}
         className="stat relative min-h-11 rounded-xl px-2 text-[var(--streak)] hover:bg-[var(--surface-subtle)]"
       >
         <StatIcon icon={FlameIcon} value={progress.streakDays} className="h-7 w-7" />
-        <span className="sr-only">Streak </span>
-        {fmtNum.format(progress.streakDays)}
-        {progress.commitment.current?.status === 'won' ? <span className="absolute top-1 right-0 h-3 w-3 rounded-full border-2 border-[var(--bg)] bg-[var(--quest)]"><span className="sr-only">Hadiah siap diambil</span></span> : null}
+        <span className="sr-only">{t('nav.streakShort')} </span>
+        {formatNumber(progress.streakDays)}
+        {progress.commitment.current?.status === 'won' ? <span className="absolute top-1 right-0 h-3 w-3 rounded-full border-2 border-[var(--bg)] bg-[var(--quest)]"><span className="sr-only">{t('nav.prizeReady')}</span></span> : null}
       </button>
-      <span title="Hati" className="stat text-[var(--heart)]">
+      <span title={t('nav.hearts')} className="stat text-[var(--heart)]">
         <StatIcon icon={HeartIcon} value={progress.hearts} className="h-7 w-7" />
-        <span className="sr-only">Hati </span>
+        <span className="sr-only">{t('nav.hearts')} </span>
         {progress.hearts}
       </span>
     </>
@@ -162,14 +177,14 @@ export function AppShell({ children }: { children: ReactNode }) {
     <LayoutGroup id="english-app-workspace-shell">
       <div className="relative min-h-dvh bg-[var(--bg)] pr-[env(safe-area-inset-right,0px)] pl-[env(safe-area-inset-left,0px)] text-[var(--ink)] lg:pl-[88px] xl:pl-[256px]">
         <aside
-          aria-label="Navigasi samping"
+          aria-label={t('nav.side')}
           className="fixed inset-y-0 left-0 z-30 hidden w-[88px] flex-col overflow-y-auto border-r-2 border-[var(--line)] bg-[var(--bg)] px-4 pb-4 lg:flex xl:w-[256px]"
         >
-          <Link href="/" aria-label="Beranda DugonginBahasa" className="mt-5 mb-5 flex h-11 items-center justify-center gap-2.5 xl:justify-start xl:px-2">
+          <Link href="/" aria-label={t('nav.home')} className="mt-5 mb-5 flex h-11 items-center justify-center gap-2.5 xl:justify-start xl:px-2">
             <DugongLogo className="h-10 w-10 shrink-0" />
             <span className="hidden text-[19px] font-bold tracking-tight text-[var(--accent)] xl:inline">DugonginBahasa</span>
           </Link>
-          <nav aria-label="Navigasi utama" className="flex flex-col gap-2">
+          <nav aria-label={t('nav.main')} className="flex flex-col gap-2">
             {[...NAV_ITEMS, SETTINGS_ITEM].map(navLink)}
           </nav>
         </aside>
@@ -182,7 +197,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             {stats}
             <Link
               href={SETTINGS_ITEM.href}
-              aria-label={SETTINGS_ITEM.label}
+              aria-label={t(SETTINGS_ITEM.label)}
               aria-current={pathname === SETTINGS_ITEM.href ? 'page' : undefined}
               className="inline-flex h-11 w-11 items-center justify-center rounded-xl"
             >
@@ -207,7 +222,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
 
         <nav
-          aria-label="Navigasi bawah"
+          aria-label={t('nav.bottom')}
           data-bubble-avoid="12"
           className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-[var(--line)] bg-[var(--bg)] pb-[env(safe-area-inset-bottom,0px)] lg:hidden"
         >
@@ -218,8 +233,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Link
                   key={item.href}
                   href={item.href}
-                  title={item.label}
-                  aria-label={item.label}
+                  title={t(item.label)}
+                  aria-label={t(item.label)}
                   aria-current={active ? 'page' : undefined}
                   className={`inline-flex h-13 w-12 items-center justify-center rounded-lg border-2 sm:w-13 ${
                     active ? 'border-[var(--accent-border)] bg-[var(--accent-tint)]' : 'border-transparent'

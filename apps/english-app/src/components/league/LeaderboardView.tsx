@@ -10,8 +10,10 @@ import { ClockIcon } from '@/components/icons';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { useNow } from '@/hooks/useNow';
 import { celebrate } from '@/lib/celebration';
-import { LOYAL_TITLE } from '@/lib/commitment';
-import { DEMOTED, LEAGUES, PROMOTED, daysLeft, placeOf, standings, type LeagueResult, type LeagueZone, type Standing } from '@/lib/league';
+import { rich } from '@/components/ui/Rich';
+import { DEMOTED, LEAGUES, leagueName, PROMOTED, daysLeft, placeOf, standings, type LeagueResult, type LeagueZone, type Standing } from '@/lib/league';
+import { t } from '@/lib/i18n';
+import { shownName } from '@/lib/progress';
 
 const CLIMB_AFTER_MS = 800;
 const ROW_SPRING = { type: 'spring', stiffness: 260, damping: 30 } as const;
@@ -34,7 +36,7 @@ function ZoneLine({ zone }: { zone: 'promotion' | 'demotion' }) {
   return (
     <motion.li layout="position" transition={ROW_SPRING} className={`flex h-11 items-center justify-center gap-4 text-[15px] font-bold tracking-[0.04em] uppercase ${ZONE_TEXT[zone]}`}>
       <Arrow className="h-5 w-5" strokeWidth={3.5} aria-hidden="true" />
-      {zone === 'promotion' ? 'Zona naik' : 'Zona turun'}
+      {t(zone === 'promotion' ? 'league.zoneUp' : 'league.zoneDown')}
       <Arrow className="h-5 w-5" strokeWidth={3.5} aria-hidden="true" />
     </motion.li>
   );
@@ -61,8 +63,8 @@ function Row({ row, title }: { row: Standing; /** Earned by the learner, shown u
       </span>
       <span className="min-w-0 flex-1 leading-tight font-bold">
         <span className="block truncate text-[17px]">
-          {row.name}
-          {row.you ? <span className="font-normal text-[var(--ink-muted)]"> (kamu)</span> : null}
+          {row.you ? shownName(row.name) : row.name}
+          {row.you ? <span className="font-normal text-[var(--ink-muted)]"> {t('league.you')}</span> : null}
         </span>
         {title ? <span data-testid="loyal-title" className="block truncate text-[14px] text-[var(--accent)]">{title}</span> : null}
       </span>
@@ -81,9 +83,9 @@ function LastWeek({ result }: { result: LeagueResult }) {
       className={`mt-5 rounded-2xl px-5 py-4 text-center ${up ? 'bg-[var(--success-soft)]' : 'bg-[var(--surface-solid)]'}`}
     >
       <p className="text-[19px] font-bold">
-        {up ? `Kamu naik ke Liga ${LEAGUES[result.to].name}!` : down ? `Minggu ini mulai dari Liga ${LEAGUES[result.to].name}.` : `Kamu bertahan di Liga ${LEAGUES[result.to].name}.`}
+        {t(up ? 'league.up' : down ? 'league.down' : 'league.stay', { name: leagueName(result.to) })}
       </p>
-      <p className="mt-0.5 text-[15px] text-[var(--ink-muted)]">Minggu lalu kamu di peringkat {result.rank}.</p>
+      <p className="mt-0.5 text-[15px] text-[var(--ink-muted)]">{t('league.lastWeek', { rank: result.rank })}</p>
     </section>
   );
 }
@@ -114,7 +116,7 @@ export function LeaderboardView() {
     const timer = window.setTimeout(() => setClimbed(true), CLIMB_AFTER_MS);
     if (!cheered.current && opened.result && opened.result.to > opened.result.from) {
       cheered.current = true;
-      celebrate(mascotId, { art: `liga-${LEAGUES[opened.result.to].id}`, title: `Naik ke Liga ${LEAGUES[opened.result.to].name}!`, note: `Minggu lalu kamu di peringkat ${opened.result.rank}.` }, 'league');
+      celebrate(mascotId, { art: `liga-${LEAGUES[opened.result.to].id}`, title: t('league.cheerUp', { name: leagueName(opened.result.to) }), note: t('league.lastWeek', { rank: opened.result.rank }) }, 'league');
     }
     seeLeague(rank);
     return () => window.clearTimeout(timer);
@@ -135,25 +137,25 @@ export function LeaderboardView() {
   return (
     <div className="w-full pb-6">
       <header className="text-center">
-        <ol aria-label="Tingkat liga" className="flex h-[92px] items-center justify-center gap-1.5 sm:gap-4">
-          {LEAGUES.map(({ id, name }, i) => (
+        <ol aria-label={t('league.tiers')} className="flex h-[92px] items-center justify-center gap-1.5 sm:gap-4">
+          {LEAGUES.map(({ id }, i) => (
             <li key={id} aria-current={i === tier ? 'step' : undefined}>
               <FlowImage
                 name={`liga-${id}`}
                 height={i === tier ? 88 : 46}
-                alt={`Liga ${name}${i > tier ? ', belum terbuka' : ''}`}
+                alt={t(i > tier ? 'league.locked' : 'league.of', { name: leagueName(i) })}
                 className={i > tier ? 'league-locked' : i === tier ? 'stat-pop' : ''}
               />
             </li>
           ))}
         </ol>
-        <h1 className="mt-3 text-[25px] leading-tight font-bold">Liga {LEAGUES[tier].name}</h1>
+        <h1 className="mt-3 text-[25px] leading-tight font-bold">{t('league.of', { name: leagueName(tier) })}</h1>
         <p className="mt-1.5 text-[17px] text-[var(--ink-muted)]">
-          {next ? `${PROMOTED} teratas naik ke Liga ${next.name}` : 'Liga tertinggi. Pertahankan posisimu.'}
+          {next ? t('league.topUp', { n: PROMOTED, name: leagueName(tier + 1) }) : t('league.highest')}
         </p>
         <p className="mt-1.5 inline-flex items-center gap-1.5 text-[16px] font-bold text-[var(--xp)] tabular-nums">
           <ClockIcon className="h-5 w-5" />
-          {hydrated ? `Sisa ${daysLeft(now)} hari` : ' '}
+          {hydrated ? t('league.daysLeft', { n: daysLeft(now) }) : ' '}
         </p>
       </header>
 
@@ -163,30 +165,30 @@ export function LeaderboardView() {
         <section className="mt-5 flex items-center gap-4 rounded-2xl border-2 border-[var(--line)] p-4 sm:p-5">
           <CompanionMascot character={mascotId} size={104} state="encourage" />
           <div className="min-w-0 flex-1">
-            <p className="text-[18px] leading-snug font-bold">Selesaikan 1 pelajaran untuk ikut minggu ini.</p>
+            <p className="text-[18px] leading-snug font-bold">{t('league.join')}</p>
             <Link href="/learn" className="tactile-primary mt-3 inline-flex h-12 items-center rounded-2xl px-6 text-[15px] font-bold tracking-[0.05em] uppercase">
-              Mulai belajar
+              {t('landing.start')}
             </Link>
           </div>
         </section>
       ) : null}
 
-      <ol data-testid="leaderboard" aria-label={`Peringkat Liga ${LEAGUES[tier].name}`} className="mt-5 border-t-2 border-[var(--line)] pt-3">
+      <ol data-testid="leaderboard" aria-label={t('league.ranking', { name: leagueName(tier) })} className="mt-5 border-t-2 border-[var(--line)] pt-3">
         {rows.flatMap((row) => [
           tier > 0 && row.rank === rows.length - DEMOTED + 1 ? <ZoneLine key="demotion" zone="demotion" /> : null,
-          <Row key={row.id} row={row} title={row.you && progress.commitment.loyal ? LOYAL_TITLE : undefined} />,
+          <Row key={row.id} row={row} title={row.you && progress.commitment.loyal ? t('promise.loyal') : undefined} />,
           next && row.rank === PROMOTED ? <ZoneLine key="promotion" zone="promotion" /> : null,
         ])}
       </ol>
-      <p role="status" className="sr-only">{climbing ? `Kamu naik dari peringkat ${opened?.rank} ke ${rank}.` : ''}</p>
+      <p role="status" className="sr-only">{climbing ? t('league.climbed', { from: opened?.rank ?? '', to: rank ?? '' }) : ''}</p>
 
       <div className="mt-6 rounded-2xl bg-[var(--surface-solid)] px-5 py-4 text-[15px] leading-relaxed text-[var(--ink-muted)]">
         <p>
-          <strong className="text-[var(--ink)]">Ini mode latihan.</strong> Liga berjalan di perangkatmu saja. Nama lain adalah teman latihan otomatis, bukan orang sungguhan. XP dan peringkatmu asli dari pelajaranmu.
+          {rich(t('league.honest'), { b: (text) => <strong className="text-[var(--ink)]">{text}</strong> })}
         </p>
         <p className="mt-2">
-          Pindah ponsel?{' '}
-          <Link href="/settings#progres" className="inline-flex min-h-11 items-center font-bold text-[var(--accent)]">Bawa ligamu lewat cadangan</Link>
+          {t('league.moving')}{' '}
+          <Link href="/settings#progres" className="inline-flex min-h-11 items-center font-bold text-[var(--accent)]">{t('league.takeAlong')}</Link>
         </p>
       </div>
     </div>

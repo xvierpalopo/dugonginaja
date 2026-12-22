@@ -10,13 +10,14 @@ import { CompanionMascot } from '@/components/CompanionMascot';
 import { hideMascotBubble } from '@/components/MascotSpeechBubble';
 import { UnitGuide } from '@/components/UnitGuide';
 import { useLearning } from '@/components/providers/LearningProvider';
-import { COURSES } from '@/data/courses/registry';
-import { getLessons, getUnits } from '@/data/curriculum';
-import type { MascotLine } from '@/lib/mascot-lines';
+import { COURSES, courseName } from '@/data/courses/registry';
+import { currentLesson, getLessons, getUnits, isLessonOpen } from '@/data/curriculum';
+import { GREETINGS } from '@/lib/mascot-lines';
 import { POPOVER_ENTER, POPOVER_EXIT } from '@/lib/motion';
 import { soundEngine } from '@/lib/sound-engine';
 import { UNIT_CHEST_GEMS, UNIT_CHEST_XP, lessonXp } from '@/lib/progress';
 import type { CourseId, CurriculumUnit, LessonItem } from '@/lib/types';
+import { t } from '@/lib/i18n';
 
 type NodeStatus = 'done' | 'active' | 'locked';
 
@@ -25,35 +26,6 @@ const UNIT_STYLES = [1, 2, 3].map((n) => ({
   lip: `var(--unit-${n}-lip)`,
 }));
 const unitStyleOf = (index: number) => UNIT_STYLES[index % UNIT_STYLES.length];
-
-/** Page greeting, by how far the learner is. */
-const GREETINGS: Record<MascotId, Record<'start' | 'progress' | 'done', MascotLine>> = {
-  nath: {
-    start: { text: 'Mulai dari sini, yuk. Yang pendek dulu.' },
-    progress: { text: 'Kamu sudah sampai sini! Lanjut?' },
-    done: { text: 'Semua selesai! Ulang yang paling kamu suka.' },
-  },
-  jejes: {
-    start: { text: 'Tekan Mulai. Sisanya gampang.' },
-    progress: { text: 'Sudah jalan. Jangan berhenti di sini.' },
-    done: { text: 'Semua beres. Ulang yang skornya rendah.' },
-  },
-  vanvan: {
-    start: { text: 'Mulai dari sapaan. Minimal bisa bilang halo.' },
-    progress: { text: 'Pelan-pelan aja. Aku juga ngos-ngosan.' },
-    done: { text: 'Lho, habis? Ulang satu, temani aku.' },
-  },
-  zazam: {
-    start: { text: 'Satu kalimat dulu. Dengarkan baik-baik.' },
-    progress: { text: 'Kamu sudah sejauh ini. Kita sambung, ya.' },
-    done: { text: 'Selesai. Coba lagi tanpa melihat teksnya.' },
-  },
-  dugong: {
-    start: { text: 'Selamat datang! Bagian ini masih dangkal, kok.' },
-    progress: { text: 'Kamu berenang jauh juga! Terus, yuk.' },
-    done: { text: 'Sampai laut lepas! Tos sirip.' },
-  },
-};
 
 const CHEST_HAPPY_MS = 3200;
 
@@ -131,7 +103,7 @@ function NodePopover({
       />
       <h3 className="text-[19px] leading-snug font-bold">{lesson.title}</h3>
       <p className={`mt-1 text-[15px] leading-snug ${locked ? 'text-[var(--ink-muted)]' : 'text-white/90'}`}>
-        {bestScore !== undefined ? `Skor terbaikmu ${bestScore}%.` : lesson.summary}
+        {bestScore !== undefined ? t('path.best', { n: bestScore }) : lesson.summary}
       </p>
       <Link
         href={`/learn/${lesson.id}`}
@@ -139,7 +111,7 @@ function NodePopover({
           locked ? 'tactile-secondary' : 'tactile-white'
         }`}
       >
-        {locked ? 'Lompat ke sini' : `${status === 'done' ? 'Ulangi' : 'Mulai'} +${lessonXp(lesson.xpReward, status === 'done')} XP`}
+        {locked ? t('path.jump') : t(status === 'done' ? 'path.repeatXp' : 'path.startXp', { xp: lessonXp(lesson.xpReward, status === 'done') })}
       </Link>
     </motion.div>
   );
@@ -170,7 +142,7 @@ export function LearningPathView() {
   const currentNode = useRef<HTMLLIElement | null>(null);
 
   const done = new Set(progress.completedLessonIds);
-  const current = lessons.find((lesson) => !done.has(lesson.id));
+  const current = currentLesson(lessons, done);
   const currentUnit = current ? units.findIndex((unit) => unit.id === current.unitId) : units.length - 1;
   const stage = done.size === 0 ? 'start' : current ? 'progress' : 'done';
 
@@ -214,7 +186,7 @@ export function LearningPathView() {
 
   return (
     <div data-course-content className="flex w-full flex-col">
-      <h1 className="sr-only">Jalur belajar bahasa {course.name}</h1>
+      <h1 className="sr-only">{t('path.title', { language: courseName(course.id) })}</h1>
 
       <div
         data-bubble-avoid="3"
@@ -226,7 +198,7 @@ export function LearningPathView() {
         >
           <div className="flex min-w-0 flex-1 flex-col justify-center px-4 py-3">
             <p className="text-[14px] leading-6 font-bold text-white/85 uppercase lg:text-[15px]">
-              Unit {banner.order}, {banner.level}
+              {t('path.unit', { n: banner.order, level: banner.level })}
             </p>
             <p data-testid="unit-title" className="truncate text-[19px] leading-7 font-bold lg:text-[22px]">
               {banner.title}
@@ -240,12 +212,12 @@ export function LearningPathView() {
               setGuideUnit(banner);
             }}
             aria-haspopup="dialog"
-            aria-label={`Panduan unit ${banner.order}`}
+            aria-label={t('path.guideOf', { n: banner.order })}
             className="guide-btn m-3 inline-flex shrink-0 items-center justify-center gap-2.5 self-center rounded-2xl px-3.5 text-[15px] font-bold tracking-[0.05em] uppercase"
             style={{ ['--guide-lip' as string]: bannerStyle.lip }}
           >
             <GuideIcon className="h-6 w-6" />
-            <span className="hidden sm:inline">Panduan</span>
+            <span className="hidden sm:inline">{t('path.guide')}</span>
           </button>
         </div>
       </div>
@@ -261,7 +233,7 @@ export function LearningPathView() {
           return (
             <section
               key={unit.id}
-              aria-label={`Unit ${unit.order}: ${unit.title}`}
+              aria-label={t('path.unitName', { n: unit.order, title: unit.title })}
               ref={(el) => {
                 sections.current[unitIdx] = el;
               }}
@@ -297,7 +269,7 @@ export function LearningPathView() {
                 <ol className={`relative flex flex-col items-center gap-[26px] pb-7 ${unitIdx === 0 ? 'pt-[74px]' : 'pt-[58px]'} pointer-events-none`}>
                   {unit.lessons.map((lesson, idx) => {
                     const isCurrent = lesson.id === current?.id;
-                    const status: NodeStatus = done.has(lesson.id) ? 'done' : isCurrent ? 'active' : 'locked';
+                    const status: NodeStatus = done.has(lesson.id) ? 'done' : isLessonOpen(lessons, done, lesson) ? 'active' : 'locked';
                     const bestScore = progress.lessonScores[lesson.id];
                     const offset = nodeOffset(unitIdx, idx);
                     const open = openLesson === lesson.id;
@@ -312,7 +284,7 @@ export function LearningPathView() {
                           className="pointer-events-auto relative mx-auto flex w-[70px] flex-col items-center"
                           style={{ transform: `translateX(${offset}px)` }}
                         >
-                          {isCurrent && !open ? <StartBubble>Mulai</StartBubble> : null}
+                          {isCurrent && !open ? <StartBubble>{t('path.start')}</StartBubble> : null}
                           {isCurrent ? (
                             <span
                               aria-hidden="true"
@@ -326,11 +298,7 @@ export function LearningPathView() {
                             data-bubble-avoid={isCurrent ? 6 : undefined}
                             aria-expanded={open}
                             aria-label={
-                              status === 'done'
-                                ? `${lesson.title}, selesai`
-                                : status === 'active'
-                                  ? `${lesson.title}, mulai di sini`
-                                  : `${lesson.title}, belum dibuka`
+                              t(status === 'done' ? 'path.nodeDone' : status === 'active' ? 'path.nodeActive' : 'path.nodeLocked', { title: lesson.title })
                             }
                             onClick={() => setOpenLesson(open ? null : lesson.id)}
                             className="path-node"
@@ -369,7 +337,7 @@ export function LearningPathView() {
                     className="pointer-events-auto relative flex w-20 flex-col items-center"
                     style={{ transform: `translateX(${nodeOffset(unitIdx, unit.lessons.length)}px)` }}
                   >
-                    {ready ? <StartBubble>Buka</StartBubble> : null}
+                    {ready ? <StartBubble>{t('path.open')}</StartBubble> : null}
                     <button
                       type="button"
                       data-testid="unit-chest"
@@ -380,11 +348,7 @@ export function LearningPathView() {
                         setCheering(unit.id);
                       }}
                       aria-label={
-                        claimed
-                          ? `Peti unit ${unit.order}, sudah dibuka`
-                          : ready
-                            ? `Buka peti unit ${unit.order}`
-                            : `Peti unit ${unit.order}, selesaikan semua pelajarannya dulu`
+                        t(claimed ? 'path.chestTaken' : ready ? 'path.chestReady' : 'path.chestLocked', { n: unit.order })
                       }
                       className="relative flex h-[78px] w-20 items-center justify-center"
                     >
@@ -396,7 +360,7 @@ export function LearningPathView() {
                       ) : null}
                     </button>
                     <span role="status" className="pointer-events-none absolute top-full text-[15px] font-bold whitespace-nowrap text-[var(--xp)]">
-                      {cheering === unit.id ? `+${UNIT_CHEST_XP} XP, +${UNIT_CHEST_GEMS} Permata` : ''}
+                      {cheering === unit.id ? t('path.chestGain', { xp: UNIT_CHEST_XP, gems: UNIT_CHEST_GEMS }) : ''}
                     </span>
                   </li>
                 </ol>
@@ -413,7 +377,7 @@ export function LearningPathView() {
             <motion.button
               type="button"
               data-testid="jump-to-current"
-              aria-label="Kembali ke posisi sekarang"
+              aria-label={t('path.toCurrent')}
               onClick={jumpToCurrent}
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0, transition: POPOVER_ENTER }}

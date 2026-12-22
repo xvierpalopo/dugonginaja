@@ -10,6 +10,7 @@ import { VictoryStage } from '@/components/victory/VictoryStage';
 import { useOverlay } from '@/hooks/useOverlay';
 import { celebrationStore, endCelebration, type Celebration } from '@/lib/celebration';
 import { POPOVER_EXIT, VIEW_ENTER } from '@/lib/motion';
+import { t } from '@/lib/i18n';
 
 function Moment({ what }: { what: Celebration }) {
   const { mascotId } = useLearning();
@@ -44,7 +45,7 @@ function Moment({ what }: { what: Celebration }) {
       <div className="shrink-0 border-t-2 border-[var(--line)] pb-[env(safe-area-inset-bottom,0px)]">
         <div className="mx-auto w-full max-w-[480px] px-4 py-4">
           <button type="button" onClick={() => endCelebration()} className="tactile-primary h-12.5 w-full rounded-2xl text-[16px] font-bold tracking-[0.05em] uppercase">
-            Lanjut
+            {t('common.next')}
           </button>
         </div>
       </div>

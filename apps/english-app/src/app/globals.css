@@ -266,6 +266,7 @@
   }
 
   /* Set before first paint when the saved language is not the one in the server HTML. */
+  html[data-locale-pending] body > *,
   html[data-course-pending] [data-course-content] {
     visibility: hidden;
   }
@@ -873,6 +874,15 @@
   content: '';
   position: absolute;
   inset: -7px -2px -5px;
+}
+
+/* Heard from the learner, while the microphone is still open. */
+.spoken-word {
+  transition: color 140ms ease-out;
+}
+
+.spoken-word[data-heard] {
+  color: var(--success);
 }
 
 .word-hint:hover,

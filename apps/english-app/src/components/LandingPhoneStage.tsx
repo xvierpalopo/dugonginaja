@@ -22,6 +22,7 @@ import {
 import { suggestMascotBubble } from '@/components/MascotSpeechBubble';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { nextMascotLine } from '@/lib/mascot-lines';
+import { t } from '@/lib/i18n';
 
 interface Spot {
   id: MascotId;
@@ -137,8 +138,7 @@ export function LandingPhoneStage({ ctaActive }: { ctaActive: boolean }) {
       className="relative mx-auto h-[420px] w-full max-w-[520px] sm:h-[540px]"
     >
       <p className="sr-only">
-        Contoh latihan di ponsel: menyusun kalimat, memilih arti, dan menirukan ucapan, ditemani lima
-        maskot DugonginBahasa.
+        {t('landing.stage')}
       </p>
 
       <div

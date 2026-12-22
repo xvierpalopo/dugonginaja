@@ -1,5 +1,6 @@
 'use client';
 
+import { courseName } from '@/data/courses/registry';
 import { useEffect, useRef, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { CompanionMascot } from '@/components/CompanionMascot';
@@ -23,8 +24,8 @@ import {
   MAX_STREAK_FREEZES,
   STREAK_FREEZE_COST_GEMS,
 } from '@/lib/progress';
+import { formatNumber, t } from '@/lib/i18n';
 
-const fmtNum = new Intl.NumberFormat('id-ID');
 
 export function ShopView() {
   const {
@@ -72,22 +73,22 @@ export function ShopView() {
     <div className="flex w-full flex-col gap-6 pb-6">
       <div data-bubble-avoid="4" className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-0.5">
-          <h1 className="text-[24px] font-bold text-[var(--ink)] sm:text-[28px]">Toko</h1>
+          <h1 className="text-[24px] font-bold text-[var(--ink)] sm:text-[28px]">{t('nav.shop')}</h1>
           <p className="text-[13px] text-[var(--ink-muted)]">
-            Dibayar pakai permata dan XP dari belajar.
+            {t('shop.intro')}
           </p>
         </div>
 
         <span className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--gem-border)] bg-[var(--gem-soft)] px-4 text-[14px] font-bold text-[var(--gem)] tabular-nums">
           <GemIcon className="h-5 w-5" />
-          {fmtNum.format(progress.gems)} Permata
+          {t('shop.gems', { n: formatNumber(progress.gems) })}
         </span>
       </div>
 
       {/* DugonginAja, when it has songs in this language */}
       {karaokeHref ? (
       <section
-        aria-label="Karaoke DugonginAja"
+        aria-label={t('shop.karaokeAria')}
         className="relative overflow-hidden rounded-3xl p-5 text-white sm:p-6"
         style={{
           backgroundColor: 'var(--panel-bg)',
@@ -97,10 +98,10 @@ export function ShopView() {
         <div className="flex items-center justify-between gap-3">
           <div data-bubble-avoid="4" className="max-w-[42ch] min-w-0 space-y-2">
             <h2 className="text-[21px] leading-snug font-bold sm:text-[24px]">
-              Yang ini gratis: nyanyi
+              {t('shop.free')}
             </h2>
             <p className="text-[13px] leading-relaxed text-white/85">
-              Baca lirik lagu {course.name} di DugonginAja.
+              {t('shop.freeText', { language: courseName(course.id) })}
             </p>
             <div className="pt-1">
               <a
@@ -109,7 +110,7 @@ export function ShopView() {
                 rel="noopener noreferrer"
                 className="tactile-white inline-flex min-h-11 items-center justify-center gap-1.5 rounded-2xl px-5 text-[13px] font-bold uppercase"
               >
-                Buka karaoke
+                {t('landing.karaokeOpen')}
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
               </a>
             </div>
@@ -140,7 +141,7 @@ export function ShopView() {
       {/* Hearts section */}
       <section className="space-y-3" aria-labelledby="shop-hearts-heading">
         <h2 id="shop-hearts-heading" className="text-[19px] font-bold text-[var(--ink)]">
-          Nyawa belajar
+          {t('shop.hearts')}
         </h2>
 
         <div className="editor-card flex flex-col gap-4 rounded-3xl p-5 sm:flex-row sm:items-center sm:justify-between">
@@ -148,13 +149,13 @@ export function ShopView() {
             <HeartIcon className="h-14 w-14" />
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <p className="text-[16px] font-bold text-[var(--ink)]">Isi ulang nyawa</p>
+                <p className="text-[16px] font-bold text-[var(--ink)]">{t('shop.refill')}</p>
                 <span className="rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--ink-muted)] tabular-nums">
                   {progress.hearts} / {MAX_HEARTS}
                 </span>
               </div>
               <p className="max-w-[44ch] text-[13px] leading-relaxed text-[var(--ink-muted)]">
-                Penuh lagi tiap hari. Mau sekarang juga bisa.
+                {t('shop.refillNote')}
               </p>
             </div>
           </div>
@@ -164,12 +165,12 @@ export function ShopView() {
             disabled={heartsFull || progress.gems < HEART_REFILL_COST_GEMS}
             onClick={() => {
               purchaseHeartRefill();
-              showNotice('Nyawamu penuh lagi.');
+              showNotice(t('shop.refilled'));
             }}
             className="tactile-primary inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-2xl px-4 text-[13px] font-bold"
           >
             {heartsFull ? (
-              'Penuh'
+              t('shop.full')
             ) : (
               <>
                 <GemIcon className="h-6 w-6 rounded-full bg-white p-[3px]" />
@@ -183,7 +184,7 @@ export function ShopView() {
       {/* Power-Ups section */}
       <section className="space-y-3" aria-labelledby="shop-powerups-heading">
         <h2 id="shop-powerups-heading" className="text-[19px] font-bold text-[var(--ink)]">
-          Perlengkapan belajar
+          {t('shop.gear')}
         </h2>
 
         <div className="editor-card divide-y divide-[var(--border)] overflow-hidden rounded-3xl">
@@ -193,13 +194,13 @@ export function ShopView() {
               <FreezeIcon className="h-14 w-14" />
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-[16px] font-bold text-[var(--ink)]">Beku Streak</p>
+                  <p className="text-[16px] font-bold text-[var(--ink)]">{t('freeze.name')}</p>
                   <span className="rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--ink-muted)] tabular-nums">
-                    {progress.streakFreezes} terpasang
+                    {t('shop.equipped', { n: progress.streakFreezes })}
                   </span>
                 </div>
                 <p className="max-w-[44ch] text-[13px] leading-relaxed text-[var(--ink-muted)]">
-                  Bolos sehari? Streak-mu tetap aman.
+                  {t('shop.freezeNote')}
                 </p>
               </div>
             </div>
@@ -209,12 +210,12 @@ export function ShopView() {
               disabled={freezeFull || progress.gems < STREAK_FREEZE_COST_GEMS}
               onClick={() => {
                 purchaseStreakFreeze();
-                showNotice('Beku Streak terpasang.');
+                showNotice(t('shop.freezeBought'));
               }}
               className="tactile-primary inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-2xl px-4 text-[13px] font-bold"
             >
               {freezeFull ? (
-                'Maksimal'
+                t('shop.max')
               ) : (
                 <>
                   <GemIcon className="h-6 w-6 rounded-full bg-white p-[3px]" />
@@ -230,16 +231,16 @@ export function ShopView() {
               <CheerIcon className="h-14 w-14" />
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-[16px] font-bold text-[var(--ink)]">Lencana Semangat</p>
+                  <p className="text-[16px] font-bold text-[var(--ink)]">{t('shop.badge')}</p>
                   {hasCheerBadge ? (
                     <span className="inline-flex items-center gap-1 rounded-full border border-[var(--success-border)] bg-[var(--success-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--success)]">
                       <CheckIcon className="h-3 w-3" />
-                      Dimiliki
+                      {t('shop.owned')}
                     </span>
                   ) : null}
                 </div>
                 <p className="max-w-[44ch] text-[13px] leading-relaxed text-[var(--ink-muted)]">
-                  Muncul di samping namamu di profil.
+                  {t('shop.badgeNote')}
                 </p>
               </div>
             </div>
@@ -249,12 +250,12 @@ export function ShopView() {
               disabled={hasCheerBadge || progress.gems < CHEER_BADGE_COST_GEMS}
               onClick={() => {
                 purchaseCheerBadge();
-                showNotice('Lencana Semangat sudah ada di profilmu.');
+                showNotice(t('shop.badgeBought'));
               }}
               className="tactile-primary inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-2xl px-4 text-[13px] font-bold"
             >
               {hasCheerBadge ? (
-                'Terpasang'
+                t('shop.on')
               ) : (
                 <>
                   <GemIcon className="h-6 w-6 rounded-full bg-white p-[3px]" />
@@ -271,8 +272,8 @@ export function ShopView() {
                 <FlowImage name="piala" height={52} />
               </span>
               <div className="space-y-1">
-                <p className="text-[16px] font-bold text-[var(--ink)]">Tantangan Taruhan XP</p>
-                <p className="max-w-[44ch] text-[13px] leading-relaxed text-[var(--ink-muted)]">Taruhan 50 XP · Hadiah jadi 2×. Hangus kalau streak putus.</p>
+                <p className="text-[16px] font-bold text-[var(--ink)]">{t('shop.bet')}</p>
+                <p className="max-w-[44ch] text-[13px] leading-relaxed text-[var(--ink-muted)]">{t('shop.betNote')}</p>
               </div>
             </div>
             <button
@@ -281,7 +282,7 @@ export function ShopView() {
               onClick={() => (promise ? openStreak() : openPromise({ bet: true }))}
               className="tactile-primary inline-flex min-h-11 shrink-0 items-center justify-center rounded-2xl px-4 text-[13px] font-bold tabular-nums"
             >
-              {promise ? `Hari ${promise.kept} / ${promise.days}` : progress.xp < prizeOf('taruhan', 7).stake ? 'Mulai dari 50 XP' : 'Pilih hari'}
+              {promise ? t('common.dayOf', { kept: promise.kept, days: promise.days }) : t(progress.xp < prizeOf('taruhan', 7).stake ? 'shop.from50' : 'shop.pickDays')}
             </button>
           </div>
         </div>

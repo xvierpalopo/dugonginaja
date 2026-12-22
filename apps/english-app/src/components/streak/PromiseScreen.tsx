@@ -3,6 +3,7 @@ import { Mascot } from '@dugongin/mascot';
 import { FullScreen } from '@/components/streak/FullScreen';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { COMMITMENT_DAYS, betLine, prizeLine, prizeOf, type CommitmentDays } from '@/lib/commitment';
+import { t } from '@/lib/i18n';
 
 /** How many days? Four rows, one button. XP at stake is a single switch, and only for who has the XP. */
 export function PromiseScreen({ first, next, bet, onClose, onStarted }: { first: CommitmentDays; next: boolean; bet: boolean; onClose: () => void; onStarted: () => void }) {
@@ -34,10 +35,10 @@ export function PromiseScreen({ first, next, bet, onClose, onStarted }: { first:
             }}
             className="tactile-primary h-13 w-full rounded-2xl text-[17px] font-bold tracking-[0.05em] uppercase tabular-nums"
           >
-            Mulai {days} hari
+            {t('promise.start', { n: days })}
           </button>
           <button type="button" onClick={later} className="mt-2 h-12 w-full rounded-2xl text-[16px] font-bold text-[var(--ink-muted)] hover:text-[var(--ink)]">
-            Nanti saja
+            {t('common.later')}
           </button>
         </div>
       }
@@ -46,13 +47,13 @@ export function PromiseScreen({ first, next, bet, onClose, onStarted }: { first:
         <Mascot character={mascotId} state={ended ? 'encourage' : 'happy'} size={176} sizeLg={196} quirks={false} />
       </div>
       <h2 id="promise-title" className="mt-3 text-center text-[25px] leading-tight font-bold text-balance tabular-nums">
-        {next ? `Lanjut ${days} hari?` : ended ? 'Putus itu biasa. Mulai lagi?' : 'Mau konsisten berapa hari?'}
+        {next ? t('promise.next', { n: days }) : t(ended ? 'promise.broken' : 'promise.how')}
       </h2>
       {ended?.mode === 'taruhan' ? (
-        <p className="mt-1.5 text-center text-[15px] text-[var(--ink-muted)] tabular-nums">Taruhan {prizeOf('taruhan', ended.days).stake} XP hangus.</p>
+        <p className="mt-1.5 text-center text-[15px] text-[var(--ink-muted)] tabular-nums">{t('promise.lost', { n: prizeOf('taruhan', ended.days).stake })}</p>
       ) : null}
 
-      <div role="radiogroup" aria-label="Lama komitmen" className="mt-6 flex flex-col gap-2.5">
+      <div role="radiogroup" aria-label={t('promise.length')} className="mt-6 flex flex-col gap-2.5">
         {COMMITMENT_DAYS.map((n) => (
           <button
             key={n}
@@ -64,8 +65,8 @@ export function PromiseScreen({ first, next, bet, onClose, onStarted }: { first:
             onClick={() => setDays(n)}
             className="tactile-option flex h-15 items-center gap-2.5 rounded-2xl px-4 whitespace-nowrap tabular-nums"
           >
-            <span className="text-[19px] font-extrabold">{n} hari</span>
-            {n === 7 ? <span className="rounded-full bg-[var(--accent)] px-2 py-0.5 text-[12px] font-bold text-[var(--accent-ink)]">Populer</span> : null}
+            <span className="text-[19px] font-extrabold">{t('common.days', { n })}</span>
+            {n === 7 ? <span className="rounded-full bg-[var(--accent)] px-2 py-0.5 text-[12px] font-bold text-[var(--accent-ink)]">{t('promise.popular')}</span> : null}
             <span className="ml-auto text-[15px] font-bold text-[var(--xp)]">{prizeLine(betting ? 'taruhan' : 'apresiasi', n)}</span>
           </button>
         ))}
@@ -82,7 +83,7 @@ export function PromiseScreen({ first, next, bet, onClose, onStarted }: { first:
             onClick={() => setBet(!betting)}
             className="flex h-12 w-full items-center justify-between gap-3 px-4 text-left text-[15px] font-bold tabular-nums"
           >
-            {betting ? `${stake} XP hangus kalau streak putus` : betLine(days)}
+            {betting ? t('promise.risk', { n: stake }) : betLine(days)}
             <span aria-hidden="true" data-on={betting ? '' : undefined} className="toggle shrink-0">
               <span className="block" />
             </span>

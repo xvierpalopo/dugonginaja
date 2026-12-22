@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  Fragment,
   createContext,
   useCallback,
   useContext,
@@ -12,7 +13,9 @@ import {
 import { MotionConfig } from 'framer-motion';
 import type { MascotId } from '@dugongin/mascot';
 import { getEngineState } from '@dugongin/phonetic-engine/engine-state';
-import { getCourse } from '@/data/courses/registry';
+import { getCourse, isCourseOpen, openCourse } from '@/data/courses/registry';
+import { setUiLocale as showIn, uiLocale, type UiLocale } from '@/lib/i18n';
+import { useUiLocale } from '@/hooks/useUiLocale';
 import { cleanupEnglishLegacyCaches, resetEnglishEngine } from '@/lib/phonetic-worker';
 import {
   DEFAULT_PROGRESS,
@@ -68,7 +71,11 @@ import type {
 interface LearningContextValue {
   hydrated: boolean;
   course: CourseMeta;
+  /** Does nothing for a course in the language of the app. */
   setCourseId: (id: CourseId) => void;
+  setUiLocale: (locale: UiLocale) => void;
+  /** Both languages are chosen. */
+  finishOnboarding: (courseId: CourseId) => void;
   accent: LearningAccent;
   setAccent: (accent: LearningAccent) => void;
   mascotId: MascotId;
@@ -134,14 +141,32 @@ export function LearningProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setTheme(readInitialTheme());
     const stored = loadPrefs();
-    setPrefs(stored);
-    setProgress(loadLearnerProgress(stored.courseId));
-    setHydrated(true);
+    const show = () => {
+      setPrefs(stored);
+      setProgress(loadLearnerProgress(stored.courseId));
+      setHydrated(true);
+    };
+    if (stored.uiLocale === uiLocale()) return show();
+    // Nothing is shown before the texts of the chosen language are there.
+    let gone = false;
+    void showIn(stored.uiLocale).then(() => {
+      if (!gone) show();
+    });
+    return () => {
+      gone = true;
+    };
   }, []);
+
+  const locale = useUiLocale();
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
 
   // The saved language is on screen now; show what the layout script held back.
   useEffect(() => {
-    if (hydrated) delete document.documentElement.dataset.coursePending;
+    if (!hydrated) return;
+    delete document.documentElement.dataset.coursePending;
+    delete document.documentElement.dataset.localePending;
   }, [hydrated]);
 
   const { courseId } = progress;
@@ -212,7 +237,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
       if (key === null || key === PREFS_STORAGE_KEY) {
         // Each tab keeps its own language, so two tabs do not pull each other back and forth.
         setPrefs((prev) => {
-          const next = { ...loadPrefs(), courseId: prev.courseId };
+          const next = { ...loadPrefs(), courseId: prev.courseId, uiLocale: prev.uiLocale };
           return JSON.stringify(next) === JSON.stringify(prev) ? prev : next;
         });
       }
@@ -222,7 +247,19 @@ export function LearningProvider({ children }: { children: ReactNode }) {
   }, [hydrated, courseId]);
 
   const setCourseId = useCallback((next: CourseId) => {
-    setProgress((prev) => switchCourse(prev, next));
+    if (isCourseOpen(next, uiLocale())) setProgress((prev) => switchCourse(prev, next));
+  }, []);
+  const setUiLocale = useCallback((next: UiLocale) => {
+    void showIn(next).then((shown) => {
+      if (shown !== next) return;
+      setPrefs((prev) => ({ ...prev, uiLocale: next }));
+      setProgress((prev) => switchCourse(prev, openCourse(prev.courseId, next)));
+    });
+  }, []);
+  const finishOnboarding = useCallback((wanted: CourseId) => {
+    const shown = uiLocale();
+    setPrefs((prev) => ({ ...prev, uiLocale: shown, onboarded: true }));
+    setProgress((prev) => switchCourse(prev, openCourse(wanted, shown)));
   }, []);
 
   const setPref = useCallback(<K extends keyof LearnerPreferences>(key: K, value: LearnerPreferences[K]) => {
@@ -355,6 +392,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
   const importBackup = useCallback((raw: string) => {
     if (!restoreBackup(raw)) return false;
     const stored = loadPrefs();
+    void showIn(stored.uiLocale);
     setPrefs(stored);
     setProgress(loadLearnerProgress(stored.courseId));
     return true;
@@ -362,7 +400,9 @@ export function LearningProvider({ children }: { children: ReactNode }) {
 
   const dailyQuests = useMemo(
     () => getDailyQuestDefs(progress.daily, progress.dailyLessons),
-    [progress.daily, progress.dailyLessons]
+    // The titles are in the language of the app.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [progress.daily, progress.dailyLessons, locale]
   );
   const monthlyQuestsCount = progress.monthlyBadges[currentMonthKey()] ?? 0;
 
@@ -371,6 +411,8 @@ export function LearningProvider({ children }: { children: ReactNode }) {
       hydrated,
       course,
       setCourseId,
+      setUiLocale,
+      finishOnboarding,
       accent,
       setAccent,
       mascotId,
@@ -409,6 +451,8 @@ export function LearningProvider({ children }: { children: ReactNode }) {
       hydrated,
       course,
       setCourseId,
+      setUiLocale,
+      finishOnboarding,
       accent,
       setAccent,
       mascotId,
@@ -446,7 +490,10 @@ export function LearningProvider({ children }: { children: ReactNode }) {
 
   return (
     <MotionConfig reducedMotion="user">
-      <LearningContext.Provider value={value}>{children}</LearningContext.Provider>
+      <LearningContext.Provider value={value}>
+        {/* Texts are read while rendering, so another language builds the page again. */}
+        <Fragment key={locale}>{children}</Fragment>
+      </LearningContext.Provider>
     </MotionConfig>
   );
 }

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Mascot, sayLine } from '@dugongin/mascot';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { loadingLine } from '@/lib/loading-lines';
+import { tr } from '@/lib/i18n';
 
 type Shape = 'path' | 'practice' | 'lesson';
 
@@ -58,7 +59,7 @@ export function MascotLoadingScreen({ shape }: { shape: Shape }) {
   const { course, hydrated } = useLearning();
   // The language's own “one moment” and a tip from the dugong take turns.
   const [count] = useState(() => (screens += 1));
-  const line = count % 2 === 0 ? sayLine('dugong', 'loading_tip', count >> 1) : loadingLine(hydrated ? course.id : null);
+  const line = count % 2 === 0 ? tr(sayLine('dugong', 'loading_tip', count >> 1)) : loadingLine(hydrated ? course.id : null);
 
   return (
     <div role="status" data-testid="mascot-loading-screen" className={`load-in relative min-h-[70dvh] w-full flex-1 bg-[var(--bg)] ${shape === 'lesson' ? '' : 'px-4 lg:px-0'}`}>

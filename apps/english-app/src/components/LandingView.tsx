@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { ExternalLink } from 'lucide-react';
 import { LandingLanguages } from '@/components/LandingLanguages';
-import { LanguageSwitcher } from '@/components/LanguageSwitcher';
+import { UiLocaleSwitcher } from '@/components/UiLocaleSwitcher';
 import { LandingPhoneStage } from '@/components/LandingPhoneStage';
 import {
   DugongLogo,
@@ -18,22 +18,23 @@ import { useLearning } from '@/components/providers/LearningProvider';
 import { ThemeIcon } from '@/components/ui/ThemeIcon';
 import { getDugongKaraokeBaseUrl, karaokeHrefFor } from '@/lib/bridge-config';
 import { EASE_OUT } from '@/lib/motion';
+import { t } from '@/lib/i18n';
 
 const FEATURES = [
   {
     icon: ReadingIcon,
-    title: 'Ejaan yang kebaca',
-    text: 'Ditulis dengan bunyi yang akrab di lidahmu.',
+    title: 'landing.f1Title',
+    text: 'landing.f1Text',
   },
   {
     icon: HeadphonesIcon,
-    title: 'Dengar, lalu tirukan',
-    text: 'Putar pelan, lalu cek ucapanmu.',
+    title: 'landing.f2Title',
+    text: 'landing.f2Text',
   },
   {
     icon: OfflineIcon,
-    title: 'Jalan tanpa internet',
-    text: 'Pelajaran yang pernah dibuka tetap bisa dipakai.',
+    title: 'landing.f3Title',
+    text: 'landing.f3Text',
   },
 ] as const;
 
@@ -63,11 +64,11 @@ export function LandingView() {
           </Link>
 
           <div className="flex shrink-0 items-center gap-2">
-            <LanguageSwitcher />
+            <UiLocaleSwitcher />
             <button
               type="button"
               onClick={toggleTheme}
-              aria-label={theme === 'dark' ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
+              aria-label={t(theme === 'dark' ? 'landing.toLight' : 'landing.toDark')}
               className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-elevated)] hover:bg-[var(--surface-subtle)]"
             >
               <ThemeIcon theme={theme} />
@@ -88,11 +89,11 @@ export function LandingView() {
           >
             <div data-bubble-avoid="4" className="space-y-3.5">
               <h1 className="text-[29px] leading-[1.14] font-bold tracking-tight sm:text-[40px]">
-                <span className="whitespace-nowrap">Ngobrol bahasa baru,</span>{' '}
-                <span className="whitespace-nowrap">lima menit sehari.</span>
+                <span className="whitespace-nowrap">{t('landing.title1')}</span>{' '}
+                <span className="whitespace-nowrap">{t('landing.title2')}</span>
               </h1>
               <p className="max-w-[42ch] text-[16px] leading-relaxed text-[var(--ink-muted)]">
-                Dengar, baca ejaan gaya Indonesia, lalu tirukan. Ada 16 bahasa.
+                {t('landing.intro')}
               </p>
             </div>
 
@@ -108,13 +109,13 @@ export function LandingView() {
                 href="/learn"
                 className="tactile-primary cta-gloss relative inline-flex min-h-14 w-full items-center justify-center overflow-hidden rounded-2xl px-6 text-[15px] font-bold tracking-[0.02em] uppercase"
               >
-                Mulai belajar
+                {t('landing.start')}
               </Link>
               <Link
                 href="/practice"
                 className="tactile-secondary inline-flex min-h-14 w-full items-center justify-center rounded-2xl px-6 text-[15px] font-bold tracking-[0.02em] text-[var(--accent)] uppercase"
               >
-                Coba satu kalimat
+                {t('landing.try')}
               </Link>
             </div>
           </motion.div>
@@ -122,16 +123,16 @@ export function LandingView() {
 
         <LandingLanguages />
 
-        <section aria-label="Yang bisa kamu latih" className="border-t border-[var(--border)]">
+        <section aria-label={t('landing.features')} className="border-t border-[var(--border)]">
           <div className="mx-auto w-full max-w-[1060px] px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
             <ul className="grid grid-cols-1 gap-9 sm:grid-cols-3 sm:gap-8">
               {FEATURES.map((item, i) => (
                 <motion.li key={item.title} {...reveal(i)} className="group flex gap-4 sm:flex-col">
                   <item.icon className="feature-icon h-13 w-13" />
                   <div className="space-y-1">
-                    <h2 className="text-[18px] font-bold">{item.title}</h2>
+                    <h2 className="text-[18px] font-bold">{t(item.title)}</h2>
                     <p className="max-w-[34ch] text-[14px] leading-relaxed text-[var(--ink-muted)]">
-                      {item.text}
+                      {t(item.text)}
                     </p>
                   </div>
                 </motion.li>
@@ -145,10 +146,10 @@ export function LandingView() {
               <KaraokeIcon className="h-16 w-16" />
               <div className="flex-1 space-y-1">
                 <h2 className="text-[21px] leading-snug font-bold sm:text-[24px]">
-                  Lanjut nyanyi di DugonginAja
+                  {t('landing.karaokeTitle')}
                 </h2>
                 <p className="max-w-[46ch] text-[14px] leading-relaxed text-white/85">
-                  Buka lirik lagu, lalu nyanyi dengan ejaan yang kebaca.
+                  {t('landing.karaokeText')}
                 </p>
               </div>
               <a
@@ -157,7 +158,7 @@ export function LandingView() {
                 rel="noopener noreferrer"
                 className="tactile-white inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-6 text-[14px] font-bold"
               >
-                Buka karaoke
+                {t('landing.karaokeOpen')}
                 <ExternalLink className="h-4 w-4" aria-hidden="true" />
               </a>
             </motion.div>
@@ -171,11 +172,11 @@ export function LandingView() {
             <DugongLogo className="h-8 w-8" />
             DugonginBahasa
           </span>
-          <nav aria-label="Tautan bawah" className="flex gap-1 text-[14px] font-semibold text-[var(--ink-muted)]">
+          <nav aria-label={t('landing.footerNav')} className="flex gap-1 text-[14px] font-semibold text-[var(--ink-muted)]">
             {[
-              ['/learn', 'Belajar'],
-              ['/practice', 'Latihan'],
-              ['/settings', 'Pengaturan'],
+              ['/learn', t('nav.learn')],
+              ['/practice', t('nav.practice')],
+              ['/settings', t('nav.settings')],
             ].map(([href, label]) => (
               <Link
                 key={href}

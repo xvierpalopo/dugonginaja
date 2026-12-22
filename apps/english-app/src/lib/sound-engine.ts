@@ -220,6 +220,11 @@ export class SoundEngine {
     return this.unlocked;
   }
 
+  /** For the recorded voices, which measure their volume here. Null before the first tap. */
+  get audio(): AudioContext | null {
+    return this.context;
+  }
+
   /** Has to run inside a tap or key press. Browsers keep audio silent until then. */
   unlock(): void {
     this.unlocked = true;

@@ -4,6 +4,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { BoltIcon, CheckIcon, HeartIcon, MicIcon, SpeakerIcon } from '@/components/icons';
 import { EASE_OUT } from '@/lib/motion';
+import { readingIn } from '@/lib/reading-script';
+import { t, tr, type MessageKey, uiLocale } from '@/lib/i18n';
 
 export type DemoPhase = 'prompt' | 'act' | 'press' | 'correct' | 'leave';
 export type DemoScene = 'order' | 'meaning' | 'speak';
@@ -15,15 +17,15 @@ export interface DemoState {
 }
 
 /* Sentences, options and XP come from Unit 1 in data/courses/en.ts; the reading is engine output. */
-const SCENES: Record<DemoScene, { title: string; steps: number; praise: string }> = {
-  order: { title: 'Susun kalimatnya', steps: 5, praise: 'Mantap!' },
-  meaning: { title: 'Apa artinya?', steps: 1, praise: 'Pas banget!' },
-  speak: { title: 'Tirukan bunyinya', steps: 3, praise: 'Selesai!' },
+const SCENES: Record<DemoScene, { title: MessageKey; steps: number; praise: MessageKey }> = {
+  order: { title: 'lesson.order', steps: 5, praise: 'demo.praise1' },
+  meaning: { title: 'lesson.meaning', steps: 1, praise: 'demo.praise2' },
+  speak: { title: 'demo.speak', steps: 3, praise: 'demo.praise3' },
 };
 const ORDER: readonly DemoScene[] = ['order', 'meaning', 'speak'];
 const TOKENS = ['Nice', 'to', 'meet', 'you', 'finally'];
 const BANK = ['meet', 'finally', 'Nice', 'you', 'to'];
-const OPTIONS = ['Boleh saya minta segelas air?', 'Di mana gelas saya sekarang?'];
+const OPTIONS = ['Boleh saya minta segelas air?', 'Senang akhirnya bisa ketemu kamu.'];
 const LESSON_XP = 40;
 
 const HOLD: Record<DemoPhase, number> = { prompt: 900, act: 380, press: 260, correct: 1900, leave: 260 };
@@ -70,7 +72,7 @@ function OrderScene({ step }: { step: number }) {
   return (
     <>
       <p className="text-[13px] leading-snug font-semibold text-[var(--ink-muted)]">
-        Senang akhirnya bisa ketemu kamu.
+        {tr('Senang akhirnya bisa ketemu kamu.')}
       </p>
       <div className="relative mt-3 h-[84px]">
         <span className="absolute inset-x-0 top-[37px] h-0.5 rounded-full bg-[var(--border-strong)]" />
@@ -116,7 +118,7 @@ function MeaningScene({ step, solved }: { step: number; solved: boolean }) {
             data-state={i === 0 && step > 0 ? (solved ? 'correct' : 'selected') : 'default'}
             className="tactile-option rounded-2xl px-3 py-2.5 text-[12.5px] leading-snug font-semibold"
           >
-            {o}
+            {tr(o)}
           </span>
         ))}
       </div>
@@ -129,8 +131,8 @@ function SpeakScene({ step, live }: { step: number; live: boolean }) {
     <>
       <p className="text-[16px] leading-snug font-bold">How are you doing today?</p>
       <div className="mt-2.5 rounded-2xl border-2 border-[var(--accent-border)] bg-[var(--accent-tint)] px-3 py-2">
-        <p className="text-[10px] font-bold text-[var(--accent)]">Cara baca</p>
-        <p className="text-[14px] leading-snug font-bold">Hau ar yu duing tedei</p>
+        <p className="text-[10px] font-bold text-[var(--accent)]">{t('common.reading')}</p>
+        <p className="text-[14px] leading-snug font-bold">{readingIn(uiLocale(), 'en', 'Hau ar yu duing tudei?')}</p>
       </div>
       <div className="mt-5 flex items-center justify-center gap-3">
         <span className="flex h-9 w-9 items-center justify-end gap-1 text-[var(--accent)]">
@@ -204,7 +206,7 @@ export function LandingLessonDemo({ demo }: { demo: DemoState }) {
         transition={{ duration: 0.24, ease: EASE_OUT }}
         className="flex-1 px-3.5 pt-5"
       >
-        <p className="mb-2.5 text-[17px] leading-tight font-bold tracking-tight">{SCENES[scene].title}</p>
+        <p className="mb-2.5 text-[17px] leading-tight font-bold tracking-tight">{t(SCENES[scene].title)}</p>
         {scene === 'order' ? (
           <OrderScene step={step} />
         ) : scene === 'meaning' ? (
@@ -230,7 +232,7 @@ export function LandingLessonDemo({ demo }: { demo: DemoState }) {
             >
               <CheckIcon className="h-4 w-4" />
             </motion.span>
-            {SCENES[scene].praise}
+            {t(SCENES[scene].praise)}
             {last ? (
               <span className="ml-auto inline-flex items-center gap-0.5 text-[13px] text-[var(--xp)] tabular-nums">
                 <BoltIcon className="h-4 w-4" />+{LESSON_XP} XP
@@ -250,7 +252,7 @@ export function LandingLessonDemo({ demo }: { demo: DemoState }) {
               : null),
           }}
         >
-          {solved ? 'Lanjutkan' : 'Periksa'}
+          {t(solved ? 'demo.continue' : 'lesson.check')}
         </span>
       </div>
     </div>

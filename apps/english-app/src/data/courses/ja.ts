@@ -2,9 +2,72 @@ import type { UnitSeed } from './build';
 
 export const JA_UNITS: readonly UnitSeed[] = [
   {
+    slug: 'baca',
+    level: 'A1',
+    title: 'Hiragana & Katakana',
+    description: 'Tiga jenis huruf, satu per satu.',
+    lessons: [
+      {
+        slug: 'hiragana-vokal',
+        title: 'Hiragana: Vokal',
+        summary: 'あ, い, う, え, dan お.',
+        ask: 'reading',
+        phrases: [
+          ['あお', 'ao', 'Biru.', '“あ” dibaca “a”, “お” dibaca “o”.'],
+          ['いえ', 'ie', 'Rumah.', '“い” dibaca “i”, “え” dibaca “e”.'],
+          ['いい|いえ', 'ii ie', 'Rumah yang bagus.', '“いい” dibaca panjang.'],
+        ],
+      },
+      {
+        slug: 'hiragana-konsonan',
+        title: 'Hiragana: K, S, T',
+        summary: 'く, さ, し, す, dan つ.',
+        ask: 'reading',
+        phrases: [
+          ['すし', 'sushi', 'Sushi.', '“す” dibaca “su”, “し” dibaca “shi”.'],
+          ['くつ', 'kutsu', 'Sepatu.', '“つ” dibaca “tsu”, bukan “tu”.'],
+          ['あさ|の|そら', 'asa no sora', 'Langit pagi.', '“の” menghubungkan dua kata, seperti “milik”.'],
+        ],
+      },
+      {
+        slug: 'hiragana-kecil',
+        title: 'Huruf Kecil & Bertanda',
+        summary: 'っ, ゃ, dan tanda di pojok.',
+        ask: 'reading',
+        phrases: [
+          ['がっこう', 'gakkoo', 'Sekolah.', '“っ” kecil berarti berhenti sebentar.'],
+          ['でんしゃ', 'densha', 'Kereta.', '“ゃ” kecil menyatu dengan “し” jadi “sha”.'],
+          ['きっぷ|を|ください', 'kippu o kudasai', 'Minta tiketnya, ya.', '“ぷ” dengan bulatan kecil dibaca “pu”.'],
+        ],
+      },
+      {
+        slug: 'katakana',
+        title: 'Katakana Dasar',
+        summary: 'Huruf untuk kata serapan.',
+        ask: 'reading',
+        phrases: [
+          ['カメラ', 'kamera', 'Kamera.', 'Katakana dipakai untuk kata serapan.'],
+          ['ケーキ', 'keeki', 'Kue.', 'Garis “ー” membuat vokal jadi panjang.'],
+          ['アイス|を|ください', 'aisu o kudasai', 'Minta es krim, ya.'],
+        ],
+      },
+      {
+        slug: 'kanji',
+        title: 'Kanji Pertama',
+        summary: 'Satu huruf, satu arti.',
+        ask: 'reading',
+        phrases: [
+          ['人', 'hito', 'Orang.', 'Bentuknya seperti orang yang berjalan.'],
+          ['山', 'yama', 'Gunung.', 'Bentuknya tiga puncak gunung.'],
+          ['日本|の|山', 'nihon no yama', 'Gunung di Jepang.', '“日” berarti matahari, “本” berarti asal.'],
+        ],
+      },
+    ],
+  },
+  {
     slug: 'salam',
     level: 'A1',
-    title: 'Salam & Kenalan',
+    title: 'Salam & Perkenalan',
     description: 'Sapaan sopan untuk obrolan pertama.',
     lessons: [
       {
@@ -37,13 +100,23 @@ export const JA_UNITS: readonly UnitSeed[] = [
           ['遅れて|ごめんなさい', 'okurete gomennasai', 'Maaf, saya telat.'],
         ],
       },
+      {
+        slug: 'keluarga',
+        title: 'Keluarga & Teman',
+        summary: 'Kenalkan orang terdekatmu.',
+        phrases: [
+          ['こちら|は|母|です', 'kochira wa haha desu', 'Ini ibu saya.', '“Haha” untuk ibu sendiri, “okaasan” untuk ibu orang lain.'],
+          ['弟|が|一人|います', 'otooto ga hitori imasu', 'Saya punya satu adik laki-laki.'],
+          ['私たち|は|友達|です', 'watashitachi wa tomodachi desu', 'Kami berteman.', '“Tomodachi” artinya teman.'],
+        ],
+      },
     ],
   },
   {
     slug: 'harian',
-    level: 'A1',
-    title: 'Makan & Keseharian',
-    description: 'Pesan minum dan cerita soal harimu.',
+    level: 'A2',
+    title: 'Percakapan & Kalimat Harian',
+    description: 'Pesan minum, tanya arah, dan bikin janji.',
     lessons: [
       {
         slug: 'di-kafe',
@@ -65,14 +138,6 @@ export const JA_UNITS: readonly UnitSeed[] = [
           ['毎日|日本語|を|勉強します', 'mainichi nihongo o benkyooshimasu', 'Saya belajar bahasa Jepang setiap hari.'],
         ],
       },
-    ],
-  },
-  {
-    slug: 'jalan-jalan',
-    level: 'A2',
-    title: 'Jalan-Jalan & Ngobrol',
-    description: 'Tanya arah, bikin janji, dan beri pendapat.',
-    lessons: [
       {
         slug: 'tanya-arah',
         title: 'Tanya Arah & Harga',
@@ -101,6 +166,54 @@ export const JA_UNITS: readonly UnitSeed[] = [
           ['私|も|そう|思います', 'watashi mo soo omoimasu', 'Menurut saya juga begitu.'],
           ['ゆっくり|話して|ください', 'yukkuri hanashite kudasai', 'Tolong bicara pelan-pelan.'],
           ['この|歌|が|好き|です', 'kono uta ga suki desu', 'Saya suka lagu ini.', '“Uta” artinya lagu.'],
+        ],
+      },
+    ],
+  },
+  {
+    slug: 'populer',
+    level: 'A2',
+    title: 'Ekspresi Populer & Lirik',
+    description: 'Ungkapan yang kamu dengar di film dan lagu.',
+    lessons: [
+      {
+        slug: 'reaksi',
+        title: 'Reaksi Spontan',
+        summary: 'Kagum, kaget, dan tidak percaya.',
+        phrases: [
+          ['すごい！', 'sugoi', 'Keren banget!', 'Bisa untuk kagum, bisa juga untuk kaget.'],
+          ['本当|です|か', 'hontoo desu ka', 'Serius?'],
+          ['まさか！', 'masaka', 'Nggak mungkin!'],
+        ],
+      },
+      {
+        slug: 'semangat',
+        title: 'Kasih Semangat',
+        summary: 'Kalimat untuk teman yang lelah.',
+        phrases: [
+          ['頑張って！', 'ganbatte', 'Semangat!'],
+          ['大丈夫|だ|よ', 'daijoobu da yo', 'Nggak apa-apa, kok.'],
+          ['一緒|に|行こう', 'issho ni ikoo', 'Ayo pergi bareng.'],
+        ],
+      },
+      {
+        slug: 'lirik-rindu',
+        title: 'Kata Lirik: Rindu',
+        summary: 'Kata yang sering muncul di lagu.',
+        phrases: [
+          ['会いたい', 'aitai', 'Aku kangen.', 'Arti harfiahnya “ingin bertemu”.'],
+          ['大好き|だ|よ', 'daisuki da yo', 'Aku suka banget sama kamu.'],
+          ['ずっと|そば|に|いて', 'zutto soba ni ite', 'Tetaplah di sisiku.'],
+        ],
+      },
+      {
+        slug: 'lirik-malam',
+        title: 'Kata Lirik: Malam',
+        summary: 'Malam, mimpi, dan rasa tenang.',
+        phrases: [
+          ['今夜', 'konya', 'Malam ini.'],
+          ['夢|を|見て|いる', 'yume o mite iru', 'Aku sedang bermimpi.', '“Yume” artinya mimpi.'],
+          ['君|と|なら|大丈夫', 'kimi to nara daijoobu', 'Bersamamu, semua baik-baik saja.'],
         ],
       },
     ],

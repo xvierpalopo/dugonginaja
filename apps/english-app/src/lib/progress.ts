@@ -14,6 +14,7 @@ import {
   type CommitmentMode,
 } from './commitment';
 import { emptyLeague, lessonGain, sanitizeLeague, settleLeague, type LeagueState, type LessonGain } from './league';
+import { t } from './i18n';
 import { sanitizePrefs, type LearnerPreferences } from './prefs';
 import type {
   CourseId,
@@ -36,6 +37,11 @@ export const PROFILE_STORAGE_KEY = 'belajar-profil-v1';
 export const courseStorageKey = (courseId: CourseId) => `belajar-kursus-${courseId}-v1`;
 export const PREFS_STORAGE_KEY = 'englishapp-prefs-v1';
 export const THEME_STORAGE_KEY = 'englishapp-theme';
+
+/** Stored as it is; the screens translate it. */
+const DEFAULT_NAME = 'Pembelajar';
+/** The set name can be the default one in any language of the app. */
+export const shownName = (name: string): string => (name === DEFAULT_NAME ? t('profile.defaultName') : name);
 
 export const MAX_HEARTS = 5;
 /** The shop sells up to two; rewards come on top of that. */
@@ -97,7 +103,7 @@ const DEFAULT_PROFILE: LearnerProfile = {
   daily: createEmptyDaily(''),
   monthlyBadges: {},
   unlockedPackIds: [],
-  profileName: 'Pembelajar',
+  profileName: DEFAULT_NAME,
   dailyLessons: DEFAULT_DAILY_LESSONS,
   league: { ...emptyLeague(), week: '' },
   commitment: emptyCommitment(),
@@ -261,7 +267,7 @@ export function sanitizeProfile(raw: unknown, now: Date = new Date()): LearnerPr
     daily: sanitizeDaily(p.daily, today),
     monthlyBadges,
     unlockedPackIds: stringList(p.unlockedPackIds),
-    profileName: (typeof p.profileName === 'string' && p.profileName.trim().slice(0, 32)) || 'Pembelajar',
+    profileName: (typeof p.profileName === 'string' && p.profileName.trim().slice(0, 32)) || DEFAULT_NAME,
     dailyLessons: DAILY_LESSONS.find((n) => n === p.dailyLessons) ?? LESSONS_OF_XP[Number(p.dailyTargetXp)] ?? DEFAULT_DAILY_LESSONS,
     league: sanitizeLeague(p.league, now),
   };
@@ -286,7 +292,9 @@ function writeJson(key: string, value: unknown): void {
   }
 }
 
-export const loadPrefs = (): LearnerPreferences => sanitizePrefs(readJson(PREFS_STORAGE_KEY));
+/** Progress without any preferences comes from the first version: that learner is not new either. */
+export const loadPrefs = (): LearnerPreferences =>
+  sanitizePrefs(readJson(PREFS_STORAGE_KEY) ?? (readJson(PROFILE_STORAGE_KEY) || readJson(LEGACY_PROGRESS_KEY) ? {} : null));
 export const savePrefs = (prefs: LearnerPreferences): void => writeJson(PREFS_STORAGE_KEY, prefs);
 
 /** English progress from the older single-language version counts until the new key exists. */
@@ -408,7 +416,7 @@ export function getDailyQuestDefs(
   }> = [
     {
       id: 'xp-40',
-      title: lessons >= 4 ? 'Selesaikan 4 pelajaran atau lebih' : `Selesaikan ${lessons} pelajaran`,
+      title: lessons >= 4 ? t('quests.lessonsMore') : lessons === 1 ? t('quests.lesson') : t('quests.lessons', { n: lessons }),
       chest: 'perunggu',
       target: lessons,
       current: Math.min(lessons, daily.lessonsCompleted),
@@ -417,7 +425,7 @@ export function getDailyQuestDefs(
     },
     {
       id: 'score-90',
-      title: 'Skor 90% di 1 pelajaran',
+      title: t('quests.score'),
       chest: 'perak',
       target: 1,
       current: daily.bestScore >= 90 ? 1 : 0,
@@ -426,7 +434,7 @@ export function getDailyQuestDefs(
     },
     {
       id: 'row-5',
-      title: '5 jawaban benar beruntun',
+      title: t('quests.row'),
       chest: 'emas',
       target: 5,
       current: Math.min(5, daily.bestRow),
@@ -711,7 +719,7 @@ export function setLearnerProfileName(
   const cleaned = rawName.replace(/\s+/g, ' ').trim().slice(0, 32);
   return {
     ...current,
-    profileName: cleaned || 'Pembelajar',
+    profileName: cleaned || DEFAULT_NAME,
   };
 }
 

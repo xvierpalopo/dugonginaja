@@ -5,6 +5,7 @@ import { MASCOT_RIGS } from '@dugongin/mascot';
 import { CompanionMascot } from '@/components/CompanionMascot';
 import { CourseFlag } from '@/components/CourseFlag';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
+import { UiLocaleSwitcher } from '@/components/UiLocaleSwitcher';
 import { MascotPickerModal } from '@/components/MascotPickerModal';
 import { VoicePreview } from '@/components/VoicePreview';
 import { MiniFooter } from '@/components/layout/RightRail';
@@ -13,25 +14,29 @@ import { DAILY_LESSONS, todayIsoDate } from '@/lib/progress';
 import { soundEngine, type SoundLevel } from '@/lib/sound-engine';
 import { openPromise, openStreak } from '@/lib/streak-screen';
 import type { DailyLessons, LearningAccent } from '@/lib/types';
+import { t, type MessageKey } from '@/lib/i18n';
 
-const ACCENTS: { value: LearningAccent; label: string }[] = [
-  { value: 'en-us', label: 'Inggris Amerika (US)' },
-  { value: 'en-gb', label: 'Inggris Inggris (UK)' },
+const ACCENTS: { value: LearningAccent; label: MessageKey }[] = [
+  { value: 'en-us', label: 'settings.accentUs' },
+  { value: 'en-gb', label: 'settings.accentUk' },
 ];
-const TARGET_LABELS: Record<DailyLessons, string> = { 1: 'Santai', 2: 'Reguler', 3: 'Serius', 4: 'Intens' };
-const LEVELS: { value: SoundLevel; label: string }[] = [
-  { value: 'off', label: 'Mati' },
-  { value: 'soft', label: 'Pelan' },
-  { value: 'normal', label: 'Normal' },
+const TARGET_LABELS: Record<DailyLessons, MessageKey> = { 1: 'settings.target1', 2: 'settings.target2', 3: 'settings.target3', 4: 'settings.target4' };
+const LEVELS: { value: SoundLevel; label: MessageKey }[] = [
+  { value: 'off', label: 'settings.off' },
+  { value: 'soft', label: 'settings.soft' },
+  { value: 'normal', label: 'settings.normal' },
 ];
-const SPEEDS: { value: 'normal' | 'slow'; label: string }[] = [
-  { value: 'normal', label: 'Normal' },
-  { value: 'slow', label: 'Pelan' },
+const SPEEDS: { value: 'normal' | 'slow'; label: MessageKey }[] = [
+  { value: 'normal', label: 'settings.normal' },
+  { value: 'slow', label: 'common.slow' },
 ];
 
-function Group({ title, children }: { title: string; children: ReactNode }) {
+/** Choices whose labels are texts of the app. */
+const named = <T extends string>(options: readonly { value: T; label: MessageKey }[]) => options.map(({ value, label }) => ({ value, label: t(label) }));
+
+function Group({ title, id, children }: { title: string; id?: string; children: ReactNode }) {
   return (
-    <section aria-label={title} id={title === 'Progres' ? 'progres' : undefined} className="mt-8 scroll-mt-20">
+    <section aria-label={title} id={id} className="mt-8 scroll-mt-20">
       <h2 className="border-b-2 border-[var(--line)] pb-3 text-[22px] font-bold sm:text-[24px]">{title}</h2>
       {children}
     </section>
@@ -129,7 +134,7 @@ export function SettingsView() {
   const fileRef = useRef<HTMLInputElement>(null);
   const promise = progress.commitment.current;
   const promiseNote =
-    promise?.status === 'active' ? `Hari ${promise.kept} dari ${promise.days}.` : promise?.status === 'won' ? 'Hadiahmu siap diambil.' : 'Belajar tiap hari, dapat hadiah.';
+    promise?.status === 'active' ? t('settings.promiseActive', { kept: promise.kept, days: promise.days }) : t(promise?.status === 'won' ? 'settings.promiseWon' : 'settings.promiseNone');
 
   const handleDownload = () => {
     const url = URL.createObjectURL(new Blob([exportBackup()], { type: 'application/json' }));
@@ -138,7 +143,7 @@ export function SettingsView() {
     link.download = `dugongin-progres-${todayIsoDate()}.json`;
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setBackupNote('Cadangan sudah diunduh.');
+    setBackupNote(t('settings.downloaded'));
   };
 
   const handleFile = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -151,23 +156,26 @@ export function SettingsView() {
 
   const handleRestore = () => {
     if (pending === null) return;
-    setBackupNote(importBackup(pending) ? 'Progresmu sudah kembali.' : 'File ini bukan cadangan DugonginBahasa.');
+    setBackupNote(t(importBackup(pending) ? 'settings.restored' : 'settings.badFile'));
     setPending(null);
   };
 
   return (
     <div className="w-full pb-6">
-      <h1 className="text-[28px] font-bold sm:text-[32px]">Pengaturan</h1>
+      <h1 className="text-[28px] font-bold sm:text-[32px]">{t('nav.settings')}</h1>
 
-      <Group title="Belajar & Suara">
-        <Row title="Bahasa belajar" note="Progres tiap bahasa disimpan terpisah.">
+      <Group title={t('settings.study')}>
+        <Row title={t('ui.title')} note={t('settings.uiNote')}>
+          <UiLocaleSwitcher wide className="w-full" />
+        </Row>
+        <Row title={t('settings.course')} note={t('settings.courseNote')}>
           <LanguageSwitcher wide className="w-full" />
         </Row>
 
         {course.id === 'en' ? (
-          <Row title="Aksen" note="Mengubah suara dan cara baca.">
+          <Row title={t('settings.accent')} note={t('settings.accentNote')}>
             <Choices
-              label="Aksen bahasa Inggris"
+              label={t('settings.accentAria')}
               value={accent}
               onChange={setAccent}
               stacked
@@ -176,7 +184,7 @@ export function SettingsView() {
                 label: (
                   <>
                     <CourseFlag courseId="en" accent={value} className="h-5 w-7.5" />
-                    <span className="flex-1 text-left">{label}</span>
+                    <span className="flex-1 text-left">{t(label)}</span>
                   </>
                 ),
               }))}
@@ -184,9 +192,9 @@ export function SettingsView() {
           </Row>
         ) : null}
 
-        <Row title="Target harian" note="Menentukan misi harianmu.">
+        <Row title={t('settings.target')} note={t('settings.targetNote')}>
           <Choices
-            label="Target harian"
+            label={t('settings.target')}
             value={progress.dailyLessons}
             onChange={setDailyLessons}
             grid
@@ -194,9 +202,9 @@ export function SettingsView() {
               value: lessons,
               label: (
                 <span className="flex flex-col items-center py-1.5 leading-tight">
-                  <span className="text-[15px]">{TARGET_LABELS[lessons]}</span>
+                  <span className="text-[15px]">{t(TARGET_LABELS[lessons])}</span>
                   <span className="mt-0.5 text-[12px] font-semibold text-[var(--ink-muted)] tabular-nums">
-                    {lessons * 5} mnt / {lessons === 4 ? '4+' : lessons} pelajaran
+                    {t(lessons === 1 ? 'settings.targetOne' : 'settings.targetLine', { minutes: lessons * 5, lessons: lessons === 4 ? '4+' : lessons })}
                   </span>
                 </span>
               ),
@@ -204,51 +212,51 @@ export function SettingsView() {
           />
         </Row>
 
-        <Row title="Komitmen streak" note={promiseNote}>
+        <Row title={t('settings.promise')} note={promiseNote}>
           <button type="button" onClick={() => (promise ? openStreak() : openPromise())} className="tactile-secondary min-h-12 w-full rounded-2xl px-4 text-[14px] font-bold">
-            {promise ? 'Lihat komitmen' : 'Buat komitmen'}
+            {t(promise ? 'settings.promiseSee' : 'settings.promiseMake')}
           </button>
         </Row>
 
-        <Row title="Latihan mendengarkan" note="Kalimat baru dibacakan otomatis." inline>
-          <Toggle label="Latihan mendengarkan" on={prefs.listening} onChange={(on) => setPref('listening', on)} />
+        <Row title={t('settings.listening')} note={t('settings.listeningNote')} inline>
+          <Toggle label={t('settings.listening')} on={prefs.listening} onChange={(on) => setPref('listening', on)} />
         </Row>
-        <Row title="Latihan berbicara" note="Satu kalimat di akhir pelajaran, lewat mikrofon." inline>
-          <Toggle label="Latihan berbicara" on={prefs.speaking} onChange={(on) => setPref('speaking', on)} />
+        <Row title={t('settings.speaking')} note={t('settings.speakingNote')} inline>
+          <Toggle label={t('settings.speaking')} on={prefs.speaking} onChange={(on) => setPref('speaking', on)} />
         </Row>
-        <Row title="Tampilkan cara baca" note="Matikan kalau mau tantangan." inline>
-          <Toggle label="Tampilkan cara baca" on={prefs.showReading} onChange={(on) => setPref('showReading', on)} />
+        <Row title={t('settings.showReading')} note={t('settings.showReadingNote')} inline>
+          <Toggle label={t('settings.showReading')} on={prefs.showReading} onChange={(on) => setPref('showReading', on)} />
         </Row>
-        <Row title="Tampilkan arti" note="Arti per kata tetap muncul kalau diketuk." inline>
-          <Toggle label="Tampilkan arti" on={prefs.showMeaning} onChange={(on) => setPref('showMeaning', on)} />
+        <Row title={t('settings.showMeaning')} note={t('settings.showMeaningNote')} inline>
+          <Toggle label={t('settings.showMeaning')} on={prefs.showMeaning} onChange={(on) => setPref('showMeaning', on)} />
         </Row>
 
-        <Row title="Efek suara" note="Bunyi tombol, jawaban, dan hadiah.">
+        <Row title={t('settings.effects')} note={t('settings.effectsNote')}>
           <Choices
-            label="Efek suara"
+            label={t('settings.effects')}
             value={prefs.soundLevel}
             onChange={(level) => {
               setPref('soundLevel', level);
               soundEngine.setLevel(level);
               soundEngine.play('correct');
             }}
-            options={LEVELS}
+            options={named(LEVELS)}
           />
         </Row>
-        <Row title="Lagu kemenangan" note="Lagu teman belajarmu, diputar dari YouTube." inline>
-          <Toggle label="Lagu kemenangan" on={prefs.victorySong} onChange={(on) => setPref('victorySong', on)} />
+        <Row title={t('settings.song')} note={t('settings.songNote')} inline>
+          <Toggle label={t('settings.song')} on={prefs.victorySong} onChange={(on) => setPref('victorySong', on)} />
         </Row>
-        <Row title="Kecepatan suara">
-          <Choices label="Kecepatan suara" value={prefs.slowVoice ? 'slow' : 'normal'} onChange={(speed) => setPref('slowVoice', speed === 'slow')} options={SPEEDS} />
+        <Row title={t('settings.speed')}>
+          <Choices label={t('settings.speed')} value={prefs.slowVoice ? 'slow' : 'normal'} onChange={(speed) => setPref('slowVoice', speed === 'slow')} options={named(SPEEDS)} />
         </Row>
       </Group>
 
-      <Group title="Tampilan">
-        <Row title="Tema gelap" inline>
-          <Toggle label="Tema gelap" on={theme === 'dark'} onChange={toggleTheme} />
+      <Group title={t('settings.look')}>
+        <Row title={t('settings.dark')} inline>
+          <Toggle label={t('settings.dark')} on={theme === 'dark'} onChange={toggleTheme} />
         </Row>
 
-        <Row title="Teman belajar" note={`Sekarang ditemani ${MASCOT_RIGS[mascotId].displayName}.`}>
+        <Row title={t('settings.buddy')} note={t('settings.buddyNote', { name: MASCOT_RIGS[mascotId].displayName })}>
           <div className="flex items-center gap-3">
             <CompanionMascot character={mascotId} size={96} activity voice />
             <div className="flex min-w-0 flex-1 flex-col gap-2.5">
@@ -258,7 +266,7 @@ export function SettingsView() {
                 onClick={() => setPickerOpen(true)}
                 className="tactile-secondary min-h-12 rounded-2xl px-4 text-[14px] font-bold"
               >
-                Ganti teman
+                {t('settings.changeBuddy')}
               </button>
             </div>
           </div>
@@ -266,8 +274,8 @@ export function SettingsView() {
 
       </Group>
 
-      <Group title="Progres">
-        <Row title="Cadangan" note="Tersimpan di perangkat ini. Unduh cadangan sebelum ganti ponsel.">
+      <Group title={t('settings.progress')} id="progres">
+        <Row title={t('settings.backup')} note={t('settings.backupNote')}>
           <div className="space-y-2.5">
             {pending === null ? (
               <div className="flex gap-2">
@@ -276,33 +284,33 @@ export function SettingsView() {
                   onClick={handleDownload}
                   className="tactile-secondary min-h-12 flex-1 rounded-2xl px-3 text-[14px] font-bold"
                 >
-                  Unduh
+                  {t('settings.download')}
                 </button>
                 <button
                   type="button"
                   onClick={() => fileRef.current?.click()}
                   className="tactile-secondary min-h-12 flex-1 rounded-2xl px-3 text-[14px] font-bold"
                 >
-                  Pulihkan
+                  {t('settings.restore')}
                 </button>
               </div>
             ) : (
               <div className="space-y-2.5">
-                <p className="text-[13px] font-semibold">Progres di perangkat ini akan diganti.</p>
+                <p className="text-[13px] font-semibold">{t('settings.replaceWarning')}</p>
                 <div className="flex gap-2">
                   <button
                     type="button"
                     onClick={() => setPending(null)}
                     className="tactile-secondary min-h-12 flex-1 rounded-2xl px-3 text-[14px] font-bold"
                   >
-                    Batal
+                    {t('common.cancel')}
                   </button>
                   <button
                     type="button"
                     onClick={handleRestore}
                     className="tactile-danger min-h-12 flex-1 rounded-2xl px-3 text-[14px] font-bold"
                   >
-                    Ganti progres
+                    {t('settings.replace')}
                   </button>
                 </div>
               </div>
@@ -312,7 +320,7 @@ export function SettingsView() {
               type="file"
               accept="application/json,.json"
               onChange={handleFile}
-              aria-label="Pilih file cadangan"
+              aria-label={t('settings.pickFile')}
               tabIndex={-1}
               className="sr-only"
             />

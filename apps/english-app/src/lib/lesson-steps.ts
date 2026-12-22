@@ -63,6 +63,12 @@ export function skipIntros(run: LessonRun): LessonRun {
   return { ...run, queue: run.queue.filter((step) => step.kind !== 'intro') };
 }
 
+/** “Tidak bisa berbicara sekarang”: the speaking question leaves the lesson, and the bar moves on with it. */
+export function dropSpeaking(run: LessonRun): LessonRun {
+  const queue = run.queue.filter((step) => step.kind !== 'speak');
+  return queue.length === run.queue.length ? run : { ...run, queue, total: run.total - (run.queue.length - queue.length) };
+}
+
 export const progressOf = (run: LessonRun): number =>
   run.total === 0 ? 0 : (run.total - run.queue.length) / run.total;
 

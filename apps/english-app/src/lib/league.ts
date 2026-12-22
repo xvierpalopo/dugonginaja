@@ -1,15 +1,17 @@
+import { t, tr, type MessageKey } from './i18n';
+
 /**
  * The weekly league. It runs on this device only: the other names are practice partners whose XP follows
  * a fixed plan for the week, and the screens say so. Real XP decides the rank of the learner.
  */
 export const LEAGUES = [
-  { id: 'perunggu', name: 'Perunggu' },
-  { id: 'perak', name: 'Perak' },
-  { id: 'emas', name: 'Emas' },
-  { id: 'safir', name: 'Safir' },
-  { id: 'rubi', name: 'Rubi' },
-  { id: 'zamrud', name: 'Zamrud' },
-  { id: 'berlian', name: 'Berlian' },
+  { id: 'perunggu' },
+  { id: 'perak' },
+  { id: 'emas' },
+  { id: 'safir' },
+  { id: 'rubi' },
+  { id: 'zamrud' },
+  { id: 'berlian' },
 ] as const;
 export type LeagueZone = 'promotion' | 'safe' | 'demotion';
 
@@ -42,10 +44,11 @@ export interface Standing {
 export const GROUP_SIZE = 15;
 export const PROMOTED = 5;
 export const DEMOTED = 4;
+export const leagueName = (tier: number): string => t(`league.name${tier}` as MessageKey);
 const TOP_TIER = LEAGUES.length - 1;
 const DAY_MS = 86_400_000;
 
-const PARTNERS = [
+export const PARTNERS = [
   'Penyu Rajin', 'Cumi Lincah', 'Bintang Laut', 'Kuda Laut', 'Pari Tenang', 'Udang Pagi', 'Gurita Sibuk', 'Kerang Hijau',
   'Lumba Ceria', 'Kepiting Malam', 'Ikan Badut', 'Paus Santai', 'Ubur-ubur', 'Teri Kecil', 'Belut Kilat', 'Camar Senja',
   'Kakap Merah', 'Anemon', 'Hiu Ramah', 'Buntal Gembul',
@@ -109,7 +112,7 @@ export function standings(league: Pick<LeagueState, 'week' | 'tier' | 'xp'>, nam
   const names = [...PARTNERS].map((n) => [order(), n] as const).sort((a, b) => a[0] - b[0]).slice(0, GROUP_SIZE - 1);
   const at = new Date(Math.min(now.getTime(), endOfWeek(league.week).getTime() - 1));
   return [
-    ...names.map(([, partner], place) => ({ id: partner, name: partner, xp: partnerXp(league.week, league.tier, place, at), you: false })),
+    ...names.map(([, partner], place) => ({ id: partner, name: tr(partner), xp: partnerXp(league.week, league.tier, place, at), you: false })),
     { id: 'you', name, xp: league.xp, you: true },
   ]
     // Equal XP: the learner goes first.

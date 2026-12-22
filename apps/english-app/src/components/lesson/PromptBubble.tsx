@@ -6,6 +6,7 @@ import { SpeakerIcon, TurtleIcon } from '@/components/icons';
 import { glossOf } from '@/data/glosses';
 import { SLOW, type SpeechSpeed } from '@/lib/speech';
 import type { CourseMeta } from '@/lib/types';
+import { t } from '@/lib/i18n';
 
 interface Hint {
   index: number;
@@ -20,10 +21,13 @@ const HINT_HALF = 92;
 export function TappableSentence({
   words,
   course,
+  matched,
   onWord,
 }: {
   words: string[];
   course: CourseMeta;
+  /** Words already heard from the learner, while the microphone is open. */
+  matched?: readonly boolean[];
   onWord?: (word: string) => void;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -58,12 +62,14 @@ export function TappableSentence({
       {words.map((word, index) => {
         const meaning = glossOf(course.id, word);
         const gap = index < words.length - 1 ? course.tokenJoiner : '';
-        if (!meaning) return <span key={index}>{word + gap}</span>;
+        const heard = matched?.[index] ? '' : undefined;
+        if (!meaning) return <span key={index} data-heard={heard} className="spoken-word">{word + gap}</span>;
         return (
           <span key={index}>
             <button
               type="button"
               data-word={word}
+              data-heard={heard}
               aria-expanded={hint?.index === index}
               onClick={(e) => {
                 const r = e.currentTarget.getBoundingClientRect();
@@ -71,7 +77,7 @@ export function TappableSentence({
                 setHint(hint?.index === index ? null : { index, meaning, x, y: r.bottom + 10 });
                 onWord?.(word);
               }}
-              className="word-hint"
+              className="word-hint spoken-word"
             >
               {word}
             </button>
@@ -116,23 +122,23 @@ export function SpokenPrompt({
   words,
   course,
   reading,
-  readingLabel,
   meaning,
   speed,
   pace = 1,
   canSpeak,
+  matched,
   onSpeak,
   onWord,
 }: {
   words: string[];
   course: CourseMeta;
   reading?: string;
-  readingLabel: string;
   meaning?: string;
   speed: SpeechSpeed | null;
   /** The speed of the speaker button. When that is slow already, the turtle has nothing to add. */
   pace?: SpeechSpeed;
   canSpeak: boolean;
+  matched?: readonly boolean[];
   onSpeak: (speed: SpeechSpeed) => void;
   onWord?: (word: string) => void;
 }) {
@@ -143,21 +149,21 @@ export function SpokenPrompt({
           type="button"
           disabled={!canSpeak}
           onClick={() => onSpeak(pace)}
-          aria-label="Dengarkan"
+          aria-label={t('common.listenAria')}
           data-playing={speed === pace ? '' : undefined}
           className="speak-btn hit-44 -ml-1"
         >
           <SpeakerIcon className="h-7 w-7" />
         </button>
         <p data-testid="target-sentence" className="min-w-0 pt-px text-[20px] leading-8 font-bold text-[var(--ink)] sm:text-[22px]">
-          <TappableSentence words={words} course={course} onWord={onWord} />
+          <TappableSentence words={words} course={course} matched={matched} onWord={onWord} />
         </p>
         {pace === SLOW ? null : (
           <button
             type="button"
             disabled={!canSpeak}
             onClick={() => onSpeak(SLOW)}
-            aria-label="Dengarkan pelan"
+            aria-label={t('common.listenSlowly')}
             data-sound="slow"
             data-playing={speed === SLOW ? '' : undefined}
             className="speak-btn hit-44"
@@ -168,7 +174,7 @@ export function SpokenPrompt({
       </div>
       {reading ? (
         <p data-testid="reading" className="mt-1.5 pl-8 text-[15px] leading-snug font-medium text-[var(--reading)]">
-          <span className="sr-only">{readingLabel}: </span>
+          <span className="sr-only">{t('common.reading')}: </span>
           {reading}
         </p>
       ) : null}

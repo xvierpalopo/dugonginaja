@@ -9,6 +9,7 @@ import { useVictory } from '@/hooks/useVictory';
 import { karaokeHrefForSong } from '@/lib/bridge-config';
 import { songSlot } from '@/lib/song-slot';
 import { VICTORY_SONGS, victoryMusic, watchUrlOf } from '@/lib/victory-music';
+import { t } from '@/lib/i18n';
 
 const CONTROL = 'inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-[var(--ink-muted)] hover:text-[var(--ink)]';
 
@@ -39,7 +40,7 @@ export function SongCard({ character }: { character: MascotId }) {
         <div ref={slot} data-testid="song-slot" className="mx-auto flex aspect-video min-h-[200px] w-full max-w-[356px] items-center justify-center bg-[var(--surface-solid)]">
           {video ? null : (
             <a href={watchUrlOf(song)} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center gap-1.5 px-4 text-[14px] font-bold text-[var(--ink-muted)] hover:text-[var(--ink)]">
-              Putar di YouTube
+              {t('song.youtube')}
               <ArrowUpRight className="h-4 w-4" strokeWidth={2.75} aria-hidden="true" />
             </a>
           )}
@@ -51,7 +52,7 @@ export function SongCard({ character }: { character: MascotId }) {
           <span className="min-w-0 leading-tight">
             <span className="block truncate text-[15px] font-bold">{song.title}</span>
             <span className="mt-0.5 flex items-center gap-1 text-[13px] font-bold whitespace-nowrap text-[var(--accent)]">
-              Karaoke di DugonginAja
+              {t('song.karaoke')}
               <ArrowRight className="h-3.5 w-3.5" strokeWidth={3} aria-hidden="true" />
             </span>
           </span>
@@ -59,7 +60,7 @@ export function SongCard({ character }: { character: MascotId }) {
         <button
           type="button"
           data-testid="song-pause"
-          aria-label={phase === 'done' ? 'Putar ulang joget' : paused ? 'Lanjutkan joget' : 'Jeda joget'}
+          aria-label={t(phase === 'done' ? 'song.replay' : paused ? 'song.resume' : 'song.pause')}
           onClick={() => victoryMusic.setPaused(!still)}
           className={CONTROL}
         >
@@ -70,7 +71,7 @@ export function SongCard({ character }: { character: MascotId }) {
             type="button"
             data-testid="song-mute"
             aria-pressed={muted}
-            aria-label={muted ? 'Nyalakan lagu' : 'Bisukan lagu'}
+            aria-label={t(muted ? 'song.unmute' : 'song.mute')}
             onClick={() => victoryMusic.setMuted(!muted)}
             className={CONTROL}
           >

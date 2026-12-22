@@ -1,6 +1,7 @@
 import type { MascotId } from '@dugongin/mascot';
 import { LipSync, type LipOptions } from '@dugongin/mascot/lip-sync';
 import { SLOW, characterSpeech, voicesFor } from './character-voice';
+import { voiceClips } from './voice-clips';
 
 export { SLOW };
 export type SpeechSpeed = typeof SLOW | 1;
@@ -29,11 +30,13 @@ export function onVoice(listener: (talking: boolean) => void): () => void {
   };
 }
 /** The sentence that is being read. A cancelled one reports its end late, after the next has begun. */
-let speaking: SpeechSynthesisUtterance | null = null;
-function setSpeaking(next: SpeechSynthesisUtterance | null) {
+let speaking: object | null = null;
+function setSpeaking(next: object | null) {
   if (Boolean(speaking) !== Boolean(next)) voiceListeners.forEach((fn) => fn(Boolean(next)));
   speaking = next;
 }
+/** Every sentence has a number, so one that is still loading never talks over a newer one. */
+let turn = 0;
 
 /** The device has voices, but none for this language. */
 export function isVoiceMissing(locale: string): boolean {
@@ -41,30 +44,87 @@ export function isVoiceMissing(locale: string): boolean {
   return window.speechSynthesis.getVoices().length > 0 && !findVoiceForLocale(locale);
 }
 
+/** The mouth that is moving right now. */
+let mouthNow = voiceLips;
+
 export function stopSpeech(): void {
-  voiceLips.stop();
+  turn += 1;
+  mouthNow.stop();
   setSpeaking(null);
+  voiceClips.stop();
   if (isSpeechSynthesisSupported()) window.speechSynthesis.cancel();
 }
 
-/** Reads a sentence aloud in the voice of a character. */
-export function speakText(
-  character: MascotId,
-  text: string,
-  locale: string,
-  speed: SpeechSpeed,
-  callbacks?: {
-    onStart?: () => void;
-    onEnd?: () => void;
-    onError?: () => void;
-  },
-  /** How the text sounds, when its letters do not say so. */
-  sound?: Pick<LipOptions, 'reading' | 'words'>
-): boolean {
-  if (!text.trim() || isVoiceMissing(locale)) return false;
+export interface SpeechCalls {
+  onStart?: () => void;
+  onEnd?: () => void;
+  onError?: () => void;
+}
+/** How the text sounds, when its letters do not say so. */
+type Sound = Pick<LipOptions, 'reading' | 'words'>;
 
-  window.speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text.trim());
+/**
+ * Reads a sentence aloud in the voice of a character: the recording if there is one, otherwise a voice of
+ * the device. False when neither can be had. `lips`: the mouth to move, for a mascot that speaks for itself.
+ */
+export function speakText(character: MascotId, text: string, locale: string, speed: SpeechSpeed, calls: SpeechCalls = {}, sound?: Sound, lips: LipSync = voiceLips): boolean {
+  const clean = text.trim();
+  if (!clean) return false;
+  const url = voiceClips.find(character, clean, locale);
+  if (url === null) {
+    if (isVoiceMissing(locale)) return false;
+    stopSpeech();
+    mouthNow = lips;
+    return speakWithDevice(character, clean, locale, speed, calls, sound);
+  }
+
+  stopSpeech();
+  mouthNow = lips;
+  const mine = turn;
+  const fallBack = () => {
+    if (mine === turn && !speakWithDevice(character, clean, locale, speed, calls, sound)) calls.onError?.();
+  };
+  const play = (address: string) => {
+    let mouth = 0;
+    const over = () => {
+      lips.stop(mouth);
+      if (speaking === calls) setSpeaking(null);
+    };
+    voiceClips.play(address, speed === SLOW, {
+      onStart: (ms) => {
+        mouth = lips.play(clean, { ...sound, ...(ms > 0 ? { duration: ms } : {}) });
+        setSpeaking(calls);
+        calls.onStart?.();
+      },
+      onLevel: (level) => lips.loudness(level),
+      onEnd: () => {
+        over();
+        calls.onEnd?.();
+      },
+      onError: (blocked) => {
+        over();
+        // Before the first tap no voice may speak, recorded or not.
+        if (blocked) calls.onError?.();
+        else fallBack();
+      },
+    });
+  };
+  if (url) play(url);
+  else {
+    void voiceClips.prepare().then(() => {
+      if (mine !== turn) return;
+      const found = voiceClips.find(character, clean, locale);
+      if (found) play(found);
+      else fallBack();
+    });
+  }
+  return true;
+}
+
+/** The Web Speech API, with whatever voices this device has. */
+function speakWithDevice(character: MascotId, text: string, locale: string, speed: SpeechSpeed, calls: SpeechCalls, sound?: Sound): boolean {
+  if (isVoiceMissing(locale)) return false;
+  const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = locale;
   // Asked at the moment of speaking: Chrome fills the list late and phones add voices while we run.
   const { voice, pitch, rate } = characterSpeech(window.speechSynthesis.getVoices(), locale, character, speed === SLOW);
@@ -72,24 +132,25 @@ export function speakText(
   utterance.pitch = pitch;
   utterance.rate = rate;
 
+  const lips = mouthNow;
   let mouth = 0;
   utterance.onstart = () => {
-    mouth = voiceLips.play(utterance.text, { ...sound, rate });
+    mouth = lips.play(utterance.text, { ...sound, rate });
     setSpeaking(utterance);
-    callbacks?.onStart?.();
+    calls.onStart?.();
   };
   utterance.onboundary = (event) => {
-    if (event.name !== 'sentence') voiceLips.boundary(event.charIndex);
+    if (event.name !== 'sentence') lips.boundary(event.charIndex);
   };
   utterance.onend = () => {
-    voiceLips.stop(mouth);
+    lips.stop(mouth);
     if (speaking === utterance) setSpeaking(null);
-    callbacks?.onEnd?.();
+    calls.onEnd?.();
   };
   utterance.onerror = () => {
-    voiceLips.stop(mouth);
+    lips.stop(mouth);
     if (speaking === utterance) setSpeaking(null);
-    callbacks?.onError?.();
+    calls.onError?.();
   };
 
   window.speechSynthesis.speak(utterance);
@@ -110,6 +171,7 @@ interface SpeechRecognitionEventLike {
 
 export interface SpeechRecognitionLike {
   lang: string;
+  continuous: boolean;
   interimResults: boolean;
   maxAlternatives: number;
   onstart: (() => void) | null;
@@ -130,32 +192,4 @@ export function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
     webkitSpeechRecognition?: SpeechRecognitionCtor;
   };
   return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null;
-}
-
-/** Japanese, Chinese and Thai write without spaces, so they are compared per character. */
-const NO_SPACES = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
-
-function speechUnits(text: string, perCharacter: boolean): string[] {
-  const clean = text
-    .normalize('NFKC')
-    .toLowerCase()
-    // Arabic vowel signs are optional in writing, and speech recognition leaves them out.
-    .replace(/[\u064B-\u0652]/g, '')
-    .replace(/[^\p{L}\p{M}\p{N}'\s]/gu, ' ');
-  return perCharacter ? [...clean.replace(/\s+/g, '')] : clean.split(/\s+/).filter(Boolean);
-}
-
-export function computeWordMatchScore(
-  target: string,
-  spoken: string
-): { percent: number; missedWords: string[] } {
-  const perCharacter = NO_SPACES.test(target);
-  const wanted = speechUnits(target, perCharacter);
-  if (wanted.length === 0) return { percent: 0, missedWords: [] };
-  const heard = new Set(speechUnits(spoken, perCharacter));
-  const missed = wanted.filter((unit) => !heard.has(unit));
-  return {
-    percent: Math.round(((wanted.length - missed.length) / wanted.length) * 100),
-    missedWords: perCharacter ? [] : missed,
-  };
 }

@@ -20,8 +20,8 @@ import { useLearning } from '@/components/providers/LearningProvider';
 import { SongCard } from '@/components/victory/SongCard';
 import { VictoryStage } from '@/components/victory/VictoryStage';
 import { ProgressBar } from '@/components/ui/ProgressBar';
-import { getCourse, phraseLangFor, speechLocaleFor } from '@/data/courses/registry';
-import { phraseForAccent, soundOf, wordsOf } from '@/data/curriculum';
+import { courseName, getCourse, isCourseOpen, phraseLangFor, speechLocaleFor } from '@/data/courses/registry';
+import { getLessonById, phraseForAccent, soundOf, wordsOf } from '@/data/curriculum';
 import { announceNavigation } from '@/hooks/usePendingPath';
 import { useNow } from '@/hooks/useNow';
 import { usePromiseClaim } from '@/hooks/usePromiseClaim';
@@ -32,6 +32,7 @@ import {
   accuracyOf,
   advance,
   buildSteps,
+  dropSpeaking,
   packLesson,
   progressOf,
   skipIntros,
@@ -40,7 +41,9 @@ import {
   unpackLesson,
   type LessonStep,
 } from '@/lib/lesson-steps';
+import { pauseSpeaking, useCannotSpeak } from '@/lib/cannot-speak';
 import { celebrationStore } from '@/lib/celebration';
+import { t, tr, uiLocale } from '@/lib/i18n';
 import { LEAGUES, placeOf, settleLeague, type LessonGain } from '@/lib/league';
 import { POPOVER_ENTER, POPOVER_EXIT } from '@/lib/motion';
 import { gainFor } from '@/lib/progress';
@@ -48,7 +51,7 @@ import { SLOW, speakText, stopSpeech, type SpeechSpeed } from '@/lib/speech';
 import { isComboMoment, soundEngine } from '@/lib/sound-engine';
 import { openPromise } from '@/lib/streak-screen';
 import { victoryMusic } from '@/lib/victory-music';
-import type { LessonItem } from '@/lib/types';
+import type { LessonItem, LessonPhrase } from '@/lib/types';
 
 /** Enough of the sentence came through to call it right. */
 const SPOKEN_WELL = 60;
@@ -105,7 +108,7 @@ function ExitConfirmModal({
         >
           <button
             type="button"
-            aria-label="Batal keluar dan lanjut belajar"
+            aria-label={t('lesson.leaveCancelAria')}
             onClick={onCancel}
             className="absolute inset-0 bg-black/55 backdrop-blur-xs"
           />
@@ -118,10 +121,10 @@ function ExitConfirmModal({
           >
             <div className="space-y-1.5">
               <h2 id="exit-lesson-title" className="text-[20px] font-bold text-[var(--ink)]">
-                Yakin mau keluar?
+                {t('lesson.leaveTitle')}
               </h2>
               <p className="text-[14px] leading-relaxed text-[var(--ink-muted)]">
-                Pelajaran ini belum tersimpan.
+                {t('lesson.leaveNote')}
               </p>
             </div>
 
@@ -131,7 +134,7 @@ function ExitConfirmModal({
                 onClick={onCancel}
                 className="tactile-primary min-h-12 w-full rounded-2xl text-[14px] font-bold tracking-[0.03em] uppercase"
               >
-                Lanjut belajar
+                {t('lesson.stay')}
               </button>
               <Link
                 href="/learn"
@@ -139,7 +142,7 @@ function ExitConfirmModal({
                 onClick={onLeave}
                 className="tactile-danger inline-flex min-h-12 w-full items-center justify-center rounded-2xl text-[14px] font-bold tracking-[0.03em] uppercase"
               >
-                Keluar sesi
+                {t('lesson.leave')}
               </Link>
             </div>
           </motion.div>
@@ -156,11 +159,11 @@ function LessonDone({ gain, accuracy, streak, move }: { gain: LessonGain | null;
   const promise = progress.commitment.current;
   const covered = useSyncExternalStore(celebrationStore.subscribe, celebrationStore.get, () => null) !== null;
 
-  const extras = ([['akurasi', gain?.accuracy], ['beruntun', gain?.combo], ['streak', gain?.streak]] as const).filter(([, xp]) => xp);
+  const extras = ([['lesson.bonusAccuracy', gain?.accuracy], ['lesson.bonusRow', gain?.combo], ['lesson.bonusStreak', gain?.streak]] as const).filter(([, xp]) => xp);
   const results = [
-    { label: 'Total XP', value: `+${gain?.total ?? 0}`, icon: BoltIcon, tone: 'var(--xp)' },
-    { label: 'Akurasi', value: `${accuracy}%`, icon: TargetIcon, tone: 'var(--success)' },
-    { label: 'Streak', value: String(streak), icon: FlameIcon, tone: 'var(--streak)' },
+    { label: t('lesson.totalXp'), value: `+${gain?.total ?? 0}`, icon: BoltIcon, tone: 'var(--xp)' },
+    { label: t('lesson.accuracy'), value: `${accuracy}%`, icon: TargetIcon, tone: 'var(--success)' },
+    { label: t('nav.streakShort'), value: String(streak), icon: FlameIcon, tone: 'var(--streak)' },
   ];
 
   return (
@@ -171,7 +174,7 @@ function LessonDone({ gain, accuracy, streak, move }: { gain: LessonGain | null;
         <FlowImage name="piala" height={58} className="stat-pop absolute right-0 bottom-3" />
       </div>
       <div className="flex w-full flex-col items-center gap-3 lg:max-w-[440px]">
-      <h1 className="text-[28px] leading-none font-bold text-[var(--xp)] sm:text-[32px]">Pelajaran selesai!</h1>
+      <h1 className="text-[28px] leading-none font-bold text-[var(--xp)] sm:text-[32px]">{t('lesson.done')}</h1>
       <dl className="grid w-full grid-cols-3 gap-2 sm:gap-3">
         {results.map(({ label, value, icon: Icon, tone }) => (
           <div key={label} className="flex min-w-0 flex-col rounded-2xl border-2" style={{ borderColor: tone, backgroundColor: tone }}>
@@ -189,16 +192,28 @@ function LessonDone({ gain, accuracy, streak, move }: { gain: LessonGain | null;
       <SongCard character={mascotId} />
       {extras.length > 0 ? (
         <p data-testid="xp-extras" className="text-[14px] leading-tight text-[var(--ink-muted)] tabular-nums">
-          Bonus: {extras.map(([label, xp]) => `${label} +${xp}`).join(', ')}
+          {t('lesson.bonus', { list: extras.map(([key, xp]) => t(key, { xp: xp ?? 0 })).join(', ') })}
         </p>
       ) : null}
-      {move ? <LeagueMove move={move} note={promise?.status === 'active' ? `Komitmen: hari ${promise.kept} dari ${promise.days}. ${rankMessage(progress.league, now)}` : rankMessage(progress.league, now)} /> : null}
+      {move ? <LeagueMove move={move} note={promise?.status === 'active' ? t('lesson.promiseDay', { kept: promise.kept, days: promise.days, note: rankMessage(progress.league, now) }) : rankMessage(progress.league, now)} /> : null}
       </div>
     </section>
   );
 }
 
-export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
+/** The page only knows the id: the texts follow the language of the app. */
+export function LessonPlayerView({ lessonId }: { lessonId: string }) {
+  const router = useRouter();
+  const { hydrated } = useLearning();
+  const { lesson } = getLessonById(lessonId)!;
+  const open = isCourseOpen(lesson.courseId, uiLocale());
+  useEffect(() => {
+    if (hydrated && !open) router.replace('/learn');
+  }, [hydrated, open, router]);
+  return hydrated && !open ? null : <LessonPlayer lesson={lesson} />;
+}
+
+function LessonPlayer({ lesson }: { lesson: LessonItem }) {
   const router = useRouter();
   const { hydrated, accent, prefs, setCourseId, mascotId, progress, completeLesson, logAnswer, recordMistake, loseHeart } =
     useLearning();
@@ -226,8 +241,10 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
   const [resumed, setResumed] = useState(false);
 
   const { check: mic, state: micState } = useSpeakingCheck((percent) => {
-    if (percent >= SPOKEN_WELL) judge(true);
-    else setMood('retry');
+    const well = percent >= SPOKEN_WELL;
+    // Repeating a new sentence is practice, not a question.
+    if (well && step?.kind === 'speak') judge(true);
+    else setMood(well ? 'happy' : 'retry');
   });
 
   const claimPromise = usePromiseClaim();
@@ -236,7 +253,11 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
   const accuracy = accuracyOf(run);
 
   // The speaking question joins wherever the learner wants it; SpeakButton finds out what the browser can do.
-  const { listening, speaking, showReading, showMeaning } = prefs;
+  const { listening, showReading, showMeaning } = prefs;
+  const paused = useCannotSpeak();
+  /** Said so in this lesson, which then stays without the microphone even when the pause is over. */
+  const [quiet, setQuiet] = useState(false);
+  const speaking = prefs.speaking && !paused && !quiet;
   const pace: SpeechSpeed = prefs.slowVoice ? SLOW : 1;
   useEffect(() => {
     if (!hydrated || !resumed || !speaking) return;
@@ -324,6 +345,8 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
 
   const speak = useCallback(
     (text: string, rate: SpeechSpeed) => {
+      // The microphone would hear the example.
+      if (['asking', 'live'].includes(mic.getState().phase)) mic.reset();
       const quiet = () => {
         setSpeed(null);
         setMood((m) => (m === 'speaking' ? 'idle' : m));
@@ -338,7 +361,7 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
       }, soundOf(course.id, text));
       if (!started) quiet();
     },
-    [locale, course.id, mascotId]
+    [locale, course.id, mascotId, mic]
   );
 
   // A new sentence reads itself aloud, once.
@@ -346,9 +369,11 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
     if (!hydrated || !resumed || voiceMissing || !listening || step?.kind !== 'intro' || shownRef.current === screen) return;
     shownRef.current = screen;
     const { text } = step.phrase;
-    const timer = window.setTimeout(() => speak(text, pace), 420);
+    const timer = window.setTimeout(() => {
+      if (mic.getState().phase === 'idle') speak(text, pace);
+    }, 420);
     return () => window.clearTimeout(timer);
-  }, [hydrated, resumed, voiceMissing, listening, pace, step, screen, speak]);
+  }, [hydrated, resumed, voiceMissing, listening, pace, step, screen, speak, mic]);
 
   const pool = useMemo(() => {
     if (step?.kind !== 'order') return [];
@@ -439,6 +464,15 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
     }
   };
 
+  /** No heart, no mistake: the speaking questions leave, the rest goes on. */
+  const cannotSpeak = () => {
+    pauseSpeaking();
+    setQuiet(true);
+    if (step?.kind === 'speak') next('done');
+    else mic.reset();
+    setRun(dropSpeaking);
+  };
+
   const restart = () => {
     victoryMusic.stop();
     victoryMusic.prepare(mascotId);
@@ -455,7 +489,7 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
 
   const primary = done
     ? {
-        label: 'Lanjut',
+        label: t('common.next'),
         onClick: () => {
           const leave = () => {
             announceNavigation('/learn');
@@ -469,12 +503,12 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
         },
       }
     : verdict
-      ? { label: 'Lanjut', onClick: () => next(verdict === 'correct' ? 'done' : skipped ? 'skipped' : 'wrong') }
+      ? { label: t('common.next'), onClick: () => next(verdict === 'correct' ? 'done' : skipped ? 'skipped' : 'wrong') }
       : step.kind === 'intro'
-        ? { label: 'Lanjut', onClick: () => next('done') }
+        ? { label: t('common.next'), onClick: () => next('done') }
         : step.kind === 'speak'
-          ? { label: 'Lanjut', onClick: () => next('done'), disabled: micState.phase !== 'done' && !['denied', 'missing', 'failed'].includes(micState.issue ?? '') }
-          : { label: 'Periksa', onClick: check, disabled: step.kind === 'meaning' ? option === null : picked.length === 0, quiet: true };
+          ? { label: t('common.next'), onClick: () => next('done'), disabled: micState.phase !== 'done' && !['denied', 'missing', 'failed'].includes(micState.issue ?? '') }
+          : { label: t('lesson.check'), onClick: check, disabled: step.kind === 'meaning' ? option === null : picked.length === 0, quiet: true };
 
   const { onClick: press } = primary;
   primary.onClick = () => {
@@ -514,37 +548,58 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const mascot = <CompanionMascot character={mascotId} state={micState.phase === 'live' ? 'listening' : mood} size={112} sizeLg={160} quirks={false} voice />;
+  const mascot = <CompanionMascot character={mascotId} state={micState.phase === 'live' ? 'listening' : mood} size={112} sizeLg={160} quirks={false} voice hush={['asking', 'live'].includes(micState.phase)} />;
   const canSpeak = !voiceMissing;
 
   const spoken = (phrase: { text: string; words?: string[] }, { reading, meaning }: { reading?: string; meaning?: string }) => (
     <SpokenPrompt
       words={wordsOf(phrase)}
       course={course}
-      readingLabel={course.readingLabel}
       speed={speed}
       pace={pace}
       canSpeak={canSpeak}
+      matched={micState.live?.matched}
       onSpeak={(rate) => speak(phrase.text, rate)}
       onWord={canSpeak ? (word) => speak(word, pace) : undefined}
-      reading={showReading ? reading : undefined}
+      reading={showReading && reading !== phrase.text ? reading : undefined}
       meaning={meaning}
     />
   );
 
   const titleOf = (current: LessonStep) =>
     current.kind === 'intro'
-      ? listening ? 'Dengar dan tirukan' : 'Baca dan tirukan'
+      ? t(speaking ? (listening ? 'lesson.listenRepeat' : 'lesson.readRepeat') : listening ? 'lesson.justListen' : 'lesson.justRead')
       : current.kind === 'speak'
-        ? 'Ucapkan kalimat ini'
+        ? t('lesson.say')
         : current.kind === 'meaning'
-          ? course.meaningPrompt
-          : course.orderPrompt;
+          ? t(current.quiz.ask === 'reading' ? 'lesson.howRead' : 'lesson.meaning')
+          : t('lesson.order');
+
+  /** The same microphone wherever a sentence is to be said. */
+  const microphone = (phrase: LessonPhrase) => (
+    <div className="mt-6 sm:mt-8">
+      <SpeakButton
+        check={mic}
+        state={micState}
+        text={phrase.text}
+        words={wordsOf(phrase)}
+        locale={locale}
+        disabled={verdict !== null}
+        onExample={canSpeak ? () => speak(phrase.text, pace) : undefined}
+        onCannotSpeak={verdict === null ? cannotSpeak : undefined}
+      />
+    </div>
+  );
 
   const renderStep = (current: LessonStep) => {
     if (current.kind === 'intro') {
       const { reading } = phraseForAccent(current.phrase, accent);
-      return <PromptScene mascot={mascot} wide={mascotId === 'dugong'}>{spoken(current.phrase, { reading, meaning: showMeaning ? current.phrase.meaning : undefined })}</PromptScene>;
+      return (
+        <>
+          <PromptScene mascot={mascot} wide={mascotId === 'dugong'}>{spoken(current.phrase, { reading, meaning: showMeaning ? current.phrase.meaning : undefined })}</PromptScene>
+          {speaking ? microphone(current.phrase) : null}
+        </>
+      );
     }
 
     if (current.kind === 'speak') {
@@ -552,28 +607,19 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
       return (
         <>
           <PromptScene mascot={mascot} wide={mascotId === 'dugong'}>{spoken(current.phrase, { reading })}</PromptScene>
-          <div className="mt-8">
-            <SpeakButton
-              check={mic}
-              state={micState}
-              text={current.phrase.text}
-              locale={locale}
-              disabled={verdict !== null}
-              onExample={canSpeak ? () => speak(current.phrase.text, pace) : undefined}
-            />
-          </div>
+          {microphone(current.phrase)}
         </>
       );
     }
 
     if (current.kind === 'meaning') {
       const { quiz, phrase } = current;
-      // In the Indonesian course the reading is the everyday version, which is the answer here.
-      const reading = phrase && course.id !== 'id' ? phraseForAccent(phrase, accent).reading : undefined;
+      // Not where the reading is what is asked for.
+      const reading = phrase && quiz.ask === 'meaning' ? phraseForAccent(phrase, accent).reading : undefined;
       return (
         <>
           <PromptScene mascot={mascot} wide={mascotId === 'dugong'}>{spoken(phrase ?? { text: quiz.prompt }, { reading })}</PromptScene>
-          <div data-answer role="radiogroup" aria-label={course.meaningPrompt} className="mt-7 flex flex-col gap-2.5">
+          <div data-answer role="radiogroup" aria-label={titleOf(current)} className="mt-7 flex flex-col gap-2.5">
             {quiz.options.map((text, index) => {
               const right = index === quiz.correctIndex;
               const state = verdict
@@ -639,7 +685,7 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
       : step?.kind === 'order'
         ? step.quiz.correctTokens.join(course.tokenJoiner)
         : null;
-  const answerInCourse = step?.kind === 'order' || course.id === 'id';
+  const answerInCourse = step?.kind === 'order';
 
   return (
     <div className="flex h-dvh flex-col">
@@ -649,14 +695,14 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
             <button
               type="button"
               onClick={() => setExitOpen(true)}
-              aria-label="Keluar dari pelajaran"
+              aria-label={t('lesson.exitAria')}
               className="-ml-1 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[var(--ink-muted)] hover:text-[var(--ink)] sm:-ml-3"
             >
               <X className="h-6 w-6" aria-hidden="true" />
             </button>
             <ProgressBar
               value={progressOf(run) * 100}
-              label="Progres pelajaran"
+              label={t('lesson.progress')}
               heightClass="h-4"
               trackClass="bg-[var(--line)]"
               fillClass="bg-[var(--success)]"
@@ -686,14 +732,14 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
                 {step.retry ? (
                   <p className="mb-1.5 flex items-center gap-2 text-[14px] font-bold text-[var(--streak)]">
                     <ReviewIcon className="h-6 w-6" />
-                    Soal yang tadi salah
+                    {t('lesson.wasWrong')}
                   </p>
                 ) : null}
                 <h1 className="mb-4 text-[24px] leading-tight font-bold text-[var(--ink)] sm:mb-5 sm:text-[32px]">{titleOf(step)}</h1>
                 {renderStep(step)}
                 {voiceMissing && step.kind === 'intro' ? (
                   <p role="status" data-testid="voice-missing" className="mt-5 text-[14px] text-[var(--ink-muted)]">
-                    Suara {course.name} belum ada di perangkat ini. Ikuti cara bacanya dulu, ya.
+                    {t('lesson.voiceMissing', { language: courseName(course.id) })}
                   </p>
                 ) : null}
               </motion.section>
@@ -705,11 +751,11 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
       <LessonFooter
         narrow={done}
         verdict={verdict}
-        title={skipped ? 'Ini jawabannya' : sayLine(mascotId, verdict === 'wrong' ? 'wrong' : inARow >= STREAK_AT ? 'streak' : 'correct', screen)}
+        title={skipped ? t('lesson.answerShown') : tr(sayLine(mascotId, verdict === 'wrong' ? 'wrong' : inARow >= STREAK_AT ? 'streak' : 'correct', screen))}
         detail={
           verdict === 'wrong' && solution ? (
             <p>
-              {skipped ? null : <span>Jawabannya: </span>}
+              {skipped ? null : <span>{t('lesson.answerIs')} </span>}
               <bdi lang={answerInCourse ? course.id : undefined} dir={answerInCourse ? course.dir : undefined} className="font-bold">
                 {solution}
               </bdi>
@@ -724,7 +770,7 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
             onClick={pressLeft}
             className={`tactile-secondary h-12.5 shrink-0 rounded-2xl px-5 text-[16px] font-bold tracking-[0.05em] text-[var(--ink-muted)]! uppercase ${done ? '' : 'sm:min-w-[150px]'}`}
           >
-            {done ? 'Ulangi' : step.kind === 'speak' ? 'Lewati soal bicara' : 'Lewati'}
+            {t(done ? 'lesson.again' : 'lesson.skip')}
           </button>
         }
         primary={primary}

@@ -10,11 +10,11 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'DugonginBahasa: latihan ngomong 16 bahasa',
   description:
-    'Belajar Inggris, Korea, Jepang, dan 13 bahasa lain. Dengar kalimatnya, baca ejaan gaya Indonesia, lalu tirukan.',
+    'Belajar Inggris, Korea, Jepang, dan 13 bahasa lain. Dengar kalimatnya, baca ejaan yang kebaca, lalu tirukan.',
   applicationName: 'DugonginBahasa',
   openGraph: {
     title: 'DugonginBahasa: latihan ngomong 16 bahasa',
-    description: 'Dengar kalimatnya, baca ejaan gaya Indonesia, lalu tirukan.',
+    description: 'Dengar kalimatnya, baca ejaan yang kebaca, lalu tirukan.',
     siteName: 'DugonginBahasa',
     locale: 'id_ID',
     type: 'website',
@@ -48,8 +48,13 @@ const THEME_INIT_SCRIPT = `
       : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
     document.documentElement.dataset.theme = theme;
     document.documentElement.style.colorScheme = theme;
-    var course = JSON.parse(localStorage.getItem('englishapp-prefs-v1') || '{}').courseId;
-    if (course && course !== 'en') document.documentElement.dataset.coursePending = '';
+    var prefs = JSON.parse(localStorage.getItem('englishapp-prefs-v1') || '{}');
+    var root = document.documentElement;
+    if (prefs.courseId && prefs.courseId !== 'en') root.dataset.coursePending = '';
+    if (prefs.uiLocale && prefs.uiLocale !== 'id') {
+      root.dataset.localePending = '';
+      setTimeout(function() { delete root.dataset.localePending; }, 5000);
+    }
   } catch (e) {}
 })();
 `;

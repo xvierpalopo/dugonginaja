@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { TileText } from '@/components/TileText';
 import type { CourseMeta, OrderQuizItem } from '@/lib/types';
+import { t } from '@/lib/i18n';
 
 const FLY_MS = 200;
 
@@ -53,7 +54,7 @@ export function WordBank({
   return (
     <div ref={ref} lang={course.id} dir={course.dir} data-answer>
       {/* Two ruled lines, 60 px apart, where the sentence is put together. */}
-      <div className="answer-lines flex min-h-[122px] flex-wrap content-start gap-x-2 gap-y-2 px-1 pt-1.5" role="group" aria-label="Susunanmu">
+      <div className="answer-lines flex min-h-[122px] flex-wrap content-start gap-x-2 gap-y-2 px-1 pt-1.5" role="group" aria-label={t('lesson.yourOrder')}>
         {picked.map((index) => (
           <button
             key={index}
@@ -67,7 +68,7 @@ export function WordBank({
           </button>
         ))}
       </div>
-      <div className="mt-8 flex flex-wrap justify-center gap-2" role="group" aria-label="Pilihan kata">
+      <div className="mt-8 flex flex-wrap justify-center gap-2" role="group" aria-label={t('lesson.wordChoices')}>
         {pool.map((token, index) =>
           picked.includes(index) ? (
             <span key={index} aria-hidden="true" className="tactile-tile-slot h-13 rounded-xl px-4 text-[18px]">

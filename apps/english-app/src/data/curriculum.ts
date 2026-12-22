@@ -1,5 +1,6 @@
-import type { CourseId, CurriculumUnit, LearningAccent, LessonItem, LessonPhrase } from '@/lib/types';
-import { buildCourse } from './courses/build';
+import { uiLocale } from '@/lib/i18n';
+import type { CourseId, CurriculumUnit, LearningAccent, LessonItem, LessonPhrase, MistakeItem } from '@/lib/types';
+import { buildCourse, type UnitSeed } from './courses/build';
 import { EN_UNITS } from './courses/en';
 import { ID_UNITS } from './courses/id';
 import { JA_UNITS } from './courses/ja';
@@ -7,36 +8,69 @@ import { KO_UNITS } from './courses/ko';
 import { MORE_UNITS } from './courses/more';
 import { COURSES } from './courses/registry';
 
-const SEEDS = { ...MORE_UNITS, ko: KO_UNITS, ja: JA_UNITS, id: ID_UNITS };
+export const SEEDS: Readonly<Record<CourseId, readonly UnitSeed[]>> = { ...MORE_UNITS, en: EN_UNITS, ko: KO_UNITS, ja: JA_UNITS, id: ID_UNITS };
 
-const UNITS = Object.fromEntries(
-  COURSES.map(({ id }) => [id, id === 'en' ? EN_UNITS : buildCourse(id, SEEDS[id])])
-) as Record<CourseId, CurriculumUnit[]>;
-
-const LESSONS = Object.fromEntries(
-  COURSES.map(({ id }) => [id, UNITS[id].flatMap((unit) => unit.lessons)])
-) as Record<CourseId, LessonItem[]>;
-
-export function getUnits(courseId: CourseId): CurriculumUnit[] {
-  return UNITS[courseId];
+/** Built when somebody opens a course, once per language of the app. */
+const built = new Map<string, { units: CurriculumUnit[]; lessons: LessonItem[] }>();
+function courseOf(courseId: CourseId) {
+  const key = `${uiLocale()}:${courseId}`;
+  let course = built.get(key);
+  if (!course) {
+    const units = buildCourse(courseId, SEEDS[courseId]);
+    course = { units, lessons: units.flatMap((unit) => unit.lessons) };
+    built.set(key, course);
+  }
+  return course;
 }
 
-export function getLessons(courseId: CourseId): LessonItem[] {
-  return LESSONS[courseId];
-}
-
-export const ALL_LESSONS: LessonItem[] = COURSES.flatMap(({ id }) => LESSONS[id]);
+export const getUnits = (courseId: CourseId): CurriculumUnit[] => courseOf(courseId).units;
+export const getLessons = (courseId: CourseId): LessonItem[] => courseOf(courseId).lessons;
+export const countLessons = (courseId: CourseId): number => SEEDS[courseId].reduce((sum, unit) => sum + unit.lessons.length, 0);
+export const getAllLessons = (): LessonItem[] => COURSES.flatMap(({ id }) => getLessons(id));
 
 export function getLessonById(lessonId: string): {
   unit: CurriculumUnit;
   lesson: LessonItem;
   nextLesson: LessonItem | null;
 } | null {
-  const lesson = ALL_LESSONS.find((item) => item.id === lessonId);
-  const unit = lesson && UNITS[lesson.courseId].find((item) => item.id === lesson.unitId);
-  if (!lesson || !unit) return null;
-  const siblings = LESSONS[lesson.courseId];
-  return { unit, lesson, nextLesson: siblings[siblings.indexOf(lesson) + 1] ?? null };
+  for (const { id } of COURSES) {
+    const { units, lessons } = courseOf(id);
+    const index = lessons.findIndex((item) => item.id === lessonId);
+    if (index < 0) continue;
+    const lesson = lessons[index];
+    return { unit: units.find((unit) => unit.id === lesson.unitId)!, lesson, nextLesson: lessons[index + 1] ?? null };
+  }
+  return null;
+}
+
+/**
+ * Where the path goes on: after the furthest finished lesson. New lessons that a later version put in front of it
+ * stay open to visit, but nobody is sent back to the start.
+ */
+export function currentLesson(lessons: readonly LessonItem[], done: ReadonlySet<string>): LessonItem | undefined {
+  const furthest = lessons.findLastIndex((lesson) => done.has(lesson.id));
+  return lessons.slice(furthest + 1).find((lesson) => !done.has(lesson.id)) ?? lessons.find((lesson) => !done.has(lesson.id));
+}
+
+/** Everything up to the current lesson is open, also what was skipped or was added later in front of it. */
+export function isLessonOpen(lessons: readonly LessonItem[], done: ReadonlySet<string>, lesson: LessonItem): boolean {
+  const current = currentLesson(lessons, done);
+  return !current || done.has(lesson.id) || lessons.indexOf(lesson) <= lessons.indexOf(current) || lessons.indexOf(lesson) < lessons.findLastIndex(({ id }) => done.has(id));
+}
+
+/** A stored mistake was written in the app language of that day; this is the same question in today's. */
+export function localizeMistake(mistake: MistakeItem): MistakeItem {
+  const lesson = getLessonById(mistake.lessonId)?.lesson;
+  if (!lesson) return mistake;
+  const lessonTitle = lesson.title;
+  if (mistake.kind === 'order') {
+    const quiz = lesson.orderQuiz.find((q) => q.correctTokens.join(' ') === mistake.expectedAnswer);
+    return quiz ? { ...mistake, lessonTitle, prompt: quiz.prompt, explanation: quiz.hint } : { ...mistake, lessonTitle };
+  }
+  const quiz = lesson.meaningQuiz.find((q) => q.prompt === mistake.prompt);
+  return quiz
+    ? { ...mistake, lessonTitle, options: quiz.options, correctIndex: quiz.correctIndex, expectedAnswer: quiz.options[quiz.correctIndex], explanation: quiz.explanation }
+    : { ...mistake, lessonTitle };
 }
 
 /** Reading and sound tip for the chosen accent. Only English has two of them. */
@@ -62,8 +96,8 @@ export function wordsOf(phrase: Pick<LessonPhrase, 'text' | 'words'>): string[] 
   return words;
 }
 
-/** How a lesson sentence sounds, for the mascot's mouth. In Indonesian the reading is another wording. */
+/** How a lesson sentence sounds, for the mascot's mouth. */
 export function soundOf(courseId: CourseId, text: string): { reading?: string; words?: string[] } {
-  const phrase = courseId === 'id' ? undefined : getLessons(courseId).flatMap((lesson) => lesson.phrases).find((p) => p.text === text);
-  return phrase ? { reading: phrase.reading, words: wordsOf(phrase) } : {};
+  const phrase = getLessons(courseId).flatMap((lesson) => lesson.phrases).find((p) => p.text === text);
+  return phrase ? { reading: phrase.sound, words: wordsOf(phrase) } : {};
 }

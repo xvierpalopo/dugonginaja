@@ -15,6 +15,7 @@ import { useVoiceMissing } from '@/hooks/useVoice';
 import { POPOVER_EXIT, VIEW_ENTER } from '@/lib/motion';
 import { speakText, stopSpeech } from '@/lib/speech';
 import type { CourseMeta, CurriculumUnit, LearningAccent } from '@/lib/types';
+import { t } from '@/lib/i18n';
 
 function GuidePage({
   unit,
@@ -47,7 +48,7 @@ function GuidePage({
       type="button"
       disabled={voiceMissing}
       onClick={() => speak(text)}
-      aria-label="Dengarkan"
+      aria-label={t('common.listenAria')}
       data-playing={playing === text ? '' : undefined}
       className="speak-btn hit-44 -ml-1"
     >
@@ -73,12 +74,12 @@ function GuidePage({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup panduan"
+            aria-label={t('path.closeGuide')}
             className="-ml-2.5 inline-flex h-11 w-11 items-center justify-center rounded-xl text-[var(--ink-muted)] hover:text-[var(--ink)]"
           >
             <X className="h-6 w-6" aria-hidden="true" />
           </button>
-          <p className="text-[17px] font-bold text-[var(--ink-muted)]">Panduan unit {unit.order}</p>
+          <p className="text-[17px] font-bold text-[var(--ink-muted)]">{t('path.guideOf', { n: unit.order })}</p>
         </div>
 
         <div className="flex items-center gap-3 border-b-2 border-[var(--line)] py-5 sm:gap-6">
@@ -114,12 +115,15 @@ function GuidePage({
                         data-side="right"
                         className="guide-bubble flex max-w-[84%] items-start gap-1.5 self-end rounded-[15px] border-2 border-[var(--line)] bg-[var(--surface-solid)] px-4 py-2.5"
                       >
-                        <span className="sr-only">Balasannya:</span>
+                        <span className="sr-only">{t('path.reply')}</span>
                         {listen(phrase.exampleReply)}
                         <p lang={course.id} dir={course.dir} className="pt-1 text-[17px] leading-7">
                           {phrase.exampleReply}
                         </p>
                       </div>
+                    ) : null}
+                    {phrase.casual ? (
+                      <p className="text-[15px] leading-snug font-medium">{t('path.casual', { text: phrase.casual })}</p>
                     ) : null}
                     {tip ? <p className="max-w-[56ch] text-[15px] leading-snug text-[var(--ink-muted)]">{tip}</p> : null}
                   </li>
