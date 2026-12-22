@@ -27,7 +27,7 @@ export const EN_UNITS: readonly UnitSeed[] = [
         xp: 40,
         phrases: [
           ['Thank you both.', ['Tengk yu bot.', 'Tengk yu bowt.'], 'Terima kasih, kalian berdua.', 'Ujung lidah di antara gigi, lalu tiup pelan.'],
-          ['My father is there.', ['Mai fader iz der.', 'Mai fader iz de.'], 'Ayah saya ada di sana.', '“Th” di “father” bergetar, mirip “d” yang lembut.'],
+          ['My father is there.', ['Mai fader iz der.', 'Mai fade iz de.'], 'Ayah saya ada di sana.', '“Th” di “father” bergetar, mirip “d” yang lembut.'],
           ['I think so too.', 'Ai tingk sow tu.', 'Saya pikir juga begitu.', '“Think” jangan sampai terdengar seperti “sink”.'],
         ],
       },
@@ -39,7 +39,7 @@ export const EN_UNITS: readonly UnitSeed[] = [
         phrases: [
           ['The light is right.', 'De lait iz rait.', 'Lampunya sudah pas.', 'Untuk “l” lidah menyentuh gusi, untuk “r” lidah tidak menyentuh apa pun.'],
           ['We drive very well.', 'Wi draiv veri wel.', 'Kami menyetir dengan baik.', '“V”: gigi menyentuh bibir. “W”: bibir membulat.'],
-          ['The river is really long.', ['De river iz rili long.', 'De river iz rieli long.'], 'Sungai itu panjang sekali.'],
+          ['The river is really long.', ['De river iz rili long.', 'De rive iz rieli long.'], 'Sungai itu panjang sekali.'],
         ],
       },
       {
@@ -216,7 +216,7 @@ export const EN_UNITS: readonly UnitSeed[] = [
         xp: 50,
         phrases: [
           ['You can do it!', 'Yu ken du it!', 'Kamu pasti bisa!'],
-          ['Do not worry about it.', ['Du not wari ebaut it.', 'Du not wari abaut it.'], 'Jangan khawatir soal itu.', 'Di obrolan, “do not” jadi “don’t”.'],
+          ['Do not worry about it.', 'Du not wari abaut it.', 'Jangan khawatir soal itu.', 'Di obrolan, “do not” jadi “don’t”.'],
           ['Let us go together.', ['Let as gow tugeder.', 'Let as gow tugede.'], 'Ayo pergi bareng.', 'Di obrolan, “let us” jadi “let’s”.'],
         ],
       },
@@ -227,7 +227,7 @@ export const EN_UNITS: readonly UnitSeed[] = [
         xp: 55,
         phrases: [
           ['I miss you so much.', ['Ai mis yu sow mach.', 'Ai mis yu sow mac.'], 'Aku kangen banget.', '“Miss” di sini berarti rindu, bukan nona.'],
-          ['I still think about you.', ['Ai stil tingk ebaut yu.', 'Ai stil tingk abaut yu.'], 'Aku masih memikirkanmu.'],
+          ['I still think about you.', 'Ai stil tingk abaut yu.', 'Aku masih memikirkanmu.'],
           ['Stay here by my side.', ['Stei hir bai mai said.', 'Stei hia bai mai said.'], 'Tetaplah di sisiku.', '“By my side” sering muncul di lagu cinta.'],
         ],
       },

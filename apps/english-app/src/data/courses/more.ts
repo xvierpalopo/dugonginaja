@@ -51,7 +51,7 @@ export const MORE_UNITS: Record<Exclude<CourseId, 'en' | 'ko' | 'ja' | 'id'>, re
         ]],
         ['sengau', 'Vokal Sengau', 'Bunyi yang keluar lewat hidung.', [
           ['Un bon pain.', 'eng bong peng', 'Roti yang enak.', '“On” dan “ain” keluar lewat hidung, “n”-nya tidak dibaca.'],
-          ['Mon enfant chante.', 'mongn angfang syangt', 'Anak saya bernyanyi.', '“En” dan “an” sama-sama terdengar “ang”.'],
+          ['Mon enfant chante.', 'mong angfang syangt', 'Anak saya bernyanyi.', '“En” dan “an” sama-sama terdengar “ang”.'],
           ['Cinq ans.', 'sengk ang', 'Lima tahun.'],
         ]],
         ['huruf-diam', 'Huruf yang Diam', 'Akhir kata yang tidak dibaca.', [
