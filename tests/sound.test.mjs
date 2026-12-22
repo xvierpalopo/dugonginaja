@@ -6,6 +6,8 @@ import { readSource, sourceFiles } from './helpers.mjs';
 const { COOLDOWN_MS, DUCKED, SoundEngine, TUNES, comboTier, fanfareOf, isComboMoment, lengthOf, scoreOf } = await import('../apps/english-app/src/lib/sound-engine.ts');
 const { SHOW, SONG_WAIT_MS, VICTORY_SONGS, VictoryMusic, watchUrlOf } = await import('../apps/english-app/src/lib/victory-music.ts');
 
+const { frameBox } = await import('../apps/english-app/src/lib/song-slot.ts');
+
 const IDS = ['nath', 'jejes', 'vanvan', 'zazam', 'dugong'];
 const EVENTS = ['tap', 'node', 'tile', 'correct', 'wrong', 'combo', 'skip', 'slow', 'chest', 'league', 'finish'];
 
@@ -186,7 +188,10 @@ async function show({ online = true, fail = false, unlocked = true, ready = true
   music.mount({});
   music.prepare('nath');
   await settle();
-  if (ready) events?.onReady();
+  if (ready) {
+    events?.onReady();
+    events?.onState(5);
+  }
   return { music, calls, names, events: () => events, audio, settle };
 }
 
@@ -208,31 +213,27 @@ test('the last tap: chime, seek and play all happen before play() returns', asyn
   assert.equal(music.getState().source, 'waiting');
 });
 
-test('the song plays: no tune, volume down while talking, then a fade to silence and a pause', async () => {
+test('the song plays for about half a minute at full volume, then fades and pauses', async () => {
   const { music, calls, events, audio } = await show();
+  assert.ok(SHOW.end >= 25_000 && SHOW.end <= 30_000);
   music.play('nath');
   pass(400);
   events().onState(1);
-  const beat = music.getState().beatAt;
-  assert.ok(Math.abs(beat - (clock + VICTORY_SONGS.nath.beat * 1000)) < 1);
+  assert.ok(Math.abs(music.getState().beatAt - (clock + VICTORY_SONGS.nath.beat * 1000)) < 1);
   const notes = audio.log.notes.length;
-  pass(SHOW.talk - 400);
-  assert.deepEqual([music.getState().source, music.getState().phase], ['song', 'talk']);
-  assert.equal(audio.log.notes.length, notes, 'the tune stays out of it');
-  music.duck(true);
-  pass(500);
   const volume = () => calls.filter(([n]) => n === 'setVolume').at(-1)[1];
-  assert.ok(volume() >= 20 && volume() <= 25, `ducked to ${volume()}`);
-  music.duck(false);
-  pass(SHOW.outro - SHOW.talk);
-  assert.ok(volume() > 40 && volume() < 100, `outro at ${volume()}`);
-  pass(SHOW.end - SHOW.outro);
+  pass(24_000);
+  assert.deepEqual([music.getState().source, music.getState().phase, volume()], ['song', 'dance', 100]);
+  assert.equal(audio.log.notes.length, notes, 'the tune stays out of it');
+  pass(SHOW.end - SHOW.dance - 24_000 - 50);
+  assert.equal(music.getState().phase, 'outro');
   assert.ok(volume() <= 2, `faded to ${volume()}`);
+  pass(100);
   assert.equal(calls.at(-1)[0], 'pauseVideo');
   assert.deepEqual([music.getState().phase, music.getState().source], ['done', 'off']);
 });
 
-test('YouTube too slow: the tune takes over after 1.2 s, and a late song is stopped', async () => {
+test('YouTube too slow: the tune fills in after 1.2 s and loops; the song takes over when it comes', async () => {
   const { music, names, events, audio } = await show();
   music.play('nath');
   const before = audio.log.notes.length;
@@ -240,17 +241,93 @@ test('YouTube too slow: the tune takes over after 1.2 s, and a late song is stop
   assert.equal(audio.log.notes.length, before);
   pass(40);
   assert.equal(music.getState().source, 'tune');
-  assert.ok(audio.log.notes.length > before + 20);
+  const once = audio.log.notes.length - before;
+  assert.ok(once > 20);
+  pass(8000);
+  assert.equal(audio.log.notes.length - before, 2 * once, 'the tune starts over');
+  // After an advertisement, or because the learner pressed play on the video itself.
   events().onState(1);
-  assert.equal(names().at(-1), 'pauseVideo');
-  assert.equal(music.getState().source, 'tune');
+  assert.equal(music.getState().source, 'song');
+  assert.notEqual(names().at(-1), 'pauseVideo');
+  pass(20_000);
+  assert.equal(audio.log.notes.length - before, 2 * once);
+  assert.equal(music.getState().source, 'song', 'a late song still gets its full length');
+  pass(SHOW.end - 20_000);
+  assert.equal(music.getState().phase, 'done');
+});
+
+test('a player that is ready only after the last tap still gets its turn', async () => {
+  const { music, names, events } = await show({ ready: false });
+  music.play('nath');
+  pass(2000);
+  assert.deepEqual([music.getState().source, music.getState().video], ['tune', false]);
+  events().onReady();
+  assert.deepEqual(names(), ['cueVideoById'], 'play before the video is in place is error 2');
+  events().onError(2);
+  events().onState(-1);
+  assert.equal(music.getState().video, true);
+  events().onState(5);
+  assert.deepEqual(names(), ['cueVideoById', 'playVideo']);
+  events().onState(1);
+  assert.deepEqual([music.getState().source, music.getState().video], ['song', true]);
+});
+
+test('pause holds the song, the dance and the clock; so does the button of YouTube', async () => {
+  for (const ours of [true, false]) {
+    const { music, names, events } = await show();
+    music.play('nath');
+    events().onState(1);
+    pass(10_000);
+    if (ours) music.setPaused(true);
+    events().onState(2);
+    if (ours) assert.equal(names().at(-1), 'pauseVideo');
+    assert.equal(music.getState().paused, true);
+    pass(60_000);
+    assert.deepEqual([music.getState().paused, music.getState().source, music.getState().phase], [true, 'song', 'dance']);
+    if (ours) music.setPaused(false);
+    if (ours) assert.equal(names().at(-1), 'playVideo');
+    events().onState(1);
+    assert.equal(music.getState().paused, false);
+    pass(15_000);
+    assert.equal(music.getState().source, 'song');
+    pass(4000);
+    assert.equal(music.getState().phase, 'done');
+    // The same button plays it all again.
+    const { run } = music.getState();
+    music.setPaused(false);
+    assert.deepEqual([music.getState().run, music.getState().phase], [run + 1, 'intro']);
+  }
+});
+
+test('pause and mute also work for the tune, and a loading song does not break the pause', async () => {
+  const { music, names, audio } = await show({ online: false });
+  music.play('dugong');
+  pass(1000);
+  music.setPaused(true);
+  const quiet = audio.log.notes.length;
+  pass(30_000);
+  assert.equal(audio.log.notes.length, quiet);
+  music.setPaused(false);
+  assert.ok(audio.log.notes.length > quiet, 'the tune goes on');
+  music.setMuted(true);
+  const muted = audio.log.notes.length;
+  pass(9000);
+  assert.equal(audio.log.notes.length, muted);
+  music.setMuted(false);
+  assert.ok(audio.log.notes.length > muted);
+  const slow = await show();
+  slow.music.play('nath');
+  pass(500);
+  slow.music.setPaused(true);
+  assert.equal(slow.names().at(-1), 'pauseVideo');
+  assert.ok(!names().includes('playVideo'));
 });
 
 test('a video that may not be embedded is not asked for again', async () => {
   const { music, names, events } = await show();
   music.play('nath');
-  events().onError();
-  assert.equal(music.getState().source, 'tune');
+  events().onError(150);
+  assert.deepEqual([music.getState().source, music.getState().video], ['tune', false]);
   pass(SHOW.end + 50);
   const plays = names().filter((n) => n === 'playVideo').length;
   music.play('nath');
@@ -279,6 +356,25 @@ test('switched off: the show still runs, without music', async () => {
   assert.ok(!names().includes('playVideo'));
 });
 
+test('nobody talks over the song: the finish screen has no spoken line and no ducking', () => {
+  const stage = readSource('apps/english-app/src/components/victory/VictoryStage.tsx');
+  assert.doesNotMatch(stage, /speakText|voiceLips/);
+  assert.match(stage, /data-testid="victory-bubble"/);
+  assert.doesNotMatch(readSource('apps/english-app/src/lib/victory-music.ts'), /duck/i);
+  for (const file of ['victory/CelebrationLayer.tsx', 'quests/QuestList.tsx', 'league/LeaderboardView.tsx']) {
+    assert.doesNotMatch(readSource(`apps/english-app/src/components/${file}`), /speakText/, file);
+  }
+});
+
+test('the video follows its box and is cut off where the scrolling area ends', () => {
+  const view = { left: 0, top: 0, width: 390, height: 700 };
+  const box = (top) => frameBox({ left: 17, top, width: 356, height: 200 }, view);
+  assert.deepEqual(box(300), { x: 17, y: 300, width: 356, height: 200, clip: [0, 0, 0, 0] });
+  assert.deepEqual(box(560).clip, [0, 0, 60, 0]);
+  assert.deepEqual(box(-50).clip, [50, 0, 0, 0]);
+  assert.deepEqual(box(900).clip, [0, 0, 200, 0]);
+});
+
 test('mute, replay and leaving', async () => {
   const { music, names, events } = await show();
   music.play('nath');
@@ -302,10 +398,16 @@ test('the song starts inside the tap, not in an effect or a timer', () => {
   assert.doesNotMatch(next, /await|setTimeout|useEffect/);
 });
 
-test('the player is one pixel, laid out, untouchable and absent from the front page; no sound files ship', () => {
+test('the video is at least 200 by 200 px, waits out of reach, and is absent from the front page; no sound files ship', () => {
   const host = readSource('apps/english-app/src/components/victory/SoundHost.tsx');
-  assert.match(host, /pointer-events-none fixed .*h-px w-px .*opacity-0/);
+  assert.match(host, /fixed top-0 left-0 h-\[200px\] w-\[356px\]/);
+  assert.match(host, /inert=\{!shown\}/);
+  assert.doesNotMatch(host, /h-px|w-px/);
   assert.match(host, /landing \? null/);
+  const card = readSource('apps/english-app/src/components/victory/SongCard.tsx');
+  assert.match(card, /aspect-video min-h-\[200px\] w-full max-w-\[356px\]/);
+  assert.match(card, /Karaoke di DugonginAja/);
+  assert.match(card, /CONTROL = 'inline-flex h-12 w-12/);
   const files = sourceFiles('apps/english-app/public', /\.(mp3|ogg|wav|m4a|aac|webm)$/i);
   assert.deepEqual(files, []);
   assert.ok(!sourceFiles('apps/english-app/src').some((file) => /duolingo\.com|d35aaqx5ub95lt/.test(readSource(file))));
@@ -339,7 +441,7 @@ test('finish screen: narrow column, bubble that hugs its text without a close bu
   assert.doesNotMatch(stage, /<button|Tutup|×/);
   assert.match(readSource('apps/english-app/src/components/lesson/LessonFooter.tsx'), /mx-auto flex w-full max-w-\[480px\] items-center gap-3 px-4/);
   const lesson = readSource('apps/english-app/src/components/LessonPlayerView.tsx');
-  assert.match(lesson, /data-testid="lesson-done" className="flex w-full max-w-\[460px\]/);
+  assert.match(lesson, /data-testid="lesson-done" className="flex w-full max-w-\[460px\] [^"]*lg:flex-row/);
   assert.match(lesson, /name="piala"/);
   assert.match(readSource('apps/english-app/src/components/lesson/HeartMeter.tsx'), /name="hati"[\s\S]*name="hati-patah"/);
 });

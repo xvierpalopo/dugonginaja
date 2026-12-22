@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import { FlowImage } from '@/components/FlowImage';
 import { useLearning } from '@/components/providers/LearningProvider';
-import { SongPill } from '@/components/victory/SongPill';
+import { SongCard } from '@/components/victory/SongCard';
 import { VictoryStage } from '@/components/victory/VictoryStage';
 import { useOverlay } from '@/hooks/useOverlay';
 import { celebrationStore, endCelebration, type Celebration } from '@/lib/celebration';
@@ -38,7 +38,7 @@ function Moment({ what }: { what: Celebration }) {
               <p className="mt-1 text-[16px] leading-snug text-[var(--ink-muted)] tabular-nums">{what.note}</p>
             </div>
           </div>
-          <SongPill character={mascotId} />
+          <SongCard character={mascotId} />
         </div>
       </div>
       <div className="shrink-0 border-t-2 border-[var(--line)] pb-[env(safe-area-inset-bottom,0px)]">

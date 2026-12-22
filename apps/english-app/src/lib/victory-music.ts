@@ -1,10 +1,10 @@
 import type { MascotId } from '@dugongin/mascot';
 import { DANCE_BPM } from '@dugongin/mascot/tempo';
-import { DUCKED, type SoundEvent, soundEngine, type SoundEngine, type SoundLevel } from './sound-engine';
+import { type SoundEvent, soundEngine, type SoundEngine, type SoundLevel } from './sound-engine';
 
 /**
- * Ten seconds of a character's own song after a lesson. The song streams from YouTube in a tiny player
- * that is cued early; when it is not playing within 1.2 s, a tune made on the device takes over.
+ * Half a minute of a character's own song after a lesson. The song plays in a YouTube player that is cued
+ * early and stands on the finish screen; until it plays, a tune made on the device fills in.
  */
 export interface VictorySong {
   readonly title: string;
@@ -27,19 +27,20 @@ export const VICTORY_SONGS: Readonly<Record<MascotId, VictorySong>> = {
 
 export const watchUrlOf = ({ videoId, start }: VictorySong) => `https://www.youtube.com/watch?v=${videoId}&t=${Math.floor(start)}s`;
 
-/** ms after the last tap of a lesson. */
-export const SHOW = { dance: 300, talk: 5000, outro: 7500, end: 10_500 } as const;
-export type ShowPhase = 'intro' | 'dance' | 'talk' | 'outro' | 'done';
+/** ms after the last tap of a lesson. A song that starts later still gets its full length. */
+export const SHOW = { dance: 300, outro: 25_500, end: 28_000 } as const;
+export type ShowPhase = 'intro' | 'dance' | 'outro' | 'done';
 /** YouTube has this long to start before the tune takes over. */
 export const SONG_WAIT_MS = 1200;
-/** The song comes back a little after the talking, then fades. */
-const OUTRO_LEVEL = 0.6;
-const FADE_FROM_MS = 1300;
 const STEP_MS = 50;
+/** Four bars. */
+const TUNE_BEATS = 16;
 
 const PLAYER_ORIGIN = 'https://www.youtube-nocookie.com';
 const API_SRC = 'https://www.youtube.com/iframe_api';
-const PLAYING = 1;
+const [ENDED, PLAYING, PAUSED, CUED] = [0, 1, 2, 5];
+/** “Invalid parameter”: a command that came before the video was there, not a refusal. */
+const TOO_EARLY = 2;
 
 /** The part of the YouTube player this file uses. */
 export interface SongPlayer {
@@ -50,12 +51,14 @@ export interface SongPlayer {
   setVolume(volume: number): void;
   mute(): void;
   unMute(): void;
+  /** Seconds; missing in tests. */
+  getCurrentTime?(): number;
   destroy(): void;
 }
 export interface PlayerEvents {
   onReady: () => void;
   onState: (state: number) => void;
-  onError: () => void;
+  onError: (code?: number) => void;
 }
 export type MakePlayer = (host: HTMLElement, events: PlayerEvents) => SongPlayer | Promise<SongPlayer>;
 
@@ -69,8 +72,12 @@ export interface VictoryState {
   /** When a beat falls, on the clock of `performance.now()`. */
   beatAt: number | null;
   muted: boolean;
+  /** Held by the learner, with our button or with the one of YouTube. */
+  paused: boolean;
+  /** The YouTube player holds a video that may be shown. */
+  video: boolean;
 }
-export const QUIET_SHOW: VictoryState = { id: null, run: 0, phase: 'done', source: 'off', beatAt: null, muted: false };
+export const QUIET_SHOW: VictoryState = { id: null, run: 0, phase: 'done', source: 'off', beatAt: null, muted: false, paused: false, video: false };
 
 interface Options {
   engine?: SoundEngine;
@@ -94,16 +101,19 @@ export class VictoryMusic {
   /** Asked for, and the video the player holds. */
   private wanted: MascotId | null = null;
   private cued: MascotId | null = null;
+  /** YouTube says the video is in place. Commands before that end in an error. */
+  private inPlace = false;
   /** Songs that YouTube refused in this visit. */
   private readonly refused = new Set<MascotId>();
 
   private enabled = true;
   private level: SoundLevel = 'normal';
-  /** A voice is speaking right now. */
-  private voice = false;
   private volume = 0;
   private ramp: ReturnType<typeof setInterval> | null = null;
-  private timers: ReturnType<typeof setTimeout>[] = [];
+  private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** When the show is over; with a pause, how much of it was left. */
+  private endAt = 0;
+  private left = 0;
   private stopTune: (() => void) | null = null;
 
   private state: VictoryState = QUIET_SHOW;
@@ -128,7 +138,7 @@ export class VictoryMusic {
     this.level = level;
     this.enabled = enabled;
     if (level === 'off' || !enabled) this.silence();
-    else this.rampTo(this.target(), 120);
+    else this.rampTo(LEVEL[level], 120);
   }
 
   /** Where the player lives. Without a place there is only the tune. */
@@ -139,7 +149,8 @@ export class VictoryMusic {
       this.stop();
       this.loaded?.destroy();
       this.host = this.loaded = this.cued = null;
-      this.making = this.playable = false;
+      this.making = this.playable = this.inPlace = false;
+      this.set({ video: false });
     };
   }
 
@@ -159,56 +170,61 @@ export class VictoryMusic {
     this.engine.play(chime);
     const musical = this.enabled && this.level !== 'off';
     const { player } = this;
-    const song = musical && player && this.cued === id && !this.refused.has(id) && this.online();
-    this.set({ id, run: this.state.run + 1, phase: 'intro', source: musical ? 'waiting' : 'off', beatAt: this.now() + SHOW.dance, muted: false });
+    const song = musical && player && !this.refused.has(id) && this.online();
+    this.set({ id, run: this.state.run + 1, phase: 'intro', source: musical ? 'waiting' : 'off', beatAt: this.now() + SHOW.dance, muted: false, paused: false });
     if (song) {
-      this.volume = this.target();
+      if (this.cued !== id) this.load(player, id);
+      this.volume = LEVEL[this.level];
       player.unMute();
       player.setVolume(this.volume);
-      player.seekTo(VICTORY_SONGS[id].start, true);
-      player.playVideo();
-      this.after(SONG_WAIT_MS, () => {
-        if (this.state.source === 'waiting') this.playTune(id);
-      });
+      if (this.inPlace) {
+        player.seekTo(VICTORY_SONGS[id].start, true);
+        player.playVideo();
+      }
+      this.after('tune', SONG_WAIT_MS, () => this.playTune());
     } else if (musical) {
       // The opening chime first, then the tune.
-      this.after(SHOW.dance, () => this.playTune(id));
+      this.after('tune', SHOW.dance, () => this.playTune());
     }
-    this.after(SHOW.dance, () => this.set({ phase: 'dance' }));
-    this.after(SHOW.talk, () => {
-      this.set({ phase: 'talk' });
-      this.rampTo(this.target(), 350);
-    });
-    this.after(SHOW.outro, () => {
-      this.set({ phase: 'outro' });
-      this.rampTo(this.target(), 500);
-      this.after(SHOW.end - SHOW.outro - FADE_FROM_MS, () => this.rampTo(0, FADE_FROM_MS - 100));
-    });
-    this.after(SHOW.end, () => {
-      this.silence();
-      this.set({ phase: 'done' });
-    });
+    if (musical && !player) this.engine.whenUnlocked(() => this.cue());
+    this.after('dance', SHOW.dance, () => this.set({ phase: 'dance' }));
+    this.arm(SHOW.end);
   }
 
-  /** A mascot starts or stops talking. */
-  duck(on: boolean): void {
-    if (this.voice === on) return;
-    this.voice = on;
-    this.rampTo(this.target(), on ? 260 : 420);
+  setPaused(paused: boolean): void {
+    const { id, source, phase } = this.state;
+    if (!id) return;
+    // Over: the play button starts the whole show again.
+    if (phase === 'done') return void this.play(id, 'tap');
+    if (paused === this.state.paused) return;
+    if (source === 'song') return void (paused ? this.player?.pauseVideo() : this.player?.playVideo());
+    if (paused) {
+      this.hold();
+      // A song that is still loading would start in the middle of the pause.
+      if (this.inPlace) this.player?.pauseVideo();
+    } else {
+      this.set({ paused: false });
+      if (source !== 'off' && this.inPlace) this.player?.playVideo();
+      this.arm(this.left);
+      if (source === 'waiting' || source === 'tune') this.playTune();
+    }
   }
 
   setMuted(muted: boolean): void {
     this.set({ muted });
-    if (!muted) return void this.player?.unMute();
-    this.stopTune?.();
-    this.stopTune = null;
-    this.player?.mute();
+    if (muted) {
+      this.hushTune();
+      this.player?.mute();
+    } else {
+      this.player?.unMute();
+      if (this.state.source === 'tune' && !this.state.paused) this.playTune();
+    }
   }
 
   /** The learner leaves the screen. */
   stop(): void {
     this.clear();
-    if (this.state.id) this.set({ id: null, phase: 'done', source: 'off', beatAt: null });
+    if (this.state.id) this.set({ id: null, phase: 'done', source: 'off', beatAt: null, paused: false });
   }
 
   // ---------- internals ----------
@@ -223,30 +239,60 @@ export class VictoryMusic {
     this.listeners.forEach((fn) => fn());
   }
 
-  private after(ms: number, fn: () => void): void {
-    this.timers.push(setTimeout(fn, ms));
+  /** One timer per purpose; a new one replaces the old one. */
+  private after(name: 'tune' | 'dance' | 'outro' | 'fade' | 'end', ms: number, fn: () => void): void {
+    clearTimeout(this.timers.get(name));
+    this.timers.set(name, setTimeout(fn, ms));
   }
 
   private clear(): void {
-    this.timers.forEach(clearTimeout);
-    this.timers = [];
+    this.timers.forEach((timer) => clearTimeout(timer));
+    this.timers.clear();
     this.silence();
+  }
+
+  /** The show lasts this much longer: calmer near the end, then a fade. */
+  private arm(ms: number): void {
+    const tail = SHOW.end - SHOW.outro;
+    this.endAt = this.now() + ms;
+    this.after('outro', Math.max(0, ms - tail), () => this.set({ phase: 'outro' }));
+    this.after('fade', Math.max(0, ms - tail + 200), () => this.rampTo(0, Math.min(ms, tail) - 400));
+    this.after('end', ms, () => this.finish());
+  }
+
+  private finish(): void {
+    this.clear();
+    this.set({ phase: 'done', paused: false });
+  }
+
+  /** Everything waits, the clock of the show included. */
+  private hold(): void {
+    this.left = Math.max(SHOW.end - SHOW.outro, this.endAt - this.now());
+    this.timers.forEach((timer) => clearTimeout(timer));
+    this.timers.clear();
+    if (this.ramp) clearInterval(this.ramp);
+    this.ramp = null;
+    this.hushTune();
+    // Held during the first moment: the wind-up is over by the time it goes on.
+    this.set({ paused: true, phase: 'dance' });
+  }
+
+  private hushTune(): void {
+    clearTimeout(this.timers.get('tune'));
+    this.stopTune?.();
+    this.stopTune = null;
   }
 
   /** Stops the sound and leaves the dance alone. */
   private silence(): void {
     if (this.ramp) clearInterval(this.ramp);
     this.ramp = null;
-    this.stopTune?.();
-    this.stopTune = null;
+    this.hushTune();
+    const { source } = this.state;
+    if (source === 'off') return;
+    this.set({ source: 'off' });
     // Paused, not stopped: what was loaded makes the replay start at once.
-    if (this.state.source === 'song' || this.state.source === 'waiting') this.player?.pauseVideo();
-    if (this.state.source !== 'off') this.set({ source: 'off' });
-  }
-
-  private target(): number {
-    const { phase } = this.state;
-    return LEVEL[this.level] * (this.voice || phase === 'talk' ? DUCKED : phase === 'outro' ? OUTRO_LEVEL : 1);
+    if (this.inPlace) this.player?.pauseVideo();
   }
 
   private rampTo(to: number, ms: number): void {
@@ -268,23 +314,34 @@ export class VictoryMusic {
     }, STEP_MS);
   }
 
-  private playTune(id: MascotId): void {
-    if (this.state.source !== 'waiting') return;
-    this.player?.pauseVideo();
-    this.stopTune = this.state.muted ? null : this.engine.playFanfare(id);
-    this.set({ source: 'tune', beatAt: this.now() });
+  /** Plays the tune again and again until the song or the end of the show takes over. */
+  private playTune(): void {
+    const { id, source, muted, paused } = this.state;
+    if (!id || paused || (source !== 'waiting' && source !== 'tune')) return;
+    this.hushTune();
+    if (source === 'waiting') this.set({ source: 'tune', beatAt: this.now() });
+    if (muted) return;
+    this.stopTune = this.engine.playFanfare(id);
+    this.after('tune', (TUNE_BEATS * 60_000) / VICTORY_SONGS[id].bpm, () => this.playTune());
+  }
+
+  private load(player: SongPlayer, id: MascotId): void {
+    this.cued = id;
+    this.inPlace = false;
+    player.cueVideoById({ videoId: VICTORY_SONGS[id].videoId, startSeconds: VICTORY_SONGS[id].start });
+    this.set({ video: true });
   }
 
   private cue(): void {
     const id = this.wanted;
     if (!id || !this.enabled || this.level === 'off' || !this.host || this.cued === id || this.refused.has(id) || !this.online()) return;
-    if (this.state.source === 'song' || this.state.source === 'waiting') return;
+    // Another character is on stage right now.
+    if (this.state.source !== 'off' && this.state.id !== id) return;
     if (!this.player) {
       void this.create();
       return;
     }
-    this.cued = id;
-    this.player.cueVideoById({ videoId: VICTORY_SONGS[id].videoId, startSeconds: VICTORY_SONGS[id].start });
+    this.load(this.player, id);
   }
 
   private async create(): Promise<void> {
@@ -298,7 +355,7 @@ export class VictoryMusic {
           this.cue();
         },
         onState: (state) => this.onState(state),
-        onError: () => this.onError(),
+        onError: (code) => this.onError(code),
       });
       if (this.host !== host) player.destroy();
       else {
@@ -312,23 +369,41 @@ export class VictoryMusic {
   }
 
   private onState(state: number): void {
-    const { id, source, muted } = this.state;
-    if (state !== PLAYING || !id) return;
-    if (source !== 'waiting') {
-      // Too late: the tune is playing, or the show is over.
-      if (source !== 'song') this.player?.pauseVideo();
+    const { id, source, muted, phase, paused } = this.state;
+    // It left the starting line, so the video is there, whatever it does next.
+    if (state !== -1) this.inPlace = true;
+    // Ready after the show began: the song may still take over from the tune.
+    if (state === CUED && this.cued === id && source !== 'off' && source !== 'song' && !paused) return this.player?.playVideo();
+    if (state === ENDED && source === 'song') return this.finish();
+    if (state === PAUSED && source === 'song' && !paused) return this.hold();
+    if (state !== PLAYING) return;
+    if (!id) return void this.player?.pauseVideo();
+
+    const song = VICTORY_SONGS[id];
+    // Any beat will do; the song may go on from the middle.
+    const beatAt = this.now() + (song.start + song.beat - (this.player?.getCurrentTime?.() ?? song.start)) * 1000;
+    if (source === 'song') {
+      this.set({ beatAt, paused: false });
+      if (paused) this.arm(this.left);
       return;
     }
+    // On time, late after an advertisement, or started by the learner on the player itself.
+    this.hushTune();
+    this.volume = LEVEL[this.level];
+    this.player?.setVolume(this.volume);
     if (muted) this.player?.mute();
-    this.set({ source: 'song', beatAt: this.now() + VICTORY_SONGS[id].beat * 1000 });
-    if (this.voice) this.rampTo(this.target(), 200);
+    this.set({ source: 'song', beatAt, paused: false, phase: phase === 'intro' ? 'intro' : 'dance' });
+    this.arm(SHOW.end - SHOW.dance);
   }
 
-  private onError(): void {
+  private onError(code?: number): void {
+    if (code === TOO_EARLY) return;
     const failed = this.cued ?? this.wanted;
     if (failed) this.refused.add(failed);
     this.cued = null;
-    if (this.state.source === 'waiting' && this.state.id) this.playTune(this.state.id);
+    const { source } = this.state;
+    this.set({ video: false, ...(source === 'song' ? { source: 'waiting' as const } : {}) });
+    if (source === 'song' || source === 'waiting') this.playTune();
   }
 }
 
@@ -338,11 +413,11 @@ interface YouTubeApi {
   Player: new (
     host: HTMLElement,
     options: {
-      width: number;
-      height: number;
+      width: string;
+      height: string;
       host: string;
       playerVars: Record<string, string | number>;
-      events: { onReady: () => void; onStateChange: (e: { data: number }) => void; onError: () => void };
+      events: { onReady: () => void; onStateChange: (e: { data: number }) => void; onError: (e: { data: number }) => void };
     }
   ) => SongPlayer & { getIframe(): HTMLIFrameElement };
 }
@@ -382,19 +457,17 @@ const makeYouTubePlayer: MakePlayer = async (host, events) => {
   const slot = document.createElement('div');
   host.replaceChildren(slot);
   const player = new yt.Player(slot, {
-    width: 1,
-    height: 1,
+    width: '100%',
+    height: '100%',
     host: PLAYER_ORIGIN,
-    playerVars: { playsinline: 1, controls: 0, disablekb: 1, fs: 0, rel: 0, origin: window.location.origin },
+    playerVars: { playsinline: 1, controls: 1, fs: 0, rel: 0, origin: window.location.origin },
     events: {
       onReady: () => {
-        const frame = player.getIframe();
-        frame.tabIndex = -1;
-        frame.title = 'Pemutar lagu kemenangan';
+        player.getIframe().title = 'Video lagu kemenangan';
         events.onReady();
       },
       onStateChange: ({ data }) => events.onState(data),
-      onError: events.onError,
+      onError: ({ data }) => events.onError(data),
     },
   });
   return player;

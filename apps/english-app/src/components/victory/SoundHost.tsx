@@ -1,8 +1,10 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { usePathname } from 'next/navigation';
 import { useLearning } from '@/components/providers/LearningProvider';
+import { useVictory } from '@/hooks/useVictory';
+import { followSlot, songSlot } from '@/lib/song-slot';
 import { installSoundUnlock, soundEngine, type SoundEvent } from '@/lib/sound-engine';
 import { onVoice } from '@/lib/speech';
 import { victoryMusic } from '@/lib/victory-music';
@@ -26,6 +28,10 @@ export function SoundHost() {
   const { soundLevel, victorySong } = prefs;
   const landing = usePathname() === '/';
   const host = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  const { id, video } = useVictory();
+  const slot = useSyncExternalStore(songSlot.subscribe, songSlot.get, () => null);
+  const shown = Boolean(slot && video && id && !landing);
 
   useEffect(() => {
     const uninstall = installSoundUnlock();
@@ -41,10 +47,7 @@ export function SoundHost() {
   }, []);
   useEffect(
     () =>
-      onVoice((talking) => {
-        soundEngine.duck(talking);
-        victoryMusic.duck(talking);
-      }),
+      onVoice((talking) => soundEngine.duck(talking)),
     []
   );
   useEffect(() => {
@@ -54,6 +57,19 @@ export function SoundHost() {
   // The front page never talks to YouTube.
   useEffect(() => (landing || !host.current ? undefined : victoryMusic.mount(host.current)), [landing]);
 
-  // Not `display: none`: browsers refuse to play what is not laid out.
-  return landing ? null : <div ref={host} aria-hidden="true" className="pointer-events-none fixed bottom-0 left-0 h-px w-px overflow-hidden opacity-0" />;
+  // Before the first paint of the finish screen, so the video never flashes in a corner.
+  useLayoutEffect(() => (shown && slot && frame.current ? followSlot(frame.current, slot) : undefined), [shown, slot]);
+
+  // While a lesson is under way the player only holds the song ready: laid out at full size, but not to be seen.
+  return landing ? null : (
+    <div
+      ref={frame}
+      data-testid="song-frame"
+      data-shown={shown ? '' : undefined}
+      inert={!shown}
+      className={`song-frame fixed top-0 left-0 h-[200px] w-[356px] max-w-full overflow-hidden ${shown ? 'z-[55]' : 'pointer-events-none -z-10 opacity-0'}`}
+    >
+      <div ref={host} className="h-full w-full" />
+    </div>
+  );
 }

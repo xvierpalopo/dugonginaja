@@ -1182,6 +1182,24 @@
   }
 }
 
+/* ---------- Microphone (components/lesson/SpeakButton) ---------- */
+
+.mic-wave i {
+  width: 4px;
+  height: 100%;
+  border-radius: 2px;
+  background-color: currentColor;
+  animation: waveBar 0.9s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.mic-wave i:nth-child(2n) {
+  animation-delay: -0.3s;
+}
+
+.mic-wave i:nth-child(3n) {
+  animation-delay: -0.55s;
+}
+
 /* ---------- Victory (components/victory) ---------- */
 
 .victory-bubble::after {
@@ -1198,11 +1216,25 @@
   transform: rotate(45deg);
 }
 
-/* Short screens: everything that was earned still fits without scrolling. */
-@media (max-height: 800px) {
+/* The YouTube player fills the frame that SoundHost lays over the finish screen. */
+.song-frame iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+/* Phones and short screens: the dance, the results and the video share one view. */
+@media (max-height: 800px), (max-width: 1023px) {
   .victory-figure > [data-mascot-id] {
     --mascot-size: 200px !important;
     --mascot-size-lg: 200px !important;
+  }
+}
+
+@media (max-height: 740px) {
+  .victory-figure > [data-mascot-id] {
+    --mascot-size: 164px !important;
   }
 }
 
@@ -1295,6 +1327,10 @@
   .sparkle {
     animation: none;
     opacity: 0.8;
+  }
+  .mic-wave i {
+    animation: none;
+    transform: scaleY(0.7);
   }
   .heart-crack {
     animation: none;
