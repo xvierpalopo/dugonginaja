@@ -171,6 +171,8 @@ class Driver implements RigDriver {
   private readonly headLook = { x: { x: 0, v: 0 }, y: { x: 0, v: 0 } };
   private readonly hairFollow = { tx: { x: 0, v: 0 }, ty: { x: 0, v: 0 }, rot: { x: 0, v: 0 } };
   private readonly frontFollow: SpringState = { x: 0, v: 0 };
+  /** Height of the head: glasses and fringe arrive a moment later (v1.4 §3). */
+  private readonly faceFollow: SpringState = { x: 0, v: 0 };
   private readonly tailFollow: SpringState = { x: 0, v: 0 };
   private readonly wristFollow = { L: { x: 0, v: 0 }, R: { x: 0, v: 0 } };
   private wristPrimed = false;
@@ -294,6 +296,7 @@ class Driver implements RigDriver {
         this.off[ch].x = this.pose[ch] - at0[ch];
         this.off[ch].v = this.vel[ch] - (at1[ch] - at0[ch]) / 0.001;
       }
+      if (nextClip.enter) this.shots.play(nextClip.enter, now);
       if (nextClip.blinkOnEnter) this.blinker.onEnter(now);
       if (next === 'speaking') this.visemes.reset(now);
     }
@@ -546,6 +549,12 @@ class Driver implements RigDriver {
       if (this.stats.updates === 0) this.frontFollow.x = headRot;
       followSpring(this.frontFollow, headRot, 4 * this.follow, 0.6, dt);
     }
+    const headY = headTy + c('upper.ty') + c('body.ty');
+    if (still || this.stats.updates === 0) {
+      this.faceFollow.x = headY;
+      this.faceFollow.v = 0;
+    } else followSpring(this.faceFollow, headY, 5 * this.follow, 0.55, dt);
+    const faceLag = subLayers && !still ? this.faceFollow.x - headY : 0;
     const frontDrag = subLayers && !still ? softClamp(0.25 * (this.frontFollow.x - headRot), 3) : 0;
 
     // ---------- body ----------
@@ -608,7 +617,7 @@ class Driver implements RigDriver {
             wf.x = swing;
             wf.v = 0;
           } else followSpring(wf, swing, 3.5 * this.follow, 0.5, dt);
-          const drag = this.lod === 'L' && !still ? softClamp(0.5 * (wf.x - swing), 20) : 0;
+          const drag = subLayers && !still ? softClamp(0.5 * (wf.x - swing), this.lod === 'L' ? 20 : 12) : 0;
           const wrist = J[`wrist${side}`];
           this.write(
             `Hand_Mitten_${side}`,
@@ -680,11 +689,11 @@ class Driver implements RigDriver {
     this.write('Nose', translate(sx * PARALLAX.nose[0], sy * PARALLAX.nose[1]));
     this.write('Mole_L', translate(sx * PARALLAX.mole[0], sy * PARALLAX.mole[1]));
     this.write('Chin_Goatee', translate(sx * PARALLAX.goatee[0], sy * PARALLAX.goatee[1]));
-    this.write('Glasses', translate(sx * PARALLAX.glasses[0], sy * PARALLAX.glasses[1]));
+    this.write('Glasses', translate(sx * PARALLAX.glasses[0], sy * PARALLAX.glasses[1] + softClamp(0.12 * faceLag, 1.2)));
     this.write(
       'Hair_Front',
       head
-        ? chain(translate(sx * PARALLAX.hairFront[0], sy * PARALLAX.hairFront[1]), rotateAt(frontDrag, head[0], head[1]))
+        ? chain(translate(sx * PARALLAX.hairFront[0], sy * PARALLAX.hairFront[1] + softClamp(0.14 * faceLag, 2)), rotateAt(frontDrag, head[0], head[1]))
         : translate(sx * PARALLAX.hairFront[0], sy * PARALLAX.hairFront[1])
     );
 

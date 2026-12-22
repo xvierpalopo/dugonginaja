@@ -11,3 +11,4 @@ export {
   type MascotRigConfig,
   type MascotState,
 } from './types';
+export { useFocusGaze, type Gaze } from './useFocusGaze';

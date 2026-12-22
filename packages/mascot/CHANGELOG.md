@@ -2,6 +2,16 @@
 
 Versi di sini adalah tahap maskot, bukan versi npm paket.
 
+## v1.4 (2026-12-22) Empat fase, `streak`, dan lirikan yang mengikuti tombol
+
+Spec: `docs/MOTION_SPEC_V1_4.md`.
+
+- `retry` ditulis ulang: ancang-ancang, angkat, tahan sekitar 500 ms, turun. State baru `streak` di index 8; delapan index lama tetap.
+- `Clip.enter`: ancang-ancang singkat saat masuk ke `listening`, `thinking`, dan `encourage`.
+- Kacamata dan poni menyusul kepala lewat pegas. Ayunan tangan aktif mulai 96 px.
+- `useFocusGaze` dan prop `sizeLg`.
+- QA: 133 unit test (124 lama, 9 baru). `rivAvailable` tetap `false`.
+
 ## v1.3 (2026-12-22) Karakter `dugong`, kepribadian per maskot, dan balon ucapan
 
 Spec: `docs/MOTION_SPEC_V1_3.md` dan `docs/LANDING_CHOREOGRAPHY_SPEC.md`.

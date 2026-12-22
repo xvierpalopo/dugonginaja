@@ -12,7 +12,7 @@ const M = await import('../src/rig/engine/math.ts');
 
 const pairs = IDS.flatMap((a, i) => IDS.slice(i + 1).map((b) => [a, b] as const));
 
-test('registry: five mascots, eight expressions, original Rive indices kept, no .riv', () => {
+test('registry: five mascots, nine expressions, original Rive indices kept, no .riv', () => {
   assert.deepEqual([...MASCOT_IDS], IDS);
   assert.deepEqual([...MASCOT_EXPRESSIONS], STATES);
   STATES.forEach((s, i) => assert.equal(MASCOT_EXPRESSION_INDEX[s], i));

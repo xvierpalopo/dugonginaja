@@ -4,7 +4,7 @@
  * solver derives them from `upper.*` (§6.2). Happy deviations from scene.rml are §2.5/§9.1 (apex 32).
  */
 import type { MascotExpression } from '../../types';
-import type { Clip } from './types';
+import type { Clip, Shot, Track } from './types';
 
 const idle: Clip = {
   duration: 4000,
@@ -163,38 +163,45 @@ const encourage: Clip = {
   },
 };
 
+/** Shrug in four phases: dip, lift past the pose, hold 500 ms so the feeling reads, drop and settle (v1.4 §2). */
+const shrug = (rest: number, dip: number, peak: number, hold: number, drop: number, lag = 0): Track => [
+  [0, rest, 1], [120 + lag, dip, 2], [250 + lag, peak, 1], [330 + lag, hold], [780 + lag, hold, 3], [950 + lag, drop, 1], [1110 + lag, rest], [3200, rest],
+];
+const doubt = (rest: number, a: number, b: number, c: number, lag = 0): Track => [
+  [0, rest], [1250 + lag, rest, 5], [1350 + lag, a, 1], [1483 + lag, b, 1], [1617 + lag, c, 1], [1750 + lag, rest], [3200, rest],
+];
 const retry: Clip = {
-  duration: 3000,
+  duration: 3200,
   mouth: 'Retry_Hmm',
   eyes: 'Open',
-  staticAt: 1500,
+  staticAt: 600,
   saccade: { rx: 0.6, ry: 0.3, every: [900, 1800] },
   blinkOnEnter: true,
   tracks: {
-    'upper.tx': [[0, 0, 1], [1833, 1.2, 1], [3000, 0]],
-    'upper.ty': [[0, 0], [400, 0, 2], [533, -3.5], [733, -3.5, 3], [900, 1, 1], [1033, 0], [3000, 0]],
-    'upper.rot': [[0, 0, 1], [1833, 0.6, 1], [3000, 0]],
-    'torso.sy': [[0, 0.985], [400, 0.985, 2], [533, 1.01], [733, 1.01, 3], [900, 0.98, 1], [1033, 0.985], [3000, 0.985]],
-    'head.tx': [[0, 0], [1000, 0, 5], [1100, -1.5, 1], [1233, 1.5, 1], [1367, -0.8, 1], [1500, 0], [3000, 0]],
-    'head.ty': [[0, 3], [400, 3, 2], [533, 1], [733, 1, 1], [900, 3], [3000, 3]],
-    'head.rot': [[0, -4], [1000, -4, 5], [1100, -6, 1], [1233, -2, 1], [1367, -5, 1], [1500, -4], [3000, -4]],
-    'hairBack.tx': [[0, 0], [1067, 0, 5], [1167, -1.5, 1], [1300, 1.5, 1], [1433, -0.8, 1], [1567, 0], [3000, 0]],
-    'hairBack.ty': [[0, 3], [467, 3, 2], [600, 1], [800, 1, 1], [967, 3], [3000, 3]],
-    'hairBack.rot': [[0, -4], [1067, -4, 5], [1167, -6, 1], [1300, -2, 1], [1433, -5, 1], [1567, -4], [3000, -4]],
-    'browL.ty': [[0, 0.5], [400, 0.5, 2], [533, -1.5], [733, -1.5, 1], [900, 0.5], [3000, 0.5]],
+    'upper.tx': [[0, 0, 1], [2000, 1.2, 1], [3200, 0]],
+    'upper.ty': shrug(0, 2.5, -4.6, -3.6, 1.2),
+    'upper.rot': [[0, 0, 1], [2000, 0.6, 1], [3200, 0]],
+    'torso.sy': shrug(0.985, 0.972, 1.014, 1.01, 0.978),
+    'head.tx': doubt(0, -1.5, 1.5, -0.8),
+    'head.ty': shrug(3, 4.4, 0.4, 1, 3.6, 30),
+    'head.rot': doubt(-4, -6, -2, -5),
+    'hairBack.tx': doubt(0, -1.5, 1.5, -0.8, 65),
+    'hairBack.ty': shrug(3, 4.8, 0, 1, 4.2, 95),
+    'hairBack.rot': doubt(-4, -6, -2, -5, 65),
+    'browL.ty': shrug(0.5, 1.4, -2, -1.5, 0.8),
     'browL.rot': [[0, -9]],
-    'browR.ty': [[0, -1.5], [400, -1.5, 2], [533, -3], [733, -3, 1], [900, -1.5], [3000, -1.5]],
+    'browR.ty': shrug(-1.5, -0.4, -3.6, -3, -1.2, 15),
     'browR.rot': [[0, 5]],
-    'gaze.x': [[0, -2], [1167, -2, 5], [1233, 1.5], [2000, 1.5, 5], [2067, -2], [3000, -2]],
-    'gaze.y': [[0, 1.5], [1167, 1.5, 5], [1233, -0.5], [2000, -0.5, 5], [2067, 1.5], [3000, 1.5]],
-    yaw: [[0, 0], [1000, 0, 5], [1100, -0.5, 1], [1233, 0.5, 1], [1367, -0.25, 1], [1500, 0], [3000, 0]],
-    'armL.rot': [[0, -4], [400, -4, 2], [533, 3], [733, 3, 1], [933, -5, 1], [1067, -4], [3000, -4]],
-    'elbowL.rot': [[0, -3], [433, -3, 2], [567, 25], [733, 25, 1], [967, -5, 1], [1100, -3], [3000, -3]],
-    'wristL.rot': [[0, 0], [467, 0, 2], [600, 15], [733, 15, 1], [1000, 0], [3000, 0]],
-    'armR.rot': [[0, 4], [417, 4, 2], [550, -3], [750, -3, 1], [950, 5, 1], [1083, 4], [3000, 4]],
-    'elbowR.rot': [[0, 3], [450, 3, 2], [583, -25], [750, -25, 1], [983, 5, 1], [1117, 3], [3000, 3]],
-    'wristR.rot': [[0, 0], [483, 0, 2], [617, -15], [750, -15, 1], [1017, 0], [3000, 0]],
-    'shoeR.rot': [[0, 0], [2167, 0, 2], [2233, -4, 3], [2300, 0, 2], [2367, -4, 3], [2433, 0], [3000, 0]],
+    'gaze.x': [[0, -2], [1400, -2, 5], [1467, 1.5], [2200, 1.5, 5], [2267, -2], [3200, -2]],
+    'gaze.y': [[0, 1.5], [1400, 1.5, 5], [1467, -0.5], [2200, -0.5, 5], [2267, 1.5], [3200, 1.5]],
+    yaw: doubt(0, -0.5, 0.5, -0.25),
+    'armL.rot': shrug(-4, -7, 5, 3, -5),
+    'elbowL.rot': shrug(-3, -7, 29, 25, -6, 35),
+    'wristL.rot': shrug(0, -5, 19, 15, -2, 65),
+    'armR.rot': shrug(4, 7, -5, -3, 5, 10),
+    'elbowR.rot': shrug(3, 7, -29, -25, 6, 45),
+    'wristR.rot': shrug(0, 5, -19, -15, 2, 75),
+    'shoeR.rot': [[0, 0], [2367, 0, 2], [2433, -4, 3], [2500, 0, 2], [2567, -4, 3], [2633, 0], [3200, 0]],
   },
 };
 
@@ -251,13 +258,61 @@ const oops: Clip = {
   },
 };
 
+/** Fist pump for a kept streak: wind down, punch up past the pose, hold 500 ms, come down (v1.4 §2). */
+const pump = (dip: number, peak: number, hold: number, drop: number, lag = 0, rest = 0): Track => [
+  [0, rest, 1], [150 + lag, dip, 2], [360 + lag, peak, 1], [460 + lag, hold], [960 + lag, hold, 1], [1300 + lag, drop, 1], [1520 + lag, rest], [3400, rest],
+];
+const streak: Clip = {
+  duration: 3400,
+  mouth: 'Happy_Open',
+  mouthDelay: 130,
+  mouthSettle: 2300,
+  eyes: 'Open',
+  staticAt: 700,
+  saccade: { rx: 1, ry: 0.4, every: [900, 1800] },
+  tracks: {
+    'body.ty': [[0, 0], [150, 0, 4], [310, -15, 3], [480, 0], [3400, 0]],
+    'body.sx': [[0, 1, 1], [150, 1.02, 2], [240, 0.98, 1], [350, 1], [440, 1, 1], [500, 0.985, 2], [570, 1.025, 6], [740, 1], [3400, 1]],
+    'body.sy': [[0, 1, 1], [150, 0.98, 2], [240, 1.024, 1], [350, 1], [440, 1, 1], [500, 1.015, 2], [570, 0.975, 6], [740, 1], [3400, 1]],
+    'upper.ty': pump(6, -2.5, -1, 1),
+    'upper.rot': pump(-2, 3.4, 2.4, -0.6),
+    'torso.sy': pump(0.985, 1.02, 1.012, 0.994, 0, 1),
+    'head.ty': pump(3, -2, -0.6, 1.6, 30),
+    'head.rot': pump(-3, 6, 4, -1, 30),
+    'hairBack.ty': pump(3.4, -2.8, -0.6, 2, 90),
+    'hairBack.rot': pump(-3.4, 7, 4, -1.6, 90),
+    'browL.ty': pump(1, -5.5, -4.5, -1),
+    'browR.ty': pump(1, -5.5, -4.5, -1, 15),
+    'armR.rot': pump(-34, -147, -138, 5),
+    'elbowR.rot': pump(-46, 12, 6, -6, 35),
+    'wristR.rot': pump(-8, 8, 0, 4, 65),
+    'armL.rot': pump(-4, 18, 13, 2, 15),
+    'elbowL.rot': pump(4, 40, 32, 5, 50),
+    'wristL.rot': pump(0, 10, 6, 0, 80),
+    'shadow.sx': [[0, 1, 1], [150, 1.04, 4], [310, 0.83, 3], [480, 1.04, 1], [640, 1], [3400, 1]],
+    'shadow.opacity': [[0, 1], [150, 1, 4], [310, 0.78, 3], [480, 1], [3400, 1]],
+  },
+};
+
+/** Entry gesture: 90 ms the other way, past the pose at 260 ms, still at 520 ms (v1.4 §2). */
+const settleIn = (k: number, lag = 0): Track => [[0, 0, 1], [90 + lag, -k, 2], [260 + lag, k, 1], [520 + lag, 0]];
+export const ENTER_LEAN: Shot = {
+  duration: 620,
+  tracks: { 'upper.ty': settleIn(-1.6), 'head.rot': settleIn(-2.6, 20), 'head.ty': settleIn(-1.4, 20), 'hairBack.rot': settleIn(-2.6, 80), 'browL.ty': settleIn(-1.4), 'browR.ty': settleIn(-1.4, 15) },
+};
+export const ENTER_RAISE: Shot = {
+  duration: 640,
+  tracks: { 'upper.ty': settleIn(-2), 'head.rot': settleIn(2), 'head.ty': settleIn(-1.6, 20), 'hairBack.rot': settleIn(2, 70), 'armR.rot': settleIn(-7), 'elbowR.rot': settleIn(8, 35), 'wristR.rot': settleIn(-6, 65), 'browL.ty': settleIn(-1.6) },
+};
+
 export const CLIPS: Readonly<Record<MascotExpression, Clip>> = {
   idle,
-  listening,
+  listening: { ...listening, enter: ENTER_LEAN },
   speaking,
   happy,
-  encourage,
+  encourage: { ...encourage, enter: ENTER_LEAN },
   retry,
-  thinking,
+  thinking: { ...thinking, enter: ENTER_RAISE },
   oops,
+  streak,
 };

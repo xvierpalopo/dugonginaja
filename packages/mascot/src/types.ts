@@ -8,7 +8,8 @@ export type MascotExpression =
   | 'encourage'
   | 'retry'
   | 'thinking'
-  | 'oops';
+  | 'oops'
+  | 'streak';
 
 export type MascotState = MascotExpression;
 
@@ -37,7 +38,10 @@ export interface MascotRigConfig {
 export interface MascotProps {
   character: MascotId;
   state?: MascotExpression;
+  /** Box side in px. The figure fills about 90% of its height. */
   size?: number;
+  /** Box side from 1024 px viewport width up; default `size`. */
+  sizeLg?: number;
   className?: string;
   ariaLabel?: string;
   reducedMotion?: boolean;
@@ -59,6 +63,7 @@ export const MASCOT_EXPRESSIONS: readonly MascotExpression[] = [
   'retry',
   'thinking',
   'oops',
+  'streak',
 ];
 
 export const MASCOT_EXPRESSION_INDEX: Record<MascotExpression, number> = {
@@ -70,6 +75,7 @@ export const MASCOT_EXPRESSION_INDEX: Record<MascotExpression, number> = {
   retry: 5,
   thinking: 6,
   oops: 7,
+  streak: 8,
 };
 
 export const MASCOT_RIGS: Record<MascotId, MascotRigConfig> = {
@@ -136,7 +142,7 @@ export const MASCOT_RIGS: Record<MascotId, MascotRigConfig> = {
   dugong: {
     id: 'dugong',
     displayName: 'Dugong',
-    role: 'Tuan rumah Dugongin',
+    role: 'Tuan rumah DugonginBahasa',
     palette: {
       primary: '#5B8FB9',
       secondary: '#3E6D96',

@@ -95,6 +95,8 @@ export interface Clip {
   readonly staticAt: number;
   /** Saccade ellipse (nath units) or 0 for none. */
   readonly saccade: { readonly rx: number; readonly ry: number; readonly oy?: number; readonly every: readonly [number, number] } | null;
+  /** Played once on top of the clip when the state starts: wind-up, overshoot, settle. */
+  readonly enter?: Shot;
   readonly fidgets?: boolean;
   readonly blinkOnEnter?: boolean;
 }

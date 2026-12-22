@@ -5,7 +5,7 @@
  * - start phases are frac(n·φ⁻¹), which spreads them without clustering.
  */
 import type { MascotExpression, MascotId } from '../../types';
-import { CLIPS } from './clips';
+import { CLIPS, ENTER_LEAN, ENTER_RAISE } from './clips';
 import type { Channel, Clip, Key, MotionProfile, Quirk, Track } from './types';
 
 const INV_PHI = (Math.sqrt(5) - 1) / 2;
@@ -49,6 +49,14 @@ function happyClip(opts: {
   return { ...base, duration: opts.duration, mouthSettle: opts.mouthSettle, tracks: { ...tracks, ...opts.add } };
 }
 
+/** Same fist pump, each with a hop and a lean of their own. */
+function streakClip(hop: number, extra: Pick<Clip, 'lag'> & { add?: Tracks } = {}): Clip {
+  const tracks: Tracks = { ...CLIPS.streak.tracks, ...extra.add };
+  tracks['body.ty'] = scaleValues(CLIPS.streak.tracks['body.ty']!, hop);
+  tracks['shadow.sx'] = CLIPS.streak.tracks['shadow.sx']!.map(([t, v, e]) => [t, v < 1 ? 1 - (1 - v) * hop : v, e] as Key);
+  return { ...CLIPS.streak, lag: extra.lag, tracks };
+}
+
 // ---------- nath: musical, spontaneous ----------
 
 const D_NATH = BASE_IDLE_MS / Math.SQRT2;
@@ -88,6 +96,7 @@ const nath: Partial<Record<MascotExpression, Clip>> = {
     },
   }),
 };
+nath.streak = streakClip(1.25, { add: { 'fx.note': [[0, 0], [420, 0, 4], [1900, 1], [1901, 0], [3400, 0]] } });
 const NATH_QUIRKS: readonly Quirk[] = [
   {
     id: 'beat',
@@ -172,6 +181,7 @@ const jejes: Partial<Record<MascotExpression, Clip>> = {
     },
   }),
 };
+jejes.streak = streakClip(0.6, { lag: { 'head.rot': 40, 'hairBack.rot': 60 } });
 const JEJES_QUIRKS: readonly Quirk[] = [
   {
     id: 'scan',
@@ -249,6 +259,7 @@ const vanvan: Partial<Record<MascotExpression, Clip>> = {
     add: { ...closeLoop(sideNod(1050), 2300), 'fx.glint': [[0, 0], [1150, 0, 4], [1750, 1], [1751, 0], [2300, 0]] },
   }),
 };
+vanvan.streak = streakClip(1, { add: { 'fx.glint': [[0, 0], [520, 0, 4], [1120, 1], [1121, 0], [3400, 0]] } });
 const VANVAN_QUIRKS: readonly Quirk[] = [
   { id: 'side-nod', weight: 3, cooldown: 7000, duration: 1000, tracks: sideNod(0) },
   {
@@ -317,6 +328,7 @@ const zazam: Partial<Record<MascotExpression, Clip>> = {
     },
   }),
 };
+zazam.streak = streakClip(0.35, { lag: { 'armL.rot': 60, 'elbowL.rot': 60, 'wristL.rot': 60 } });
 const ZAZAM_QUIRKS: readonly Quirk[] = [
   {
     id: 'ponder',
@@ -468,21 +480,27 @@ const dugong: Record<MascotExpression, Clip> = {
       lidLow: [[0, 0.7]],
     },
   },
+  // Both flippers open in a shrug, held 500 ms, then a slow doubtful sway.
   retry: {
     duration: 3800,
     mouth: 'Retry_Hmm',
     eyes: 'Open',
-    staticAt: 1000,
+    staticAt: 700,
     saccade: { rx: 0.6, ry: 0.3, every: [1000, 2000] },
     blinkOnEnter: true,
-    lag: swimLag(3800),
     tracks: {
       ...swim(3800, { bob: 6, roll: 1.2, tail: 5, paddle: 5 }),
-      'head.rot': [[0, -4, 1], [1200, -6, 1], [2400, 3, 1], [3800, -4]],
+      'body.ty': [[0, 0, 1], [130, 4, 2], [290, -11, 1], [380, -9], [860, -9, 1], [1120, 2, 1], [1400, 0, 1], [2600, -6, 1], [3800, 0]],
+      'body.sx': [[0, 1, 1], [130, 1.02, 2], [290, 0.982, 1], [420, 1], [3800, 1]],
+      'body.sy': [[0, 1, 1], [130, 0.978, 2], [290, 1.022, 1], [420, 1], [3800, 1]],
+      'armL.rot': [[0, -2, 1], [140, -14, 2], [320, 48, 1], [420, 42], [900, 42, 3], [1120, -6, 1], [1320, -2, 1], [2600, 3, 1], [3800, -2]],
+      'armR.rot': [[0, 2, 1], [160, 14, 2], [345, -50, 1], [445, -44], [925, -44, 3], [1150, 6, 1], [1350, 2, 1], [2600, -3, 1], [3800, 2]],
+      'tail.rot': [[0, 0, 1], [190, -7, 2], [400, 15, 1], [950, 11, 1], [1300, -5, 1], [2400, 5, 1], [3800, 0]],
+      'head.rot': [[0, -4, 1], [170, -1, 2], [360, -8, 1], [900, -6, 1], [1500, -5, 1], [2600, 3, 1], [3800, -4]],
       'browL.rot': [[0, -9]],
       'browR.rot': [[0, 9]],
-      'browL.ty': [[0, -1]],
-      'browR.ty': [[0, -1]],
+      'browL.ty': [[0, -1, 1], [130, 0.6, 2], [290, -4, 1], [860, -3, 1], [1200, -1], [3800, -1]],
+      'browR.ty': [[0, -1, 1], [145, 0.6, 2], [305, -4, 1], [860, -3, 1], [1200, -1], [3800, -1]],
       'gaze.y': [[0, 1]],
       lidLow: [[0, 0]],
     },
@@ -531,7 +549,36 @@ const dugong: Record<MascotExpression, Clip> = {
       'shadow.sx': [[0, 1, 2], [160, 0.86, 1], [620, 1], [3400, 1]],
     },
   },
+  // Dips, shoots up with both flippers wide, holds, then floats down with a ringing tail.
+  streak: {
+    duration: 3600,
+    mouth: 'Happy_Open',
+    mouthDelay: 130,
+    mouthSettle: 2500,
+    eyes: 'Open',
+    staticAt: 760,
+    saccade: { rx: 1, ry: 0.4, every: [900, 1800] },
+    tracks: {
+      ...swim(3600, { bob: 7, roll: 1.4, tail: 6, paddle: 6 }),
+      'body.ty': [[0, 0, 1], [170, 7, 2], [430, -23, 1], [560, -20], [1060, -20, 1], [1600, 2, 1], [1900, 0, 1], [2800, -7, 1], [3600, 0]],
+      'body.sx': [[0, 1, 1], [170, 1.035, 2], [330, 0.965, 1], [600, 1], [3600, 1]],
+      'body.sy': [[0, 1, 1], [170, 0.96, 2], [330, 1.04, 1], [600, 1], [3600, 1]],
+      'upper.rot': [[0, 0, 1], [170, 3, 2], [450, -7, 1], [1060, -5, 1], [1600, 2, 1], [2000, 0], [3600, 0]],
+      'head.rot': [[0, 0, 1], [200, -2, 2], [490, 7, 1], [1060, 5, 1], [1650, -2, 1], [2050, 0], [3600, 0]],
+      'tail.rot': [[0, 0, 1], [230, -12, 2], [500, 20, 1], [780, -14, 1], [1060, 12, 1], [1600, -8, 1], [2100, 4, 1], [3600, 0]],
+      'armL.rot': [[0, 0, 1], [180, -20, 2], [470, 66, 1], [590, 58], [1080, 58, 1], [1560, -4, 1], [1800, 0], [3600, 0]],
+      'armR.rot': [[0, 0, 1], [200, 20, 2], [500, -92, 1], [620, -82], [1110, -82, 1], [1600, 4, 1], [1840, 0], [3600, 0]],
+      'browL.ty': [[0, 0, 1], [170, 1, 2], [360, -6, 1], [1060, -4.5, 1], [1700, -1], [3300, -1, 1], [3600, 0]],
+      'browR.ty': [[0, 0, 1], [185, 1, 2], [375, -6, 1], [1060, -4.5, 1], [1700, -1], [3300, -1, 1], [3600, 0]],
+      'shadow.sx': [[0, 1, 1], [170, 1.03, 2], [430, 0.66, 1], [1060, 0.7, 1], [1600, 1], [3600, 1]],
+      'shadow.opacity': [[0, 1, 1], [430, 0.56, 1], [1060, 0.6, 1], [1600, 1], [3600, 1]],
+      lidLow: [[0, 0.6]],
+    },
+  },
 };
+dugong.listening = { ...dugong.listening, enter: ENTER_LEAN };
+dugong.encourage = { ...dugong.encourage, enter: ENTER_LEAN };
+dugong.thinking = { ...dugong.thinking, enter: ENTER_RAISE };
 const wiggle = (amp: number, n: number, step: number): Track => {
   const keys: Key[] = [[0, 0, 1]];
   for (let i = 0; i < n; i += 1) keys.push([step * (i + 0.5), (i % 2 ? -amp : amp) * (1 - i / (n * 1.4)), 1]);

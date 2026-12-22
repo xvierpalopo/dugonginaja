@@ -8,6 +8,7 @@ import {
   useEffect,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type ReactNode,
 } from 'react';
 import styles from './Mascot.module.css';
@@ -31,6 +32,7 @@ const EXPRESSION_LABELS: Record<MascotExpression, string> = {
   retry: 'mengajak mencoba lagi',
   thinking: 'berpikir',
   oops: 'kaget',
+  streak: 'merayakan',
 };
 
 const EXPRESSION_ANIMATION_CLASS: Record<MascotExpression, string> = {
@@ -42,6 +44,7 @@ const EXPRESSION_ANIMATION_CLASS: Record<MascotExpression, string> = {
   retry: styles.stateRetry,
   thinking: styles.stateListening,
   oops: styles.stateRetry,
+  streak: styles.stateHappy,
 };
 
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
@@ -214,6 +217,7 @@ export function Mascot({
   character,
   state = 'idle',
   size = 96,
+  sizeLg = size,
   className = '',
   ariaLabel,
   reducedMotion,
@@ -307,7 +311,7 @@ export function Mascot({
       data-mascot-renderer={renderer}
       data-mascot-riv={mergedRig.rivSrc ?? undefined}
       className={rootClassName}
-      style={{ width: size, height: size }}
+      style={{ '--mascot-size': `${size}px`, '--mascot-size-lg': `${sizeLg}px` } as CSSProperties}
     >
       <span className={stageClassName} aria-hidden={riveActive ? true : undefined}>
         {inlineRig ? (
@@ -318,7 +322,7 @@ export function Mascot({
             label={label}
             reduced={isReduced}
             suspended={riveActive}
-            size={size}
+            size={Math.max(size, sizeLg)}
             lookX={lookX}
             lookY={lookY}
             quirks={quirks}
