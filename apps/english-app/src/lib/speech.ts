@@ -1,4 +1,9 @@
+import { LipSync, type LipOptions } from '@dugongin/mascot/lip-sync';
+
 export type SpeechSpeed = 0.75 | 1.0;
+
+/** The mouth of whichever mascot stands next to the text that is read aloud. */
+export const voiceLips = new LipSync();
 
 export function isSpeechSynthesisSupported(): boolean {
   return typeof window !== 'undefined' && 'speechSynthesis' in window;
@@ -30,6 +35,7 @@ export function isVoiceMissing(locale: string): boolean {
 }
 
 export function stopSpeech(): void {
+  voiceLips.stop();
   if (isSpeechSynthesisSupported()) window.speechSynthesis.cancel();
 }
 
@@ -41,7 +47,9 @@ export function speakText(
     onStart?: () => void;
     onEnd?: () => void;
     onError?: () => void;
-  }
+  },
+  /** How the text sounds, when its letters do not say so. */
+  sound?: Pick<LipOptions, 'reading' | 'words'>
 ): boolean {
   if (!text.trim() || isVoiceMissing(locale)) return false;
 
@@ -53,9 +61,22 @@ export function speakText(
   const matched = findVoiceForLocale(locale);
   if (matched) utterance.voice = matched;
 
-  utterance.onstart = () => callbacks?.onStart?.();
-  utterance.onend = () => callbacks?.onEnd?.();
-  utterance.onerror = () => callbacks?.onError?.();
+  let mouth = 0;
+  utterance.onstart = () => {
+    mouth = voiceLips.play(utterance.text, { ...sound, rate });
+    callbacks?.onStart?.();
+  };
+  utterance.onboundary = (event) => {
+    if (event.name !== 'sentence') voiceLips.boundary(event.charIndex);
+  };
+  utterance.onend = () => {
+    voiceLips.stop(mouth);
+    callbacks?.onEnd?.();
+  };
+  utterance.onerror = () => {
+    voiceLips.stop(mouth);
+    callbacks?.onError?.();
+  };
 
   window.speechSynthesis.speak(utterance);
   return true;

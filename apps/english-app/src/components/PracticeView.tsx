@@ -22,7 +22,7 @@ import {
 } from '@/components/icons';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { courseIdOf, getCourse, phraseLangFor, speechLocaleFor } from '@/data/courses/registry';
-import { getLessonById, getLessons, phraseForAccent } from '@/data/curriculum';
+import { getLessonById, getLessons, phraseForAccent, soundOf } from '@/data/curriculum';
 import { usePhoneticPreview } from '@/hooks/usePhoneticPreview';
 import { useVoiceMissing } from '@/hooks/useVoice';
 import { buildDugongKaraokeHref } from '@/lib/bridge-config';
@@ -199,7 +199,7 @@ export function PracticeView() {
       onStart: () => setMascotState('speaking'),
       onEnd: () => setMascotState('encourage'),
       onError: () => setMascotState('idle'),
-    });
+    }, soundOf(course.id, text));
     if (!started) setMascotState('idle');
   };
 
@@ -481,6 +481,7 @@ export function PracticeView() {
                 milestone={shadowScore !== null && shadowScore.percent >= 70}
                 lookX={26}
                 lookY={64}
+                voice
               />
             </div>
           </div>

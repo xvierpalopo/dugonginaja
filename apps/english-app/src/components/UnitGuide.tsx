@@ -9,7 +9,7 @@ import { CompanionMascot } from '@/components/CompanionMascot';
 import { SpeakerIcon } from '@/components/icons';
 import { TappableSentence } from '@/components/lesson/PromptBubble';
 import { phraseLangFor, speechLocaleFor } from '@/data/courses/registry';
-import { phraseForAccent, wordsOf } from '@/data/curriculum';
+import { phraseForAccent, soundOf, wordsOf } from '@/data/curriculum';
 import { useOverlay } from '@/hooks/useOverlay';
 import { useVoiceMissing } from '@/hooks/useVoice';
 import { POPOVER_EXIT, VIEW_ENTER } from '@/lib/motion';
@@ -38,7 +38,7 @@ function GuidePage({
 
   const speak = (text: string) => {
     const quiet = () => setPlaying(null);
-    if (speakText(text, locale, 1, { onStart: () => setPlaying(text), onEnd: quiet, onError: quiet })) return;
+    if (speakText(text, locale, 1, { onStart: () => setPlaying(text), onEnd: quiet, onError: quiet }, soundOf(course.id, text))) return;
     quiet();
   };
 
@@ -82,7 +82,7 @@ function GuidePage({
         </div>
 
         <div className="flex items-center gap-3 border-b-2 border-[var(--line)] py-5 sm:gap-6">
-          <CompanionMascot character={mascot} size={112} sizeLg={168} activity quirks={false} />
+          <CompanionMascot character={mascot} size={112} sizeLg={168} activity quirks={false} voice />
           <div className="min-w-0">
             <h2 id="unit-guide-title" className="text-[22px] leading-tight font-bold sm:text-[25px]">
               {unit.title}

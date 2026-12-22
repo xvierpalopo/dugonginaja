@@ -7,10 +7,11 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type RefObject,
 } from 'react';
 import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
-import { MASCOT_RIGS, type MascotId } from '@dugongin/mascot';
+import { MASCOT_RIGS, type LipSync, type MascotId } from '@dugongin/mascot';
 import { X } from 'lucide-react';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { NoteIcon } from '@/components/icons';
@@ -32,6 +33,8 @@ interface Bubble {
 /* ---------- One bubble at a time, app-wide ---------- */
 
 const AUTO_GAP_MS = 75_000;
+/** The bubble pops in first, then the mouth starts. */
+const BUBBLE_VOICE_DELAY_MS = 160;
 let current: Bubble | null = null;
 let sequence = 0;
 let lastAutoAt = -Infinity;
@@ -86,6 +89,28 @@ function useBubble(): Bubble | null {
     () => current,
     () => null
   );
+}
+
+/** The mascot moves its mouth while its own bubble is up, however the bubble came about. */
+export function useBubbleVoice(anchor: RefObject<HTMLElement | null>, lips: LipSync) {
+  useEffect(() => {
+    let mine: { key: number; ticket: number } | null = null;
+    const follow = () => {
+      if (mine && current?.key !== mine.key) {
+        lips.stop(mine.ticket);
+        mine = null;
+      }
+      // A sentence that is being read aloud has the mouth first.
+      if (!mine && current && current.anchor === anchor.current && !lips.talking) {
+        mine = { key: current.key, ticket: lips.play(current.line.text, { delay: BUBBLE_VOICE_DELAY_MS }) };
+      }
+    };
+    listeners.add(follow);
+    return () => {
+      listeners.delete(follow);
+      if (mine) lips.stop(mine.ticket);
+    };
+  }, [anchor, lips]);
 }
 
 /* ---------- Placement ---------- */

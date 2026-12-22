@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { MASCOT_RIGS, Mascot, useFocusGaze, type MascotExpression, type MascotId } from '@dugongin/mascot';
-import { showMascotBubble, suggestMascotBubble } from '@/components/MascotSpeechBubble';
+import { MASCOT_RIGS, Mascot, useFocusGaze, useLipSync, type MascotExpression, type MascotId } from '@dugongin/mascot';
+import { showMascotBubble, suggestMascotBubble, useBubbleVoice } from '@/components/MascotSpeechBubble';
 import { useLearning } from '@/components/providers/LearningProvider';
+import { voiceLips } from '@/lib/speech';
 import { nextMascotLine, type MascotLine } from '@/lib/mascot-lines';
 
 const REACTION_MS = 1900;
@@ -29,6 +30,8 @@ interface CompanionMascotProps {
   /** While idle, be busy with the character's own thing. */
   activity?: boolean;
   quirks?: boolean;
+  /** Speaks the sentences read aloud on this page. */
+  voice?: boolean;
   className?: string;
 }
 
@@ -45,12 +48,16 @@ export function CompanionMascot({
   lookY,
   activity,
   quirks,
+  voice = false,
   className = '',
 }: CompanionMascotProps) {
   const { theme, hydrated, course } = useLearning();
   const courseId = course.id;
   const ref = useRef<HTMLButtonElement>(null);
   const gaze = useFocusGaze(ref);
+  const ownLips = useLipSync();
+  const lips = voice ? voiceLips : ownLips;
+  useBubbleVoice(ref, lips);
   const [taps, setTaps] = useState(0);
   const lastTheme = useRef<string | null>(null);
   const [reaction, setReaction] = useState<MascotExpression | null>(null);
@@ -123,6 +130,7 @@ export function CompanionMascot({
         activity={activity}
         quirks={quirks}
         poke={taps}
+        lipSync={lips}
       />
     </button>
   );

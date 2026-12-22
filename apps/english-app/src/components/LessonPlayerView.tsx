@@ -14,7 +14,7 @@ import { WordBank } from '@/components/lesson/WordBank';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { getCourse, phraseLangFor, speechLocaleFor } from '@/data/courses/registry';
-import { phraseForAccent, wordsOf } from '@/data/curriculum';
+import { phraseForAccent, soundOf, wordsOf } from '@/data/curriculum';
 import { announceNavigation } from '@/hooks/usePendingPath';
 import { useVoiceMissing } from '@/hooks/useVoice';
 import {
@@ -244,10 +244,10 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
         },
         onEnd: quiet,
         onError: quiet,
-      });
+      }, soundOf(course.id, text));
       if (!started) quiet();
     },
-    [locale]
+    [locale, course.id]
   );
 
   // A new sentence reads itself aloud, once.
@@ -437,7 +437,7 @@ export function LessonPlayerView({ lesson }: { lesson: LessonItem }) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const mascot = <CompanionMascot character={mascotId} state={mood} size={112} sizeLg={160} quirks={false} />;
+  const mascot = <CompanionMascot character={mascotId} state={mood} size={112} sizeLg={160} quirks={false} voice />;
   const canSpeak = !voiceMissing;
 
   const spoken = (phrase: { text: string; words?: string[] }, extra: { reading?: string; meaning?: string }) => (

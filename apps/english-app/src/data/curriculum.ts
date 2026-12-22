@@ -61,3 +61,9 @@ export function wordsOf(phrase: Pick<LessonPhrase, 'text' | 'words'>): string[] 
   }
   return words;
 }
+
+/** How a lesson sentence sounds, for the mascot's mouth. In Indonesian the reading is another wording. */
+export function soundOf(courseId: CourseId, text: string): { reading?: string; words?: string[] } {
+  const phrase = courseId === 'id' ? undefined : getLessons(courseId).flatMap((lesson) => lesson.phrases).find((p) => p.text === text);
+  return phrase ? { reading: phrase.reading, words: wordsOf(phrase) } : {};
+}

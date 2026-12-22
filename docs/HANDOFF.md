@@ -166,6 +166,7 @@
 - Arti per kata ada di `data/glosses.ts`. Kalimat baru tanpa arti kata akan menggagalkan `tests/courses.test.mjs`.
 - Teori unit ada di `components/UnitGuide.tsx`.
 - Maskot: kegiatan dan reaksi ketuk, `packages/mascot/docs/MOTION_SPEC_V1_5.md`.
+- Fase 7B: mulut dan lip-sync, `packages/mascot/docs/MOTION_SPEC_V1_6.md`. Suara di english-app lewat `voiceLips` di `lib/speech.ts`; maskot yang ikut bicara diberi prop `voice`.
 - Belum: uji di ponsel fisik, pemeriksaan arti kata oleh penutur asli.
 
 ## Verification Status
