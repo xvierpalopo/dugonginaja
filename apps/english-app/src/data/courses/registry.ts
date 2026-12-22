@@ -58,6 +58,11 @@ export function phraseLangFor(courseId: CourseId, accent: LearningAccent): Phras
   return courseId === 'en' ? accent : courseId;
 }
 
+/** The course a phrase belongs to: both English accents share one. */
+export function courseIdOf(lang: PhraseLang): CourseId {
+  return lang === 'en-us' || lang === 'en-gb' ? 'en' : lang;
+}
+
 export function speechLocaleFor(lang: PhraseLang): string {
   if (lang === 'en-us') return 'en-US';
   if (lang === 'en-gb') return 'en-GB';

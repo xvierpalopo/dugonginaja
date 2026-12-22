@@ -1,19 +1,20 @@
-import { buildPracticeLink } from '@dugongin/bridge';
+import { buildPracticeLink, normalizeBridgeSourceLang } from '@dugongin/bridge';
 import type { AlignedWord } from '@dugongin/phonetic-engine/types';
 
 /** Sister app: short language lessons with the same dugong. */
 export const LEARN_APP_URL =
   process.env.NEXT_PUBLIC_ENGLISH_APP_URL || 'https://dugongin-inggris.vercel.app';
 
-/** Opens an English word in the sister app's practice page. Other languages have no word practice there. */
+/** Opens a word in the sister app, in the course of its own language. Null for a language without a course. */
 export function practiceHrefFor(
   word: AlignedWord,
   song: { context?: string; videoId?: string | null } = {}
 ): string | null {
-  if (word.detectedLang !== 'en-us' && word.detectedLang !== 'en-gb') return null;
+  const sourceLang = normalizeBridgeSourceLang(word.detectedLang);
+  if (!sourceLang || !word.sourceText.trim()) return null;
   return buildPracticeLink(`${LEARN_APP_URL}/practice`, {
     word: word.sourceText,
-    sourceLang: word.detectedLang,
+    sourceLang,
     reading: word.readingText,
     origin: 'dugonginaja',
     context: song.context,

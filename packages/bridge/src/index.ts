@@ -1,4 +1,8 @@
-export type BridgeSourceLang = 'en-us' | 'en-gb';
+/** Languages the learning app teaches. English travels with its accent. */
+export const BRIDGE_SOURCE_LANGS = [
+  'en-us', 'en-gb', 'ko', 'ja', 'id', 'fr', 'es', 'de', 'zh', 'it', 'ar', 'ru', 'th', 'pt', 'nl', 'vi', 'tl',
+] as const;
+export type BridgeSourceLang = (typeof BRIDGE_SOURCE_LANGS)[number];
 
 export type BridgeOriginApp = 'dugonginaja' | 'english-app';
 
@@ -60,8 +64,9 @@ function parseNonNegativeSeconds(raw: string | null): number | undefined {
 export function normalizeBridgeSourceLang(raw: unknown): BridgeSourceLang | null {
   if (typeof raw !== 'string') return null;
   const norm = raw.trim().toLowerCase();
-  if (norm === 'en-us' || norm === 'en-gb') return norm;
-  return null;
+  // The reading engine says “fr-fr”, the course is “fr”.
+  const code = norm === 'fr-fr' ? 'fr' : norm;
+  return BRIDGE_SOURCE_LANGS.find((lang) => lang === code) ?? null;
 }
 
 export function normalizeBridgeOrigin(raw: unknown): BridgeOriginApp | undefined {
@@ -130,7 +135,7 @@ function toSearchParams(input: string | URL | URLSearchParams): URLSearchParams 
 }
 
 /**
- * Builds a deep link from DugonginAja to English App carrying a word/phrase and source dialect.
+ * Builds a deep link from DugonginAja to English App carrying a word or phrase and its language.
  */
 export function buildPracticeLink(
   baseUrl: string,
@@ -142,7 +147,7 @@ export function buildPracticeLink(
   }
   const sourceLang = normalizeBridgeSourceLang(payload.sourceLang);
   if (!sourceLang) {
-    throw new Error('Practice link sourceLang must be "en-us" or "en-gb".');
+    throw new Error('Practice link sourceLang is not a language the learning app teaches.');
   }
 
   const params = new URLSearchParams();
@@ -221,7 +226,7 @@ export function buildKaraokeLink(
 ): string {
   const sourceLang = normalizeBridgeSourceLang(payload.sourceLang);
   if (!sourceLang) {
-    throw new Error('Karaoke link sourceLang must be "en-us" or "en-gb".');
+    throw new Error('Karaoke link sourceLang is not a language the learning app teaches.');
   }
   const query = sanitizeText(payload.query, 160);
   const videoId =

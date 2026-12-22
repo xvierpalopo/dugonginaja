@@ -21,7 +21,7 @@ import {
   TurtleIcon,
 } from '@/components/icons';
 import { useLearning } from '@/components/providers/LearningProvider';
-import { phraseLangFor, speechLocaleFor } from '@/data/courses/registry';
+import { courseIdOf, getCourse, phraseLangFor, speechLocaleFor } from '@/data/courses/registry';
 import { getLessonById, getLessons, phraseForAccent } from '@/data/curriculum';
 import { usePhoneticPreview } from '@/hooks/usePhoneticPreview';
 import { useVoiceMissing } from '@/hooks/useVoice';
@@ -112,7 +112,10 @@ export function PracticeView() {
   const [draftText, setDraftText] = useState(SAMPLE_PROMPTS[0]);
   // Empty until the learner asks for a reading, so opening this page downloads nothing extra.
   const [practiceText, setPracticeText] = useState('');
-  const bridgeAccent = incomingBridge?.sourceLang ?? accent;
+  const bridgeLang: PhraseLang = incomingBridge?.sourceLang ?? accent;
+  const bridgeCourse = getCourse(courseIdOf(bridgeLang));
+  // Only English is read again here. Other languages keep the reading DugonginAja sent.
+  const bridgeInEnglish = bridgeCourse.id === 'en';
   const phraseLang = phraseLangFor(course.id, accent);
   const voiceMissing = useVoiceMissing(speechLocaleFor(phraseLang));
   const [sttSupported, setSttSupported] = useState(false);
@@ -166,9 +169,9 @@ export function PracticeView() {
     };
   }, []);
 
-  // Words sent from DugonginAja are English.
+  // A word from DugonginAja opens the course of its own language.
   useEffect(() => {
-    if (hydrated && incomingBridge) setCourseId('en');
+    if (hydrated && incomingBridge) setCourseId(courseIdOf(incomingBridge.sourceLang));
   }, [hydrated, incomingBridge, setCourseId]);
 
   const shadowPool = useMemo(() => getLessons(course.id).flatMap((lesson) => lesson.phrases), [course.id]);
@@ -179,7 +182,11 @@ export function PracticeView() {
   }, [course.id]);
   const currentShadow = shadowPool[shadowIdx % shadowPool.length];
   const shadowReading = phraseForAccent(currentShadow, accent).reading;
-  const bridgePhonetic = usePhoneticPreview(incomingBridge?.word ?? '', bridgeAccent, 80);
+  const bridgePhonetic = usePhoneticPreview(
+    bridgeInEnglish ? (incomingBridge?.word ?? '') : '',
+    bridgeLang === 'en-gb' ? 'en-gb' : 'en-us',
+    80
+  );
   const freePhonetic = usePhoneticPreview(practiceText, accent, 140);
 
   const savedKeys = useMemo(() => {
@@ -329,7 +336,7 @@ export function PracticeView() {
 
   const shadowKey = `${phraseLang}:${currentShadow.text.toLowerCase()}`;
   const bridgeKey = incomingBridge
-    ? `${bridgeAccent}:${incomingBridge.word.trim().toLowerCase()}`
+    ? `${bridgeLang}:${incomingBridge.word.trim().toLowerCase()}`
     : '';
   const bridgeAlreadySaved = incomingBridge ? savedKeys.has(bridgeKey) : false;
 
@@ -360,8 +367,13 @@ export function PracticeView() {
                   {incomingBridge.origin === 'dugonginaja'
                     ? 'Kiriman dari DugonginAja'
                     : 'Kiriman'}
+                  {` · ${bridgeCourse.name}`}
                 </span>
-                <p className="pt-1 text-[26px] leading-tight font-bold text-[var(--ink)]">
+                <p
+                  lang={bridgeCourse.id}
+                  dir={bridgeCourse.dir}
+                  className="pt-1 text-[26px] leading-tight font-bold text-[var(--ink)]"
+                >
                   {incomingBridge.word}
                 </p>
                 {incomingBridge.context ? (
@@ -393,7 +405,7 @@ export function PracticeView() {
               <button
                 type="button"
                 disabled={voiceMissing}
-                onClick={() => handleSpeak(incomingBridge.word, bridgeAccent, 1.0)}
+                onClick={() => handleSpeak(incomingBridge.word, bridgeLang, 1.0)}
                 className="tactile-secondary inline-flex min-h-11 items-center gap-2 rounded-2xl px-4 text-[13px] font-bold disabled:opacity-45"
               >
                 <SpeakerIcon className="h-5 w-5" />
@@ -402,7 +414,7 @@ export function PracticeView() {
               <button
                 type="button"
                 disabled={voiceMissing}
-                onClick={() => handleSpeak(incomingBridge.word, bridgeAccent, 0.75)}
+                onClick={() => handleSpeak(incomingBridge.word, bridgeLang, 0.75)}
                 className="tactile-secondary inline-flex min-h-11 items-center gap-2 rounded-2xl px-4 text-[13px] font-bold disabled:opacity-45"
               >
                 <TurtleIcon className="h-5 w-5" />
@@ -414,7 +426,7 @@ export function PracticeView() {
                 onClick={() => {
                   handleSave({
                     text: incomingBridge.word,
-                    sourceLang: bridgeAccent,
+                    sourceLang: bridgeLang,
                     reading: bridgePhonetic.readingLine || incomingBridge.reading,
                     context: incomingBridge.context,
                     origin: incomingBridge.origin ?? 'dugonginaja',
@@ -463,7 +475,8 @@ export function PracticeView() {
 
               <CompanionMascot
                 character={mascotId}
-                size={116}
+                size={128}
+                sizeLg={144}
                 state={mascotState}
                 milestone={shadowScore !== null && shadowScore.percent >= 70}
                 lookX={26}

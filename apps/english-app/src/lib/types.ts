@@ -1,7 +1,7 @@
 import type { BridgeSourceLang } from '@dugongin/bridge';
 import type { MascotId } from '@dugongin/mascot';
 
-export type LearningAccent = BridgeSourceLang;
+export type LearningAccent = Extract<BridgeSourceLang, 'en-us' | 'en-gb'>;
 export type ThemeMode = 'light' | 'dark';
 export type CefrLevel = 'A1' | 'A2';
 
