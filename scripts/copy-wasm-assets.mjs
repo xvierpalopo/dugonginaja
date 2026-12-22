@@ -4,9 +4,9 @@ import { fileURLToPath } from 'node:url';
 import {
   ESPEAK_CORE_DATA,
   ESPEAK_CORE_JS,
-  ESPEAK_MANDARIN_DICT,
   buildEspeakCore,
 } from './build-espeak-core.mjs';
+import { buildKuromojiLite } from './build-kuromoji-lite.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(scriptDir, '..');
@@ -66,11 +66,8 @@ function resolvePackageDir(...segments) {
   return candidates.find((p) => fs.existsSync(p)) ?? candidates[0];
 }
 
-// Only the plain CPU WebAssembly variant is used at runtime (packages/phonetic-engine/src/ml/ort-runtime.ts
-// imports `onnxruntime-web/wasm` with executionProviders: ['wasm']). The webgpu/jsep, jspi and asyncify
-// builds and the dozens of ort.*.mjs bundles are never requested by the browser.
-const ORT_RUNTIME_FILES = new Set(['ort-wasm-simd-threaded.wasm', 'ort-wasm-simd-threaded.mjs']);
-// Lightweight English App core models only (skip Kuromoji dict 17 MB, ja_kanji_lexicon, and soramimi lexicons).
+// Browser ONNX inference now uses pure-TS `mini-ort.ts` (0 bytes of `/ort/` WASM shipped to clients).
+// Lightweight English App core models only (skip Kuromoji dict, ja_kanji_lexicon, zh_pinyin_v1, and soramimi).
 const ENGLISH_CORE_MODELS = new Set([
   'ipa_to_indo.onnx',
   'acronym_clf.onnx',
@@ -78,13 +75,18 @@ const ENGLISH_CORE_MODELS = new Set([
   'phoneme_meta.json',
 ]);
 
-const ortSrc = path.join(resolvePackageDir('onnxruntime-web'), 'dist');
+// Remove any retired /ort/ WASM binaries left from earlier builds so deployments stay lean.
 const ortDest = path.join(appPublicDir, 'ort');
-const ortCount = syncFiles(ortSrc, ortDest, (name) => ORT_RUNTIME_FILES.has(name));
+if (fs.existsSync(ortDest)) {
+  fs.rmSync(ortDest, { recursive: true, force: true });
+}
 
 const kuromojiDictSrc = path.join(resolvePackageDir('@sglkc', 'kuromoji'), 'dict');
 const kuromojiDictDest = path.join(appPublicDir, 'dict');
-const dictCount = syncFiles(kuromojiDictSrc, kuromojiDictDest);
+const kuromojiBuild = fs.existsSync(kuromojiDictSrc)
+  ? buildKuromojiLite(kuromojiDictSrc, kuromojiDictDest)
+  : null;
+const dictCount = kuromojiBuild ? Object.keys(kuromojiBuild.breakdown).length : 0;
 
 const espeakSrc = resolvePackageDir('@echogarden', 'espeak-ng-emscripten');
 const espeakDest = path.join(appPublicDir, 'espeak');
@@ -96,18 +98,11 @@ const espeakFiles = espeakCore
     ]
   : [];
 const espeakCount = espeakCore
-  ? writeGeneratedFiles(espeakDest, [...espeakFiles, [ESPEAK_MANDARIN_DICT, espeakCore.mandarinDict]])
+  ? writeGeneratedFiles(espeakDest, espeakFiles)
   : 0;
 
-if (ortCount !== ORT_RUNTIME_FILES.size && fs.existsSync(ortSrc)) {
-  console.warn(
-    `[copy-wasm-assets] Expected ${ORT_RUNTIME_FILES.size} ORT runtime files but copied ${ortCount}. ` +
-      'Did the onnxruntime-web file names change?'
-  );
-}
-
 console.log(
-  `[copy-wasm-assets] Synced ${ortCount} ORT files to apps/dugonginaja/public/ort, ${dictCount} Kuromoji dict files to apps/dugonginaja/public/dict, and ${espeakCount} eSpeak data files to apps/dugonginaja/public/espeak.`
+  `[copy-wasm-assets] Built ${dictCount} compact Kuromoji dict files to apps/dugonginaja/public/dict and ${espeakCount} eSpeak data files to apps/dugonginaja/public/espeak (ORT WASM retired; pure-TS mini-ort active).`
 );
 
 if (fs.existsSync(englishAppDir)) {
@@ -115,9 +110,6 @@ if (fs.existsSync(englishAppDir)) {
   const mascotDir = path.join('mascot', 'svg');
   syncFiles(path.join(englishPublicDir, mascotDir), path.join(appPublicDir, mascotDir), (name) => name.endsWith('.svg'));
 
-  const enOrtCount = syncFiles(ortSrc, path.join(englishPublicDir, 'ort'), (name) =>
-    ORT_RUNTIME_FILES.has(name)
-  );
   const enEspeakCount = espeakCore
     ? writeGeneratedFiles(path.join(englishPublicDir, 'espeak'), espeakFiles)
     : 0;
@@ -125,8 +117,9 @@ if (fs.existsSync(englishAppDir)) {
   const enModelsDest = path.join(englishPublicDir, 'models');
   const enModelCount = syncFiles(modelsSrc, enModelsDest, (name) => ENGLISH_CORE_MODELS.has(name));
 
-  // Guarantee excluded directories from any older run never remain inside apps/english-app/public.
+  // Guarantee excluded/retired directories from any older run never remain inside apps/english-app/public.
   for (const excludedDir of [
+    path.join(englishPublicDir, 'ort'),
     path.join(englishPublicDir, 'dict'),
     path.join(enModelsDest, 'soramimi'),
   ]) {
@@ -142,6 +135,6 @@ if (fs.existsSync(englishAppDir)) {
   }
 
   console.log(
-    `[copy-wasm-assets] Synced ${enOrtCount} ORT files, ${enEspeakCount} eSpeak files, and ${enModelCount} core models to apps/english-app/public (skipped dict/ and models/soramimi/).`
+    `[copy-wasm-assets] Synced ${enEspeakCount} eSpeak files and ${enModelCount} core models to apps/english-app/public (skipped ort/, dict/, and models/soramimi/).`
   );
 }

@@ -1,4 +1,4 @@
-import type { InferenceSession } from 'onnxruntime-web';
+import type { OrtSession } from './ort-runtime';
 import acronymDict from '../acronym-dict.json';
 import { cachedFetchArrayBuffer } from '../asset-cache';
 import { ENGINE_ASSET_PATHS } from '../asset-url';
@@ -241,9 +241,9 @@ export function extractAcronymFeatures(token: string): Float32Array {
   return feats;
 }
 
-let acronymSessionPromise: Promise<InferenceSession> | null = null;
+let acronymSessionPromise: Promise<OrtSession> | null = null;
 
-async function getAcronymSession(): Promise<InferenceSession> {
+async function getAcronymSession(): Promise<OrtSession> {
   if (!acronymSessionPromise) {
     acronymSessionPromise = (async () => {
       const [modelBuffer, ort] = await Promise.all([

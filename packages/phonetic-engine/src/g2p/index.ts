@@ -8,6 +8,11 @@ const G2P_ENGINE_LABELS: Record<G2PEngineId, string> = {
   'zh-rules': 'Mandarin Easy Lyrics',
   'th-rules': 'Thai Easy Lyrics',
   'tl-rules': 'Filipino Easy Lyrics',
+  'ar-rules': 'Arab Fonologi MSA',
+  'ru-rules': 'Rusia Fonologi Kiril',
+  'pt-rules': 'Portugis Fonologi Brasil',
+  'nl-rules': 'Belanda Fonologi ABN',
+  'vi-rules': 'Vietnam Fonologi Utara',
 };
 import {
   classifyAcronymsBatch,
@@ -28,7 +33,7 @@ import {
   hasHanzi,
   hasKana,
   hasUnknownHanzi,
-  learnMandarinReading,
+  loadMandarinPinyinTable,
 } from './chinese';
 import {
   detectLatinClauseLang,
@@ -44,9 +49,14 @@ import {
   phonemizeJapaneseParagraph,
 } from './japanese';
 import { hasHangul, phonemizeKoreanWord } from './korean';
+import { arabicWordToEasyLyrics, arabicWordToIpa, hasArabic } from './arabic';
+import { dutchWordToEasyLyrics, dutchWordToIpa } from './dutch';
 import { filipinoWordToEasyLyrics, filipinoWordToIpa } from './filipino';
+import { portugueseWordToEasyLyrics, portugueseWordToIpa } from './portuguese';
+import { hasCyrillic, russianWordToEasyLyrics, russianWordToIpa } from './russian';
 import { hasThai, phonemizeThaiParagraph } from './thai';
 import { tokenizeParagraphs } from './tokenizer';
+import { vietnameseWordToEasyLyrics, vietnameseWordToIpa } from './vietnamese';
 
 export interface Stage1Output {
   sourceParagraphs: SourceToken[][];
@@ -445,7 +455,7 @@ export async function runStage1G2P(
             ? tok.text.toLowerCase()
             : tok.text;
           if (isMandarinWord && hasUnknownHanzi(tok.text)) {
-            learnMandarinReading(tok.text, await phonemizeSingleEspeakWord(tok.text, 'cmn'));
+            await loadMandarinPinyinTable();
           }
           const ipa = isMandarinWord
             ? chineseWordToIpa(tok.text)
@@ -495,6 +505,69 @@ export async function runStage1G2P(
             ipa: filipinoWordToIpa(tok.text),
             lang: 'tl',
             nativeReading: filipinoWordToEasyLyrics(tok.text, 'santai'),
+          });
+        }
+        continue;
+      }
+
+      if (
+        group.lang === 'ar' ||
+        group.lang === 'ru' ||
+        group.lang === 'pt' ||
+        group.lang === 'nl' ||
+        group.lang === 'vi'
+      ) {
+        const ruleLang = group.lang;
+        for (const tok of wordTokens) {
+          const wIdx = tok.wordIndex!;
+          if (
+            protectedWordIndices.has(wIdx) ||
+            directReadingOverrides.has(wIdx) ||
+            /^\d+(?:[.,:-]\d+)*$/.test(tok.text)
+          ) {
+            lineWords.push({
+              wordIndex: wIdx,
+              surface: tok.text,
+              ipa: '',
+              lang: 'id',
+            });
+            continue;
+          }
+          if (ruleLang === 'ar' && !hasArabic(tok.text)) {
+            lineWords.push({ wordIndex: wIdx, surface: tok.text, ipa: '', lang: 'id' });
+            continue;
+          }
+          if (ruleLang === 'ru' && !hasCyrillic(tok.text)) {
+            lineWords.push({ wordIndex: wIdx, surface: tok.text, ipa: '', lang: 'id' });
+            continue;
+          }
+          detectedLangs.push(ruleLang);
+          const ipa =
+            ruleLang === 'ar'
+              ? arabicWordToIpa(tok.text)
+              : ruleLang === 'ru'
+                ? russianWordToIpa(tok.text)
+                : ruleLang === 'pt'
+                  ? portugueseWordToIpa(tok.text)
+                  : ruleLang === 'nl'
+                    ? dutchWordToIpa(tok.text)
+                    : vietnameseWordToIpa(tok.text);
+          const nativeReading =
+            ruleLang === 'ar'
+              ? arabicWordToEasyLyrics(tok.text, 'santai')
+              : ruleLang === 'ru'
+                ? russianWordToEasyLyrics(tok.text, 'santai')
+                : ruleLang === 'pt'
+                  ? portugueseWordToEasyLyrics(tok.text, 'santai')
+                  : ruleLang === 'nl'
+                    ? dutchWordToEasyLyrics(tok.text, 'santai')
+                    : vietnameseWordToEasyLyrics(tok.text, 'santai');
+          lineWords.push({
+            wordIndex: wIdx,
+            surface: tok.text,
+            ipa,
+            lang: ruleLang,
+            nativeReading,
           });
         }
         continue;

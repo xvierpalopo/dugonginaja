@@ -288,6 +288,8 @@ export function applySoundRules(
     const vowelNext = IPA_VOWEL_PREFIX_RE.test(next);
 
     if (isEnglish) {
+      // American English /aʊ/ (how, now, out) reads as Indonesian "au", distinct from /oʊ/ ("ow" in know, show)
+      if (lang === 'en-us' && ipa === 'aʊ' && out[i] === 'ow') out[i] = 'au';
       // crying: krai-ing -> kraying; flower: flau-e -> flauwe
       if (vowelNext && /^[aeɔ]ɪ$/.test(ipa)) out[i] = `${out[i].replace(/i$/, '')}y`;
       if (vowelNext && ipa === 'aʊ') out[i] = `${out[i].replace(/w$/, '')}w`;

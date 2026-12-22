@@ -10,10 +10,10 @@ import { RETIRED_ASSET_PATHS, resolveRuntimeUrl } from './asset-url';
  * The ONE Cache Storage bucket for heavy static assets (/models/, /ort/, /espeak/, /dict/).
  * public/sw.js uses the very same name; keep both in sync when bumping the version.
  */
-export const ASSET_CACHE_NAME = 'dugonginaja-assets-v2';
+export const ASSET_CACHE_NAME = 'dugonginaja-assets-v3';
 
 /** Default storage used by earlier DugonginAja releases. Removed on SW activate and again from the app. */
-const DEFAULT_LEGACY_CACHE_NAMES = ['dugonginaja-assets-v1', 'dugonginaja-v4'];
+const DEFAULT_LEGACY_CACHE_NAMES = ['dugonginaja-assets-v2', 'dugonginaja-assets-v1', 'dugonginaja-v4'];
 const DEFAULT_LEGACY_IDB_NAME = 'dugonginaja-asset-db';
 
 /**

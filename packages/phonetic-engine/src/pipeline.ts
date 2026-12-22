@@ -1,10 +1,15 @@
 import { ACTIVE_TARGET_PROFILE } from './language-profiles';
 import { getKuromojiStatus, runStage1G2P, warmG2PEngine } from './g2p';
+import { arabicWordToEasyLyrics, hasArabic } from './g2p/arabic';
 import { chineseWordToEasyLyrics, hasHanzi } from './g2p/chinese';
+import { dutchWordToEasyLyrics } from './g2p/dutch';
 import { filipinoWordToEasyLyrics } from './g2p/filipino';
 import { katakanaToEasyLyrics } from './g2p/japanese';
 import { hasHangul, koreanWordToEasyLyrics } from './g2p/korean';
+import { portugueseWordToEasyLyrics } from './g2p/portuguese';
+import { hasCyrillic, russianWordToEasyLyrics } from './g2p/russian';
 import { hasThai, thaiWordToEasyLyrics } from './g2p/thai';
+import { vietnameseWordToEasyLyrics } from './g2p/vietnamese';
 import { warmAcronymClassifier } from './ml/acronym-classifier';
 import { applyConnectedSpeech } from './ml/connected-speech';
 import { inferPhonemesBatch, loadOnnxModel } from './ml/onnx-engine';
@@ -204,7 +209,10 @@ export async function runPhoneticPipeline(
     (w.lang === 'ja' && Boolean(w.nativeReading)) ||
     (w.lang === 'zh' && hasHanzi(w.surface)) ||
     (w.lang === 'th' && hasThai(w.surface)) ||
-    (w.lang === 'tl' && /[a-zA-ZñÑ]/.test(w.surface));
+    (w.lang === 'tl' && /[a-zA-ZñÑ]/.test(w.surface)) ||
+    (w.lang === 'ar' && hasArabic(w.surface)) ||
+    (w.lang === 'ru' && hasCyrillic(w.surface)) ||
+    ((w.lang === 'pt' || w.lang === 'nl' || w.lang === 'vi') && /\p{L}/u.test(w.surface));
 
   const ipaInputs = allWords.map((w) =>
     targetScript !== 'id' || isDirectEasyWord(w)
@@ -241,7 +249,17 @@ export async function runPhoneticPipeline(
                 ? thaiWordToEasyLyrics(w.surface, readingStyle)
                 : w.lang === 'tl' && /[a-zA-ZñÑ]/.test(w.surface)
                   ? filipinoWordToEasyLyrics(w.surface, readingStyle)
-                  : null
+                  : w.lang === 'ar' && hasArabic(w.surface)
+                    ? arabicWordToEasyLyrics(w.surface, readingStyle)
+                    : w.lang === 'ru' && hasCyrillic(w.surface)
+                      ? russianWordToEasyLyrics(w.surface, readingStyle)
+                      : w.lang === 'pt' && /\p{L}/u.test(w.surface)
+                        ? portugueseWordToEasyLyrics(w.surface, readingStyle)
+                        : w.lang === 'nl' && /\p{L}/u.test(w.surface)
+                          ? dutchWordToEasyLyrics(w.surface, readingStyle)
+                          : w.lang === 'vi' && /\p{L}/u.test(w.surface)
+                            ? vietnameseWordToEasyLyrics(w.surface, readingStyle)
+                            : null
         : null;
 
     let readingText: string;

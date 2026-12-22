@@ -468,7 +468,7 @@ export function koreanWordToEasyLyrics(
         continue;
       }
       if (cur.ini === 'ㅇ') {
-        med = i > 0 ? 'ye' : 'ui';
+        med = i > 0 ? 'e' : 'ui';
       } else if (cur.ini === 'ㅎ') {
         med = 'i';
       } else {

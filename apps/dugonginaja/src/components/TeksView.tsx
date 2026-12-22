@@ -99,13 +99,8 @@ export default function TeksView() {
   );
 
   const sourceBlockLines = useMemo(
-    () =>
-      isSoramimi
-        ? rawTextLines
-        : result.sourceParagraphs.map((tokens) =>
-            tokens.map((tok) => tok.text).join('').trim()
-          ),
-    [isSoramimi, rawTextLines, result.sourceParagraphs]
+    () => rawTextLines.map((line) => line.trim()),
+    [rawTextLines]
   );
   const {
     translations,

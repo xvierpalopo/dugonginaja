@@ -1669,6 +1669,7 @@ export function usePersistentKaraokePlayer({
     (pasteText: string) => {
       if (!pasteText.trim()) return;
       onRequestKaraokeStage?.();
+      onSelectLang('auto');
       setVersionMatches([]);
       setYtStatus(null);
       setLyricsRetry(null);
@@ -1691,7 +1692,7 @@ export function usePersistentKaraokePlayer({
         }
       );
     },
-    [audioUrl, durationSec, loadRawLyrics, onRequestKaraokeStage, syncSource, ytVideoId]
+    [audioUrl, durationSec, loadRawLyrics, onRequestKaraokeStage, onSelectLang, syncSource, ytVideoId]
   );
 
   const handleLoadAudioFile = useCallback(

@@ -39,7 +39,6 @@ import type { DetectedLanguageId, G2PWord, SourceToken } from '../types';
 
 let modulePromise: Promise<ESpeakModule> | null = null;
 let workerPromise: Promise<ESpeakWorkerInstance> | null = null;
-let mandarinPromise: Promise<void> | null = null;
 let cachedDataBuffer: ArrayBuffer | null = null;
 let espeakQueue: Promise<unknown> = Promise.resolve();
 
@@ -110,25 +109,6 @@ async function getEspeakWorker(): Promise<ESpeakWorkerInstance> {
     workerPromise = getEspeakModule().then((mod) => new mod.eSpeakNGWorker());
   }
   return workerPromise;
-}
-
-/** The Mandarin dictionary is left out of the core package; add it the first time a lyric needs it. */
-function addMandarinDictionary(): Promise<void> {
-  if (!mandarinPromise) {
-    mandarinPromise = Promise.all([
-      getEspeakModule(),
-      cachedFetchArrayBuffer(ENGINE_ASSET_PATHS.espeakMandarinDict),
-    ])
-      .then(([mod, dict]) => {
-        const path = '/usr/share/espeak-ng-data/cmn_dict';
-        mod.FS.createDataFile(path, null, new Uint8Array(dict), true, true, true);
-      })
-      .catch((err) => {
-        mandarinPromise = null;
-        throw err;
-      });
-  }
-  return mandarinPromise;
 }
 
 export async function warmEspeak(): Promise<void> {
@@ -219,7 +199,6 @@ export async function phonemizeSingleEspeakWord(
 ): Promise<string> {
   return enqueueEspeak(async () => {
     const worker = await getEspeakWorker();
-    if (espeakVoice === 'cmn') await addMandarinDictionary();
     worker.set_voice(resolveEspeakVoice(espeakVoice), 0);
     return synthesizeWordSync(worker, word);
   });

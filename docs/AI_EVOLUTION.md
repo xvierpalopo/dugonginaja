@@ -1,6 +1,6 @@
 # Kronologi evolusi AI dan ML DugonginAja
 
-Catatan ini merekam perjalanan sistem AI, fonetik, dan pemrosesan bahasa DugonginAja dari commit awal 1 Desember 2026 sampai Fase 6 pada 22 Desember 2026. Semua angka, contoh output, dan hash commit ditarik langsung dari riwayat git, kode sumber, serta hasil evaluasi lokal.
+Catatan ini merekam perjalanan sistem AI, fonetik, dan pemrosesan bahasa DugonginAja dari commit awal 1 Desember 2026 sampai optimasi ML v2 pada 22 Desember 2026. Semua angka, contoh output, dan hash commit ditarik langsung dari riwayat git, kode sumber, serta hasil evaluasi lokal.
 
 ## 1. Ringkasan eksekutif dan peta komponen AI
 
@@ -10,28 +10,25 @@ Path di bagian 2 sampai 5 ditulis sesuai tata letak saat entri itu dibuat. Sejak
 
 Komponen aktif aplikasi ini:
 
-- Model fonetik utama: public/models/ipa_to_indo.onnx v2.1.0 terkuantisasi int8 berukuran 1,02 MB atau 1.068.817 bytes, turun 3.066.619 bytes atau 74,2% dari FP32 4.135.436 bytes. Sejak Fase 5 bobot GRU ikut disimpan sebagai INT8. Arsitektur residual 1D-CNN dan BiGRU berjumlah 1.031.351 parameter, dilatih 2 tahap pada Wave 4B-2 memakai korpus browser espeak-ng.js dan label silver Gemini terverifikasi. Kontrak 8 bahasa tetap utuh dengan 95,41% porsi Stage 1 di enam bahasa Latin yaitu en-us, en-gb, fr-fr, de, es, dan it serta retensi ringan ko dan ja.
-- Post-pass ortografi en-us: applyEnUsOrthographyPostPass di src/lib/ml/syllabifier.ts, bebas React dan Next.js. Aturan ini meringkas rr artifisial pada urutan ɚ diikuti ɹ, menyelaraskan er ke or bila ortografi sumber memuat or pada slot vokal yang cocok, dan memetakan flap ɾ kembali ke t bila sumber memakai t tanpa d di antara vokal yang bersesuaian.
+- Model fonetik utama: public/models/ipa_to_indo.onnx v2.1.0 pure residual 1D-CNN terkuantisasi int8 berukuran 346,4 KB atau 354.734 bytes raw (256,9 KB Brotli), turun 66,8% raw dan 70,8% Brotli dari model BiGRU 1.068.817 bytes. Jumlah parameter turun dari 1.031.351 menjadi 327.799 lewat distilasi logit berbobot margin dari guru 1,03M. Dieksekusi di browser oleh runtime pure-TS mini-ort.ts tanpa mengunduh biner WebAssembly ort-wasm-simd-threaded.wasm 14,85 MB.
+- Post-pass ortografi dan aturan bunyi: applyEnUsOrthographyPostPass dan applySoundRules di packages/phonetic-engine/src/ml/syllabifier.ts, bebas React dan Next.js.
 - Klasifikator akronim dan inisialisme: public/models/acronym_clf.onnx berukuran 18,9 KB, bekerja bersama kamus pengecualian src/lib/acronym-dict.json dan kode src/lib/ml/acronym-classifier.ts.
 - Pelindung entitas dan nama diri: public/models/entity_ner.onnx berukuran 16,4 KB, bekerja bersama src/lib/protected-entities.json dan 5.990 kata sehari-hari di src/lib/ner/entity-protector.ts.
 - Detektor bahasa otomatis campuran: src/lib/g2p/detector.ts berbasis skrip Unicode, kata fungsi, pola diakritik, dan prior dokumen.
-- Mesin G2P browser: eSpeak-NG WASM dari public/espeak/espeak-core-v1.js dan espeak-core-v1.data 2,48 MB melalui src/lib/g2p/espeak.ts, kamus Mandarin terpisah espeak-cmn-v1.dict 1,57 MB yang hanya diunduh saat ada hanzi di luar tabel, Kuromoji 17 MB untuk Jepang di src/lib/g2p/japanese.ts plus kamus kanji ja_kanji_lexicon.json 89 KB, serta modul aturan lokal untuk Korea, Mandarin, Thailand, dan Filipina.
+- Mesin G2P browser: eSpeak-NG WASM dari public/espeak/espeak-core-v1.js dan espeak-core-v1.data 2,48 MB melalui packages/phonetic-engine/src/g2p/espeak.ts, tabel biner Mandarin lazy zh_pinyin_v1.bin 32,0 KB raw (28,3 KB Brotli) untuk 25.230 hanzi menggantikan espeak-cmn-v1.dict 1,57 MB, Kuromoji padat 7,29 MB (turun dari 17,79 MB) untuk Jepang plus ja_kanji_lexicon.json 89 KB, serta modul fonologi lokal untuk Korea, Mandarin, Thailand, Filipina, Arab, Rusia, Portugis, Belanda, dan Vietnam.
 - Mode Soramimi atau plesetan offline: src/lib/phonetics/soramimi.ts berbasis beam search lintas batas kata dengan 11 kamus frekuensi di public/models/soramimi/.
-- Terjemahan lirik opsional: endpoint POST /api/translate memakai src/lib/translate/provider.ts dengan Gemini 3.5 Flash Lite sebagai jalur utama saat GEMINI_API_KEY aktif, lalu jatuh ke Google Translate gtx dan MyMemory bila key kosong atau kuota habis.
+- Terjemahan lirik opsional: endpoint POST /api/translate memakai src/lib/translate/provider.ts dengan deteksi bahasa per baris, normalisasi input, Gemini 3.5 Flash Lite kontekstual saat GEMINI_API_KEY aktif, lalu fallback ke Google Translate gtx dan MyMemory.
 
 Papan skor evolusi komponen utama:
 
-| Komponen | Kondisi awal | Kondisi sekarang, 22 Desember 2026 | Target berikutnya |
+| Komponen | Kondisi awal | Kondisi sekarang, 22 Desember 2026 (ML v2) | Target berikutnya |
 | --- | --- | --- | --- |
-| ipa_to_indo.onnx | Validasi sintetis 99,92%, probe unseen 62,3% atau 33/53 kata, en-gb 1/5 | INT8 v2.1.0 dengan bobot GRU INT8, 1,02 MB atau 1.068.817 bytes, latensi 300 kata WASM 517,7 ms sampai 549,6 ms. Raw ONNX held-out 216 kata: Word EM 86,6% atau 187/216, CER 2,7%. Dengan post-pass en-us tanpa override: Word EM 88,0% atau 190/216, CER 2,3%. Full Runtime syllabifier.ts sejak Fase 6: Word EM 94,4% atau 204/216, CER 1,2%, en-gb 35/36, en-us 32/36. Benchmark lirik 118/136 baris | Rapikan label silver fr-fr dan it yang bertentangan sebelum melatih ulang |
+| ipa_to_indo.onnx dan runtime inti | Validasi sintetis 99,92%, probe unseen 62,3%, inti ML 14,78 MB Brotli (4,92 MB pasca Fase 5) | Pure CNN 328k INT8 354.734 bytes (256,9 KB Brotli) + pure-TS mini-ort.ts (0 B WASM ORT); inti ML total 3,73 MB raw / 1,49 MB Brotli. Gold 216: 187 raw / 190 post / 204 runtime (CER 1,2%). Silver 2.424: 2.035 raw / 2.022 runtime. 136 baris: 122/136. Set steril baru 16 bahasa: 375/386 (97,2%, CER 0,4%) | Uji dengar penutur asli pada 5 bahasa baru dan bersihkan head foreignness_score di versi mayor |
 | acronym_clf.onnx | Raw 70,0% atau 21/30, non-kamus 7/11 | Raw 90,6% atau 29/32, runtime 100,0% atau 32/32, ukuran 18,9 KB | Jaga akurasi di atas 95% pada token karaoke baru tanpa menambah ukuran di atas 40 KB |
-| entity_ner.onnx | Raw tanpa kamus 76,9% atau 20/26, runtime 20/26 | Raw tanpa kamus 96,7% atau 29/30, runtime 100,0% atau 30/30, ukuran 16,4 KB | Uji pada korpus lirik asli multibahasa agar kata langka awal baris tidak ikut membeku |
-| Voice en-gb eSpeak | Kode en-gb mengembalikan error 2 dan diam-diam jatuh ke voice en-us | Dipetakan ke en-gb-x-rp kode 0, IPA British RP aktif di runtime dan exporter | Pastikan akurasi en-gb ikut naik di model fonetik baru |
-| Paket eSpeak | 459 file, 24.014.553 bytes, Brotli 10.160.173 | 164 file, 2.482.833 bytes, Brotli 976.406, ditambah kamus Mandarin 1.566.347 bytes yang diunduh saat perlu | Ukur ulang tiap ada bahasa sumber baru |
-| Bacaan Mandarin di luar tabel | Potongan simbol fonetik mentah, misalnya wojjɑus.ɑlɑ | Pinyin yang diubah ke ejaan Indonesia, misalnya wo jyau sya la | Uji dengar penutur asli untuk karakter berbacaan ganda |
-| detector.ts | Prior en-us 0,25 menjatuhkan frasa pendek Indonesia ke Inggris atau Spanyol | 24/24 lolos pada uji adversarial 7 bahasa Latin | Perluas uji untuk lirik campur tiga bahasa dan slang pendek |
-| Soramimi 11 bahasa | Tanpa bobot frekuensi sehingga kata langka psi dan od menang | Ranking frekuensi wordfreq aktif, filter kata langka di 11 kamus | Tambah variasi frasa populer dan evaluasi uji dengar manusia |
-| /api/translate | Literal per baris via Google gtx dan MyMemory tanpa konteks lagu | Slot Gemini 3.5 Flash Lite terpasang dengan circuit breaker 429, 503 maks 15 detik, dan 401/403 plus fallback gratis | Verifikasi live di lingkungan produksi setelah GEMINI_API_KEY aktif |
+| entity_ner.onnx | Raw tanpa kamus 76,9% atau 20/26, runtime 20/26 | Raw tanpa kamus 96,7% atau 29/30, runtime 100,0% atau 30/30, ukuran 16,4 KB; kapital awal baris en/pt/nl/vi/tl tidak membeku | Pantau nama entitas baru di lirik non-Latin |
+| Voice en-gb eSpeak | Kode en-gb mengembalikan error 2 dan diam-diam jatuh ke voice en-us | Dipetakan ke en-gb-x-rp kode 0, IPA British RP aktif di runtime dan exporter | Pertahankan 0 regresi British RP |
+| Kamus lazy Mandarin dan Jepang | eSpeak cmn 1,57 MB (436 KB Brotli) dan Kuromoji 17,79 MB | Mandarin zh_pinyin_v1.bin 32,0 KB raw / 28,3 KB Brotli (25.230 hanzi); Kuromoji padat 7,29 MB (paritas 71/71 lagu demo) | Pantau kata serapan baru J-Pop dan C-Pop |
+| /api/translate (Arti) | Literal per baris, rentan salah bahasa saat sourceLang tertinggal (`mon amour`) | Deteksi per baris, normalisasi input, reset bahasa saat Tempel Lirik; benchmark live 79/79 kasus (86/86 baris) | Verifikasi live di produksi saat GEMINI_API_KEY aktif |
 
 ## 2. Titik awal: kondisi awal yang bermasalah dan ilusi akurasi
 
@@ -176,6 +173,16 @@ Batas yang perlu diingat:
 - Dua belas dari 24 kata sengaja dibiarkan karena label silver dan emasnya bertentangan.
 - Pada 2.424 label silver, yang cocok turun dari 2.022 menjadi 2.019: 4 kata membaik dan 7 memburuk.
 - Bacaan belum diperiksa penutur asli.
+
+### Optimasi ML v2 dan perbaikan fitur Arti pada cabang `ml/optimize-translate-v2` pada 22 Desember 2026
+Tahap ini menambahkan benchmark steril baru 16 bahasa (`eval_heldout_v2_sterile.json`, 386 item, 0 tumpang tindih), memadatkan seluruh rantai ML dan kamus lazy, menambahkan fonologi untuk 5 bahasa lemah, dan memperbaiki bug terjemahan Arti secara struktural. Rincian lengkap ada di `docs/ML_OPTIMIZATION_V2_REPORT.md`.
+
+- Model utama `ipa_to_indo.onnx` dikompresi lewat distilasi logit berbobot margin ke arsitektur pure residual 1D-CNN 327.799 parameter (354.734 bytes raw / 256.868 bytes Brotli, turun 70,8% Brotli).
+- Eksekutor ONNX pure-TS `packages/phonetic-engine/src/ml/mini-ort.ts` menggantikan unduhan `ort-wasm-simd-threaded.wasm` 14,85 MB di browser dengan paritas argmax 1.076/1.076 terhadap `onnxruntime-web/wasm`. Aset inti ML turun dari 19,32 MB raw (4,92 MB Brotli) menjadi 3,73 MB raw (1,49 MB Brotli, turun 69,8%). Cache aset naik ke `dugonginaja-assets-v3`.
+- Kamus lazy Mandarin diganti dari `espeak-cmn-v1.dict` 1,57 MB (436 KB Brotli) menjadi tabel biner 9-bit `zh_pinyin_v1.bin` 32,0 KB raw (28,3 KB Brotli, turun 93,5%) mencakup 25.230 hanzi.
+- Kamus lazy Jepang Kuromoji dipadatkan dari 17,79 MB menjadi 7,29 MB (-59,0%) lewat `scripts/build-kuromoji-lite.mjs` dengan paritas bacaan 71/71 pada lagu demo dan `eval_16lang`.
+- Lima modul fonologi baru (`ar`, `ru`, `pt`, `nl`, `vi`), perbaikan kapital awal baris di `entity-protector.ts`, final Pinyin tambahan di `chinese.ts`, dan partikel `의` di `korean.ts` menaikkan skor set steril 16 bahasa dari 218/386 (56,5%, CER 68,7%) menjadi 375/386 (97,2%, CER 0,4%), `eval_16lang` dari 118 ke 122/136, dan 2.424 silver dari 2.019 ke 2.022 Full Runtime (2.035 raw) tanpa regresi pada 216 gold (204/216).
+- Fitur Arti diperbaiki lewat deteksi bahasa per baris, normalisasi input, reset bahasa otomatis saat Tempel Lirik, dan penyaringan respons error MyMemory: benchmark live `eval_translate_arti.json` naik dari 68/79 (86,1%) menjadi 79/79 kasus (100,0%, 86/86 baris), termasuk `"mon amour" -> "Cintaku"` terverifikasi live di Chrome pada `/teks` dan `/karaoke`.
 
 ## 4. Galeri sebelum vs sesudah
 

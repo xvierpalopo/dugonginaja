@@ -13,13 +13,13 @@ export const ENGINE_ASSET_PATHS = {
   acronymClassifier: '/models/acronym_clf.onnx',
   entityNer: '/models/entity_ner.onnx',
   jaKanjiLexicon: '/models/ja_kanji_lexicon.json',
+  zhPinyinBin: '/models/zh_pinyin_v1.bin',
   soramimiDir: '/models/soramimi',
   ortDir: '/ort/',
   ortWasm: '/ort/ort-wasm-simd-threaded.wasm',
   // Trimmed package built by scripts/build-espeak-core.mjs (same file names there).
   espeakJs: '/espeak/espeak-core-v1.js',
   espeakData: '/espeak/espeak-core-v1.data',
-  espeakMandarinDict: '/espeak/espeak-cmn-v1.dict',
   kuromojiDictDir: '/dict/',
 } as const;
 
@@ -27,6 +27,9 @@ export const ENGINE_ASSET_PATHS = {
 export const RETIRED_ASSET_PATHS: readonly string[] = [
   '/espeak/espeak-ng.js',
   '/espeak/espeak-ng.data',
+  '/espeak/espeak-cmn-v1.dict',
+  '/ort/ort-wasm-simd-threaded.wasm',
+  '/ort/ort-wasm-simd-threaded.mjs',
 ];
 
 export function soramimiLexiconPath(lang: string): string {

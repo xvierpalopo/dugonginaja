@@ -25,6 +25,8 @@ ml-training/.cache/
 ml-training/datasets/*.json
 !ml-training/datasets/eval_multilang_gold.json
 !ml-training/datasets/eval_16lang_lines.json
+!ml-training/datasets/eval_heldout_v2_sterile.json
+!ml-training/datasets/eval_translate_arti.json
 ml-training/datasets/espeak_ipa_corpus.jsonl
 ml-training/datasets/gemini_silver_corpus.jsonl
 __pycache__/

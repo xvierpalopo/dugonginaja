@@ -1,8 +1,8 @@
 import type { DetectedLanguageId } from '../types';
 
-export type LatinLangCode = 'id' | 'en-us' | 'es' | 'fr-fr' | 'de' | 'it' | 'tl';
+export type LatinLangCode = 'id' | 'en-us' | 'es' | 'fr-fr' | 'de' | 'it' | 'tl' | 'pt' | 'nl' | 'vi';
 
-const LATIN_LANGS: LatinLangCode[] = ['id', 'en-us', 'es', 'fr-fr', 'de', 'it', 'tl'];
+const LATIN_LANGS: LatinLangCode[] = ['id', 'en-us', 'es', 'fr-fr', 'de', 'it', 'tl', 'pt', 'nl', 'vi'];
 
 // Cross-language short/ambiguous tokens that must not dominate on their own
 // without co-occurring strong evidence from the same language.
@@ -130,7 +130,7 @@ const LEXICON: Record<LatinLangCode, Set<string>> = {
     'chaque', 'mot', 'résonne', 'douceur', 'rythme', 'coeur', 'cœur', 'soir',
     'regarde', 'nuit', 'vent', 'chante', 't\'aime', 'j\'aime', 'c\'est', 'oui',
     'vie', 'que', 'aime', 'aimes', 'm\'aimes', 't\'aimes', 'aimons', 'rien',
-    'jamais', 'toujours', 'beau', 'belle', 'jour', 'monde', 'est-ce',
+    'jamais', 'toujours', 'beau', 'belle', 'jour', 'monde', 'est-ce', 'amour', 'chéri', 'chérie',
   ]),
   de: new Set([
     'der', 'die', 'das', 'den', 'dem', 'des', 'ein', 'eine', 'einen', 'einem',
@@ -176,6 +176,34 @@ const LEXICON: Record<LatinLangCode, Set<string>> = {
     'kita', 'sayang', 'ay', 'masaya', 'maganda', 'pangit', 'tubig', 'kain',
     'tulog', 'bahay', 'kaibigan', 'ganda', 'talaga', 'po', 'opo', 'ni', 'kay',
   ]),
+  pt: new Set([
+    'eu', 'você', 'voce', 'vocês', 'nós', 'tudo', 'bem', 'oi', 'olá', 'obrigado', 'obrigada',
+    'desculpe', 'saudade', 'saudades', 'coração', 'coracao', 'não', 'nao', 'entendi', 'prazer',
+    'conhecer', 'queria', 'devagar', 'banheiro', 'fica', 'onde', 'meu', 'minha', 'seu', 'sua',
+    'muito', 'muita', 'mais', 'sempre', 'nunca', 'fale', 'custa', 'isso', 'quanto', 'estrela',
+    'canção', 'sonho', 'brilho', 'noite', 'chuva', 'vento', 'caminho', 'manhã', 'paixão',
+    'tempo', 'silêncio', 'sorriso', 'abraço', 'esperança', 'lembrança', 'destino', 'luz',
+    'sol', 'brasil', 'vida', 'mundo', 'juntos', 'feliz', 'céu', 'bom', 'boa', 'dia', 'com', 'sem',
+  ]),
+  nl: new Set([
+    'ik', 'jij', 'je', 'jou', 'jouw', 'wij', 'ons', 'jullie', 'hij', 'zij', 'ze', 'het', 'een',
+    'van', 'voor', 'met', 'naar', 'niet', 'geen', 'wel', 'dank', 'hoe', 'gaat', 'heet', 'leuk',
+    'ontmoeten', 'begrijp', 'kun', 'langzamer', 'praten', 'graag', 'koffie', 'hoeveel', 'kost',
+    'dit', 'waar', 'station', 'liefde', 'sterren', 'zomer', 'regen', 'droom', 'hart', 'geluk',
+    'vrijheid', 'zonlicht', 'muziek', 'samen', 'altijd', 'vandaag', 'morgen', 'schaduw', 'gevoel',
+    'wereld', 'blijven', 'zingen', 'lachen', 'huilen', 'mooi', 'goed', 'klein', 'groot', 'stad',
+    'vriend', 'hou', 'mis', 'wil', 'ben', 'zijn', 'heb', 'hebben', 'ook', 'maar', 'want', 'omdat',
+  ]),
+  vi: new Set([
+    'xin', 'chào', 'cảm', 'ơn', 'bạn', 'tôi', 'anh', 'em', 'yêu', 'nhớ', 'không', 'có', 'là',
+    'của', 'và', 'nhưng', 'vì', 'nếu', 'khi', 'đâu', 'đây', 'này', 'một', 'nhiều', 'khỏe',
+    'tên', 'lỗi', 'hiểu', 'làm', 'nói', 'chậm', 'lại', 'cho', 'ly', 'cà', 'phê', 'cái', 'bao',
+    'nhiêu', 'tiền', 'nhà', 'ga', 'ở', 'tình', 'trái', 'tim', 'ánh', 'trăng', 'nước', 'mắt',
+    'giấc', 'mơ', 'bầu', 'trời', 'nụ', 'cười', 'mùa', 'xuân', 'cơn', 'mưa', 'ngôi', 'sao',
+    'kỷ', 'niệm', 'hạnh', 'phúc', 'bình', 'minh', 'hoàng', 'hôn', 'đêm', 'nay', 'bên', 'nhau',
+    'quên', 'đi', 'lặng', 'lẽ', 'chờ', 'đợi', 'thương', 'vĩnh', 'viễn', 'sóng', 'biển', 'gió',
+    'thu', 'hoa', 'rơi', 'đường', 'dài', 'hát', 'vang', 'mãi',
+  ]),
 };
 
 const TL_STRONG_ANCHORS = new Set([
@@ -189,10 +217,13 @@ const TL_STRONG_ANCHORS = new Set([
 ]);
 
 const ORTHO_MARKERS: { lang: LatinLangCode; regex: RegExp; weight: number }[] = [
+  { lang: 'vi', regex: /[ăâđơưằắẳẵặầấẩẫậềếểễệồốổỗộờớởỡợừứửữựỳýỷỹỵảạẻẹỉịỏọủụ]/i, weight: 4.0 },
+  { lang: 'pt', regex: /[ãõ]|ç[aou]|(?:lh|nh)/i, weight: 3.5 },
   { lang: 'es', regex: /[ñ¿¡áíóú]/i, weight: 3.5 },
   { lang: 'fr-fr', regex: /[àâçèéêëîïôùûüœ]|(?:t'aime|j'ai|c'est|\b(?:l'|d'|qu'|m'|s'|n'))/i, weight: 3.0 },
   { lang: 'de', regex: /[äöüß]|(?:sch|tsch)/i, weight: 3.0 },
   { lang: 'it', regex: /(?:gli|gn|zz|cchi|ggio|è\b|perché|più)/i, weight: 2.5 },
+  { lang: 'nl', regex: /(?:ij|oe|eu|ui|eeuw|ieuw)/i, weight: 2.6 },
   { lang: 'en-us', regex: /(?:th|wh|sh|oo|ee|ight|tion|ing\b|(?:n't|'s|'ll|'re|'ve|'m|'d)\b)/i, weight: 2.4 },
   { lang: 'id', regex: /(?:\b(?:meng|meny)[a-z]{3,}\b|(?:lah|kah)\b|ngg)/i, weight: 2.0 },
 ];
@@ -200,9 +231,9 @@ const ORTHO_MARKERS: { lang: LatinLangCode; regex: RegExp; weight: number }[] = 
 const ID_PREFIX_RE = /^(?:ber|ter|men|mem|pen|pem|meng|meny)[a-z]{3,}$/;
 const ID_SUFFIX_RE = /(?:kan|nya|lah|kah)$/;
 const ID_CLUSTER_RE = /(?:ng|ny|sy|kh)/;
-const FOREIGN_LATIN_CHAR_RE = /[qvxàâçèéêëîïôùûüœñäöüß']|(?:th|sh|ch|wh|ph|ck|ee|oo|gh)/;
+const FOREIGN_LATIN_CHAR_RE = /[qvxàâçèéêëîïôùûüœñäöüßãõăđơư']|(?:th|sh|ch|wh|ph|ck|ee|oo|gh|ij|oe)/;
 
-const TIE_BREAK_ORDER: LatinLangCode[] = ['id', 'en-us', 'tl', 'fr-fr', 'de', 'it', 'es'];
+const TIE_BREAK_ORDER: LatinLangCode[] = ['id', 'en-us', 'tl', 'fr-fr', 'de', 'it', 'es', 'pt', 'nl', 'vi'];
 
 const AMBIGUOUS_WORD_WEIGHT = 0.45;
 const AMBIGUOUS_COOCCUR_BOOST = 0.75;
@@ -220,6 +251,11 @@ export const DETECTED_LANG_LABELS: Record<DetectedLanguageId, string> = {
   zh: 'Mandarin',
   th: 'Thailand',
   tl: 'Filipina',
+  ar: 'Arab',
+  ru: 'Rusia',
+  pt: 'Portugis',
+  nl: 'Belanda',
+  vi: 'Vietnam',
 };
 
 export interface ScriptSegment {
@@ -232,6 +268,8 @@ const HANGUL_CHAR_RE = /[\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F]/;
 const KANA_CHAR_RE = /[\u3040-\u30FF\u31F0-\u31FF]/;
 const JAPANESE_CHAR_RE = /[\u3040-\u30FF\u31F0-\u31FF\u4E00-\u9FFF\u3400-\u4DBF々]/;
 const THAI_CHAR_RE = /[\u0E00-\u0E7F]/;
+const ARABIC_CHAR_RE = /[\u0600-\u06FF\u0750-\u077F]/;
+const CYRILLIC_CHAR_RE = /[\u0400-\u04FF]/;
 
 function normalizeWord(w: string): string {
   return w.toLowerCase().replace(/[’‘`]/g, "'").replace(/^'+|'+$/g, '');
@@ -256,15 +294,18 @@ export function detectLatinClauseLang(
     de: 0,
     it: 0,
     tl: 0,
+    pt: 0,
+    nl: 0,
+    vi: 0,
   };
   const strongHits: Record<LatinLangCode, number> = {
-    id: 0, 'en-us': 0, es: 0, 'fr-fr': 0, de: 0, it: 0, tl: 0,
+    id: 0, 'en-us': 0, es: 0, 'fr-fr': 0, de: 0, it: 0, tl: 0, pt: 0, nl: 0, vi: 0,
   };
   const ambiguousHits: Record<LatinLangCode, number> = {
-    id: 0, 'en-us': 0, es: 0, 'fr-fr': 0, de: 0, it: 0, tl: 0,
+    id: 0, 'en-us': 0, es: 0, 'fr-fr': 0, de: 0, it: 0, tl: 0, pt: 0, nl: 0, vi: 0,
   };
   const orthoScores: Record<LatinLangCode, number> = {
-    id: 0, 'en-us': 0, es: 0, 'fr-fr': 0, de: 0, it: 0, tl: 0,
+    id: 0, 'en-us': 0, es: 0, 'fr-fr': 0, de: 0, it: 0, tl: 0, pt: 0, nl: 0, vi: 0,
   };
 
   if (docLatinPrior) {
@@ -407,7 +448,10 @@ function splitMixedIndonesianLatin(
         LEXICON['fr-fr'].has(tok) ||
         LEXICON.es.has(tok) ||
         LEXICON.de.has(tok) ||
-        LEXICON.it.has(tok)
+        LEXICON.it.has(tok) ||
+        LEXICON.pt.has(tok) ||
+        LEXICON.nl.has(tok) ||
+        LEXICON.vi.has(tok)
       );
     };
     const isForeign =
@@ -534,16 +578,18 @@ export function segmentLineForAutoDetect(
 
   const lineHasKana = Boolean(docHasKana) || KANA_CHAR_RE.test(line);
 
-  // Split by script runs first: Hangul vs CJK (Japanese/Mandarin) vs Thai vs Other/Latin
-  const scriptChunks: { text: string; script: 'ko' | 'cjk' | 'th' | 'latin' }[] = [];
+  // Split by script runs first: Hangul vs CJK (Japanese/Mandarin) vs Thai vs Arabic vs Cyrillic vs Other/Latin
+  const scriptChunks: { text: string; script: 'ko' | 'cjk' | 'th' | 'ar' | 'ru' | 'latin' }[] = [];
   let i = 0;
 
   while (i < line.length) {
     const ch = line[i];
-    let script: 'ko' | 'cjk' | 'th' | 'latin' = 'latin';
+    let script: 'ko' | 'cjk' | 'th' | 'ar' | 'ru' | 'latin' = 'latin';
     if (HANGUL_CHAR_RE.test(ch)) script = 'ko';
     else if (JAPANESE_CHAR_RE.test(ch)) script = 'cjk';
     else if (THAI_CHAR_RE.test(ch)) script = 'th';
+    else if (ARABIC_CHAR_RE.test(ch)) script = 'ar';
+    else if (CYRILLIC_CHAR_RE.test(ch)) script = 'ru';
     else if (
       scriptChunks.length > 0 &&
       scriptChunks[scriptChunks.length - 1].script === 'th' &&
@@ -578,6 +624,14 @@ export function segmentLineForAutoDetect(
       result.push({ text: chunk.text, lang: 'th', isWordLike: true });
       continue;
     }
+    if (chunk.script === 'ar') {
+      result.push({ text: chunk.text, lang: 'ar', isWordLike: true });
+      continue;
+    }
+    if (chunk.script === 'ru') {
+      result.push({ text: chunk.text, lang: 'ru', isWordLike: true });
+      continue;
+    }
     if (chunk.script === 'cjk') {
       const cjkLang: DetectedLanguageId =
         overrideLang === 'zh'
@@ -597,7 +651,9 @@ export function segmentLineForAutoDetect(
         (overrideLang === 'ko' ||
           overrideLang === 'ja' ||
           overrideLang === 'zh' ||
-          overrideLang === 'th') &&
+          overrideLang === 'th' ||
+          overrideLang === 'ar' ||
+          overrideLang === 'ru') &&
         /[A-Za-z]/.test(chunk.text)
           ? 'en-us'
           : overrideLang;
@@ -658,6 +714,11 @@ export function formatDetectedSummary(langs: DetectedLanguageId[]): {
     zh: 'zh-CN',
     th: 'th-TH',
     tl: 'fil-PH',
+    ar: 'ar-SA',
+    ru: 'ru-RU',
+    pt: 'pt-BR',
+    nl: 'nl-NL',
+    vi: 'vi-VN',
   };
 
   return {

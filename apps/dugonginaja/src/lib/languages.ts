@@ -178,6 +178,31 @@ const SOURCE_LANGUAGE_UI_META: Record<
     sampleText:
       "Mahal kita, kumusta ka na? Mga alaala'y nasa puso ko pa rin habang umuulan sa Manila.",
   },
+  ar: {
+    label: 'Arab',
+    nativeName: 'العربية',
+    sampleText: 'مرحبًا، كيف حالك؟ شكرًا جزيلًا يا حبيبي.',
+  },
+  ru: {
+    label: 'Rusia',
+    nativeName: 'Русский',
+    sampleText: 'Привет, как дела? Большое спасибо за всё.',
+  },
+  pt: {
+    label: 'Portugis',
+    nativeName: 'Português',
+    sampleText: 'Oi, tudo bem? Muito obrigado, meu coração sente saudade.',
+  },
+  nl: {
+    label: 'Belanda',
+    nativeName: 'Nederlands',
+    sampleText: 'Hallo, hoe gaat het? Dank je wel, ik begrijp het niet.',
+  },
+  vi: {
+    label: 'Vietnam',
+    nativeName: 'Tiếng Việt',
+    sampleText: 'Xin chào! Cảm ơn bạn nhiều, tôi yêu âm nhạc.',
+  },
 };
 
 export const SOURCE_LANGUAGE_CHOICES: {
