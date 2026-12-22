@@ -52,6 +52,7 @@ import {
   type DriverOptions,
   type DriverStats,
   type EyeShape,
+  type Gesture,
   type Lod,
   type MouthShape,
   type Point,
@@ -105,6 +106,11 @@ const JAW_SETTLED_MS = 240;
 /** Units the goatee follows the jaw at full opening (about 1.4 px on a 188 px mascot). */
 const GOATEE_DROP = 4;
 const ACCENT_GAP_MS = 520;
+/** An idle mascot makes a heart by itself about this often, and the first one comes a little sooner. */
+const HEART_EVERY_MS = [17_000, 29_000] as const;
+const HEART_STALE_MS = 1000;
+/** Channels a heart takes over from the tap reaction. */
+const HANDS = /^(arm|elbow|wrist|fx\.)/;
 
 /** Sub-layer parallax ratios relative to Head_Group, × p (x) and × q (y) (spec §5). */
 const PARALLAX = {
@@ -203,7 +209,13 @@ class Driver implements RigDriver {
   private readonly shots = new Shots();
   private added: Partial<Record<Channel, number>> = {};
   private readonly pokeMotion: Poke | null;
-  private poking: { start: number } | null = null;
+  private poking: { start: number; heart: boolean } | null = null;
+  private pokes = 0;
+  private readonly heart: Gesture | null;
+  private heartStart: number | null = null;
+  /** When the next heart comes by itself; null: never. */
+  private heartNext: number | null = null;
+  private readonly heartRand: () => number;
   private readonly visemes: VisemeGenerator;
   private speech: { track: readonly VisemeKey[]; at: number; tempo: number; start: number } | null = null;
 
@@ -238,6 +250,7 @@ class Driver implements RigDriver {
     const clips = motion?.clips ?? CLIPS;
     this.clips = opts.activity && motion ? { ...clips, idle: motion.activity } : clips;
     this.pokeMotion = motion?.poke ?? null;
+    this.heart = motion?.heart ?? null;
     this.clip = this.clips[this.state];
     this.aquatic = rig.kind === 'aquatic';
     this.follow = motion?.follow ?? 1;
@@ -250,6 +263,8 @@ class Driver implements RigDriver {
     this.fidgets =
       opts.quirks === false ? null : motion ? new QuirkScheduler(quirkRand, motion.quirks) : new Fidgets(quirkRand);
     this.visemes = new VisemeGenerator(rng(seed ^ 0x27d4eb2f));
+    // The start phase keeps mascots with the same seed from making a heart together.
+    this.heartRand = rng(seed ^ 0x165667b1 ^ Math.floor((motion?.phase ?? 0) * 2 ** 32));
 
     const box = (name: string) => parseNums(this.node(name)?.el.getAttribute('data-box') ?? null, 4);
     const center = (b: number[] | null): Point | null => (b ? [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] : null);
@@ -303,6 +318,7 @@ class Driver implements RigDriver {
     this.saccades.reset(now);
     this.fidgets?.reset(now);
     this.visemes.reset(now);
+    if (this.heart && (opts.activity || opts.quirks !== false)) this.heartNext = now + this.heartGap() * 0.6;
     root.setAttribute('data-lod', this.lod);
 
     if (this.reduced) this.renderStatic();
@@ -335,6 +351,7 @@ class Driver implements RigDriver {
       for (const ch of CHANNELS) if (!isFx(ch)) this.pose[ch] += this.added[ch] ?? 0;
       this.added = {};
       this.shots.clear();
+      this.heartStart = null;
       for (const ch of CHANNELS) {
         if (isFx(ch)) continue;
         if (this.guard && AIRBORNE.includes(ch)) continue;
@@ -376,10 +393,14 @@ class Driver implements RigDriver {
       if (t < POKE_GAP_MS) return;
       // The new reaction starts from where the old one is.
       for (const [ch, track] of Object.entries(motion.tracks) as [Channel, Track][]) {
-        if (!isFx(ch) && t < motion.duration) this.off[ch].x += sampleTrack(track, t);
+        if (!isFx(ch) && t < motion.duration && !(this.poking.heart && HANDS.test(ch))) this.off[ch].x += sampleTrack(track, t);
       }
     }
-    this.poking = { start: now };
+    // The first tap gets a heart, the next one the character's own gesture, and so on.
+    const open = this.heartStart !== null;
+    if (this.heart && !open && this.pokes % 2 === 0 && TALKATIVE.includes(this.state)) this.makeHeart(now);
+    if (!open) this.pokes += 1;
+    this.poking = { start: now, heart: this.heartStart !== null };
     this.blinker.twice(now + motion.face[1] + 40);
   }
 
@@ -462,6 +483,15 @@ class Driver implements RigDriver {
 
   // ---------- internals ----------
 
+  private heartGap(): number {
+    return HEART_EVERY_MS[0] + (HEART_EVERY_MS[1] - HEART_EVERY_MS[0]) * this.heartRand();
+  }
+
+  private makeHeart(now: number): void {
+    this.heartStart = now;
+    if (this.heartNext !== null) this.heartNext = now + this.heartGap();
+  }
+
   private join(): void {
     if (!this.schedule || this.scheduled || this.reduced || !this.visible || this.disposed) return;
     this.scheduled = true;
@@ -513,6 +543,29 @@ class Driver implements RigDriver {
     } else {
       this.headPending = { ...this.look, at: now + 60 };
     }
+  }
+
+  /** Blends the heart into `add`; returns the face that goes with it. */
+  private addHeart(add: Partial<Record<Channel, number>>, now: number): Gesture | null {
+    const { heart } = this;
+    if (!heart) return null;
+    if (this.heartNext !== null && now >= this.heartNext) {
+      const late = now - this.heartNext > HEART_STALE_MS;
+      if (this.state === 'idle' && !late && !this.speech && !this.poking && this.heartStart === null) this.makeHeart(now);
+      else this.heartNext = now + this.heartGap();
+    }
+    if (this.heartStart === null) return null;
+    const t = now - this.heartStart;
+    if (t >= heart.duration) {
+      this.heartStart = null;
+      return null;
+    }
+    const w = sampleTrack(heart.weight, t);
+    for (const [ch, track] of Object.entries(heart.tracks) as [Channel, Track][]) {
+      const target = sampleTrack(track, t);
+      add[ch] = isFx(ch) ? target : w * target + (1 - w) * (this.pose[ch] + (add[ch] ?? 0)) - this.pose[ch];
+    }
+    return w > 0.5 ? heart : null;
   }
 
   /** Position inside the looping clip: idle starts at the character's own phase (v1.3 §3). */
@@ -624,16 +677,26 @@ class Driver implements RigDriver {
     } else {
       this.shots.clear();
       this.poking = null;
+      this.heartStart = null;
+    }
+    let eyes: EyeShape = clip.eyes;
+    if (!still) {
+      const face = this.addHeart(add, now);
+      if (face) {
+        if (!said || said === 'rest') mouth = face.mouth;
+        eyes = face.eyes;
+      }
     }
     this.added = { ...add };
-    let eyes: EyeShape = clip.eyes;
     if (this.poking && this.pokeMotion) {
       const { tracks, duration, face, mouth: shape, smileEyes } = this.pokeMotion;
       const t = now - this.poking.start;
       if (t >= duration) this.poking = null;
       else {
-        for (const [ch, track] of Object.entries(tracks) as [Channel, Track][]) add[ch] = (add[ch] ?? 0) + sampleTrack(track, t);
-        if (t >= face[0] && t < face[1]) {
+        for (const [ch, track] of Object.entries(tracks) as [Channel, Track][]) {
+          if (!(this.poking.heart && HANDS.test(ch))) add[ch] = (add[ch] ?? 0) + sampleTrack(track, t);
+        }
+        if (!this.poking.heart && t >= face[0] && t < face[1]) {
           if (!said || t < POKE_FACE_TALKING_MS) mouth = shape;
           if (smileEyes) eyes = 'Happy_Arc';
         }

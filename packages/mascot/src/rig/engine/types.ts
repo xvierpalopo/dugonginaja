@@ -141,6 +141,12 @@ export interface Poke extends Shot {
   readonly face: readonly [number, number];
   readonly smileEyes?: boolean;
 }
+/** A pose of its own that fades in over the running clip and out again. `weight` runs from 0 to 1. */
+export interface Gesture extends Shot {
+  readonly weight: Track;
+  readonly mouth: MouthShape;
+  readonly eyes: EyeShape;
+}
 export interface BlinkConfig {
   readonly every: readonly [number, number];
   /** Chance of a double blink. */
@@ -160,6 +166,8 @@ export interface MotionProfile {
   /** What the character is busy with beside the path; replaces `idle` when `activity` is on. */
   readonly activity: Clip;
   readonly poke: Poke;
+  /** Hands to a heart: every other tap, and now and then while idle (v1.9 §3). */
+  readonly heart: Gesture;
   readonly blink: BlinkConfig;
   /** How far the elbow of a hanging arm bends, in degrees. */
   readonly bend: number;

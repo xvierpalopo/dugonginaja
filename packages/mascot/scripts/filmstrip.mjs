@@ -129,8 +129,11 @@ function rows(id) {
   out.push(['activity', [0, 0.1, 0.2, 0.3, 0.42, 0.5, 0.56, 0.7, 0.84, 0.95].map((f) => ({
     label: Math.round(f * 100) + '%', opts: { activity: true, quirks: false }, run(d, c) { steps(d, c, (((f - phase) % 1) + 1) % 1 * activity); },
   }))]);
-  out.push(['tap', [60, 90, 170, 250, 350, 450, 680, 920, 1100].map((t) => ({
+  out.push(['tap: heart', [90, 170, 250, 450, 700, 960, 1300, 1550, 1800].map((t) => ({
     label: '+' + t + 'ms', opts: { activity: true, quirks: false }, run(d, c) { steps(d, c, 600); d.poke(); steps(d, c, t); },
+  }))]);
+  out.push(['second tap', [60, 90, 170, 250, 350, 450, 680, 920, 1100].map((t) => ({
+    label: '+' + t + 'ms', opts: { activity: true, quirks: false }, run(d, c) { steps(d, c, 600); d.poke(); steps(d, c, 2100); d.poke(); steps(d, c, t); },
   }))]);
   const looks = [[0, 50], [100, 50], [50, 0], [50, 100], [0, 0], [100, 100]];
   out.push(['look extremes', looks.map(([x, y]) => ({ label: 'look ' + x + ',' + y, opts: { lookX: x, lookY: y }, run(d, c) { steps(d, c, 900); } }))]);
@@ -276,7 +279,7 @@ async function poses() {
     ['idle', {}, (d, c) => steps(d, c, 1400)], at('listening', 900), at('speaking', 750), at('happy', 400), at('encourage', 750), at('encourage', 1000),
     at('retry', 550), at('thinking', 1200), at('oops', 500), at('streak', 700),
     ['activity', { activity: true, quirks: false }, (d, c) => steps(d, c, 1200)],
-    ['tap', { activity: true, quirks: false }, (d, c) => { steps(d, c, 600); d.poke(); steps(d, c, 260); }],
+    ['tap', { activity: true, quirks: false }, (d, c) => { steps(d, c, 600); d.poke(); steps(d, c, 900); }],
   ];
   const problems = [];
   for (const id of q.get('ids').split(',')) {

@@ -2,6 +2,14 @@
 
 Versi di sini adalah tahap maskot, bukan versi npm paket.
 
+## v1.9 (2026-12-22) Joget Brasil dan pose hati
+
+Spec: `docs/MOTION_SPEC_V1_9.md`.
+
+- `victory-dance` ditulis ulang dari rekaman acuan: lengan bawah menyilang dada bergantian, kaki di sisi yang sama ikut, 16 ketukan.
+- Pose hati pindah dari joget ke ketukan pada maskot dan saat diam di jalur belajar (`Gesture`, `heartGesture`).
+- `scripts/filmstrip.mjs`: baris `tap: heart` dan `second tap`.
+
 ## v1.8 (2026-12-22) Joget kemenangan
 
 Spec: `docs/MOTION_SPEC_V1_8.md`.
