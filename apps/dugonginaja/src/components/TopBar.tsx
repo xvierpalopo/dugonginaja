@@ -4,28 +4,23 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { LayoutGroup, motion } from 'framer-motion';
-import {
-  FileText,
-  History,
-  LogOut,
-  Mic2,
-  MonitorPlay,
-  Moon,
-  Radio,
-  Sun,
-  User,
-  X,
-} from 'lucide-react';
 import { PRESS_SCALE } from '@/lib/motion';
 import { MODE_PATHS, modeFromPathname } from '@/lib/routes';
 import type { AppMode } from '@/lib/types';
 import { ArtworkImage } from './ArtworkImage';
-import { SpotifyCapabilityBadge, SpotifyPreLoginNotes } from './SpotifyCapabilityBadge';
 import {
-  ArcModalDialog,
-  BlurSwapIcon,
-  LAYOUT_MORPH_TRANSITION,
-} from './MotionPrimitives';
+  BookIcon,
+  ClockIcon,
+  KaraokeIcon,
+  MoonIcon,
+  ProfileIcon,
+  SettingsIcon,
+  SunIcon,
+  TeleprompterIcon,
+} from './icons/AppIcons';
+import { BlurSwapIcon, LAYOUT_MORPH_TRANSITION } from './MotionPrimitives';
+import { SettingsDialog } from './SettingsDialog';
+import { SpotifyConnectDialog } from './SpotifyConnectDialog';
 import { SpotifyIcon } from './icons/SpotifyIcon';
 import { usePreferences } from './providers/PreferencesProvider';
 import { useSpotify } from './providers/SpotifyProvider';
@@ -46,31 +41,11 @@ const APP_MODES: { value: AppMode; label: string }[] = [
  */
 export default function TopBar({ onFollowCurrentlyPlaying }: TopBarProps) {
   const mode = modeFromPathname(usePathname());
-  const { theme, toggleTheme: onToggleTheme, historyItems, setHistoryOpen } = usePreferences();
-  const {
-    profile: spotifyProfile,
-    isConfigured: isSpotifyConfigured,
-    capability,
-    currentlyPlaying,
-    connectSpotify: onConnectSpotify,
-    disconnect: onDisconnectSpotify,
-  } = useSpotify();
+  const { theme, toggleTheme, historyItems, setHistoryOpen } = usePreferences();
+  const { profile: spotifyProfile } = useSpotify();
   const historyCount = historyItems.length;
-  const onOpenHistory = () => setHistoryOpen(true);
-  const [accountOpen, setAccountOpen] = useState(false);
-  const [infoNote, setInfoNote] = useState<string | null>(null);
-
-  const handleSpotifyConnectClick = () => {
-    if (isSpotifyConfigured) {
-      setInfoNote(null);
-      setAccountOpen(false);
-      onConnectSpotify();
-      return;
-    }
-    setInfoNote(
-      'Koneksi Spotify sedang disiapkan. Kamu tetap bisa mencari semua lagu sebagai Tamu.'
-    );
-  };
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [connectOpen, setConnectOpen] = useState(false);
 
   return (
     <>
@@ -81,7 +56,7 @@ export default function TopBar({ onFollowCurrentlyPlaying }: TopBarProps) {
             <motion.div whileTap={{ scale: PRESS_SCALE }} className="shrink-0">
               <Link
                 href="/"
-                className="flex cursor-pointer items-center gap-2.5 rounded-full py-1 pr-2 transition-opacity hover:opacity-85"
+                className="flex cursor-pointer min-h-11 items-center gap-2.5 rounded-full pr-2 transition-opacity hover:opacity-85"
                 title="Kembali ke beranda utama"
               >
                 <img
@@ -108,7 +83,7 @@ export default function TopBar({ onFollowCurrentlyPlaying }: TopBarProps) {
                       key={item.value}
                       href={MODE_PATHS[item.value]}
                       aria-current={active ? 'page' : undefined}
-                      className={`ocean-pill-btn relative inline-block cursor-pointer px-4 py-1.5 text-xs font-semibold tracking-tight transition-colors ${
+                      className={`ocean-pill-btn relative inline-flex cursor-pointer items-center justify-center whitespace-nowrap px-4 text-xs font-semibold tracking-tight transition-colors ${
                         active
                           ? 'text-[#F8FAFC] dark:text-[#090A0F]'
                           : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
@@ -128,76 +103,69 @@ export default function TopBar({ onFollowCurrentlyPlaying }: TopBarProps) {
               </nav>
             </LayoutGroup>
 
-            {/* Right Controls: History (available on mobile & desktop) + Theme + Account */}
-            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            {/* Right controls: phones keep Riwayat and Pengaturan, the rest lives inside Pengaturan */}
+            <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
               <motion.button
                 type="button"
                 whileTap={{ scale: PRESS_SCALE }}
-                onClick={onOpenHistory}
-                className="ocean-pill-btn relative inline-flex h-9 cursor-pointer items-center gap-1.5 border border-[var(--border)] bg-[var(--surface-low)] px-2.5 text-xs font-medium text-[var(--ink-muted)] hover:border-[var(--border-strong)] hover:text-[var(--ink)] md:px-3"
-                aria-label="Buka riwayat"
-                title="Riwayat Bacaan"
+                onClick={() => setHistoryOpen(true)}
+                className="relative flex h-11 w-11 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--surface-subtle)]"
+                aria-label={historyCount > 0 ? `Buka riwayat, ${historyCount} tersimpan` : 'Buka riwayat'}
+                title="Riwayat"
               >
-                <History className="h-3.5 w-3.5" />
-                <span className="hidden md:inline">Riwayat</span>
-                {historyCount > 0 && (
-                  <span className="rounded-full bg-[#FF5733] px-1.5 py-0.2 text-[10px] font-bold text-white">
-                    {historyCount}
-                  </span>
-                )}
+                <ClockIcon className="h-6 w-6" />
               </motion.button>
 
               <motion.button
                 type="button"
                 whileTap={{ scale: PRESS_SCALE }}
-                onClick={onToggleTheme}
-                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-low)] text-[var(--ink-muted)] transition hover:border-[var(--border-strong)] hover:text-[var(--ink)]"
+                onClick={toggleTheme}
+                className="hidden h-11 w-11 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--surface-subtle)] sm:flex"
                 aria-label={theme === 'dark' ? 'Ubah ke mode terang' : 'Ubah ke mode gelap'}
                 title={theme === 'dark' ? 'Mode Terang' : 'Mode Gelap'}
               >
                 <BlurSwapIcon iconKey={theme}>
-                  {theme === 'dark' ? (
-                    <Sun className="h-4 w-4" />
-                  ) : (
-                    <Moon className="h-4 w-4" />
-                  )}
+                  {theme === 'dark' ? <SunIcon className="h-6 w-6" /> : <MoonIcon className="h-6 w-6" />}
                 </BlurSwapIcon>
+              </motion.button>
+
+              <motion.button
+                type="button"
+                whileTap={{ scale: PRESS_SCALE }}
+                onClick={() => setSettingsOpen(true)}
+                className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--surface-subtle)]"
+                aria-label="Pengaturan"
+                title="Pengaturan"
+                data-testid="open-settings"
+              >
+                <SettingsIcon className="h-6 w-6" />
               </motion.button>
 
               {spotifyProfile ? (
                 <motion.button
                   type="button"
                   whileTap={{ scale: PRESS_SCALE }}
-                  onClick={() => setAccountOpen(true)}
-                  className="ocean-pill-btn flex h-9 cursor-pointer items-center gap-2 border border-[#1DB954]/40 bg-[#1DB954]/15 py-1 pr-3 pl-1 text-xs font-semibold text-[#071B2B] hover:bg-[#1DB954]/25 dark:text-white"
+                  onClick={() => setSettingsOpen(true)}
+                  aria-label={`Akun ${spotifyProfile.displayName}`}
+                  className="hidden h-11 cursor-pointer items-center gap-2 rounded-full bg-[#1DB954]/15 pr-3.5 pl-1.5 text-xs font-semibold text-[var(--ink)] sm:flex"
                 >
                   <ArtworkImage
                     src={spotifyProfile.avatarUrl}
-                    alt={spotifyProfile.displayName}
-                    className="h-7 w-7 rounded-full object-cover"
-                    fallback={
-                      <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#1DB954]/25 text-[11px] font-bold text-[#1DB954]">
-                        {spotifyProfile.displayName.slice(0, 1).toUpperCase()}
-                      </span>
-                    }
+                    alt=""
+                    className="h-8 w-8 rounded-full object-cover"
+                    fallback={<ProfileIcon className="h-8 w-8" />}
                   />
-                  <span className="hidden max-w-[96px] truncate sm:inline">
-                    {spotifyProfile.displayName}
-                  </span>
+                  <span className="max-w-[96px] truncate">{spotifyProfile.displayName}</span>
                 </motion.button>
               ) : (
                 <motion.button
                   type="button"
                   whileTap={{ scale: PRESS_SCALE }}
-                  onClick={() => {
-                    setInfoNote(null);
-                    setAccountOpen(true);
-                  }}
-                  aria-label="Akun Spotify"
-                  className="ocean-pill-btn flex h-9 cursor-pointer items-center gap-1.5 border border-[var(--border)] bg-[var(--surface-low)] px-3 text-xs font-semibold text-[var(--ink)] hover:border-[#0E6370]/45 dark:hover:border-[#38BDF8]/50"
+                  onClick={() => setConnectOpen(true)}
+                  className="ocean-pill-btn hidden h-11 cursor-pointer items-center gap-2 whitespace-nowrap border border-[var(--border-strong)] px-4 text-xs font-semibold text-[var(--ink)] sm:flex"
                 >
-                  <User className="h-3.5 w-3.5 text-[#0E6370] dark:text-[#94A3B8]" />
-                  <span className="hidden sm:inline">Akun</span>
+                  <SpotifyIcon size={18} />
+                  <span>Hubungkan</span>
                 </motion.button>
               )}
             </div>
@@ -205,128 +173,16 @@ export default function TopBar({ onFollowCurrentlyPlaying }: TopBarProps) {
         </div>
       </header>
 
-      {/* Centered Z-50 Account / Spotify Dialog (never clips inside header or overlaps workspace) */}
-      <ArcModalDialog
-        open={accountOpen}
-        onClose={() => setAccountOpen(false)}
-        ariaLabel="Hubungkan Spotify"
-      >
-        {spotifyProfile ? (
-          <div className="space-y-4">
-            <div className="flex items-start justify-between gap-3 border-b border-[var(--border)] pb-3.5 dark:border-white/10">
-              <div className="flex min-w-0 items-center gap-3">
-                <ArtworkImage
-                  src={spotifyProfile.avatarUrl}
-                  alt={spotifyProfile.displayName}
-                  className="h-11 w-11 shrink-0 rounded-full object-cover"
-                  fallback={
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#1DB954]/20 text-sm font-bold text-[#1DB954]">
-                      {spotifyProfile.displayName.slice(0, 1).toUpperCase()}
-                    </div>
-                  }
-                />
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-bold text-[var(--ink)]">
-                    {spotifyProfile.displayName}
-                  </p>
-                  <div className="mt-1">
-                    <SpotifyCapabilityBadge capability={capability} />
-                  </div>
-                </div>
-              </div>
-
-              <motion.button
-                type="button"
-                whileTap={{ scale: PRESS_SCALE }}
-                onClick={() => setAccountOpen(false)}
-                aria-label="Tutup dialog akun"
-                className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--border)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
-              >
-                <X className="h-4 w-4" />
-              </motion.button>
-            </div>
-
-            <p className="rounded-2xl border border-[var(--border)] bg-[var(--surface-low)] px-3 py-2 text-xs leading-relaxed text-[var(--ink-muted)]">
-              {capability.shortNote}
-            </p>
-
-            {currentlyPlaying?.track ? (
-              <motion.button
-                type="button"
-                whileTap={{ scale: PRESS_SCALE }}
-                onClick={() => {
-                  setAccountOpen(false);
-                  onFollowCurrentlyPlaying();
-                }}
-                className="flex w-full cursor-pointer items-center gap-2.5 rounded-2xl border border-[#1DB954]/30 bg-[#1DB954]/10 p-3 text-left transition hover:bg-[#1DB954]/18"
-              >
-                <Radio className="h-4 w-4 shrink-0 text-[#1DB954]" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-[10px] font-semibold text-[#1DB954]">
-                    Sedang Diputar
-                  </p>
-                  <p className="truncate text-xs font-semibold text-[var(--ink)]">
-                    {currentlyPlaying.track.title}
-                  </p>
-                </div>
-              </motion.button>
-            ) : null}
-
-            <motion.button
-              type="button"
-              whileTap={{ scale: PRESS_SCALE }}
-              onClick={() => {
-                setAccountOpen(false);
-                onDisconnectSpotify();
-              }}
-              className="ocean-pill-btn flex w-full cursor-pointer items-center justify-center gap-2 border border-[var(--border)] px-4 py-2.5 text-xs font-semibold text-[var(--ink-muted)] transition hover:border-red-400/40 hover:text-red-500"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              <span>Putuskan Spotify</span>
-            </motion.button>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="font-display text-base font-bold text-[var(--ink)]">
-                  Hubungkan Spotify
-                </h2>
-                <p className="mt-1 text-xs leading-relaxed text-[var(--ink-muted)]">
-                  Sinkronkan playlist favorit dan lagu yang sedang diputar di aplikasimu.
-                </p>
-              </div>
-              <motion.button
-                type="button"
-                whileTap={{ scale: PRESS_SCALE }}
-                onClick={() => setAccountOpen(false)}
-                aria-label="Tutup dialog akun"
-                className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--border)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
-              >
-                <X className="h-4 w-4" />
-              </motion.button>
-            </div>
-
-            <SpotifyPreLoginNotes />
-
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.97 }}
-              onClick={handleSpotifyConnectClick}
-              className="ocean-pill-btn flex w-full cursor-pointer items-center justify-center gap-2.5 border border-[#1DB954] bg-[#1DB954] px-4 py-3 text-sm font-bold tracking-wide text-[#000000] transition hover:bg-[#1ED760] dark:border-[#1DB954]/40 dark:bg-white/[0.05] dark:text-white dark:shadow-[0_0_20px_rgba(29,185,84,0.15)] dark:hover:border-[#1DB954]/70 dark:hover:bg-white/[0.09]"
-            >
-              <SpotifyIcon size={20} />
-              <span>Hubungkan Akun Spotify</span>
-            </motion.button>
-
-            {infoNote ? (
-              <p className="rounded-2xl border border-[#0E6370]/25 bg-[#0E6370]/10 px-3 py-2 text-[11px] leading-relaxed text-[var(--ink)] dark:border-[#38BDF8]/25 dark:bg-[#38BDF8]/10">
-                {infoNote}
-              </p>
-            ) : null}
-          </div>
-        )}
-      </ArcModalDialog>
+      <SettingsDialog
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        onConnectSpotify={() => {
+          setSettingsOpen(false);
+          setConnectOpen(true);
+        }}
+        onFollowCurrentlyPlaying={onFollowCurrentlyPlaying}
+      />
+      <SpotifyConnectDialog open={connectOpen} onClose={() => setConnectOpen(false)} />
     </>
   );
 }
@@ -346,9 +202,9 @@ export function MobileBottomNav() {
         <div className="mx-auto grid h-16 max-w-md grid-cols-3 items-center gap-1.5">
           {(
             [
-              { id: 'karaoke', label: 'Karaoke', Icon: Mic2 },
-              { id: 'dokumen', label: 'Teks', Icon: FileText },
-              { id: 'teleprompter', label: 'Teleprompter', Icon: MonitorPlay },
+              { id: 'karaoke', label: 'Karaoke', Icon: KaraokeIcon },
+              { id: 'dokumen', label: 'Teks', Icon: BookIcon },
+              { id: 'teleprompter', label: 'Teleprompter', Icon: TeleprompterIcon },
             ] as const
           ).map(({ id, label, Icon }) => {
             const active = mode === id;
@@ -357,20 +213,18 @@ export function MobileBottomNav() {
                 key={id}
                 href={MODE_PATHS[id]}
                 aria-current={active ? 'page' : undefined}
-                className={`ocean-pill-btn relative flex min-h-[44px] cursor-pointer flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-semibold ${
-                  active
-                    ? 'text-[#F8FAFC]'
-                    : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
+                className={`ocean-pill-btn relative flex min-h-14 cursor-pointer flex-col items-center justify-center gap-0.5 whitespace-nowrap py-1 text-xs font-semibold ${
+                  active ? 'text-[var(--accent)]' : 'text-[var(--ink-muted)]'
                 }`}
               >
                 {active ? (
                   <motion.span
                     layoutId="activeMobileNavPill"
                     transition={LAYOUT_MORPH_TRANSITION}
-                    className="ocean-active-pill absolute inset-x-2 inset-y-1 rounded-full"
+                    className="absolute inset-x-1 inset-y-0.5 rounded-2xl bg-[var(--accent-tint)]"
                   />
                 ) : null}
-                <Icon className="relative z-10 h-4 w-4" />
+                <Icon className="relative z-10 h-6 w-6" />
                 <span className="relative z-10">{label}</span>
               </Link>
             );

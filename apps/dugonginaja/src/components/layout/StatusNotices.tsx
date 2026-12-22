@@ -31,8 +31,7 @@ function OfflineNotice() {
     >
       <span className="font-semibold">Kamu sedang offline.</span>{' '}
       <span className="text-[var(--ink-muted)]">
-        Mode Teks dan Teleprompter tetap bisa dipakai kalau mesin fonetik sudah terunduh.
-        Pencarian YouTube dan lirik butuh internet.
+        Teks dan Teleprompter tetap jalan. Cari lagu butuh internet.
       </span>
     </div>
   );
@@ -52,14 +51,14 @@ function EngineNotice() {
         data-testid="engine-error"
         className="ocean-glass pointer-events-auto w-full max-w-lg space-y-2.5 rounded-2xl px-4 py-3 text-[12px] leading-snug text-[var(--ink)]"
       >
-        <p className="text-[13px] font-semibold">Mesin fonetik belum siap</p>
+        <p className="text-[13px] font-semibold">Cara baca belum siap</p>
         <p className="text-[var(--ink-muted)]">{engine.error.message}</p>
         <button
           type="button"
           onClick={resetEngine}
           className="ocean-pill-btn ocean-active-pill min-h-10 cursor-pointer px-4 text-xs font-semibold"
         >
-          Coba Muat Ulang Engine
+          Coba lagi
         </button>
       </div>
     );
@@ -73,7 +72,6 @@ function EngineNotice() {
     if (rawPercent !== null) peakPercentRef.current = Math.max(peakPercentRef.current, rawPercent);
     const percent = rawPercent === null ? null : peakPercentRef.current;
     const detail = [
-      engine.assetName,
       known
         ? `${formatBytes(engine.loadedBytes)} / ${formatBytes(engine.totalBytes)}`
         : engine.loadedBytes > 0
@@ -91,7 +89,7 @@ function EngineNotice() {
         className="ocean-glass pointer-events-auto w-full max-w-sm space-y-1.5 rounded-2xl px-4 py-2.5 text-[12px] leading-snug text-[var(--ink)]"
       >
         <div className="flex items-baseline justify-between gap-3">
-          <span className="font-semibold">Mengunduh mesin fonetik</span>
+          <span className="font-semibold">Menyiapkan cara baca</span>
           {percent !== null ? (
             <span className="tabular-nums text-[var(--ink-muted)]">{percent}%</span>
           ) : null}
@@ -99,7 +97,7 @@ function EngineNotice() {
         <div
           className="h-1 overflow-hidden rounded-full bg-[var(--surface-high)]"
           role="progressbar"
-          aria-label="Unduhan mesin fonetik"
+          aria-label="Menyiapkan cara baca"
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={percent ?? undefined}
@@ -114,7 +112,7 @@ function EngineNotice() {
           />
         </div>
         <p className="truncate text-[11px] text-[var(--ink-muted)]">
-          {detail ? `${detail} · ` : ''}hanya sekali, setelah itu tersimpan di perangkat
+          {detail ? `${detail} · ` : ''}cukup sekali saja
         </p>
       </div>
     );
@@ -128,7 +126,7 @@ function EngineNotice() {
         data-testid="engine-initializing"
         className="ocean-glass pointer-events-auto rounded-full px-4 py-1.5 text-[12px] font-medium text-[var(--ink-muted)]"
       >
-        Menyiapkan mesin fonetik…
+        Menyiapkan cara baca…
       </div>
     );
   }

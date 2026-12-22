@@ -55,7 +55,7 @@ export async function GET(request: Request) {
     if (status < 200 || status >= 300) {
       console.error('[api/youtube/meta] oEmbed non-OK:', status, body.slice(0, 200));
       return NextResponse.json(
-        { error: `Metadata YouTube tidak tersedia (status ${status}).` },
+        { error: 'Info video ini belum tersedia.' },
         { status: 502 }
       );
     }
@@ -88,7 +88,7 @@ export async function GET(request: Request) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error('[api/youtube/meta] Error:', msg);
     return NextResponse.json(
-      { error: `Gagal mengambil judul video YouTube (${msg}).` },
+      { error: 'Info video ini belum bisa diambil.' },
       { status: 502 }
     );
   }

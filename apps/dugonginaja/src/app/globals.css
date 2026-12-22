@@ -20,6 +20,13 @@
   h3,
   h4 {
     letter-spacing: -0.025em;
+    text-wrap: balance;
+  }
+
+  /* Finger-sized controls everywhere: touch laptops report a mouse too. Zero specificity, so a component can opt out. */
+  :where(button, select, label:has(> input[type='file']), a.ocean-pill-btn) {
+    min-height: 44px;
+    min-width: 44px;
   }
 }
 
@@ -118,7 +125,7 @@ button:not(:disabled):active,
 
 @supports (animation-timeline: view()) {
   .reveal-on-scroll {
-    animation: dugongReveal linear backwards;
+    animation: dugongReveal backwards;
     animation-timeline: view();
     animation-range: entry 0% entry 40%;
   }

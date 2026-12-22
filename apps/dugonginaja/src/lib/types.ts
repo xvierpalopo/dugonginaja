@@ -148,7 +148,6 @@ export interface LanguageOption {
   nativeName: string;
   espeakVoice: string;
   speechLocale: string;
-  g2pEngineLabel: string;
   sampleText: string;
 }
 

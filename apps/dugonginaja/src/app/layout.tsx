@@ -6,7 +6,7 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'DugonginAja — Nyanyi Lepas, Bebas Belibet',
   description:
-    'Ubah lirik lagu dan teks bahasa asing menjadi panduan baca santai bahasa Indonesia langsung di peramban.',
+    'Nyanyikan lagu bahasa asing dengan cara baca yang semudah bahasa Indonesia.',
   manifest: '/manifest.json',
   icons: {
     icon: [

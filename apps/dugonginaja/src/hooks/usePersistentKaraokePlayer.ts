@@ -227,7 +227,7 @@ export async function fetchLyricsResilient(
     }
     serverErrorMsg = timedOut
       ? 'Koneksi lambat'
-      : describeNetworkError(err, 'Koneksi ke proksi server gagal');
+      : describeNetworkError(err, 'Koneksi terputus');
   } finally {
     clearTimeout(timeoutId);
     opts?.signal?.removeEventListener('abort', forwardCallerAbort);
@@ -269,7 +269,7 @@ export async function fetchLyricsResilient(
   return {
     tracks: [],
     error: serverErrorMsg
-      ? `Gagal memuat lirik (${serverErrorMsg}). Anda tetap dapat menempel lirik manual di Pengaturan.`
+      ? 'Liriknya belum bisa dimuat. Coba lagi, atau tempel lirikmu sendiri.'
       : null,
   };
 }
@@ -297,11 +297,10 @@ interface UsePersistentKaraokePlayerOptions {
   }) => void;
   onRequestKaraokeStage?: () => void;
   /**
-   * True on /karaoke and /karaoke/*. The bundled demo song is only run through the phonetic engine once Karaoke
-   * has been opened (or the user picked a track): its Japanese lyrics would otherwise download the 17 MB
-   * Kuromoji dictionary on every other page.
+   * True while the URL is the stage of the bundled demo song. Its Japanese lyrics are only read once somebody opens
+   * that stage or presses play: they would otherwise download the 17 MB Japanese dictionary for every other song.
    */
-  isKaraokeRoute: boolean;
+  demoOnStage: boolean;
 }
 
 /** Embed-blocked videos skipped automatically before asking the user (best + 4 alternatives). */
@@ -324,7 +323,7 @@ export function usePersistentKaraokePlayer({
   restoredHistory,
   onRecordHistory,
   onRequestKaraokeStage,
-  isKaraokeRoute,
+  demoOnStage,
 }: UsePersistentKaraokePlayerOptions) {
   const initialDemo = DEFAULT_KARAOKE_TRACK;
 
@@ -363,12 +362,6 @@ export function usePersistentKaraokePlayer({
   );
   // The untouched demo lines of the first render: while `parsedLines` is still this exact array, nobody picked a track.
   const [initialDemoLines] = useState(parsedLines);
-  // Latched: once Karaoke was opened, background processing keeps running when navigating elsewhere.
-  const [karaokeOpened, setKaraokeOpened] = useState(false);
-  useEffect(() => {
-    if (isKaraokeRoute) setKaraokeOpened(true);
-  }, [isKaraokeRoute]);
-  const shouldProcessLyrics = isKaraokeRoute || karaokeOpened || parsedLines !== initialDemoLines;
   const [processedLines, setProcessedLines] = useState<ProcessedLyricLine[]>([]);
   const [batchProgress, setBatchProgress] = useState<{ done: number; total: number } | null>(
     null
@@ -383,6 +376,12 @@ export function usePersistentKaraokePlayer({
   playbackTimeRef.current = playbackTime;
   const [durationSec, setDurationSec] = useState(initialDemo.durationSec);
   const [isPlaying, setIsPlaying] = useState(false);
+  // Latched: once the demo was opened or played, its reading keeps running when navigating elsewhere.
+  const [demoWanted, setDemoWanted] = useState(false);
+  useEffect(() => {
+    if (demoOnStage || isPlaying) setDemoWanted(true);
+  }, [demoOnStage, isPlaying]);
+  const shouldProcessLyrics = demoWanted || parsedLines !== initialDemoLines;
   const [offsetSec, setOffsetSec] = useState(0);
   const [autoTempoScale, setAutoTempoScale] = useState(false);
   const [activeVideoTitle, setActiveVideoTitle] = useState(
@@ -643,7 +642,7 @@ export function usePersistentKaraokePlayer({
         const meta = trackMetaRef.current;
         const title = info?.title || meta.title;
         if (title) {
-          setYtFallbackNotice('Mencari sumber audio lain...');
+          setYtFallbackNotice('Mencari video lain…');
           const match = await findClosestYouTubeTrack(
             info?.artist || meta.artist,
             title,
@@ -712,15 +711,15 @@ export function usePersistentKaraokePlayer({
         if (ytAutoFallbackCountRef.current < YT_MAX_AUTO_FALLBACKS) {
           ytAutoFallbackCountRef.current += 1;
           void advanceYtCandidate(
-            'Video diblokir embed, mencoba sumber audio lain...',
+            'Video ini tidak bisa diputar di sini. Mencari yang lain…',
             wasPlaying
           ).then((outcome) => {
             if (outcome === 'none') {
-              failYtSource('Semua sumber audio yang dicoba tidak bisa disematkan.');
+              failYtSource('Belum ada video yang bisa diputar.');
             }
           });
         } else {
-          failYtSource('Beberapa sumber audio tidak bisa disematkan.');
+          failYtSource('Belum ada video yang bisa diputar.');
         }
         return;
       }
@@ -740,9 +739,9 @@ export function usePersistentKaraokePlayer({
   const handleTryOtherYtSource = useCallback(async () => {
     ytAutoFallbackCountRef.current = 0;
     // Triggered by a button press (user gesture), so autoplay is expected to be allowed.
-    const outcome = await advanceYtCandidate('Mencoba sumber audio lain...', true);
+    const outcome = await advanceYtCandidate('Mencari video lain…', true);
     if (outcome === 'none') {
-      failYtSource('Tidak ada sumber audio lain. Coba cari manual.');
+      failYtSource('Tidak ada video lain. Coba cari sendiri.');
     }
   }, [advanceYtCandidate, failYtSource]);
 

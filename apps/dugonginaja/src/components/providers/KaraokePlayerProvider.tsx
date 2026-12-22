@@ -24,11 +24,11 @@ import type { HistoryItem } from '@/lib/history';
 import {
   STAGE_LOCAL_ID,
   isStagePath,
-  modeFromPathname,
   isYouTubeId,
   stagePath,
   stageSegmentFromPath,
 } from '@/lib/routes';
+import { DEFAULT_KARAOKE_TRACK } from '@/lib/lyrics/samples';
 import YouTubeMiniPlayer, { type YouTubePlayerHandle } from '../YouTubeMiniPlayer';
 import { usePreferences } from './PreferencesProvider';
 import { useSpotify } from './SpotifyProvider';
@@ -216,7 +216,7 @@ export function KaraokePlayerProvider({ children }: { children: ReactNode }) {
     restoredHistory,
     onRecordHistory: handleRecordKaraokeHistory,
     onRequestKaraokeStage,
-    isKaraokeRoute: modeFromPathname(pathname) === 'karaoke',
+    demoOnStage: routeSegment === DEFAULT_KARAOKE_TRACK.youtubeVideoId,
   });
 
   const { playbackTime, setPlaybackTime, ...playerRest } = player;

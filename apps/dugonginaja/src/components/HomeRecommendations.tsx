@@ -161,7 +161,7 @@ export function HomeRecommendations({ onRequestConnect }: HomeRecommendationsPro
           </div>
           <p className="text-xs leading-relaxed text-[var(--ink-muted)]">
             {isConnected && recommendationResult.degraded
-              ? 'Sebagian data Spotify belum tersedia, jadi kami campur dengan pilihan harian.'
+              ? 'Sebagian lagu dari Spotify, sisanya pilihan hari ini.'
               : capability.shortNote}
           </p>
         </div>
@@ -171,9 +171,9 @@ export function HomeRecommendations({ onRequestConnect }: HomeRecommendationsPro
             type="button"
             whileTap={{ scale: PRESS_SCALE }}
             onClick={onRequestConnect}
-            className="ocean-pill-btn shrink-0 cursor-pointer border border-[var(--border-strong)] bg-[var(--surface-low)] px-4 py-2 text-xs font-semibold text-[var(--ink)] hover:border-[#0E6370]/45 dark:hover:border-[#38BDF8]/50"
+            className="ocean-pill-btn min-h-11 shrink-0 cursor-pointer whitespace-nowrap border border-[var(--border-strong)] bg-[var(--surface-low)] px-4 py-2 text-xs font-semibold text-[var(--ink)] hover:border-[#0E6370]/45 dark:hover:border-[#38BDF8]/50"
           >
-            Sambungkan Spotify
+            Hubungkan Spotify
           </motion.button>
         ) : null}
       </div>
@@ -187,7 +187,7 @@ export function HomeRecommendations({ onRequestConnect }: HomeRecommendationsPro
         >
           <div className="flex items-end justify-between gap-3 px-0.5">
             <div className="min-w-0">
-              <h2 className="font-display text-lg font-bold tracking-tight text-[var(--ink)] sm:text-xl">
+              <h2 className="font-display text-lg font-bold tracking-tight text-balance text-[var(--ink)] sm:text-xl">
                 {shelf.title}
               </h2>
               <p className="mt-0.5 text-xs text-[var(--ink-muted)] sm:text-[13px]">

@@ -194,8 +194,8 @@ export default function TeksView() {
                 </motion.button>
               </div>
 
-              <div className="ocean-glass flex max-w-full items-center gap-1.5 overflow-x-auto rounded-full px-2.5 py-1.5">
-                <label className="relative inline-flex shrink-0 items-center">
+              <div className="ocean-glass flex w-full items-center gap-1.5 rounded-full px-2.5 py-1.5 sm:w-auto">
+                <label className="relative inline-flex min-w-0 flex-1 items-center sm:flex-none">
                   <span className="sr-only">Bahasa sumber</span>
                   <select
                     aria-label="Bahasa sumber"
@@ -204,7 +204,7 @@ export default function TeksView() {
                       setSelectedLang(e.target.value as SourceLanguageSelection);
                       setHoveredWordIdx(null);
                     }}
-                    className="cursor-pointer appearance-none rounded-full bg-[var(--surface-low)] py-1.5 pr-7 pl-3.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--surface-high)] focus:outline-none"
+                    className="w-full cursor-pointer appearance-none truncate rounded-full bg-[var(--surface-low)] py-1.5 pr-7 pl-3.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--surface-high)] focus:outline-none"
                   >
                     {SOURCE_LANGUAGE_CHOICES.map((opt) => (
                       <option key={opt.code} value={opt.code}>
@@ -227,7 +227,7 @@ export default function TeksView() {
                 />
 
                 {isSoramimi ? (
-                  <label className="relative inline-flex shrink-0 items-center">
+                  <label className="relative inline-flex min-w-0 flex-1 items-center sm:flex-none">
                     <span className="sr-only">Bahasa target plesetan</span>
                     <select
                       aria-label="Bahasa target plesetan"
@@ -239,11 +239,11 @@ export default function TeksView() {
                           setSoramimiTargetLang(val);
                         }
                       }}
-                      className="cursor-pointer appearance-none rounded-full bg-[var(--surface-low)] py-1.5 pr-7 pl-3.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--surface-high)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0E6370] dark:focus-visible:outline-[#38BDF8]"
+                      className="w-full cursor-pointer appearance-none truncate rounded-full bg-[var(--surface-low)] py-1.5 pr-7 pl-3.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--surface-high)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0E6370] dark:focus-visible:outline-[#38BDF8]"
                     >
                       {SORAMIMI_TARGET_CHOICES.map((opt) => (
                         <option key={opt.id} value={opt.id}>
-                          {opt.flag} {opt.label}
+                          {opt.label}
                         </option>
                       ))}
                     </select>
@@ -254,7 +254,7 @@ export default function TeksView() {
                     />
                   </label>
                 ) : (
-                  <label className="relative inline-flex shrink-0 items-center">
+                  <label className="relative inline-flex min-w-0 flex-1 items-center sm:flex-none">
                     <span className="sr-only">Target bahasa pembaca</span>
                     <select
                       aria-label="Target bahasa pembaca"
@@ -265,7 +265,7 @@ export default function TeksView() {
                           changeTargetScript(val);
                         }
                       }}
-                      className="cursor-pointer appearance-none rounded-full bg-[var(--surface-low)] py-1.5 pr-7 pl-3.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--surface-high)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0E6370] dark:focus-visible:outline-[#38BDF8]"
+                      className="w-full cursor-pointer appearance-none truncate rounded-full bg-[var(--surface-low)] py-1.5 pr-7 pl-3.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--surface-high)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0E6370] dark:focus-visible:outline-[#38BDF8]"
                     >
                       {TARGET_SCRIPT_CHOICES.map((opt) => (
                         <option key={opt.id} value={opt.id}>
@@ -316,7 +316,7 @@ export default function TeksView() {
               >
                 <fieldset className="space-y-1.5">
                   <legend className="mb-1.5 text-[11px] font-bold tracking-wide text-[#0E6370] uppercase dark:text-[#F8FAFC]">
-                    Target Cara Baca
+                    Ditulis dengan huruf
                   </legend>
                   <div className="space-y-1">
                     {TARGET_SCRIPT_CHOICES.map((opt) => {
@@ -380,7 +380,7 @@ export default function TeksView() {
                     onClick={toggleProtectEntities}
                     className="flex w-full cursor-pointer items-center justify-between rounded-2xl bg-[var(--surface-low)] px-3 py-2 text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-subtle)]"
                   >
-                    <span>Pertahankan Nama &amp; Merek</span>
+                    <span>Biarkan nama &amp; merek apa adanya</span>
                     <span
                       className={`h-2.5 w-2.5 rounded-full ${
                         protectEntities
@@ -397,7 +397,7 @@ export default function TeksView() {
                     onClick={toggleConvertEnglishInMixed}
                     className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-2xl bg-[var(--surface-low)] px-3 py-2 text-left text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-subtle)]"
                   >
-                    <span>Ubah Teks Inggris di Campuran</span>
+                    <span>Ubah juga kata Inggris di teks campuran</span>
                     <span
                       className={`h-2.5 w-2.5 shrink-0 rounded-full ${
                         convertEnglishInMixed
@@ -572,7 +572,7 @@ export default function TeksView() {
             </div>
           )}
 
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-4 text-[11px] font-medium text-[var(--ink-muted)] select-none">
+          <div className="mt-4 hidden flex-wrap items-center justify-center gap-4 text-[11px] font-medium text-[var(--ink-muted)] select-none md:flex">
             <div className="flex items-center gap-1.5">
               <kbd className="rounded-md bg-[var(--surface-high)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--ink)]">
                 Spasi

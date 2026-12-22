@@ -15,6 +15,7 @@ import {
   useReducedMotion,
   type Transition,
 } from 'framer-motion';
+import { useOverlay } from '@/hooks/useOverlay';
 import {
   EASE_IN,
   EASE_IN_OUT,
@@ -296,8 +297,8 @@ export function TriggerPopover({
           }
           exit={
             reduceMotion
-              ? { opacity: 0, transition: POPOVER_EXIT }
-              : { opacity: 0, scale: 0.95, transition: POPOVER_EXIT }
+              ? { opacity: 0, pointerEvents: 'none', transition: POPOVER_EXIT }
+              : { opacity: 0, scale: 0.95, pointerEvents: 'none', transition: POPOVER_EXIT }
           }
           style={{ transformOrigin: origin, ...style }}
           className={className}
@@ -318,7 +319,7 @@ export function ArcModalDialog({
   open,
   onClose,
   ariaLabel,
-  backdropClassName = 'fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4',
+  backdropClassName = 'fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4',
   panelClassName = 'bg-[#FFFDF9]/95 dark:bg-[#0B0D13]/95 border border-[var(--border)] dark:border-white/15 shadow-2xl rounded-2xl p-6 max-w-md w-full max-h-[calc(100dvh-2rem)] overflow-y-auto',
   children,
 }: {
@@ -330,6 +331,8 @@ export function ArcModalDialog({
   children: ReactNode;
 }) {
   const reduceMotion = useReducedMotion();
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  useOverlay(open, onClose, panelRef);
 
   const arcEnter: Transition = { duration: 0.25, ease: EASE_OUT };
   const arcExit: Transition = { duration: 0.2, ease: EASE_IN };
@@ -341,7 +344,7 @@ export function ArcModalDialog({
           key="arc-modal-backdrop"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1, transition: MODAL_ENTER }}
-          exit={{ opacity: 0, transition: MODAL_EXIT }}
+          exit={{ opacity: 0, pointerEvents: 'none', transition: MODAL_EXIT }}
           className={backdropClassName}
           role="dialog"
           aria-modal="true"
@@ -350,6 +353,8 @@ export function ArcModalDialog({
         >
           <motion.div
             key="arc-modal-panel"
+            ref={panelRef}
+            tabIndex={-1}
             initial={
               reduceMotion
                 ? { opacity: 0 }
@@ -378,7 +383,7 @@ export function ArcModalDialog({
                   }
             }
             onClick={(e) => e.stopPropagation()}
-            className={panelClassName}
+            className={`outline-none ${panelClassName}`}
           >
             {children}
           </motion.div>

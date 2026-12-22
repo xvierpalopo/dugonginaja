@@ -14,6 +14,8 @@ interface WordOverridePopoverProps {
   sourceText: string;
   currentReading: string;
   isCustomOverride: boolean;
+  /** Practice page for this word in the sister app, when it teaches this language. */
+  practiceHref?: string | null;
   anchorRect: { top: number; left: number; width: number };
   customDictCount: number;
   onSave: (sourceText: string, customReading: string) => void;
@@ -28,6 +30,7 @@ export function WordOverridePopover({
   sourceText,
   currentReading,
   isCustomOverride,
+  practiceHref,
   anchorRect,
   customDictCount,
   onSave,
@@ -72,7 +75,9 @@ export function WordOverridePopover({
   const popoverWidth = Math.min(280, Math.max(220, viewportW - 24));
   const maxLeft = Math.max(12, viewportW - popoverWidth - 12);
   const left = Math.min(Math.max(12, anchorRect.left), maxLeft);
-  const top = anchorRect.top + 8;
+  // Keep the whole card (~230 px) above the player and the home indicator.
+  const viewportH = typeof window !== 'undefined' ? window.innerHeight : 800;
+  const top = Math.max(12, Math.min(anchorRect.top + 8, viewportH - 400));
   const origin = resolveTransformOrigin(null, anchorRect, 'top left');
 
   return (
@@ -90,12 +95,12 @@ export function WordOverridePopover({
         maxWidth: 'calc(100vw - 24px)',
         transformOrigin: origin,
       }}
-      className="ocean-glass fixed z-50 rounded-2xl p-3.5 shadow-xl"
+      className="fixed z-50 rounded-2xl border border-[var(--border-strong)] bg-[#FFFDF9] p-3.5 shadow-xl dark:bg-[#0B0D13]"
     >
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="min-w-0">
           <span className="text-[10px] font-semibold tracking-[0.06em] text-[var(--ink-muted)] uppercase">
-            Ubah Ejaan Kata
+            Ubah ejaan
           </span>
           <p className="truncate text-[12px] font-medium text-[var(--ink)]">
             Asli: {sourceText}
@@ -108,18 +113,18 @@ export function WordOverridePopover({
             onClick={() => onSpeakWord(sourceText)}
             title={`Dengar: ${sourceText}`}
             aria-label="Dengar pelafalan"
-            className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded border border-[var(--border)] text-[var(--ink-muted)] hover:text-[var(--accent)]"
+            className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded border border-[var(--border)] text-[var(--ink-muted)] hover:text-[var(--accent)]"
           >
-            <Volume2 size={12} strokeWidth={1.5} />
+            <Volume2 size={16} strokeWidth={1.5} />
           </motion.button>
           <motion.button
             type="button"
             whileTap={{ scale: PRESS_SCALE }}
             onClick={onClose}
             aria-label="Tutup"
-            className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded text-[var(--ink-muted)] hover:text-[var(--ink)]"
+            className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded text-[var(--ink-muted)] hover:text-[var(--ink)]"
           >
-            <X size={13} strokeWidth={1.5} />
+            <X size={17} strokeWidth={1.5} />
           </motion.button>
         </div>
       </div>
@@ -140,7 +145,7 @@ export function WordOverridePopover({
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder="Ketik ejaan Indonesia..."
-          className="h-8 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 text-[13px] text-[var(--ink)] focus:border-[var(--accent)] focus:outline-none"
+          className="h-11 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 text-base text-[var(--ink)] md:text-sm focus:border-[var(--accent)] focus:outline-none"
         />
 
         <div className="flex items-center justify-between gap-1.5">
@@ -148,7 +153,7 @@ export function WordOverridePopover({
             type="submit"
             disabled={!draft.trim()}
             whileTap={{ scale: PRESS_SCALE }}
-            className="ocean-active-pill h-7 flex-1 cursor-pointer rounded-lg text-[12px] font-semibold text-white hover:brightness-110 disabled:opacity-40"
+            className="ocean-active-pill h-11 flex-1 cursor-pointer rounded-lg text-[12px] font-semibold text-white hover:brightness-110 disabled:opacity-40"
           >
             Simpan
           </motion.button>
@@ -160,15 +165,26 @@ export function WordOverridePopover({
                 onResetWord(sourceText);
                 onClose();
               }}
-              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 text-[11px] font-medium text-[var(--ink-muted)] hover:text-[var(--ink)]"
-              title="Kembalikan ke prediksi model"
+              className="inline-flex h-11 cursor-pointer items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 text-[11px] font-medium text-[var(--ink-muted)] hover:text-[var(--ink)]"
+              title="Kembalikan ke cara baca semula"
             >
               <RotateCcw size={11} strokeWidth={1.5} />
-              <span>Reset</span>
+              <span>Semula</span>
             </motion.button>
           ) : null}
         </div>
       </form>
+
+      {practiceHref ? (
+        <a
+          href={practiceHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-2 flex h-11 items-center justify-center rounded-lg border border-[var(--border)] text-[12px] font-semibold whitespace-nowrap text-[var(--accent)] hover:border-[var(--accent)]"
+        >
+          Latih kata ini
+        </a>
+      ) : null}
 
       {customDictCount > 0 ? (
         <div className="mt-2.5 flex items-center justify-between border-t border-[var(--border)] pt-2 text-[11px] text-[var(--ink-muted)]">
@@ -179,10 +195,10 @@ export function WordOverridePopover({
               whileTap={{ scale: PRESS_SCALE }}
               onClick={onExportDict}
               className="inline-flex cursor-pointer items-center gap-1 hover:text-[var(--ink)]"
-              title="Ekspor kamus pribadi (.json)"
+              title="Unduh kamus pribadimu"
             >
               <Download size={11} strokeWidth={1.5} />
-              <span>JSON</span>
+              <span>Unduh</span>
             </motion.button>
             <motion.button
               type="button"
@@ -193,7 +209,7 @@ export function WordOverridePopover({
               }}
               className="cursor-pointer hover:text-[var(--accent)]"
             >
-              Reset Semua
+              Hapus semua
             </motion.button>
           </div>
         </div>

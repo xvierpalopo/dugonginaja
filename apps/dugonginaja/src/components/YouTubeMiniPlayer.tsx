@@ -272,7 +272,7 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
                   handler(Number(ev.data), wasPlaying);
                 } else {
                   callbacksRef.current.onErrorMessage(
-                    'Video YouTube tidak dapat diputar atau disematkan.'
+                    'Video ini tidak bisa diputar di sini.'
                   );
                 }
               },

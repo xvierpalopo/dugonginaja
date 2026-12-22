@@ -193,7 +193,7 @@ export default function GlobalBottomPlayer({
           </div>
         </button>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1">
           {isStage && hasYouTubeAudio && onToggleYtVisible ? (
             <motion.button
               type="button"
@@ -201,7 +201,7 @@ export default function GlobalBottomPlayer({
               whileTap={{ scale: PRESS_SCALE }}
               aria-label={ytVisible ? 'Sembunyikan Video' : 'Lihat Video'}
               title={ytVisible ? 'Sembunyikan Video' : 'Lihat Video'}
-              className={`inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border transition-colors ${
+              className={`inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border transition-colors ${
                 ytVisible
                   ? 'border-[#0E6370]/45 bg-[#0E6370]/15 text-[#0E6370] dark:border-[#38BDF8]/45 dark:bg-[#38BDF8]/18 dark:text-[#38BDF8]'
                   : 'border-[var(--border)] bg-[var(--surface-low)] text-[var(--ink-muted)]'
@@ -239,7 +239,7 @@ export default function GlobalBottomPlayer({
             onClick={handlePrimaryAction}
             whileTap={{ scale: PRESS_SCALE }}
             aria-label={isStage ? 'Tutup Panggung' : 'Buka Lirik Penuh'}
-            className={`ocean-pill-btn inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 px-3 text-[11px] font-bold ${
+            className={`ocean-pill-btn hidden h-11 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap px-3 text-xs font-bold min-[360px]:inline-flex ${
               isStage
                 ? 'border border-[var(--border)] bg-[var(--surface-low)] text-[var(--ink)]'
                 : 'ocean-active-pill shadow-sm'
@@ -255,7 +255,7 @@ export default function GlobalBottomPlayer({
             onClick={() => setCollapsed(true)}
             whileTap={{ scale: PRESS_SCALE }}
             aria-label="Kecilkan pemutar"
-            className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-black/5 hover:text-[var(--ink)] dark:hover:bg-white/[0.08]"
+            className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-black/5 hover:text-[var(--ink)] dark:hover:bg-white/[0.08]"
           >
             <ChevronDown size={18} strokeWidth={1.9} />
           </motion.button>
@@ -324,7 +324,7 @@ export default function GlobalBottomPlayer({
               whileTap={canPrev ? { scale: PRESS_SCALE } : undefined}
               aria-label="Lagu sebelumnya"
               title="Lagu sebelumnya"
-              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] transition-colors hover:text-[var(--ink)] disabled:pointer-events-none disabled:opacity-35"
+              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] transition-colors hover:text-[var(--ink)] disabled:pointer-events-none disabled:opacity-35"
             >
               <SkipBack size={16} strokeWidth={1.85} />
             </motion.button>
@@ -336,7 +336,7 @@ export default function GlobalBottomPlayer({
                 whileTap={{ scale: PRESS_SCALE }}
                 aria-label="Mundur 5 detik"
                 title="Mundur 5 detik"
-                className="hidden h-7 w-7 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] transition-colors hover:text-[var(--ink)] lg:inline-flex"
+                className="hidden h-9 w-9 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] transition-colors hover:text-[var(--ink)] lg:inline-flex"
               >
                 <RotateCcw size={14} strokeWidth={1.85} />
               </motion.button>
@@ -348,7 +348,7 @@ export default function GlobalBottomPlayer({
               onClick={onTogglePlay}
               whileTap={canPlayPause ? { scale: PRESS_SCALE } : undefined}
               aria-label={isPlaying ? 'Jeda musik' : 'Putar musik'}
-              className="ocean-active-pill flex h-9 w-9 cursor-pointer items-center justify-center rounded-full shadow-md transition hover:brightness-110 disabled:opacity-40"
+              className="ocean-active-pill flex h-10 w-10 cursor-pointer items-center justify-center rounded-full shadow-md hover:brightness-110 disabled:opacity-40"
             >
               <BlurSwapIcon iconKey={isPlaying ? 'pause' : 'play'}>
                 {isPlaying ? (
@@ -366,7 +366,7 @@ export default function GlobalBottomPlayer({
                 whileTap={{ scale: PRESS_SCALE }}
                 aria-label="Maju 5 detik"
                 title="Maju 5 detik"
-                className="hidden h-7 w-7 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] transition-colors hover:text-[var(--ink)] lg:inline-flex"
+                className="hidden h-9 w-9 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] transition-colors hover:text-[var(--ink)] lg:inline-flex"
               >
                 <RotateCw size={14} strokeWidth={1.85} />
               </motion.button>
@@ -379,7 +379,7 @@ export default function GlobalBottomPlayer({
               whileTap={canNext ? { scale: PRESS_SCALE } : undefined}
               aria-label="Lagu berikutnya"
               title="Lagu berikutnya"
-              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] transition-colors hover:text-[var(--ink)] disabled:pointer-events-none disabled:opacity-35"
+              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] transition-colors hover:text-[var(--ink)] disabled:pointer-events-none disabled:opacity-35"
             >
               <SkipForward size={16} strokeWidth={1.85} />
             </motion.button>
@@ -474,7 +474,7 @@ export default function GlobalBottomPlayer({
                   <EyeOff size={14} strokeWidth={1.85} />
                 )}
               </BlurSwapIcon>
-              <span className="hidden lg:inline">
+              <span className="hidden xl:inline">
                 {ytVisible ? 'Sembunyikan' : 'Lihat Video'}
               </span>
             </motion.button>
@@ -542,7 +542,7 @@ export default function GlobalBottomPlayer({
         aria-label="Pemutar musik (diperkecil)"
         aria-hidden={!collapsed}
         inert={!collapsed}
-        className={`flex max-w-[calc(100vw-1.5rem)] items-center gap-1.5 rounded-full border p-1.5 pr-2 shadow-lg backdrop-blur-2xl transition-[translate,opacity] duration-200 ease-out motion-reduce:transition-none ${
+        className={`flex max-w-[calc(100vw-1.5rem)] items-center gap-1.5 rounded-full border p-1.5 pr-2 shadow-lg backdrop-blur-2xl transition-[translate,opacity] duration-200 ease-[cubic-bezier(0,0,0.2,1)] motion-reduce:transition-none ${
           collapsed ? 'pointer-events-auto translate-y-0 opacity-100' : 'translate-y-4 opacity-0'
         } ${
           isLight
@@ -556,7 +556,7 @@ export default function GlobalBottomPlayer({
           onClick={() => setCollapsed(false)}
           aria-label="Perluas pemutar"
           title="Perluas pemutar"
-          className="flex min-w-0 cursor-pointer items-center gap-2 rounded-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0E6370] dark:focus-visible:ring-[#38BDF8]"
+          className="flex min-h-11 min-w-0 cursor-pointer items-center gap-2 rounded-full pl-1 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0E6370] dark:focus-visible:ring-[#38BDF8]"
         >
           <span className="h-8 w-8 shrink-0 overflow-hidden rounded-full border border-white/10 bg-[#0B0D13]">
             <Thumbnail key={`pill-${thumbKey}`} artworkUrl={artworkUrl} ytVideoId={ytVideoId} alt="" iconSize={15} />
@@ -571,7 +571,7 @@ export default function GlobalBottomPlayer({
           disabled={!canPlayPause}
           onClick={onTogglePlay}
           aria-label={isPlaying ? 'Jeda musik' : 'Putar musik'}
-          className="ocean-active-pill flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full disabled:opacity-40"
+          className="ocean-active-pill flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full disabled:opacity-40"
         >
           {isPlaying ? (
             <Pause size={13} strokeWidth={2} className="fill-current" />
@@ -584,7 +584,7 @@ export default function GlobalBottomPlayer({
           type="button"
           onClick={() => setCollapsed(false)}
           aria-label="Perluas pemutar"
-          className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-black/5 hover:text-[var(--ink)] dark:hover:bg-white/[0.08]"
+          className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-black/5 hover:text-[var(--ink)] dark:hover:bg-white/[0.08]"
         >
           <ChevronUp size={17} strokeWidth={1.9} />
         </button>

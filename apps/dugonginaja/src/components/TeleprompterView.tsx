@@ -181,7 +181,10 @@ export default function TeleprompterView() {
     setIsPlaying(false);
     scrollPosRef.current = 0;
     if (stageRef.current) {
-      stageRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+      stageRef.current.scrollTo({
+        top: 0,
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      });
       setScrollPct(0);
     }
   }, []);
@@ -378,7 +381,7 @@ export default function TeleprompterView() {
               isLight ? 'text-[#0E6370]/65' : 'text-[#94A3B8]/80'
             }`}
           >
-            PROGRES
+            SAMPAI
           </span>
           <div
             className={`relative w-1 flex-1 overflow-hidden rounded-full ${
@@ -454,7 +457,7 @@ export default function TeleprompterView() {
                     isLight ? 'text-[#355365]' : 'text-[#94A3B8]'
                   }`}
                 >
-                  Belum ada teks untuk ditampilkan di Teleprompter.
+                  Belum ada teks.
                 </p>
                 <button
                   type="button"
@@ -597,7 +600,7 @@ export default function TeleprompterView() {
             type="button"
             onClick={() => setSpeedLevel((s) => Math.max(1, s - 1))}
             aria-label="Kurangi kecepatan"
-            className={`inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-colors ${
+            className={`inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full transition-colors ${
               isLight
                 ? 'text-[#355365] hover:bg-[#167D8D]/12 hover:text-[#071B2B]'
                 : 'text-[#94A3B8] hover:bg-white/[0.08] hover:text-[#F8FAFC]'
@@ -617,7 +620,7 @@ export default function TeleprompterView() {
                   isLight ? 'text-[#071B2B]' : 'text-[#F8FAFC]'
                 }`}
               >
-                {SPEED_KPM[speedLevel] ?? 140} KPM
+                {SPEED_KPM[speedLevel] ?? 140} kata/menit
               </span>
             </div>
             <ElasticScrubber
@@ -635,7 +638,7 @@ export default function TeleprompterView() {
             type="button"
             onClick={() => setSpeedLevel((s) => Math.min(10, s + 1))}
             aria-label="Tambah kecepatan"
-            className={`inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-colors ${
+            className={`inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full transition-colors ${
               isLight
                 ? 'text-[#355365] hover:bg-[#167D8D]/12 hover:text-[#071B2B]'
                 : 'text-[#94A3B8] hover:bg-white/[0.08] hover:text-[#F8FAFC]'
@@ -664,7 +667,7 @@ export default function TeleprompterView() {
             type="button"
             onClick={() => setFontSize((sz) => Math.max(24, sz - 2))}
             aria-label="Perkecil ukuran huruf"
-            className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-[11px] font-semibold transition-colors ${
+            className={`flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-[11px] font-semibold transition-colors ${
               isLight
                 ? 'text-[#355365] hover:bg-[#167D8D]/12 hover:text-[#071B2B]'
                 : 'text-[#94A3B8] hover:bg-white/[0.08] hover:text-[#F8FAFC]'
@@ -683,7 +686,7 @@ export default function TeleprompterView() {
             type="button"
             onClick={() => setFontSize((sz) => Math.min(56, sz + 2))}
             aria-label="Perbesar ukuran huruf"
-            className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-[11px] font-semibold transition-colors ${
+            className={`flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-[11px] font-semibold transition-colors ${
               isLight
                 ? 'text-[#355365] hover:bg-[#167D8D]/12 hover:text-[#071B2B]'
                 : 'text-[#94A3B8] hover:bg-white/[0.08] hover:text-[#F8FAFC]'
@@ -771,7 +774,7 @@ export default function TeleprompterView() {
             onClick={toggleFullscreen}
             title="Mode Layar Penuh"
             aria-label="Mode Layar Penuh"
-            className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition-colors ${
+            className={`flex h-9 w-9 cursor-pointer items-center justify-center rounded-full transition-colors ${
               isLight
                 ? 'text-[#355365] hover:bg-[#167D8D]/12 hover:text-[#071B2B]'
                 : 'text-[#94A3B8] hover:bg-white/[0.08] hover:text-[#F8FAFC]'
@@ -828,7 +831,7 @@ export default function TeleprompterView() {
           <div>
             <div className="mb-2 flex items-center justify-between text-xs font-semibold">
               <span>Kecepatan</span>
-              <span className="tabular-nums">{SPEED_KPM[speedLevel] ?? 140} KPM</span>
+              <span className="tabular-nums">{SPEED_KPM[speedLevel] ?? 140} kata/menit</span>
             </div>
             <ElasticScrubber
               value={speedLevel}

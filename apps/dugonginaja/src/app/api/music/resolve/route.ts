@@ -290,7 +290,7 @@ export async function GET(request: Request) {
     return NextResponse.json(
       {
         error: isTimeout
-          ? 'Permintaan informasi lagu kehabisan waktu. Coba lagi sebentar.'
+          ? 'Lagunya terlalu lama dimuat. Coba lagi sebentar.'
           : 'Gagal mengambil detail lagu dari tautan tersebut.',
       },
       { status: isTimeout ? 504 : 502 }

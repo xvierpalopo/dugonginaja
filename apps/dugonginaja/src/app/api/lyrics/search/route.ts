@@ -70,7 +70,7 @@ export async function GET(request: Request) {
       console.error('[api/lyrics/search] Upstream non-OK:', status, body.slice(0, 200));
       return NextResponse.json(
         {
-          error: `LRCLIB mengembalikan status ${status}.`,
+          error: 'Layanan lirik sedang bermasalah. Coba lagi sebentar.',
           debugStatus: status,
         },
         { status: 502 }
@@ -108,8 +108,8 @@ export async function GET(request: Request) {
     return NextResponse.json(
       {
         error: isTimeout
-          ? 'Permintaan ke LRCLIB habis waktu (10 detik). Coba lagi sebentar.'
-          : `Gagal menghubungi LRCLIB (${message}).`,
+          ? 'Pencarian lirik terlalu lama. Coba lagi sebentar.'
+          : 'Lirik belum bisa dicari. Coba lagi sebentar.',
         debugStatus: isTimeout ? 504 : 502,
       },
       { status: isTimeout ? 504 : 502 }

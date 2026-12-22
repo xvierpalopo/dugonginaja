@@ -1,6 +1,9 @@
 'use client';
 
-import { AnimatePresence, motion } from 'framer-motion';
+import { useRef } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { Trash2, X } from 'lucide-react';
+import { useOverlay } from '@/hooks/useOverlay';
 import type { HistoryItem } from '@/lib/history';
 import {
   EASE_IN,
@@ -46,6 +49,10 @@ export function HistoryDrawer({
   onDelete,
   onClearAll,
 }: HistoryDrawerProps) {
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const reduceMotion = useReducedMotion();
+  useOverlay(open, onClose, panelRef);
+
   return (
     <AnimatePresence>
       {open ? (
@@ -53,8 +60,8 @@ export function HistoryDrawer({
           key="history-drawer-backdrop"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1, transition: MODAL_ENTER }}
-          exit={{ opacity: 0, transition: MODAL_EXIT }}
-          className="fixed inset-0 z-50 flex justify-end bg-[#090A0F]/65 backdrop-blur-xs"
+          exit={{ opacity: 0, pointerEvents: 'none', transition: MODAL_EXIT }}
+          className="fixed inset-0 z-50 flex justify-end bg-[#090A0F]/65"
           onClick={onClose}
           role="dialog"
           aria-modal="true"
@@ -62,19 +69,21 @@ export function HistoryDrawer({
         >
           <motion.div
             key="history-drawer-panel"
-            initial={{ x: '100%' }}
+            ref={panelRef}
+            tabIndex={-1}
+            initial={reduceMotion ? false : { x: '100%' }}
             animate={{ x: 0, transition: { duration: 0.25, ease: EASE_OUT } }}
-            exit={{ x: '100%', transition: { duration: 0.2, ease: EASE_IN } }}
-            className="flex h-full w-full max-w-[390px] flex-col rounded-l-3xl border-l border-[var(--border)] bg-[#FFFDF9]/95 shadow-2xl backdrop-blur-2xl dark:border-white/15 dark:bg-[#0B0D13]/95"
+            exit={reduceMotion ? undefined : { x: '100%', transition: { duration: 0.2, ease: EASE_IN } }}
+            className="flex h-full w-full max-w-[390px] flex-col rounded-l-3xl border-l border-[var(--border)] bg-[#FFFDF9] pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] shadow-2xl outline-none dark:border-white/15 dark:bg-[#0B0D13]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-3.5">
               <div>
-                <h2 className="text-[14px] font-semibold text-[var(--ink)]">
-                  Riwayat Terakhir
+                <h2 className="text-base font-bold text-[var(--ink)]">
+                  Riwayat
                 </h2>
-                <p className="text-[11px] text-[var(--ink-muted)]">
-                  Tersimpan otomatis di peramban (maks. 8 item)
+                <p className="text-xs text-[var(--ink-muted)]">
+                  8 terakhir, tersimpan di perangkat ini
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -83,7 +92,7 @@ export function HistoryDrawer({
                     type="button"
                     whileTap={{ scale: PRESS_SCALE }}
                     onClick={onClearAll}
-                    className="cursor-pointer rounded-md px-2 py-1 text-[11px] font-medium text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg)] hover:text-[var(--ink)]"
+                    className="cursor-pointer whitespace-nowrap rounded-full px-3 py-2 text-xs font-semibold text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg)] hover:text-[var(--ink)]"
                   >
                     Bersihkan
                   </motion.button>
@@ -92,9 +101,10 @@ export function HistoryDrawer({
                   type="button"
                   whileTap={{ scale: PRESS_SCALE }}
                   onClick={onClose}
-                  className="cursor-pointer rounded-md px-2 py-1 text-[12px] font-medium text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg)] hover:text-[var(--ink)]"
+                  aria-label="Tutup riwayat"
+                  className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
                 >
-                  Tutup
+                  <X size={20} strokeWidth={2.25} />
                 </motion.button>
               </div>
             </div>
@@ -157,11 +167,11 @@ export function HistoryDrawer({
                           type="button"
                           whileTap={{ scale: PRESS_SCALE }}
                           onClick={() => onDelete(item.id)}
-                          className="shrink-0 cursor-pointer rounded p-1 text-[11px] text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface)] hover:text-[var(--ink)]"
+                          className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface)] hover:text-[var(--ink)]"
                           title="Hapus riwayat ini"
                           aria-label="Hapus riwayat ini"
                         >
-                          ✕
+                          <Trash2 size={16} strokeWidth={2} />
                         </motion.button>
                       </div>
                     </motion.div>

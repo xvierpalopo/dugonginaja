@@ -25,6 +25,7 @@ import type {
 import type { PlaybackSpeed, SpeechState } from '@/lib/speech';
 import type { SoramimiStatus } from '@/hooks/useSoramimi';
 import { BlurSwapIcon } from './MotionPrimitives';
+import { practiceHrefFor } from '@/lib/cross-app';
 import { WordOverridePopover } from './WordOverridePopover';
 
 interface OutputPaneProps {
@@ -143,7 +144,7 @@ export default function OutputPane({
     <section
       aria-label={
         isSoramimi
-          ? `Panel Plesetan Soramimi (${soramimiOpt.label})`
+          ? `Panel Plesetan (${soramimiOpt.label})`
           : 'Panel Cara Baca Bahasa Indonesia'
       }
       className={`flex flex-col overflow-hidden bg-transparent ${
@@ -182,13 +183,13 @@ export default function OutputPane({
               </motion.button>
             ) : (
               <span className="text-xs italic text-[var(--ink-muted)]">
-                100% offline di perangkat
+                Bisa tanpa internet
               </span>
             )}
           </div>
         ) : (
           <span className="text-xs italic text-[var(--ink-muted)]">
-            {isProcessing ? 'Memproses...' : 'Klik kata untuk ubah ejaan'}
+            {isProcessing ? 'Memproses...' : 'Ketuk kata untuk ubah ejaan'}
           </span>
         )}
       </div>
@@ -365,7 +366,7 @@ export default function OutputPane({
               </span>
             </div>
             <span className="text-[11px] font-medium text-[var(--accent)] shrink-0">
-              Klik untuk ubah
+              Ketuk untuk ubah
             </span>
           </div>
         ) : null}
@@ -378,6 +379,7 @@ export default function OutputPane({
             sourceText={editingWord.word.sourceText}
             currentReading={editingWord.word.readingText}
             isCustomOverride={Boolean(editingWord.word.isCustomOverride)}
+            practiceHref={practiceHrefFor(editingWord.word)}
             anchorRect={editingWord.rect}
             customDictCount={customDictCount}
             onSave={onSaveCustomWord}

@@ -585,8 +585,8 @@ export async function GET(request: Request) {
         return NextResponse.json(
           {
             error: isTimeout
-              ? 'Permintaan ke YouTube habis waktu (10 detik). Coba lagi sebentar.'
-              : `Gagal mencari video YouTube (${backupMsg}).`,
+              ? 'YouTube terlalu lama menjawab. Coba lagi sebentar.'
+              : 'Video belum bisa dicari. Coba lagi sebentar.',
           },
           { status: isTimeout ? 504 : 502 }
         );
@@ -598,8 +598,8 @@ export async function GET(request: Request) {
       return NextResponse.json(
         {
           error: isTimeout
-            ? 'Permintaan ke YouTube habis waktu (10 detik). Coba lagi sebentar.'
-            : `Gagal mencari video YouTube (${primaryError ?? backupErr}).`,
+            ? 'YouTube terlalu lama menjawab. Coba lagi sebentar.'
+            : 'Video belum bisa dicari. Coba lagi sebentar.',
         },
         { status: isTimeout ? 504 : 502 }
       );

@@ -7,7 +7,6 @@ import {
   TARGET_READER_ENGINE_PROFILES,
   TARGET_SCRIPT_IDS,
   isValidTargetScript,
-  type G2PEngineId,
 } from '@dugongin/phonetic-engine/language-profiles';
 import type {
   LanguageOption,
@@ -42,37 +41,37 @@ export const TARGET_SCRIPT_CHOICES: TargetScriptOption[] = [
   {
     id: 'id',
     flag: '🇮🇩',
-    label: '🇮🇩 Bahasa Indonesia (Lafal Santai)',
-    shortBadge: 'Baca: Bahasa Indonesia',
+    label: 'Ejaan Indonesia santai',
+    shortBadge: 'Ejaan Indonesia',
     description: 'Ejaan santai bahasa Indonesia',
   },
   {
     id: 'ko',
     flag: '🇰🇷',
-    label: '🇰🇷 Hangul (한글)',
-    shortBadge: 'Baca: 한글 Hangul',
-    description: 'Transliterasi ke blok huruf Korea',
+    label: 'Hangul (한글)',
+    shortBadge: 'Hangul (한글)',
+    description: 'Ditulis dengan huruf Korea',
   },
   {
     id: 'ja',
     flag: '🇯🇵',
-    label: '🇯🇵 Katakana (カタカナ)',
-    shortBadge: 'Baca: カタカナ Katakana',
-    description: 'Transliterasi ke Katakana Jepang',
+    label: 'Katakana (カタカナ)',
+    shortBadge: 'Katakana (カタカナ)',
+    description: 'Ditulis dengan huruf Jepang',
   },
   {
     id: 'en',
     flag: '🇬🇧',
-    label: '🇬🇧 English Phonics',
-    shortBadge: 'Read: English Phonics',
-    description: 'Ejaan fonetik pembaca bahasa Inggris',
+    label: 'Ejaan ala Inggris',
+    shortBadge: 'Ejaan ala Inggris',
+    description: 'Ejaan untuk pembaca bahasa Inggris',
   },
   {
     id: 'romaji',
     flag: '🌐',
-    label: '🌐 Romaji / Alfabet Standar',
-    shortBadge: 'Baca: Romaji Standar',
-    description: 'Romanisasi standar tanpa diakritik',
+    label: 'Huruf Latin biasa',
+    shortBadge: 'Huruf Latin biasa',
+    description: 'Ditulis dengan huruf Latin biasa',
   },
 ];
 
@@ -86,11 +85,11 @@ const TARGET_READER_UI_META: Record<string, { label: string; shortBadge: string 
     shortBadge: 'Baca: Bahasa Indonesia',
   },
   en: {
-    label: 'Bahasa Inggris — Segera Hadir',
+    label: 'Bahasa Inggris',
     shortBadge: 'Read: English',
   },
   ms: {
-    label: 'Bahasa Melayu — Segera Hadir',
+    label: 'Bahasa Melayu',
     shortBadge: 'Baca: Bahasa Melayu',
   },
 };
@@ -103,16 +102,6 @@ export const TARGET_READER_PROFILES: TargetReaderProfile[] =
       shortBadge: profile.id,
     }),
   }));
-
-const G2P_ENGINE_UI_LABELS: Record<G2PEngineId, string> = {
-  'native-id': 'Bahasa Indonesia (Asli)',
-  'espeak-wasm': 'eSpeak-NG WASM',
-  'hangul-jamo': 'Hangul Jamo G2P',
-  'kuromoji-kana': 'Kuromoji + Kana IPA',
-  'zh-rules': 'Mandarin Easy Lyrics',
-  'th-rules': 'Thai Easy Lyrics',
-  'tl-rules': 'Filipino Easy Lyrics',
-};
 
 const SOURCE_LANGUAGE_UI_META: Record<
   SourceLanguageCode,
@@ -208,7 +197,6 @@ export const SOURCE_LANGUAGES: LanguageOption[] = LANGUAGE_ENGINE_PROFILES.map(
     shortCode: engine.shortCode,
     espeakVoice: engine.espeakVoice,
     speechLocale: engine.speechLocale,
-    g2pEngineLabel: G2P_ENGINE_UI_LABELS[engine.g2pEngineId],
     ...SOURCE_LANGUAGE_UI_META[engine.code],
   })
 );

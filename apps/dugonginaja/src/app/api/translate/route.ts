@@ -41,7 +41,7 @@ export async function POST(request: Request) {
     body = await request.json();
   } catch {
     return NextResponse.json(
-      { error: 'Payload JSON tidak valid.' },
+      { error: 'Permintaan tidak bisa dibaca.' },
       { status: 400 }
     );
   }
@@ -54,7 +54,7 @@ export async function POST(request: Request) {
 
   if (!Array.isArray(record?.texts)) {
     return NextResponse.json(
-      { error: 'Field texts wajib berupa array string.' },
+      { error: 'Lirik yang dikirim kosong atau rusak.' },
       { status: 400 }
     );
   }
