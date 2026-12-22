@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 import { LayoutGroup, motion } from 'framer-motion';
 import { MASCOT_IDS, MASCOT_RIGS, Mascot } from '@dugongin/mascot';
 import { ExternalLink } from 'lucide-react';
-import { AccentFlag, AccentToggle } from '@/components/AccentToggle';
+import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import {
   BoltIcon,
   BookIcon,
@@ -19,13 +19,13 @@ import {
   PracticeIcon,
   ProfileIcon,
   QuestIcon,
+  SettingsIcon,
   ShopIcon,
 } from '@/components/icons';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { showMascotBubble, suggestMascotBubble } from '@/components/MascotSpeechBubble';
 import { ProgressBar } from '@/components/ui/ProgressBar';
-import { ThemeIcon } from '@/components/ui/ThemeIcon';
-import { buildDugongKaraokeHref } from '@/lib/bridge-config';
+import { karaokeHrefFor } from '@/lib/bridge-config';
 import { nextMascotLine } from '@/lib/mascot-lines';
 import { SPRING_CRITICALLY_DAMPED } from '@/lib/motion';
 import { MAX_HEARTS } from '@/lib/progress';
@@ -62,20 +62,15 @@ export function AppShell({ children }: { children: ReactNode }) {
   const isLandingRoute = pathname === '/';
   const isLessonRoute = pathname.startsWith('/learn/');
   const {
-    theme,
-    toggleTheme,
+    course,
     accent,
-    setAccent,
     mascotId,
     setMascotId,
     progress,
     dailyQuests,
   } = useLearning();
 
-  const karaokeHref = buildDugongKaraokeHref({
-    query: 'english',
-    sourceLang: accent,
-  });
+  const karaokeHref = karaokeHrefFor(course, accent);
 
   // Settle the 32 px right-rail selected mascot from happy to idle after ~2 cycles.
   const [railHappy, setRailHappy] = useState(true);
@@ -111,10 +106,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (!remarksAllowed) return;
     const timer = window.setInterval(() => {
       const chip = companionRef.current?.querySelector<HTMLElement>('[aria-checked="true"]');
-      if (chip) suggestMascotBubble(chip, mascotId, () => nextMascotLine(mascotId, 'quirk'));
+      if (chip) suggestMascotBubble(chip, mascotId, () => nextMascotLine(mascotId, 'quirk', course.id));
     }, REMARK_CHECK_MS);
     return () => window.clearInterval(timer);
-  }, [remarksAllowed, mascotId]);
+  }, [remarksAllowed, mascotId, course.id]);
 
   if (isLandingRoute) {
     return (
@@ -159,7 +154,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   Dugongin
                 </span>
                 <span className="block text-[12px] font-semibold text-[var(--accent)]">
-                  Inggris A1–A2
+                  {course.name}
                 </span>
               </div>
             </Link>
@@ -194,17 +189,18 @@ export function AppShell({ children }: { children: ReactNode }) {
             </nav>
           </div>
 
-          <div className="flex flex-col gap-2">
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={theme === 'dark' ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
-              className="tactile-secondary flex min-h-11 w-full items-center justify-between gap-2 rounded-2xl px-3.5 text-[13px] font-bold"
-            >
-              <span>{theme === 'dark' ? 'Mode terang' : 'Mode gelap'}</span>
-              <ThemeIcon theme={theme} />
-            </button>
-          </div>
+          <Link
+            href="/settings"
+            aria-current={pathname === '/settings' ? 'page' : undefined}
+            className={`flex min-h-12 items-center gap-3 rounded-2xl border-2 px-3.5 text-[14px] font-bold tracking-[0.02em] ${
+              pathname === '/settings'
+                ? 'border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--accent)]'
+                : 'border-transparent text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]'
+            }`}
+          >
+            <SettingsIcon className="h-7 w-7" />
+            Pengaturan
+          </Link>
         </aside>
 
         {/* Center frame (includes mobile header + bottom tab bar) */}
@@ -216,21 +212,13 @@ export function AppShell({ children }: { children: ReactNode }) {
               <div className="flex min-w-0 items-center gap-2">
                 <Link
                   href="/"
-                  aria-label="Beranda Dugongin Inggris"
+                  aria-label="Beranda Dugongin"
                   className="hit-44 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
                 >
                   <DugongLogo className="h-9 w-9" />
                 </Link>
 
-                <button
-                  type="button"
-                  onClick={() => setAccent(accent === 'en-us' ? 'en-gb' : 'en-us')}
-                  aria-label={`Aksen saat ini ${accent === 'en-gb' ? 'British' : 'Amerika'}. Ketuk untuk ganti.`}
-                  className="hit-44 inline-flex min-h-9 items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 text-[11px] font-bold text-[var(--ink)]"
-                >
-                  <AccentFlag accent={accent} className="h-2.5 w-3.5" />
-                  <span>{accent === 'en-gb' ? 'UK' : 'US'}</span>
-                </button>
+                <LanguageSwitcher />
               </div>
 
               <div className="flex shrink-0 items-center gap-1.5">
@@ -258,14 +246,14 @@ export function AppShell({ children }: { children: ReactNode }) {
                   {progress.hearts}
                 </span>
 
-                <button
-                  type="button"
-                  onClick={toggleTheme}
-                  aria-label={theme === 'dark' ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
-                  className="hit-44 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--ink)]"
+                <Link
+                  href="/settings"
+                  aria-label="Pengaturan"
+                  aria-current={pathname === '/settings' ? 'page' : undefined}
+                  className="hit-44 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
                 >
-                  <ThemeIcon theme={theme} />
-                </button>
+                  <SettingsIcon className="h-7 w-7" />
+                </Link>
               </div>
             </div>
           </header>
@@ -321,12 +309,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           {/* Top stats strip */}
           <div data-bubble-avoid="6" className="flex flex-col gap-2.5">
             <div className="flex items-center justify-between gap-2">
-              <AccentToggle
-                value={accent}
-                onChange={setAccent}
-                layoutId="rail-accent-pill"
-                compact
-              />
+              <LanguageSwitcher wide className="min-w-0 flex-1" />
               <span
                 title="Nyawa belajar"
                 className="inline-flex min-h-9 items-center gap-1 rounded-full border border-[var(--heart-border)] bg-[var(--heart-soft)] px-2.5 text-[12px] font-bold text-[var(--heart)] tabular-nums"
@@ -371,7 +354,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <h2 className="text-[14px] font-bold text-[var(--ink)]">Misi harian</h2>
               <Link
                 href="/quests"
-                className="hit-44 inline-flex items-center text-[12px] font-bold text-[var(--accent)] hover:underline"
+                className="-my-3 inline-flex min-h-11 items-center px-1 text-[12px] font-bold whitespace-nowrap text-[var(--accent)] hover:underline"
               >
                 Lihat semua
               </Link>
@@ -439,7 +422,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     aria-checked={selected}
                     onClick={(e) => {
                       setMascotId(id);
-                      showMascotBubble(e.currentTarget, id, nextMascotLine(id, selected ? 'tap' : 'enter'));
+                      showMascotBubble(e.currentTarget, id, nextMascotLine(id, selected ? 'tap' : 'enter', course.id));
                     }}
                     className={`tactile-chip relative flex min-h-18 min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 py-1.5 text-[10.5px] font-semibold ${
                       selected
@@ -468,7 +451,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           </section>
 
-          {/* Free DugonginAja Karaoke bridge card (replaces Duolingo Super paywall slot) */}
+          {/* DugonginAja, when it has songs in this language */}
+          {karaokeHref ? (
           <section
             aria-label="Karaoke DugonginAja"
             className="flex flex-col gap-3 rounded-3xl p-4 text-white"
@@ -482,7 +466,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <div className="min-w-0 space-y-0.5">
                 <h2 className="text-[14px] font-bold text-white">Sambil nyanyi, yuk</h2>
                 <p className="text-[12px] leading-snug text-white/85">
-                  Latih ucapan dari lirik lagu di DugonginAja. Gratis.
+                  Baca lirik lagu {course.name} di DugonginAja.
                 </p>
               </div>
             </div>
@@ -496,6 +480,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
             </a>
           </section>
+          ) : null}
         </aside>
       </div>
     </LayoutGroup>

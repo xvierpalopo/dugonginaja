@@ -4,7 +4,8 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { ExternalLink } from 'lucide-react';
-import { AccentFlag, AccentToggle } from '@/components/AccentToggle';
+import { LandingLanguages } from '@/components/LandingLanguages';
+import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { LandingPhoneStage } from '@/components/LandingPhoneStage';
 import {
   DugongLogo,
@@ -15,31 +16,24 @@ import {
 } from '@/components/icons';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { ThemeIcon } from '@/components/ui/ThemeIcon';
-import { buildDugongKaraokeHref } from '@/lib/bridge-config';
+import { getDugongKaraokeBaseUrl, karaokeHrefFor } from '@/lib/bridge-config';
 import { EASE_OUT } from '@/lib/motion';
-
-/* Readings are output of the app's own phonetic engine. */
-const ACCENT_PAIRS = [
-  { word: 'water', us: 'woder', uk: 'wote' },
-  { word: 'schedule', us: 'skejul', uk: 'syejul' },
-  { word: 'dance', us: 'dens', uk: 'dans' },
-] as const;
 
 const FEATURES = [
   {
     icon: ReadingIcon,
     title: 'Ejaan yang kebaca',
-    text: 'Setiap kalimat ditulis ulang dengan bunyi yang akrab di lidah Indonesia.',
+    text: 'Ditulis dengan bunyi yang akrab di lidahmu.',
   },
   {
     icon: HeadphonesIcon,
     title: 'Dengar, lalu tirukan',
-    text: 'Putar 1,0× atau 0,75×, lalu cocokkan ucapanmu dengan mikrofon.',
+    text: 'Putar pelan, lalu cek ucapanmu.',
   },
   {
     icon: OfflineIcon,
-    title: 'Tetap jalan offline',
-    text: 'Unduh mesin bacanya sekali. Latihan membaca tetap jalan tanpa internet.',
+    title: 'Jalan tanpa internet',
+    text: 'Pelajaran yang pernah dibuka tetap bisa dipakai.',
   },
 ] as const;
 
@@ -51,7 +45,7 @@ const reveal = (index = 0) => ({
 });
 
 export function LandingView() {
-  const { accent, setAccent, theme, toggleTheme } = useLearning();
+  const { course, accent, theme, toggleTheme } = useLearning();
   const [ctaActive, setCtaActive] = useState(false);
 
   return (
@@ -64,12 +58,12 @@ export function LandingView() {
           <Link href="/" className="flex min-h-11 min-w-0 items-center gap-2 text-[var(--ink)]">
             <DugongLogo className="h-10 w-10" />
             <span className="text-[15px] font-bold tracking-tight whitespace-nowrap sm:text-[18px]">
-              Dugongin <span className="text-[var(--accent)] max-[374px]:hidden">Inggris</span>
+              Dugongin
             </span>
           </Link>
 
           <div className="flex shrink-0 items-center gap-2">
-            <AccentToggle value={accent} onChange={setAccent} layoutId="landing-accent-pill" compact />
+            <LanguageSwitcher />
             <button
               type="button"
               onClick={toggleTheme}
@@ -94,11 +88,11 @@ export function LandingView() {
           >
             <div data-bubble-avoid="4" className="space-y-3.5">
               <h1 className="text-[29px] leading-[1.14] font-bold tracking-tight sm:text-[40px]">
-                Latihan ngomong Inggris,{' '}
+                <span className="whitespace-nowrap">Ngobrol bahasa baru,</span>{' '}
                 <span className="whitespace-nowrap">lima menit sehari.</span>
               </h1>
               <p className="max-w-[42ch] text-[16px] leading-relaxed text-[var(--ink-muted)]">
-                Dengar kalimatnya, baca ejaan gaya Indonesia, lalu tirukan. Mulai dari level A1.
+                Dengar, baca ejaan gaya Indonesia, lalu tirukan. Ada 16 bahasa.
               </p>
             </div>
 
@@ -126,63 +120,7 @@ export function LandingView() {
           </motion.div>
         </section>
 
-        {/* Accent comparison: the product's own output, not a claim about it. */}
-        <section
-          aria-labelledby="landing-accent-heading"
-          className="border-t border-[var(--border)] bg-[var(--surface-subtle)]"
-        >
-          <div className="mx-auto grid w-full max-w-[1060px] grid-cols-1 items-center gap-8 px-4 py-14 sm:px-6 lg:grid-cols-2 lg:gap-14 lg:px-8 lg:py-20">
-            <motion.div {...reveal()} className="space-y-3">
-              <h2
-                id="landing-accent-heading"
-                className="text-[26px] leading-tight font-bold text-balance sm:text-[32px]"
-              >
-                Satu kata, dua bunyi.
-              </h2>
-              <p className="max-w-[42ch] text-[15px] leading-relaxed text-[var(--ink-muted)]">
-                Ganti aksen kapan saja. Ejaannya ikut berubah, jadi bedanya langsung kelihatan.
-              </p>
-            </motion.div>
-
-            <motion.table {...reveal(1)} className="w-full border-separate border-spacing-y-2.5 text-left">
-              <thead>
-                <tr className="text-[13px] text-[var(--ink-muted)]">
-                  <th scope="col" className="pl-4 font-semibold">
-                    Kata
-                  </th>
-                  <th scope="col" className="font-semibold">
-                    <span className="inline-flex items-center gap-1.5">
-                      <AccentFlag accent="en-us" className="h-3.5 w-5" />
-                      Amerika
-                    </span>
-                  </th>
-                  <th scope="col" className="font-semibold">
-                    <span className="inline-flex items-center gap-1.5">
-                      <AccentFlag accent="en-gb" className="h-3.5 w-5" />
-                      British
-                    </span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {ACCENT_PAIRS.map((row) => (
-                  <tr key={row.word} className="text-[16px] font-bold sm:text-[18px]">
-                    <th
-                      scope="row"
-                      className="rounded-l-2xl bg-[var(--surface-elevated)] py-3.5 pl-4 font-bold"
-                    >
-                      {row.word}
-                    </th>
-                    <td className="bg-[var(--surface-elevated)] text-[var(--accent)]">{row.us}</td>
-                    <td className="rounded-r-2xl bg-[var(--surface-elevated)] text-[var(--streak)]">
-                      {row.uk}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </motion.table>
-          </div>
-        </section>
+        <LandingLanguages />
 
         <section aria-label="Yang bisa kamu latih" className="border-t border-[var(--border)]">
           <div className="mx-auto w-full max-w-[1060px] px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
@@ -210,11 +148,11 @@ export function LandingView() {
                   Lanjut nyanyi di DugonginAja
                 </h2>
                 <p className="max-w-[46ch] text-[14px] leading-relaxed text-white/85">
-                  Buka lirik lagu favoritmu, lalu kirim kata yang susah ke latihan di sini. Gratis.
+                  Buka lirik lagu, lalu nyanyi dengan ejaan yang kebaca.
                 </p>
               </div>
               <a
-                href={buildDugongKaraokeHref({ query: 'english', sourceLang: accent })}
+                href={karaokeHrefFor(course, accent) ?? getDugongKaraokeBaseUrl()}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="tactile-white inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-6 text-[14px] font-bold"
@@ -231,13 +169,13 @@ export function LandingView() {
         <div className="mx-auto flex w-full max-w-[1060px] flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-6 sm:px-6 lg:px-8">
           <span className="inline-flex items-center gap-2 text-[14px] font-bold">
             <DugongLogo className="h-8 w-8" />
-            Dugongin Inggris
+            Dugongin
           </span>
           <nav aria-label="Tautan bawah" className="flex gap-1 text-[14px] font-semibold text-[var(--ink-muted)]">
             {[
               ['/learn', 'Belajar'],
               ['/practice', 'Latihan'],
-              ['/profile', 'Profil'],
+              ['/settings', 'Pengaturan'],
             ].map(([href, label]) => (
               <Link
                 key={href}

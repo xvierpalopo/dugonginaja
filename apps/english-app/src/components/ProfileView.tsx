@@ -2,9 +2,10 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { MASCOT_RIGS } from '@dugongin/mascot';
+import Link from 'next/link';
 import { Pencil } from 'lucide-react';
-import { AccentFlag } from '@/components/AccentToggle';
 import { CompanionMascot } from '@/components/CompanionMascot';
+import { CourseFlag } from '@/components/CourseFlag';
 import { MascotPickerModal } from '@/components/MascotPickerModal';
 import {
   BoltIcon,
@@ -15,16 +16,17 @@ import {
   FreezeIcon,
   ReviewIcon,
   SavedIcon,
+  SettingsIcon,
 } from '@/components/icons';
 import { useLearning } from '@/components/providers/LearningProvider';
-import { ALL_LESSONS } from '@/data/curriculum';
+import { getLessons } from '@/data/curriculum';
 import { CHEER_BADGE_ID } from '@/lib/progress';
 
 const fmtNum = new Intl.NumberFormat('id-ID');
 const AVATAR_HAPPY_SETTLE_MS = 3200;
 
 export function ProfileView() {
-  const { accent, mascotId, setMascotId, progress, updateProfileName } = useLearning();
+  const { course, accent, mascotId, setMascotId, progress, updateProfileName } = useLearning();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [nameDraft, setNameDraft] = useState(progress.profileName);
   const [savedToast, setSavedToast] = useState(false);
@@ -70,7 +72,7 @@ export function ProfileView() {
   const hasCheerBadge = progress.unlockedPackIds.includes(CHEER_BADGE_ID);
 
   return (
-    <div className="flex w-full flex-col gap-6 pb-6">
+    <div data-course-content className="flex w-full flex-col gap-6 pb-6">
       <h1 className="sr-only">Profil</h1>
 
       {/* Profile avatar banner */}
@@ -114,7 +116,7 @@ export function ProfileView() {
               onClick={() => setPickerOpen(true)}
               className="tactile-secondary min-h-11 rounded-2xl px-4 text-[13px] font-bold"
             >
-              Ganti maskot
+              Ganti teman
             </button>
           </div>
 
@@ -176,7 +178,7 @@ export function ProfileView() {
               <p className="text-[20px] font-bold text-[var(--ink)] tabular-nums">
                 {fmtNum.format(progress.xp)}
               </p>
-              <p className="text-[12px] font-medium text-[var(--ink-muted)]">Total XP</p>
+              <p className="text-[12px] font-medium text-[var(--ink-muted)]">XP bahasa ini</p>
             </div>
           </div>
 
@@ -184,7 +186,7 @@ export function ProfileView() {
             <BookIcon className="h-11 w-11" />
             <div>
               <p className="text-[20px] font-bold text-[var(--ink)] tabular-nums">
-                {progress.completedLessonIds.length} / {ALL_LESSONS.length}
+                {progress.completedLessonIds.length} / {getLessons(course.id).length}
               </p>
               <p className="text-[12px] font-medium text-[var(--ink-muted)]">Pelajaran selesai</p>
             </div>
@@ -192,13 +194,13 @@ export function ProfileView() {
 
           <div className="editor-card flex items-center gap-3.5 rounded-2xl p-4">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center">
-              <AccentFlag accent={accent} className="h-7 w-10.5 rounded-md" />
+              <CourseFlag courseId={course.id} accent={accent} className="h-7 w-10.5" />
             </span>
             <div>
               <p className="text-[20px] font-bold text-[var(--ink)]">
-                {accent === 'en-gb' ? 'British (UK)' : 'Amerika (US)'}
+                {course.name}
               </p>
-              <p className="text-[12px] font-medium text-[var(--ink-muted)]">Aksen pilihan</p>
+              <p className="text-[12px] font-medium text-[var(--ink-muted)]">Sedang dipelajari</p>
             </div>
           </div>
         </div>
@@ -211,7 +213,7 @@ export function ProfileView() {
             <SavedIcon className="h-5 w-5" />
             {progress.savedPhrases.length}
           </p>
-          <p className="text-[11px] font-medium text-[var(--ink-muted)]">Frasa disimpan</p>
+          <p className="text-[11px] font-medium text-[var(--ink-muted)]">Tersimpan</p>
         </div>
         <div className="px-2">
           <p className="inline-flex items-center gap-1 text-[18px] font-bold text-[var(--ink)] tabular-nums">
@@ -228,6 +230,14 @@ export function ProfileView() {
           <p className="text-[11px] font-medium text-[var(--ink-muted)]">Streak Freeze</p>
         </div>
       </section>
+
+      <Link
+        href="/settings"
+        className="tactile-secondary flex min-h-14 items-center gap-3 rounded-2xl px-5 text-[15px] font-bold"
+      >
+        <SettingsIcon className="h-8 w-8" />
+        Pengaturan
+      </Link>
 
       <MascotPickerModal
         open={pickerOpen}

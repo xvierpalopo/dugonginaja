@@ -17,7 +17,7 @@ interface MascotLoadingScreenProps {
  */
 export function MascotLoadingScreen({
   character = 'dugong',
-  label = 'Menyiapkan mesin baca…',
+  label = 'Sebentar, ya…',
   progress = null,
   fullScreen = true,
 }: MascotLoadingScreenProps) {
@@ -87,7 +87,7 @@ export function MascotLoadingScreen({
 
       <span className="inline-flex items-center gap-1.5 text-[13px] font-bold">
         <DugongLogo className="h-6 w-6" />
-        Dugongin Inggris
+        Dugongin
       </span>
     </div>
   );

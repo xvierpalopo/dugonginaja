@@ -6,7 +6,7 @@ export default function PracticePage() {
     <Suspense
       fallback={
         <div className="mx-auto w-full max-w-4xl py-10 text-[14px] text-[var(--ink-muted)]">
-          Memuat halaman latihan…
+          Sebentar, ya…
         </div>
       }
     >

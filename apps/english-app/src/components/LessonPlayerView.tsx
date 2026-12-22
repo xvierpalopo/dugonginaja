@@ -4,8 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { MASCOT_RIGS, Mascot, type MascotExpression } from '@dugongin/mascot';
-import { ArrowLeft, ArrowRight, ChevronDown, ChevronUp, Loader2, RotateCcw, X } from 'lucide-react';
-import { AccentToggle } from '@/components/AccentToggle';
+import { ArrowLeft, ArrowRight, RotateCcw, X } from 'lucide-react';
 import { CompanionMascot } from '@/components/CompanionMascot';
 import {
   BoltIcon,
@@ -15,16 +14,17 @@ import {
   GemIcon,
   HeartIcon,
   MicIcon,
-  ReadingIcon,
   SpeakerIcon,
   StopIcon,
   TargetIcon,
   TurtleIcon,
 } from '@/components/icons';
 import { useLearning } from '@/components/providers/LearningProvider';
+import { TileText } from '@/components/TileText';
 import { ProgressBar } from '@/components/ui/ProgressBar';
-import { ThemeIcon } from '@/components/ui/ThemeIcon';
-import { usePhoneticPreview } from '@/hooks/usePhoneticPreview';
+import { getCourse, phraseLangFor, speechLocaleFor } from '@/data/courses/registry';
+import { phraseForAccent } from '@/data/curriculum';
+import { useVoiceMissing } from '@/hooks/useVoice';
 import {
   EASE_IN,
   EASE_OUT,
@@ -38,11 +38,11 @@ import {
 import {
   computeWordMatchScore,
   getSpeechRecognitionCtor,
-  isSpeechSynthesisSupported,
-  speakEnglishText,
-  stopEnglishSpeech,
+  speakText,
+  stopSpeech,
   type SpeechSpeed,
 } from '@/lib/speech';
+import { playEffect } from '@/lib/sfx';
 import type { CurriculumUnit, LessonItem } from '@/lib/types';
 
 type LessonPhase = 'cards' | 'meaning' | 'order' | 'done';
@@ -133,7 +133,7 @@ function ExitConfirmModal({
                 Yakin mau keluar?
               </h2>
               <p className="text-[14px] leading-relaxed text-[var(--ink-muted)]">
-                Progres sesi ini belum tersimpan kalau kamu berhenti sekarang.
+                Pelajaran ini belum tersimpan.
               </p>
             </div>
 
@@ -161,16 +161,19 @@ function ExitConfirmModal({
 
 export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewProps) {
   const {
+    hydrated,
     accent,
-    setAccent,
+    sound,
+    setCourseId,
     mascotId,
-    theme,
-    toggleTheme,
     progress,
     completeLesson,
     recordMistake,
     loseHeart,
   } = useLearning();
+  const course = getCourse(lesson.courseId);
+  const locale = speechLocaleFor(phraseLangFor(course.id, accent));
+  const voiceMissing = useVoiceMissing(locale);
   const mascotRig = MASCOT_RIGS[mascotId];
   const systemReduced = useReducedMotion();
   const [mounted, setMounted] = useState(false);
@@ -179,12 +182,9 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
   const [phase, setPhase] = useState<LessonPhase>('cards');
   const [exitOpen, setExitOpen] = useState(false);
   const [cardIndex, setCardIndex] = useState(0);
-  const [showIpa, setShowIpa] = useState(false);
-  const [showAccentNote, setShowAccentNote] = useState(true);
   const [mascotState, setMascotState] = useState<MascotExpression>('idle');
   const [doneMascotState, setDoneMascotState] = useState<'happy' | 'idle'>('happy');
   const [activeSpeed, setActiveSpeed] = useState<SpeechSpeed | null>(null);
-  const [ttsSupported, setTtsSupported] = useState(true);
   const [sttSupported, setSttSupported] = useState(false);
 
   // Shadowing state
@@ -215,30 +215,29 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
 
   useEffect(() => {
     setMounted(true);
-    setTtsSupported(isSpeechSynthesisSupported());
     setSttSupported(Boolean(getSpeechRecognitionCtor()));
     return () => {
-      stopEnglishSpeech();
+      stopSpeech();
       recognitionRef.current?.abort();
       if (moodTimerRef.current !== null) window.clearTimeout(moodTimerRef.current);
     };
   }, []);
 
+  // A lesson opened by link belongs to its own language, whatever was active before.
+  useEffect(() => {
+    if (hydrated && progress.courseId !== lesson.courseId) setCourseId(lesson.courseId);
+  }, [hydrated, progress.courseId, lesson.courseId, setCourseId]);
+
   const currentPhrase = lesson.phrases[cardIndex] ?? lesson.phrases[0];
+  const { reading, tip } = phraseForAccent(currentPhrase, accent);
   useEffect(() => {
     setShadowTranscript('');
     setShadowResult(null);
     setIsRecording(false);
     recognitionRef.current?.abort();
-    stopEnglishSpeech();
+    stopSpeech();
     setActiveSpeed(null);
   }, [cardIndex, accent, phase]);
-
-  const phonetic = usePhoneticPreview(
-    phase === 'cards' ? currentPhrase.english : '',
-    accent,
-    120
-  );
 
   const currentMeaning = lesson.meaningQuiz[meaningIndex] ?? lesson.meaningQuiz[0];
   const currentOrder = lesson.orderQuiz[orderIndex] ?? lesson.orderQuiz[0];
@@ -290,12 +289,13 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
   ]);
 
   useEffect(() => {
-    if (phase !== 'done' || completedRef.current) return;
+    if (phase !== 'done' || completedRef.current || progress.courseId !== lesson.courseId) return;
     completedRef.current = true;
+    if (sound) playEffect('finish');
     setMascotState('happy');
     setDoneMascotState('happy');
     completeLesson(lesson.id, lesson.xpReward, finalScorePercent);
-  }, [phase, completeLesson, lesson.id, lesson.xpReward, finalScorePercent]);
+  }, [phase, completeLesson, progress.courseId, lesson.courseId, lesson.id, lesson.xpReward, finalScorePercent, sound]);
 
   // Settle celebration mascot calmly after ~2 happy jump cycles unless reduced motion is active.
   useEffect(() => {
@@ -322,10 +322,9 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
 
   const handlePlaySpeech = useCallback(
     (text: string, rate: SpeechSpeed) => {
-      if (!ttsSupported) return;
       setActiveSpeed(rate);
       setTransientMood('speaking');
-      const started = speakEnglishText(text, accent, rate, {
+      const started = speakText(text, locale, rate, {
         onStart: () => {
           setActiveSpeed(rate);
           setTransientMood('speaking');
@@ -344,7 +343,7 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
         setTransientMood('idle');
       }
     },
-    [accent, ttsSupported, setTransientMood]
+    [locale, setTransientMood]
   );
 
   const handleToggleShadowing = useCallback(() => {
@@ -356,19 +355,19 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) return;
 
-    stopEnglishSpeech();
+    stopSpeech();
     setShadowTranscript('');
     setShadowResult(null);
 
     const rec = new Ctor();
-    rec.lang = accent === 'en-gb' ? 'en-GB' : 'en-US';
+    rec.lang = locale;
     rec.interimResults = false;
     rec.maxAlternatives = 1;
 
     rec.onresult = (event) => {
       const spoken = event.results?.[0]?.[0]?.transcript ?? '';
       setShadowTranscript(spoken);
-      const score = computeWordMatchScore(currentPhrase.english, spoken);
+      const score = computeWordMatchScore(currentPhrase.text, spoken);
       setShadowResult({ percent: score.percent, missedWords: score.missedWords });
       setTransientMood(
         score.percent >= 75 ? 'happy' : score.percent >= 45 ? 'encourage' : 'retry',
@@ -392,7 +391,7 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
       setIsRecording(false);
       setTransientMood('idle');
     }
-  }, [isRecording, accent, currentPhrase.english, setTransientMood]);
+  }, [isRecording, locale, currentPhrase.text, setTransientMood]);
 
   const handleAdvanceCard = useCallback(() => {
     if (cardIndex + 1 < lesson.phrases.length) {
@@ -413,6 +412,7 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
     if (meaningChecked || selectedOption === null) return;
     const isCorrect = selectedOption === currentMeaning.correctIndex;
     setMeaningChecked(true);
+    if (sound) playEffect(isCorrect ? 'correct' : 'wrong');
     if (isCorrect) {
       setMeaningCorrectCount((c) => c + 1);
       setTransientMood('happy', 2600);
@@ -422,7 +422,7 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
         kind: 'meaning',
         lessonId: lesson.id,
         lessonTitle: lesson.title,
-        prompt: currentMeaning.promptEnglish,
+        prompt: currentMeaning.prompt,
         expectedAnswer: currentMeaning.options[currentMeaning.correctIndex],
         options: currentMeaning.options,
         correctIndex: currentMeaning.correctIndex,
@@ -431,7 +431,7 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
       loseHeart();
       setTransientMood('retry');
     }
-  }, [meaningChecked, selectedOption, currentMeaning, lesson.id, lesson.title, recordMistake, loseHeart, setTransientMood]);
+  }, [meaningChecked, selectedOption, currentMeaning, lesson.id, lesson.title, recordMistake, loseHeart, setTransientMood, sound]);
 
   const handleNextMeaning = useCallback(() => {
     if (!meaningChecked) return;
@@ -451,8 +451,9 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
   const handleCheckOrder = useCallback(() => {
     if (orderChecked !== 'idle' || pickedIndices.length === 0) return;
     const built = pickedIndices.map((idx) => orderPool[idx]).join(' ').toLowerCase();
-    const expected = currentOrder.correctTokens.join(' ').toLowerCase();
-    if (built === expected) {
+    const isCorrect = built === currentOrder.correctTokens.join(' ').toLowerCase();
+    if (sound) playEffect(isCorrect ? 'correct' : 'wrong');
+    if (isCorrect) {
       setOrderChecked('correct');
       setOrderCorrectCount((c) => c + 1);
       setTransientMood('happy', 2600);
@@ -465,15 +466,16 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
           kind: 'order',
           lessonId: lesson.id,
           lessonTitle: lesson.title,
-          prompt: currentOrder.promptIndonesian,
+          prompt: currentOrder.prompt,
           expectedAnswer: currentOrder.correctTokens.join(' '),
+          options: orderPool,
           explanation: currentOrder.hint,
         });
         loseHeart();
       }
       setTransientMood('retry');
     }
-  }, [orderChecked, pickedIndices, orderPool, currentOrder, lesson.id, lesson.title, recordMistake, loseHeart, setTransientMood]);
+  }, [orderChecked, pickedIndices, orderPool, currentOrder, lesson.id, lesson.title, recordMistake, loseHeart, setTransientMood, sound]);
 
   const handleNextOrder = useCallback(() => {
     if (orderIndex + 1 < lesson.orderQuiz.length) {
@@ -616,6 +618,8 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
       : phase === 'order'
         ? orderChecked
         : 'idle';
+  // The mascot stays quiet until the answer is checked.
+  const quizOpen = phase !== 'cards' && bannerMode === 'idle';
 
   return (
     <div className="flex flex-1 flex-col">
@@ -663,21 +667,6 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
             {progress.hearts}
           </span>
 
-          <AccentToggle
-            value={accent}
-            onChange={setAccent}
-            layoutId="lesson-accent-pill"
-            compact
-          />
-
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label={theme === 'dark' ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--ink)] hover:bg-[var(--surface-subtle)]"
-          >
-            <ThemeIcon theme={theme} />
-          </button>
         </div>
       </header>
 
@@ -687,11 +676,15 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
           phase === 'done' ? 'pb-12' : 'pb-44 sm:pb-36'
         }`}
       >
-        {/* Session title & phase switcher */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        {/* Session title & phase switcher; the celebration needs that room for the mascot's bubble */}
+        <div
+          className={
+            phase === 'done' ? 'sr-only' : 'flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between'
+          }
+        >
           <div className="space-y-0.5">
             <p className="text-[12px] font-bold text-[var(--accent)]">
-              Unit {unit.order} · {lesson.level}
+              Unit {unit.order} · {course.name}
             </p>
             <h1 className="text-[22px] leading-tight font-bold text-[var(--ink)] sm:text-[26px]">
               {lesson.title}
@@ -754,7 +747,7 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                   Pelajaran selesai!
                 </h2>
                 <p className="mx-auto max-w-[38ch] text-[14px] leading-relaxed text-[var(--ink-muted)]">
-                  {mascotRig.displayName} ikut senang. Progresmu tersimpan di perangkat ini.
+                  {mascotRig.displayName} ikut senang. Progresmu sudah tersimpan.
                 </p>
               </div>
 
@@ -798,7 +791,7 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                 </span>
                 {sessionMistakeCount > 0 ? (
                   <span className="rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-3.5 py-1 text-[12px] font-semibold text-[var(--ink-muted)]">
-                    {sessionMistakeCount} soal masuk Perlu diulang
+                    {sessionMistakeCount} soal perlu diulang
                   </span>
                 ) : null}
               </div>
@@ -809,7 +802,7 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                     href={`/learn/${nextLesson.id}`}
                     className="tactile-primary inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-6 text-[14px] font-bold tracking-[0.02em] uppercase"
                   >
-                    Lanjut berikutnya
+                    Pelajaran berikutnya
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </Link>
                 ) : (
@@ -828,7 +821,7 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                   className="tactile-secondary inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-6 text-[14px] font-bold tracking-[0.02em] uppercase"
                 >
                   <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                  Ulangi sesi
+                  Ulangi
                 </button>
               </div>
 
@@ -847,7 +840,9 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
             <aside
               aria-live="polite"
               aria-label="Reaksi pendamping belajar"
-              className="ocean-glass order-first flex items-center gap-3 rounded-2xl p-3.5 lg:sticky lg:top-24 lg:order-last lg:flex-col lg:rounded-3xl lg:p-5 lg:text-center"
+              className={`ocean-glass order-first items-center gap-3 rounded-2xl p-3.5 lg:sticky lg:flex lg:top-24 lg:order-last lg:flex-col lg:rounded-3xl lg:p-5 lg:text-center ${
+                phase === 'cards' ? 'flex' : 'hidden'
+              }`}
             >
               <div className="flex h-16 w-16 shrink-0 items-center justify-center lg:h-28 lg:w-28">
                 <Mascot
@@ -866,7 +861,11 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                 />
               </div>
 
-              <div className="relative min-w-0 flex-1 rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3.5 py-2.5 text-left lg:w-full lg:px-4 lg:py-3">
+              <div
+                className={`relative min-w-0 flex-1 rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3.5 py-2.5 text-left lg:w-full lg:px-4 lg:py-3 ${
+                  quizOpen ? 'invisible' : ''
+                }`}
+              >
                 <span
                   aria-hidden="true"
                   className="hidden lg:absolute lg:-top-1.5 lg:left-1/2 lg:block lg:h-3 lg:w-3 lg:-translate-x-1/2 lg:rotate-45 lg:border-t lg:border-l lg:border-[var(--border)] lg:bg-[var(--surface-subtle)]"
@@ -874,7 +873,7 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                 <p className="text-[12px] font-bold text-[var(--accent)]">
                   {mascotRig.displayName}
                 </p>
-                <p className="mt-0.5 text-[13px] leading-snug text-[var(--ink)]">
+                <p className="mt-0.5 text-[13px] leading-snug text-balance text-[var(--ink)]">
                   {MASCOT_TIPS[mascotState]}
                 </p>
               </div>
@@ -891,58 +890,37 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                     exit={{ opacity: 0, y: -6, transition: VIEW_EXIT }}
                     className="editor-card flex flex-col gap-5 rounded-3xl p-5 sm:p-8"
                   >
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-1 text-[12px] font-semibold text-[var(--ink-muted)] tabular-nums">
-                        Frasa {cardIndex + 1} dari {lesson.phrases.length}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setShowIpa((v) => !v)}
-                        className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-3.5 text-[12px] font-semibold text-[var(--ink-muted)] hover:border-[var(--border-strong)] hover:text-[var(--ink)]"
-                      >
-                        <ReadingIcon className="h-5 w-5" />
-                        {showIpa ? 'Sembunyikan IPA' : 'Tampilkan IPA'}
-                      </button>
-                    </div>
+                    <span className="w-fit rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-1 text-[12px] font-semibold text-[var(--ink-muted)] tabular-nums">
+                      Kalimat {cardIndex + 1} dari {lesson.phrases.length}
+                    </span>
 
                     <div className="space-y-4">
-                      <h2 className="text-[28px] leading-[1.18] font-bold tracking-tight text-[var(--ink)] sm:text-[36px]">
-                        {currentPhrase.english}
+                      <h2
+                        lang={course.id}
+                        dir={course.dir}
+                        className="text-[28px] leading-[1.24] font-bold tracking-tight text-[var(--ink)] sm:text-[36px]"
+                      >
+                        {currentPhrase.text}
                       </h2>
 
                       <div className="rounded-2xl border-2 border-[var(--accent-border)] bg-[var(--accent-tint)] px-5 py-4 sm:px-6 sm:py-5">
                         <p className="text-[12px] font-bold text-[var(--accent)]">
-                          Cara baca santai ({accent === 'en-gb' ? 'UK' : 'US'})
+                          {course.readingLabel}
                         </p>
                         <p className="mt-1.5 min-h-8 text-[22px] leading-snug font-bold tracking-tight text-[var(--ink)] sm:text-[27px]">
-                          {phonetic.loading && !phonetic.readingLine ? (
-                            <span className="inline-flex items-center gap-2 text-[15px] font-medium text-[var(--ink-muted)]">
-                              <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />
-                              Menyiapkan cara baca…
-                            </span>
-                          ) : phonetic.error ? (
-                            <span className="text-[14px] font-medium text-[var(--danger)]">
-                              {phonetic.error}
-                            </span>
-                          ) : (
-                            phonetic.readingLine || '…'
-                          )}
+                          {reading}
                         </p>
-                        {showIpa && phonetic.ipaLine ? (
-                          <p className="mt-2 border-t border-[var(--accent-border)] pt-2 text-[14px] text-[var(--ink-muted)]">
-                            /{phonetic.ipaLine}/
-                          </p>
-                        ) : null}
                       </div>
 
                       <div className="space-y-1.5">
                         <p className="text-[16px] font-semibold text-[var(--ink)] sm:text-[17px]">
-                          {currentPhrase.indonesian}
+                          {currentPhrase.meaning}
                         </p>
                         {currentPhrase.exampleReply ? (
                           <p className="text-[13px] text-[var(--ink-muted)]">
-                            Contoh balasan:{' '}
-                            <span className="font-semibold text-[var(--ink)]">
+                            Balasannya:{' '}
+                            <span
+                              lang={course.id} className="font-semibold text-[var(--ink)]">
                               “{currentPhrase.exampleReply}”
                             </span>
                           </p>
@@ -954,26 +932,26 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                     <div className="flex flex-wrap items-center gap-2.5 pt-1">
                       <button
                         type="button"
-                        disabled={!ttsSupported}
-                        onClick={() => handlePlaySpeech(currentPhrase.english, 1.0)}
+                        disabled={voiceMissing}
+                        onClick={() => handlePlaySpeech(currentPhrase.text, 1.0)}
                         className={`inline-flex min-h-12 items-center gap-2 rounded-2xl px-5 text-[14px] font-bold disabled:opacity-50 ${
                           activeSpeed === 1.0 ? 'tactile-primary' : 'tactile-secondary'
                         }`}
                       >
                         <SpeakerIcon className="h-5 w-5" />
-                        Dengar 1,0×
+                        Dengar suara
                       </button>
 
                       <button
                         type="button"
-                        disabled={!ttsSupported}
-                        onClick={() => handlePlaySpeech(currentPhrase.english, 0.75)}
+                        disabled={voiceMissing}
+                        onClick={() => handlePlaySpeech(currentPhrase.text, 0.75)}
                         className={`inline-flex min-h-12 items-center gap-2 rounded-2xl px-5 text-[14px] font-bold disabled:opacity-50 ${
                           activeSpeed === 0.75 ? 'tactile-primary' : 'tactile-secondary'
                         }`}
                       >
                         <TurtleIcon className="h-5 w-5" />
-                        Lambat 0,75×
+                        Pelan
                       </button>
 
                       {sttSupported ? (
@@ -991,14 +969,16 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                           ) : (
                             <MicIcon className="h-5 w-5" />
                           )}
-                          {isRecording ? 'Stop rekam' : 'Latih ucap'}
+                          {isRecording ? 'Selesai' : 'Cek ucapanmu'}
                         </button>
-                      ) : (
-                        <span className="inline-flex min-h-11 items-center rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-3.5 text-[12px] text-[var(--ink-muted)]">
-                          Tirukan pelan setelah audio selesai.
-                        </span>
-                      )}
+                      ) : null}
                     </div>
+
+                    {voiceMissing ? (
+                      <p role="status" data-testid="voice-missing" className="text-[13px] text-[var(--ink-muted)]">
+                        Suara {course.name} belum ada di perangkat ini. Ikuti ejaannya dulu, ya.
+                      </p>
+                    ) : null}
 
                     {shadowResult ? (
                       <motion.div
@@ -1012,7 +992,7 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                         }`}
                       >
                         <p className="font-bold tabular-nums">
-                          Kecocokan kata: {shadowResult.percent}%
+                          Cocok {shadowResult.percent}%
                         </p>
                         {shadowTranscript ? (
                           <p className="mt-1 text-[var(--ink-muted)]">
@@ -1027,50 +1007,11 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                       </motion.div>
                     ) : null}
 
-                    {/* Expandable US vs UK contrast */}
-                    <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)]">
-                      <button
-                        type="button"
-                        onClick={() => setShowAccentNote((v) => !v)}
-                        aria-expanded={showAccentNote}
-                        className="flex min-h-11 w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-[13px] font-bold text-[var(--ink)]"
-                      >
-                        <span>Beda aksen Amerika dan British</span>
-                        {showAccentNote ? (
-                          <ChevronUp className="h-4 w-4 text-[var(--ink-muted)]" aria-hidden="true" />
-                        ) : (
-                          <ChevronDown className="h-4 w-4 text-[var(--ink-muted)]" aria-hidden="true" />
-                        )}
-                      </button>
-                      {showAccentNote ? (
-                        <div className="grid grid-cols-1 gap-3 border-t border-[var(--border)] px-4 py-3 text-[13px] sm:grid-cols-2">
-                          <div
-                            className={`rounded-xl border p-3 ${
-                              accent === 'en-us'
-                                ? 'border-[var(--accent-border)] bg-[var(--surface-elevated)]'
-                                : 'border-[var(--border)] bg-transparent'
-                            }`}
-                          >
-                            <p className="font-bold text-[var(--ink)]">Amerika (US)</p>
-                            <p className="mt-1 leading-relaxed text-[var(--ink-muted)]">
-                              {currentPhrase.usNote}
-                            </p>
-                          </div>
-                          <div
-                            className={`rounded-xl border p-3 ${
-                              accent === 'en-gb'
-                                ? 'border-[var(--accent-border)] bg-[var(--surface-elevated)]'
-                                : 'border-[var(--border)] bg-transparent'
-                            }`}
-                          >
-                            <p className="font-bold text-[var(--ink)]">British (UK)</p>
-                            <p className="mt-1 leading-relaxed text-[var(--ink-muted)]">
-                              {currentPhrase.ukNote}
-                            </p>
-                          </div>
-                        </div>
-                      ) : null}
-                    </div>
+                    {tip ? (
+                      <p className="rounded-2xl bg-[var(--surface-subtle)] px-4 py-3 text-[14px] leading-snug text-[var(--ink)]">
+                        {tip}
+                      </p>
+                    ) : null}
                   </motion.section>
                 ) : phase === 'meaning' ? (
                   <motion.section
@@ -1091,16 +1032,20 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
 
                     <div className="space-y-3">
                       <p className="text-[13px] font-medium text-[var(--ink-muted)]">
-                        Pilih arti Indonesia yang paling pas:
+                        {course.meaningPrompt}
                       </p>
                       <div className="flex flex-wrap items-center gap-3">
-                        <h2 className="text-[24px] leading-snug font-bold text-[var(--ink)] sm:text-[28px]">
-                          {currentMeaning.promptEnglish}
+                        <h2
+                          lang={course.id}
+                          dir={course.dir}
+                          className="text-[24px] leading-snug font-bold text-[var(--ink)] sm:text-[28px]"
+                        >
+                          {currentMeaning.prompt}
                         </h2>
                         <button
                           type="button"
-                          disabled={!ttsSupported}
-                          onClick={() => handlePlaySpeech(currentMeaning.promptEnglish, 0.75)}
+                          disabled={voiceMissing}
+                          onClick={() => handlePlaySpeech(currentMeaning.prompt, 0.75)}
                           aria-label="Dengarkan kalimat soal"
                           className="tactile-secondary inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl disabled:opacity-40"
                         >
@@ -1179,16 +1124,18 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
 
                     <div className="space-y-1.5">
                       <p className="text-[13px] font-medium text-[var(--ink-muted)]">
-                        Susun kata Inggris untuk arti ini:
+                        {course.orderPrompt}
                       </p>
                       <h2 className="text-[24px] leading-snug font-bold text-[var(--ink)] sm:text-[26px]">
-                        “{currentOrder.promptIndonesian}”
+                        “{currentOrder.prompt}”
                       </h2>
                       <p className="text-[13px] text-[var(--ink-muted)]">{currentOrder.hint}</p>
                     </div>
 
                     {/* Selected answer drop area */}
                     <div
+                      lang={course.id}
+                      dir={course.dir}
                       className={`flex min-h-24 flex-wrap items-center gap-2.5 rounded-2xl border-2 border-dashed p-3.5 transition-colors duration-200 ${
                         orderChecked === 'correct'
                           ? 'border-[var(--success)] bg-[var(--success-soft)]'
@@ -1199,8 +1146,8 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                       aria-label="Susunan kata saat ini"
                     >
                       {pickedIndices.length === 0 ? (
-                        <span className="text-[13px] text-[var(--ink-muted)]">
-                          Ketuk kata di bawah untuk menyusun kalimat…
+                        <span lang="id" dir="ltr" className="text-[13px] text-[var(--ink-muted)]">
+                          Ketuk kata di bawah.
                         </span>
                       ) : (
                         <AnimatePresence initial={false}>
@@ -1219,9 +1166,9 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                                   setOrderChecked('idle');
                                   setPickedIndices((prev) => prev.filter((_, i) => i !== pos));
                                 }}
-                                className="tactile-tile min-h-11 rounded-xl px-4 text-[14px] font-bold"
+                                className="tactile-tile min-h-11 rounded-xl px-4 py-1 text-[15px] font-bold"
                               >
-                                {orderPool[poolIdx]}
+                                <TileText token={orderPool[poolIdx]} reading={currentOrder.tokenReadings?.[orderPool[poolIdx]]} />
                               </button>
                             </motion.div>
                           ))}
@@ -1230,7 +1177,7 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                     </div>
 
                     {/* Token bank with zero-shift recessed slots */}
-                    <div className="flex flex-wrap gap-2.5" aria-label="Pilihan kata">
+                    <div lang={course.id} dir={course.dir} className="flex flex-wrap gap-2.5" aria-label="Pilihan kata">
                       {orderPool.map((tok, idx) => {
                         const used = pickedIndices.includes(idx);
                         return (
@@ -1244,11 +1191,11 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                               setOrderChecked('idle');
                               setPickedIndices((prev) => [...prev, idx]);
                             }}
-                            className={`min-h-11 rounded-xl px-4 text-[14px] font-bold ${
+                            className={`min-h-11 rounded-xl px-4 py-1 text-[15px] font-bold ${
                               used ? 'tactile-tile-slot' : 'tactile-tile'
                             }`}
                           >
-                            {tok}
+                            <TileText token={tok} reading={currentOrder.tokenReadings?.[tok]} />
                           </button>
                         );
                       })}
@@ -1307,7 +1254,7 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                     <p className="text-[13px] leading-snug text-[var(--ink)]">
                       {phase === 'meaning'
                         ? currentMeaning.explanation
-                        : `Kalimat: “${currentOrder.correctTokens.join(' ')}”.`}
+                        : `Kalimat: “${currentOrder.correctTokens.join(course.tokenJoiner)}”`}
                     </p>
                   </div>
                 </motion.div>
@@ -1332,7 +1279,8 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                           <span className="font-bold">
                             {currentMeaning.options[currentMeaning.correctIndex]}
                           </span>
-                          . {currentMeaning.explanation}
+                          {/[.?!]$/.test(currentMeaning.options[currentMeaning.correctIndex]) ? ' ' : '. '}
+                          {currentMeaning.explanation}
                         </>
                       ) : (
                         <>Urutannya belum pas. Petunjuk: {currentOrder.hint}</>
@@ -1357,7 +1305,7 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                 </div>
               ) : (
                 <p className="hidden text-[13px] font-medium text-[var(--ink-muted)] sm:block">
-                  Pilih satu jawaban lalu tekan Periksa.
+                  Pilih satu, lalu periksa.
                 </p>
               )}
             </div>
@@ -1371,10 +1319,10 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                   className="tactile-primary inline-flex min-h-12 w-full items-center justify-center gap-1.5 rounded-2xl px-7 text-[14px] font-bold tracking-[0.03em] uppercase sm:w-auto"
                 >
                   {cardIndex + 1 < lesson.phrases.length
-                    ? 'Frasa berikutnya'
+                    ? 'Kalimat berikutnya'
                     : lesson.meaningQuiz.length > 0
                       ? 'Mulai kuis arti'
-                      : 'Lanjut susun kata'}
+                      : 'Susun kata'}
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </button>
               ) : phase === 'meaning' ? (

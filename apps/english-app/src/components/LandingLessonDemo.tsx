@@ -14,7 +14,7 @@ export interface DemoState {
   step: number;
 }
 
-/* Sentences, options and XP come from Unit 1 in data/curriculum.ts; the reading is engine output. */
+/* Sentences, options and XP come from Unit 1 in data/courses/en.ts; the reading is engine output. */
 const SCENES: Record<DemoScene, { title: string; steps: number; praise: string }> = {
   order: { title: 'Susun kalimatnya', steps: 5, praise: 'Mantap!' },
   meaning: { title: 'Apa artinya?', steps: 1, praise: 'Pas banget!' },
@@ -129,7 +129,7 @@ function SpeakScene({ step, live }: { step: number; live: boolean }) {
     <>
       <p className="text-[16px] leading-snug font-bold">How are you doing today?</p>
       <div className="mt-2.5 rounded-2xl border-2 border-[var(--accent-border)] bg-[var(--accent-tint)] px-3 py-2">
-        <p className="text-[10px] font-bold text-[var(--accent)]">Cara baca (US)</p>
+        <p className="text-[10px] font-bold text-[var(--accent)]">Cara baca</p>
         <p className="text-[14px] leading-snug font-bold">Hau ar yu duing tedei</p>
       </div>
       <div className="mt-5 flex items-center justify-center gap-3">

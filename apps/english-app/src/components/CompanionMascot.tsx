@@ -39,7 +39,8 @@ export function CompanionMascot({
   lookY,
   className = '',
 }: CompanionMascotProps) {
-  const { theme, hydrated } = useLearning();
+  const { theme, hydrated, course } = useLearning();
+  const courseId = course.id;
   const ref = useRef<HTMLButtonElement>(null);
   const taps = useRef(0);
   const lastTheme = useRef<string | null>(null);
@@ -58,21 +59,21 @@ export function CompanionMascot({
       const said = suggestMascotBubble(
         ref.current,
         character,
-        () => greeting ?? nextMascotLine(character, 'enter'),
+        () => greeting ?? nextMascotLine(character, 'enter', courseId),
         GREET_GAP_MS
       );
       if (said) greeted.add(greetKey);
     }, GREET_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [greetKey, greeting, hydrated, character]);
+  }, [greetKey, greeting, hydrated, character, courseId]);
 
   useEffect(() => {
     if (!milestone) return;
     const timer = window.setTimeout(() => {
-      if (ref.current) suggestMascotBubble(ref.current, character, () => nextMascotLine(character, 'milestone'), 0);
+      if (ref.current) suggestMascotBubble(ref.current, character, () => nextMascotLine(character, 'milestone', courseId), 0);
     }, 700);
     return () => window.clearTimeout(timer);
-  }, [milestone, character]);
+  }, [milestone, character, courseId]);
 
   // The first value after hydration is the saved theme, not a toggle.
   useEffect(() => {
@@ -82,18 +83,18 @@ export function CompanionMascot({
     if (!changed) return;
     const timer = window.setTimeout(() => {
       if (!ref.current) return;
-      const said = suggestMascotBubble(ref.current, character, () => nextMascotLine(character, theme), 0);
+      const said = suggestMascotBubble(ref.current, character, () => nextMascotLine(character, theme, courseId), 0);
       if (said) setReaction(theme === 'light' ? 'oops' : 'encourage');
     }, THEME_REPLY_MS);
     return () => window.clearTimeout(timer);
-  }, [theme, hydrated, character]);
+  }, [theme, hydrated, character, courseId]);
 
   const handleTap = () => {
     if (!ref.current) return;
     const pool = TAP_REACTIONS[character];
     setReaction(pool[taps.current % pool.length]);
     taps.current += 1;
-    showMascotBubble(ref.current, character, nextMascotLine(character, 'tap'));
+    showMascotBubble(ref.current, character, nextMascotLine(character, 'tap', courseId));
   };
 
   return (

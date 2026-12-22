@@ -11,7 +11,7 @@ import {
   HeartIcon,
 } from '@/components/icons';
 import { useLearning } from '@/components/providers/LearningProvider';
-import { buildDugongKaraokeHref } from '@/lib/bridge-config';
+import { karaokeHrefFor } from '@/lib/bridge-config';
 import {
   CHEER_BADGE_COST_GEMS,
   CHEER_BADGE_ID,
@@ -26,6 +26,7 @@ const fmtNum = new Intl.NumberFormat('id-ID');
 export function ShopView() {
   const {
     accent,
+    course,
     mascotId,
     progress,
     purchaseHeartRefill,
@@ -55,7 +56,7 @@ export function ShopView() {
     window.setTimeout(() => setNotice(null), 2600);
   };
 
-  const karaokeHref = buildDugongKaraokeHref({ query: 'english', sourceLang: accent });
+  const karaokeHref = karaokeHrefFor(course, accent);
   const heartsFull = progress.hearts >= MAX_HEARTS;
   const freezeFull = progress.streakFreezes >= MAX_STREAK_FREEZES;
   const hasCheerBadge = progress.unlockedPackIds.includes(CHEER_BADGE_ID);
@@ -76,7 +77,8 @@ export function ShopView() {
         </span>
       </div>
 
-      {/* DugonginAja karaoke banner */}
+      {/* DugonginAja, when it has songs in this language */}
+      {karaokeHref ? (
       <section
         aria-label="Karaoke DugonginAja"
         className="relative overflow-hidden rounded-3xl p-5 text-white sm:p-6"
@@ -91,7 +93,7 @@ export function ShopView() {
               Yang ini gratis: nyanyi
             </h2>
             <p className="text-[13px] leading-relaxed text-white/85">
-              Buka lirik di DugonginAja, lalu kirim kata yang susah ke latihan di sini.
+              Baca lirik lagu {course.name} di DugonginAja.
             </p>
             <div className="pt-1">
               <a
@@ -116,6 +118,7 @@ export function ShopView() {
           />
         </div>
       </section>
+      ) : null}
 
       {notice ? (
         <div

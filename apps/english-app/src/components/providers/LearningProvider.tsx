@@ -12,16 +12,14 @@ import {
 import { MotionConfig } from 'framer-motion';
 import { MASCOT_IDS, type MascotId } from '@dugongin/mascot';
 import { getEngineState } from '@dugongin/phonetic-engine/engine-state';
-import {
-  cleanupEnglishLegacyCaches,
-  resetEnglishEngine,
-  warmEnglishPipeline,
-} from '@/lib/phonetic-worker';
+import { DEFAULT_COURSE_ID, getCourse, isCourseId } from '@/data/courses/registry';
+import { cleanupEnglishLegacyCaches, resetEnglishEngine } from '@/lib/phonetic-worker';
 import {
   DEFAULT_PROGRESS,
   PREFS_STORAGE_KEY,
   THEME_STORAGE_KEY,
   applyLessonCompletion,
+  buildBackup,
   buyCheerBadge,
   buyHeartRefill,
   buyStreakFreeze,
@@ -36,24 +34,33 @@ import {
   recordQuizMistake,
   removeSavedPhrase,
   resolveQuizMistake,
+  restoreBackup,
   setLearnerProfileName,
+  switchCourse,
   upsertSavedPhrase,
 } from '@/lib/progress';
 import type {
+  CourseId,
+  CourseMeta,
   DailyQuestDef,
   DailyQuestId,
   LearnerProgress,
   LearningAccent,
   MistakeItem,
+  PhraseLang,
   ThemeMode,
 } from '@/lib/types';
 
 interface LearningContextValue {
   hydrated: boolean;
+  course: CourseMeta;
+  setCourseId: (id: CourseId) => void;
   accent: LearningAccent;
   setAccent: (accent: LearningAccent) => void;
   mascotId: MascotId;
   setMascotId: (id: MascotId) => void;
+  sound: boolean;
+  setSound: (on: boolean) => void;
   theme: ThemeMode;
   toggleTheme: () => void;
   progress: LearnerProgress;
@@ -62,9 +69,8 @@ interface LearningContextValue {
   completeLesson: (lessonId: string, xpReward: number, scorePercent: number) => void;
   savePhrase: (input: {
     text: string;
-    sourceLang: LearningAccent;
+    sourceLang: PhraseLang;
     reading?: string;
-    ipa?: string;
     context?: string;
     origin?: 'dugonginaja' | 'english-app';
     videoId?: string;
@@ -81,6 +87,9 @@ interface LearningContextValue {
   purchaseStreakFreeze: () => void;
   purchaseCheerBadge: () => void;
   updateProfileName: (name: string) => void;
+  setDailyTarget: (xp: number) => void;
+  exportBackup: () => string;
+  importBackup: (raw: string) => boolean;
 }
 
 const LearningContext = createContext<LearningContextValue | null>(null);
@@ -101,17 +110,25 @@ export function LearningProvider({ children }: { children: ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const [accent, setAccentState] = useState<LearningAccent>('en-us');
   const [mascotId, setMascotIdState] = useState<MascotId>('vanvan');
+  const [sound, setSound] = useState(true);
   const [theme, setTheme] = useState<ThemeMode>('light');
   const [progress, setProgress] = useState<LearnerProgress>(DEFAULT_PROGRESS);
 
   // Hydrate persisted preferences, theme, and learning progress after mount to avoid hydration mismatch.
   useEffect(() => {
     setTheme(readInitialTheme());
-    setProgress(loadLearnerProgress());
+    let courseId: CourseId = DEFAULT_COURSE_ID;
     try {
       const rawPrefs = window.localStorage.getItem(PREFS_STORAGE_KEY);
       if (rawPrefs) {
-        const parsed = JSON.parse(rawPrefs) as { accent?: unknown; mascotId?: unknown };
+        const parsed = JSON.parse(rawPrefs) as {
+          accent?: unknown;
+          mascotId?: unknown;
+          courseId?: unknown;
+          sound?: unknown;
+        };
+        if (isCourseId(parsed.courseId)) courseId = parsed.courseId;
+        if (parsed.sound === false) setSound(false);
         if (parsed.accent === 'en-us' || parsed.accent === 'en-gb') {
           setAccentState(parsed.accent);
         }
@@ -122,8 +139,17 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     } catch {
       // Ignore storage errors cleanly.
     }
+    setProgress(loadLearnerProgress(courseId));
     setHydrated(true);
   }, []);
+
+  // The saved language is on screen now; show what the layout script held back.
+  useEffect(() => {
+    if (hydrated) delete document.documentElement.dataset.coursePending;
+  }, [hydrated]);
+
+  const { courseId } = progress;
+  const course = getCourse(courseId);
 
   // Persist preferences when updated after hydration.
   useEffect(() => {
@@ -131,12 +157,12 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     try {
       window.localStorage.setItem(
         PREFS_STORAGE_KEY,
-        JSON.stringify({ accent, mascotId })
+        JSON.stringify({ accent, mascotId, courseId, sound })
       );
     } catch {
       // Ignore storage errors.
     }
-  }, [accent, mascotId, hydrated]);
+  }, [accent, mascotId, courseId, sound, hydrated]);
 
   // Keep service worker registered only in production builds.
   useEffect(() => {
@@ -161,11 +187,6 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('online', onOnline);
   }, []);
 
-  // Warm the lightweight English-only phonetic worker for the selected accent.
-  useEffect(() => {
-    warmEnglishPipeline(accent).catch(() => {});
-  }, [accent]);
-
   const mutateProgress = useCallback(
     (updater: (prev: LearnerProgress) => LearnerProgress) => {
       setProgress((prev) => {
@@ -176,6 +197,10 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     },
     []
   );
+
+  const setCourseId = useCallback((next: CourseId) => {
+    setProgress((prev) => switchCourse(prev, next));
+  }, []);
 
   const setAccent = useCallback((next: LearningAccent) => {
     setAccentState(next);
@@ -209,9 +234,8 @@ export function LearningProvider({ children }: { children: ReactNode }) {
   const savePhrase = useCallback(
     (input: {
       text: string;
-      sourceLang: LearningAccent;
+      sourceLang: PhraseLang;
       reading?: string;
-      ipa?: string;
       context?: string;
       origin?: 'dugonginaja' | 'english-app';
       videoId?: string;
@@ -284,7 +308,26 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     [mutateProgress]
   );
 
-  const dailyQuests = useMemo(() => getDailyQuestDefs(progress.daily), [progress.daily]);
+  const setDailyTarget = useCallback(
+    (xp: number) => {
+      mutateProgress((prev) => ({ ...prev, dailyTargetXp: xp }));
+    },
+    [mutateProgress]
+  );
+
+  const importBackup = useCallback(
+    (raw: string) => {
+      if (!restoreBackup(raw)) return false;
+      setProgress(loadLearnerProgress(courseId));
+      return true;
+    },
+    [courseId]
+  );
+
+  const dailyQuests = useMemo(
+    () => getDailyQuestDefs(progress.daily, progress.dailyTargetXp),
+    [progress.daily, progress.dailyTargetXp]
+  );
   const monthlyQuestsCount = useMemo(
     () => progress.monthlyBadges[currentMonthKey()] ?? 0,
     [progress.monthlyBadges]
@@ -293,10 +336,13 @@ export function LearningProvider({ children }: { children: ReactNode }) {
   const value = useMemo<LearningContextValue>(
     () => ({
       hydrated,
+      course,
+      setCourseId,
       accent,
       setAccent,
       mascotId,
       setMascotId,
+      sound,
       theme,
       toggleTheme,
       progress,
@@ -315,13 +361,20 @@ export function LearningProvider({ children }: { children: ReactNode }) {
       purchaseStreakFreeze,
       purchaseCheerBadge,
       updateProfileName,
+      setSound,
+      setDailyTarget,
+      exportBackup: buildBackup,
+      importBackup,
     }),
     [
       hydrated,
+      course,
+      setCourseId,
       accent,
       setAccent,
       mascotId,
       setMascotId,
+      sound,
       theme,
       toggleTheme,
       progress,
@@ -340,6 +393,8 @@ export function LearningProvider({ children }: { children: ReactNode }) {
       purchaseStreakFreeze,
       purchaseCheerBadge,
       updateProfileName,
+      setDailyTarget,
+      importBackup,
     ]
   );
 

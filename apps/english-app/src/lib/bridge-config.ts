@@ -1,4 +1,5 @@
 import { buildKaraokeLink, isSafeBridgeBaseUrl, type KaraokeLinkPayload } from '@dugongin/bridge';
+import type { CourseMeta, LearningAccent } from './types';
 
 const DEFAULT_DUGONG_ORIGIN = 'http://localhost:3000';
 
@@ -9,6 +10,13 @@ export function getDugongKaraokeBaseUrl(): string {
     return `${clean}/karaoke`;
   }
   return `${DEFAULT_DUGONG_ORIGIN}/karaoke`;
+}
+
+/** Karaoke in the language being learned, or null when DugonginAja cannot read that language yet. */
+export function karaokeHrefFor(course: CourseMeta, accent: LearningAccent): string | null {
+  return course.karaokeQuery
+    ? buildDugongKaraokeHref({ query: course.karaokeQuery, sourceLang: accent })
+    : null;
 }
 
 export function buildDugongKaraokeHref(payload: Omit<KaraokeLinkPayload, 'origin'>): string {

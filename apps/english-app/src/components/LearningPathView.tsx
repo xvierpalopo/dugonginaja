@@ -17,11 +17,11 @@ import {
 import { CompanionMascot } from '@/components/CompanionMascot';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { ProgressBar } from '@/components/ui/ProgressBar';
-import { ALL_LESSONS, CURRICULUM_UNITS } from '@/data/curriculum';
+import { getLessons, getUnits, phraseForAccent } from '@/data/curriculum';
 import type { MascotLine } from '@/lib/mascot-lines';
 import { EASE_OUT, LIST_STAGGER_SEC, POPOVER_ENTER, POPOVER_EXIT } from '@/lib/motion';
 import { UNIT_CHEST_GEMS, UNIT_CHEST_XP } from '@/lib/progress';
-import type { CurriculumUnit, LessonItem } from '@/lib/types';
+import type { CourseMeta, CurriculumUnit, LearningAccent, LessonItem } from '@/lib/types';
 
 type NodeStatus = 'done' | 'active' | 'locked';
 
@@ -68,9 +68,9 @@ const UNIT_STYLES = [
 /** Page greeting, by how far the learner is. */
 const GREETINGS: Record<MascotId, Record<'start' | 'progress' | 'done', MascotLine>> = {
   nath: {
-    start: { text: 'Putar 0,75× dulu. Anggap aja lagu pelan.' },
+    start: { text: 'Putar yang pelan dulu. Anggap aja lagu.' },
     progress: { text: 'Telingamu makin peka. Lanjut ke bait berikutnya!' },
-    done: { text: 'Tamat! Encore pakai aksen lain?' },
+    done: { text: 'Tamat! Encore, atau pindah bahasa?' },
   },
   jejes: {
     start: { text: 'Tekan Mulai. Sisanya aku temani.' },
@@ -105,9 +105,13 @@ function getNodeXPct(globalIndex: number): number {
 
 function UnitGuideModal({
   unit,
+  course,
+  accent,
   onClose,
 }: {
   unit: CurriculumUnit | null;
+  course: CourseMeta;
+  accent: LearningAccent;
   onClose: () => void;
 }) {
   useEffect(() => {
@@ -150,7 +154,7 @@ function UnitGuideModal({
             <div className="flex items-start justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface-subtle)] px-5 py-4 sm:px-6">
               <div className="min-w-0 space-y-0.5">
                 <p className="text-[12px] font-bold tracking-wide text-[var(--accent)] uppercase">
-                  Panduan Unit {unit.order} · {unit.level}
+                  Panduan Unit {unit.order}
                 </p>
                 <h2 id="unit-guide-title" className="text-[19px] font-bold text-[var(--ink)]">
                   {unit.title}
@@ -167,36 +171,23 @@ function UnitGuideModal({
             </div>
 
             <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4 sm:px-6">
-              <p className="text-[13px] leading-relaxed text-[var(--ink-muted)]">
-                Frasa di unit ini, lengkap dengan beda bunyi Amerika (US) dan British (UK).
-              </p>
-
               <ul className="space-y-3">
-                {phrases.map((phrase) => (
-                  <li
-                    key={phrase.id}
-                    className="rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] p-4"
-                  >
-                    <p className="text-[16px] font-bold text-[var(--ink)]">{phrase.english}</p>
-                    <p className="mt-0.5 text-[13px] font-medium text-[var(--accent)]">
-                      {phrase.indonesian}
-                    </p>
-                    <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-2.5 text-[12px]">
-                        <p className="font-bold text-[var(--ink)]">US</p>
-                        <p className="mt-0.5 leading-snug text-[var(--ink-muted)]">
-                          {phrase.usNote}
-                        </p>
-                      </div>
-                      <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-2.5 text-[12px]">
-                        <p className="font-bold text-[var(--ink)]">UK</p>
-                        <p className="mt-0.5 leading-snug text-[var(--ink-muted)]">
-                          {phrase.ukNote}
-                        </p>
-                      </div>
-                    </div>
-                  </li>
-                ))}
+                {phrases.map((phrase) => {
+                  const { reading, tip } = phraseForAccent(phrase, accent);
+                  return (
+                    <li
+                      key={phrase.id}
+                      className="space-y-0.5 rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] p-4"
+                    >
+                      <p lang={course.id} dir={course.dir} className="text-[17px] font-bold text-[var(--ink)]">
+                        {phrase.text}
+                      </p>
+                      <p className="text-[14px] font-semibold text-[var(--accent)]">{reading}</p>
+                      <p className="text-[13px] text-[var(--ink-muted)]">{phrase.meaning}</p>
+                      {tip ? <p className="pt-1.5 text-[13px] leading-snug text-[var(--ink)]">{tip}</p> : null}
+                    </li>
+                  );
+                })}
               </ul>
             </div>
 
@@ -206,7 +197,7 @@ function UnitGuideModal({
                 onClick={onClose}
                 className="tactile-primary min-h-12 w-full rounded-2xl text-[13px] font-bold tracking-wide uppercase"
               >
-                Oke, paham
+                Oke
               </button>
             </div>
           </motion.div>
@@ -406,7 +397,9 @@ function NodePopover({
 }
 
 export function LearningPathView() {
-  const { mascotId, progress, claimChest } = useLearning();
+  const { course, accent, mascotId, progress, claimChest } = useLearning();
+  const units = getUnits(course.id);
+  const lessons = getLessons(course.id);
   const systemReduced = useReducedMotion();
   const [mounted, setMounted] = useState(false);
   const prefersReduced = mounted && Boolean(systemReduced);
@@ -438,6 +431,8 @@ export function LearningPathView() {
     };
   }, [mounted, prefersReduced]);
 
+  useEffect(() => setPopover(null), [course.id]);
+
   // Track which unit section is in view to update the single sticky unit banner.
   useEffect(() => {
     const els = sectionRefs.current.filter((el): el is HTMLElement => el !== null);
@@ -466,7 +461,7 @@ export function LearningPathView() {
       window.removeEventListener('scroll', updateActiveUnit);
       window.removeEventListener('resize', updateActiveUnit);
     };
-  }, []);
+  }, [course.id]);
 
   // Track whether the current active node is out of viewport to toggle the jump-to-current button.
   useEffect(() => {
@@ -495,7 +490,7 @@ export function LearningPathView() {
       window.removeEventListener('scroll', updateJump);
       window.removeEventListener('resize', updateJump);
     };
-  }, [progress.completedLessonIds.length]);
+  }, [progress.completedLessonIds.length, course.id]);
 
   const triggerMood = useCallback(
     (next: MascotExpression, durationMs = 1500) => {
@@ -512,12 +507,12 @@ export function LearningPathView() {
 
   const completedSet = new Set(progress.completedLessonIds);
   const completedCount = completedSet.size;
-  const totalLessons = ALL_LESSONS.length;
+  const totalLessons = lessons.length;
   const allCompleted = completedCount >= totalLessons && totalLessons > 0;
   const nextLesson =
-    ALL_LESSONS.find((lesson) => !completedSet.has(lesson.id)) ?? ALL_LESSONS[0];
+    lessons.find((lesson) => !completedSet.has(lesson.id)) ?? lessons[0];
 
-  const activeUnit = CURRICULUM_UNITS[activeUnitIdx] ?? CURRICULUM_UNITS[0];
+  const activeUnit = units[activeUnitIdx] ?? units[0];
   const activeUnitStyle = UNIT_STYLES[activeUnitIdx % UNIT_STYLES.length];
   const activeUnitDone = activeUnit.lessons.filter((l) => completedSet.has(l.id)).length;
   const activeUnitRatio =
@@ -565,8 +560,8 @@ export function LearningPathView() {
   };
 
   return (
-    <div className="flex w-full flex-col gap-6 pb-10">
-      <h1 className="sr-only">Jalur belajar bahasa Inggris A1 sampai A2</h1>
+    <div data-course-content className="flex w-full flex-col gap-6 pb-10">
+      <h1 className="sr-only">Jalur belajar bahasa {course.name}</h1>
 
       {/* Sticky single active unit banner with smooth unit color transition & Panduan button */}
       <div data-bubble-avoid="3" className="sticky top-[calc(env(safe-area-inset-top,0px)+3.75rem)] z-20 lg:top-4">
@@ -635,12 +630,13 @@ export function LearningPathView() {
 
       {/* Winding S-curve path across all units */}
       <div className="flex flex-col gap-10 pt-2">
-        {CURRICULUM_UNITS.map((unit, unitIdx) => {
+        {units.map((unit, unitIdx) => {
           const unitStyle = UNIT_STYLES[unitIdx % UNIT_STYLES.length];
           const unitDone = unit.lessons.filter((l) => completedSet.has(l.id)).length;
           const unitComplete = unitDone >= unit.lessons.length;
           const chestClaimed = progress.claimedChestUnitIds.includes(unit.id);
           const pathItemsCount = unit.lessons.length + 1;
+          const firstIdx = lessons.indexOf(unit.lessons[0]);
 
           return (
             <section
@@ -696,7 +692,7 @@ export function LearningPathView() {
 
                 <ol className="flex flex-col">
                   {unit.lessons.map((lesson, idx) => {
-                    const globalIdx = unitIdx * 3 + idx;
+                    const globalIdx = firstIdx + idx;
                     const done = completedSet.has(lesson.id);
                     const isActive = !allCompleted && lesson.id === nextLesson.id && !done;
                     const status: NodeStatus = done ? 'done' : isActive ? 'active' : 'locked';
@@ -820,7 +816,7 @@ export function LearningPathView() {
 
                   {/* End-of-unit Reward Chest Node */}
                   {(() => {
-                    const chestX = getNodeXPct(unitIdx * 3 + unit.lessons.length);
+                    const chestX = getNodeXPct(firstIdx + unit.lessons.length);
                     const chestReady = unitComplete && !chestClaimed;
                     return (
                       <li className="flex flex-col items-center">
@@ -909,7 +905,7 @@ export function LearningPathView() {
         onClose={() => setPopover(null)}
       />
 
-      <UnitGuideModal unit={guideUnit} onClose={() => setGuideUnit(null)} />
+      <UnitGuideModal unit={guideUnit} course={course} accent={accent} onClose={() => setGuideUnit(null)} />
     </div>
   );
 }

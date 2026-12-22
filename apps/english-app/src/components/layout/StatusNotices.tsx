@@ -35,7 +35,7 @@ function OfflineNotice() {
       <p>
         <span className="font-semibold">Koneksi terputus.</span>{' '}
         <span className="text-[var(--ink-muted)]">
-          Pelajaran dan frasa tersimpan tetap terbuka bila mesin baca sudah terunduh.
+          Pelajaran yang pernah dibuka tetap bisa dipakai.
         </span>
       </p>
     </div>
@@ -55,7 +55,7 @@ function EngineNotice() {
         data-testid="engine-error"
         className="ocean-glass pointer-events-auto w-full max-w-lg space-y-2.5 rounded-2xl px-4 py-3 text-[13px] leading-snug text-[var(--ink)]"
       >
-        <p className="font-semibold">Mesin baca belum siap</p>
+        <p className="font-semibold">Cara baca belum siap</p>
         <p className="text-[var(--ink-muted)]">{engine.error.message}</p>
         <button
           type="button"
@@ -63,7 +63,7 @@ function EngineNotice() {
           className="tactile-primary inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-[13px] font-semibold"
         >
           <RefreshCw className="h-4 w-4" aria-hidden="true" />
-          Muat ulang
+          Coba lagi
         </button>
       </div>
     );
@@ -82,7 +82,7 @@ function EngineNotice() {
         : engine.loadedBytes > 0
           ? formatBytes(engine.loadedBytes)
           : null,
-      'sekali unduh untuk offline',
+      'cukup sekali',
     ]
       .filter(Boolean)
       .join(' · ');
@@ -95,7 +95,7 @@ function EngineNotice() {
         className="ocean-glass pointer-events-auto w-full max-w-sm space-y-1.5 rounded-2xl px-4 py-2.5 text-[12px] leading-snug text-[var(--ink)]"
       >
         <div className="flex items-baseline justify-between gap-3">
-          <span className="font-semibold">Mengunduh mesin baca</span>
+          <span className="font-semibold">Menyiapkan cara baca</span>
           {percent !== null ? (
             <span className="tabular-nums text-[var(--ink-muted)]">{percent}%</span>
           ) : null}
@@ -103,7 +103,7 @@ function EngineNotice() {
         <ProgressBar
           value={percent ?? 30}
           max={100}
-          label="Progres unduhan mesin baca"
+          label="Progres menyiapkan cara baca"
           heightClass="h-2"
           indeterminate={percent === null}
           minVisibleRatio={0}
@@ -121,7 +121,7 @@ function EngineNotice() {
         data-testid="engine-initializing"
         className="ocean-glass pointer-events-auto rounded-full px-4 py-2 text-[12px] font-semibold text-[var(--ink-muted)]"
       >
-        Menyiapkan panduan baca…
+        Menyiapkan cara baca…
       </div>
     );
   }

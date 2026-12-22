@@ -14,7 +14,7 @@ import { MASCOT_RIGS, type MascotId } from '@dugongin/mascot';
 import { X } from 'lucide-react';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { NoteIcon } from '@/components/icons';
-import { buildDugongKaraokeHref } from '@/lib/bridge-config';
+import { karaokeHrefFor } from '@/lib/bridge-config';
 import type { MascotLine } from '@/lib/mascot-lines';
 import { EASE_IN } from '@/lib/motion';
 
@@ -161,7 +161,8 @@ const TAIL: Record<Side, { className: string; axis: 'left' | 'top' }> = {
 /* ---------- View ---------- */
 
 function BubbleCard({ bubble }: { bubble: Bubble }) {
-  const { accent } = useLearning();
+  const { accent, course } = useLearning();
+  const karaokeHref = karaokeHrefFor(course, accent);
   const cardRef = useRef<HTMLDivElement>(null);
   const [spot, setSpot] = useState<ReturnType<typeof place> | null>(null);
   const [held, setHeld] = useState(false);
@@ -248,10 +249,10 @@ function BubbleCard({ bubble }: { bubble: Bubble }) {
         <p className="relative text-[11px] leading-tight font-bold text-[var(--accent)]">
           {MASCOT_RIGS[character].displayName}
         </p>
-        <p className="relative mt-0.5 text-[13px] leading-snug font-semibold">{line.text}</p>
-        {line.karaoke ? (
+        <p className="relative mt-0.5 text-[13px] leading-snug font-semibold text-balance">{line.text}</p>
+        {line.karaoke && karaokeHref ? (
           <a
-            href={buildDugongKaraokeHref({ query: line.karaoke, sourceLang: accent })}
+            href={karaokeHref}
             target="_blank"
             rel="noopener noreferrer"
             className="hit-44 mt-1.5 inline-flex min-h-8 items-center gap-1.5 text-[12px] font-bold text-[var(--accent)] underline-offset-4 hover:underline"

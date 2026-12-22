@@ -5,18 +5,63 @@ export type LearningAccent = BridgeSourceLang;
 export type ThemeMode = 'light' | 'dark';
 export type CefrLevel = 'A1' | 'A2';
 
+export type CourseId =
+  | 'en'
+  | 'ko'
+  | 'ja'
+  | 'id'
+  | 'fr'
+  | 'es'
+  | 'de'
+  | 'zh'
+  | 'it'
+  | 'ar'
+  | 'ru'
+  | 'th'
+  | 'pt'
+  | 'nl'
+  | 'vi'
+  | 'tl';
+
+/** What a saved phrase is written in. English keeps its accent so the reading stays right. */
+export type PhraseLang = LearningAccent | Exclude<CourseId, 'en'>;
+
+export interface CourseMeta {
+  id: CourseId;
+  /** As used after “bahasa”: “Korea”, “Inggris”. */
+  name: string;
+  nativeName: string;
+  tier: 'main' | 'more';
+  /** BCP 47 tag for text-to-speech, speech recognition and `lang`. English follows the accent. */
+  speechLocale: string;
+  dir: 'ltr' | 'rtl';
+  /** Between tiles when a sentence is put together: Japanese, Chinese and Thai use no spaces. */
+  tokenJoiner: '' | ' ';
+  readingLabel: string;
+  meaningPrompt: string;
+  orderPrompt: string;
+  /** Search that finds songs in this language on DugonginAja. Missing: DugonginAja cannot read it yet. */
+  karaokeQuery?: string;
+}
+
 export interface LessonPhrase {
   id: string;
-  english: string;
-  indonesian: string;
-  usNote: string;
-  ukNote: string;
+  /** The sentence in the script of the language itself. */
+  text: string;
+  /** How to say it, in Indonesian spelling. */
+  reading: string;
+  /** English only: `reading` is American, this one British. */
+  readingUk?: string;
+  meaning: string;
+  tip?: string;
+  /** English only: `tip` is for the American accent, this one for the British. */
+  tipUk?: string;
   exampleReply?: string;
 }
 
 export interface MeaningQuizItem {
   id: string;
-  promptEnglish: string;
+  prompt: string;
   options: string[];
   correctIndex: number;
   explanation: string;
@@ -24,14 +69,17 @@ export interface MeaningQuizItem {
 
 export interface OrderQuizItem {
   id: string;
-  promptIndonesian: string;
+  prompt: string;
   correctTokens: string[];
   distractorTokens?: string[];
+  /** Small print under a tile, for scripts a beginner cannot read yet. */
+  tokenReadings?: Record<string, string>;
   hint: string;
 }
 
 export interface LessonItem {
   id: string;
+  courseId: CourseId;
   unitId: string;
   order: number;
   level: CefrLevel;
@@ -56,9 +104,8 @@ export interface CurriculumUnit {
 export interface SavedPhrase {
   id: string;
   text: string;
-  sourceLang: LearningAccent;
+  sourceLang: PhraseLang;
   reading?: string;
-  ipa?: string;
   context?: string;
   origin?: 'dugonginaja' | 'english-app';
   videoId?: string;
@@ -100,26 +147,38 @@ export interface DailyQuestDef {
   completed: boolean;
 }
 
-export interface LearnerProgress {
+/** Belongs to one language. Stored under its own key, so languages never overwrite each other. */
+export interface UserCourseProgress {
   xp: number;
-  gems: number;
-  hearts: number;
-  streakDays: number;
-  streakFreezes: number;
-  lastStudyDate: string | null;
   completedLessonIds: string[];
   claimedChestUnitIds: string[];
   lessonScores: Record<string, number>;
   savedPhrases: SavedPhrase[];
   mistakes: MistakeItem[];
+}
+
+/** Belongs to the person, whichever language they study. */
+export interface LearnerProfile {
+  gems: number;
+  hearts: number;
+  streakDays: number;
+  streakFreezes: number;
+  lastStudyDate: string | null;
   daily: DailyQuestState;
   monthlyBadges: Record<string, number>;
   unlockedPackIds: string[];
   profileName: string;
+  dailyTargetXp: number;
+}
+
+/** What the screens read: the person plus the language being studied right now. */
+export interface LearnerProgress extends LearnerProfile, UserCourseProgress {
+  courseId: CourseId;
 }
 
 export interface LearnerPreferences {
   accent: LearningAccent;
   mascotId: MascotId;
-  theme: ThemeMode;
+  courseId: CourseId;
+  sound: boolean;
 }

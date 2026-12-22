@@ -20,6 +20,7 @@ import {
   type DemoState,
 } from '@/components/LandingLessonDemo';
 import { suggestMascotBubble } from '@/components/MascotSpeechBubble';
+import { useLearning } from '@/components/providers/LearningProvider';
 import { nextMascotLine } from '@/lib/mascot-lines';
 
 interface Spot {
@@ -62,6 +63,7 @@ const NEXT_LINE_MS = 8200;
 /** Phone with a live lesson and the five mascots around it. The box has a fixed height (no CLS). */
 export function LandingPhoneStage({ ctaActive }: { ctaActive: boolean }) {
   const stageRef = useRef<HTMLDivElement>(null);
+  const { course } = useLearning();
   const systemReduced = useReducedMotion();
   const [mounted, setMounted] = useState(false);
   const [wide, setWide] = useState(false);
@@ -119,12 +121,12 @@ export function LandingPhoneStage({ ctaActive }: { ctaActive: boolean }) {
       const id = order[turn.current % order.length];
       const trigger = turn.current < order.length ? 'landing' : 'tap';
       const el = stageRef.current?.querySelector<HTMLElement>(`[data-mascot-slot="${id}"]`);
-      if (el && suggestMascotBubble(el, id, () => nextMascotLine(id, trigger), 0)) turn.current += 1;
+      if (el && suggestMascotBubble(el, id, () => nextMascotLine(id, trigger, course.id), 0)) turn.current += 1;
       timer = window.setTimeout(speak, NEXT_LINE_MS);
     };
     timer = window.setTimeout(speak, FIRST_LINE_MS);
     return () => window.clearTimeout(timer);
-  }, [mounted, inView, visible]);
+  }, [mounted, inView, visible, course.id]);
 
   return (
     <div

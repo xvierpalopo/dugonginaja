@@ -1,0 +1,145 @@
+'use client';
+
+import { useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { AnimatePresence, motion } from 'framer-motion';
+import { ChevronDown, X } from 'lucide-react';
+import { CourseFlag } from '@/components/CourseFlag';
+import { useLearning } from '@/components/providers/LearningProvider';
+import { COURSES } from '@/data/courses/registry';
+import { getLessons } from '@/data/curriculum';
+import { useOverlay } from '@/hooks/useOverlay';
+import { POPOVER_ENTER, POPOVER_EXIT } from '@/lib/motion';
+import { loadCourseProgress } from '@/lib/progress';
+import type { CourseId } from '@/lib/types';
+
+const GROUPS = [
+  { tier: 'main', title: 'Bahasa Utama' },
+  { tier: 'more', title: 'Bahasa Lainnya' },
+] as const;
+
+function LanguageDialog({ onClose }: { onClose: () => void }) {
+  const { course, setCourseId, accent, progress } = useLearning();
+  const panelRef = useRef<HTMLDivElement>(null);
+  useOverlay(true, onClose, panelRef);
+
+  const doneByCourse = useMemo(
+    () =>
+      Object.fromEntries(
+        COURSES.map(({ id }) => [
+          id,
+          (id === progress.courseId ? progress : loadCourseProgress(id)).completedLessonIds.length,
+        ])
+      ) as Record<CourseId, number>,
+    [progress]
+  );
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
+      <motion.div
+        aria-hidden="true"
+        onClick={onClose}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: 0.16 }}
+        className="absolute inset-0 bg-black/55"
+      />
+      <motion.div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="language-dialog-title"
+        tabIndex={-1}
+        data-testid="language-dialog"
+        initial={{ opacity: 0, y: 36 }}
+        animate={{ opacity: 1, y: 0, transition: POPOVER_ENTER }}
+        exit={{ opacity: 0, y: 28, transition: POPOVER_EXIT }}
+        className="relative flex max-h-[88dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-[var(--border)] bg-[var(--surface-elevated)] outline-none sm:rounded-3xl"
+      >
+        <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] px-5 py-3.5">
+          <h2 id="language-dialog-title" className="text-[20px] font-bold">
+            Mau belajar bahasa apa?
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup pilihan bahasa"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="flex flex-col gap-5 overflow-y-auto overscroll-contain px-4 pt-4 pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)] sm:px-5">
+          {GROUPS.map(({ tier, title }) => (
+            <section key={tier} aria-label={title} className="space-y-2.5">
+              <h3 className="px-1 text-[13px] font-bold text-[var(--ink-muted)]">{title}</h3>
+              <div role="radiogroup" aria-label={title} className={`grid grid-cols-2 gap-2.5 ${tier === 'more' ? 'sm:grid-cols-3' : ''}`}>
+                {COURSES.filter((item) => item.tier === tier).map((item) => {
+                  const selected = item.id === course.id;
+                  const total = getLessons(item.id).length;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      data-course={item.id}
+                      data-state={selected ? 'selected' : 'default'}
+                      onClick={() => {
+                        setCourseId(item.id);
+                        onClose();
+                      }}
+                      className="tactile-option flex min-h-18 min-w-0 items-center gap-3 rounded-2xl px-3 py-2.5 text-left"
+                    >
+                      <CourseFlag courseId={item.id} accent={accent} className="h-7 w-10.5" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[15px] leading-tight font-bold">{item.name}</span>
+                        <span className="block truncate text-[12px] font-medium text-[var(--ink-muted)]" lang={item.id}>
+                          {item.nativeName}
+                        </span>
+                        <span className="block text-[11px] font-semibold whitespace-nowrap text-[var(--ink-muted)] tabular-nums">
+                          {doneByCourse[item.id]}/{total} pelajaran
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
+        </div>
+      </motion.div>
+    </div>
+  );
+}
+
+/** Flag button that opens the language list. `wide` also shows the language name. */
+export function LanguageSwitcher({ wide = false, className = '' }: { wide?: boolean; className?: string }) {
+  const { course, accent } = useLearning();
+  const [open, setOpen] = useState(false);
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-haspopup="dialog"
+        aria-label={`Bahasa belajar: ${course.name}. Ganti bahasa`}
+        data-testid="language-switcher"
+        className={`tactile-secondary inline-flex min-h-11 items-center gap-2 rounded-2xl px-2.5 text-[14px] font-bold ${className}`}
+      >
+        <CourseFlag courseId={course.id} accent={accent} className="h-5.5 w-8" />
+        {wide ? <span className="flex-1 truncate text-left">{course.name}</span> : null}
+        <ChevronDown className="h-4 w-4 shrink-0 text-[var(--ink-muted)]" aria-hidden="true" />
+      </button>
+      {typeof document === 'undefined'
+        ? null
+        : createPortal(
+            <AnimatePresence>{open ? <LanguageDialog onClose={() => setOpen(false)} /> : null}</AnimatePresence>,
+            document.body
+          )}
+    </>
+  );
+}

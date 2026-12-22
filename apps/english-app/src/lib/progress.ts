@@ -1,14 +1,21 @@
+import { COURSES, DEFAULT_COURSE_ID, isPhraseLang } from '@/data/courses/registry';
 import type {
+  CourseId,
   DailyQuestDef,
   DailyQuestId,
   DailyQuestState,
+  LearnerProfile,
   LearnerProgress,
-  LearningAccent,
   MistakeItem,
+  PhraseLang,
   SavedPhrase,
+  UserCourseProgress,
 } from './types';
 
-export const PROGRESS_STORAGE_KEY = 'englishapp-progress-v1';
+/** Before the app taught more than English, everything lived here. Read once, never deleted. */
+export const LEGACY_PROGRESS_KEY = 'englishapp-progress-v1';
+export const PROFILE_STORAGE_KEY = 'belajar-profil-v1';
+export const courseStorageKey = (courseId: CourseId) => `belajar-kursus-${courseId}-v1`;
 export const PREFS_STORAGE_KEY = 'englishapp-prefs-v1';
 export const THEME_STORAGE_KEY = 'englishapp-theme';
 
@@ -52,22 +59,35 @@ function createEmptyDaily(date: string): DailyQuestState {
   };
 }
 
-export const DEFAULT_PROGRESS: LearnerProgress = {
-  xp: 0,
+export const DAILY_TARGETS = [20, 40, 60] as const;
+export const DEFAULT_DAILY_TARGET = 40;
+
+const DEFAULT_PROFILE: LearnerProfile = {
   gems: 0,
   hearts: MAX_HEARTS,
   streakDays: 0,
   streakFreezes: 0,
   lastStudyDate: null,
+  daily: createEmptyDaily(''),
+  monthlyBadges: {},
+  unlockedPackIds: [],
+  profileName: 'Pembelajar',
+  dailyTargetXp: DEFAULT_DAILY_TARGET,
+};
+
+const DEFAULT_COURSE_PROGRESS: UserCourseProgress = {
+  xp: 0,
   completedLessonIds: [],
   claimedChestUnitIds: [],
   lessonScores: {},
   savedPhrases: [],
   mistakes: [],
-  daily: createEmptyDaily(''),
-  monthlyBadges: {},
-  unlockedPackIds: [],
-  profileName: 'Pembelajar',
+};
+
+export const DEFAULT_PROGRESS: LearnerProgress = {
+  ...DEFAULT_PROFILE,
+  ...DEFAULT_COURSE_PROGRESS,
+  courseId: DEFAULT_COURSE_ID,
 };
 
 function dayDifference(fromIso: string, toIso: string): number {
@@ -140,94 +160,184 @@ function clampNonNegativeInt(raw: unknown, fallback: number, max?: number): numb
   return max !== undefined ? Math.min(max, floored) : floored;
 }
 
-export function loadLearnerProgress(now: Date = new Date()): LearnerProgress {
-  const today = todayIsoDate(now);
-  if (typeof window === 'undefined') {
-    return { ...DEFAULT_PROGRESS, daily: createEmptyDaily(today) };
+function stringList(raw: unknown): string[] {
+  return Array.isArray(raw) ? raw.filter((id): id is string => typeof id === 'string') : [];
+}
+
+function sanitizeSavedPhrase(item: unknown): SavedPhrase | null {
+  if (!item || typeof item !== 'object') return null;
+  const p = item as Partial<SavedPhrase>;
+  if (typeof p.id !== 'string' || typeof p.text !== 'string' || !isPhraseLang(p.sourceLang)) return null;
+  return {
+    id: p.id,
+    text: p.text,
+    sourceLang: p.sourceLang,
+    ...(typeof p.reading === 'string' ? { reading: p.reading } : {}),
+    ...(typeof p.context === 'string' ? { context: p.context } : {}),
+    ...(p.origin === 'dugonginaja' || p.origin === 'english-app' ? { origin: p.origin } : {}),
+    ...(typeof p.videoId === 'string' ? { videoId: p.videoId } : {}),
+    ...(typeof p.lineIndex === 'number' ? { lineIndex: p.lineIndex } : {}),
+    savedAt: typeof p.savedAt === 'string' ? p.savedAt : new Date().toISOString(),
+  };
+}
+
+export function sanitizeCourseProgress(raw: unknown): UserCourseProgress {
+  const c = (raw && typeof raw === 'object' ? raw : {}) as Partial<UserCourseProgress>;
+  const lessonScores: Record<string, number> = {};
+  for (const [id, score] of Object.entries(c.lessonScores ?? {})) {
+    if (typeof score === 'number' && Number.isFinite(score)) {
+      lessonScores[id] = Math.min(100, Math.max(0, Math.round(score)));
+    }
   }
+  return {
+    xp: clampNonNegativeInt(c.xp, 0),
+    completedLessonIds: stringList(c.completedLessonIds),
+    claimedChestUnitIds: stringList(c.claimedChestUnitIds),
+    lessonScores,
+    savedPhrases: Array.isArray(c.savedPhrases)
+      ? c.savedPhrases.map(sanitizeSavedPhrase).filter((p): p is SavedPhrase => p !== null)
+      : [],
+    mistakes: Array.isArray(c.mistakes)
+      ? c.mistakes.map(sanitizeMistake).filter((m): m is MistakeItem => m !== null)
+      : [],
+  };
+}
+
+export function sanitizeProfile(raw: unknown, now: Date = new Date()): LearnerProfile {
+  const today = todayIsoDate(now);
+  const p = (raw && typeof raw === 'object' ? raw : {}) as Partial<LearnerProfile>;
+
+  let streakDays = clampNonNegativeInt(p.streakDays, 0);
+  let streakFreezes = clampNonNegativeInt(p.streakFreezes, 0, MAX_STREAK_FREEZES);
+  let lastStudyDate = typeof p.lastStudyDate === 'string' ? p.lastStudyDate : null;
+
+  // Apply streak freeze automatically when exactly one study day was missed.
+  if (lastStudyDate && streakDays > 0) {
+    const gap = dayDifference(lastStudyDate, today);
+    if (gap === 2 && streakFreezes > 0) {
+      streakFreezes -= 1;
+      const yesterday = new Date(now);
+      yesterday.setDate(yesterday.getDate() - 1);
+      lastStudyDate = todayIsoDate(yesterday);
+    } else if (gap > 1) {
+      streakDays = 0;
+    }
+  }
+
+  const monthlyBadges: Record<string, number> = {};
+  for (const [month, count] of Object.entries(p.monthlyBadges ?? {})) {
+    if (/^\d{4}-\d{2}$/.test(month) && typeof count === 'number' && Number.isFinite(count)) {
+      monthlyBadges[month] = Math.max(0, Math.floor(count));
+    }
+  }
+
+  return {
+    gems: clampNonNegativeInt(p.gems, 0),
+    hearts: clampNonNegativeInt(p.hearts, MAX_HEARTS, MAX_HEARTS),
+    streakDays,
+    streakFreezes,
+    lastStudyDate,
+    daily: sanitizeDaily(p.daily, today),
+    monthlyBadges,
+    unlockedPackIds: stringList(p.unlockedPackIds),
+    profileName: (typeof p.profileName === 'string' && p.profileName.trim().slice(0, 32)) || 'Pembelajar',
+    dailyTargetXp: DAILY_TARGETS.find((target) => target === p.dailyTargetXp) ?? DEFAULT_DAILY_TARGET,
+  };
+}
+
+function readJson(key: string): unknown {
+  if (typeof window === 'undefined') return null;
   try {
-    const raw = window.localStorage.getItem(PROGRESS_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_PROGRESS, daily: createEmptyDaily(today) };
-    const parsed = JSON.parse(raw) as Partial<LearnerProgress>;
-
-    let streakDays = clampNonNegativeInt(parsed.streakDays, 0);
-    let streakFreezes = clampNonNegativeInt(parsed.streakFreezes, 0, MAX_STREAK_FREEZES);
-    let lastStudyDate =
-      typeof parsed.lastStudyDate === 'string' ? parsed.lastStudyDate : null;
-
-    // Apply streak freeze automatically when exactly one study day was missed.
-    if (lastStudyDate && streakDays > 0) {
-      const gap = dayDifference(lastStudyDate, today);
-      if (gap === 2 && streakFreezes > 0) {
-        streakFreezes -= 1;
-        const yesterday = new Date(now);
-        yesterday.setDate(yesterday.getDate() - 1);
-        lastStudyDate = todayIsoDate(yesterday);
-      } else if (gap > 1) {
-        streakDays = 0;
-      }
-    }
-
-    const monthlyBadges: Record<string, number> = {};
-    if (parsed.monthlyBadges && typeof parsed.monthlyBadges === 'object') {
-      for (const [k, v] of Object.entries(parsed.monthlyBadges)) {
-        if (/^\d{4}-\d{2}$/.test(k) && typeof v === 'number' && Number.isFinite(v)) {
-          monthlyBadges[k] = Math.max(0, Math.floor(v));
-        }
-      }
-    }
-
-    const cleanName =
-      typeof parsed.profileName === 'string' && parsed.profileName.trim().length > 0
-        ? parsed.profileName.trim().slice(0, 32)
-        : 'Pembelajar';
-
-    return {
-      xp: clampNonNegativeInt(parsed.xp, 0),
-      gems: clampNonNegativeInt(parsed.gems, 0),
-      hearts: clampNonNegativeInt(parsed.hearts, MAX_HEARTS, MAX_HEARTS),
-      streakDays,
-      streakFreezes,
-      lastStudyDate,
-      completedLessonIds: Array.isArray(parsed.completedLessonIds)
-        ? parsed.completedLessonIds.filter((id): id is string => typeof id === 'string')
-        : [],
-      claimedChestUnitIds: Array.isArray(parsed.claimedChestUnitIds)
-        ? parsed.claimedChestUnitIds.filter((id): id is string => typeof id === 'string')
-        : [],
-      lessonScores:
-        parsed.lessonScores && typeof parsed.lessonScores === 'object' ? parsed.lessonScores : {},
-      savedPhrases: Array.isArray(parsed.savedPhrases)
-        ? parsed.savedPhrases.filter(
-            (item): item is SavedPhrase =>
-              Boolean(item) &&
-              typeof item.id === 'string' &&
-              typeof item.text === 'string' &&
-              (item.sourceLang === 'en-us' || item.sourceLang === 'en-gb')
-          )
-        : [],
-      mistakes: Array.isArray(parsed.mistakes)
-        ? parsed.mistakes.map(sanitizeMistake).filter((m): m is MistakeItem => m !== null)
-        : [],
-      daily: sanitizeDaily(parsed.daily, today),
-      monthlyBadges,
-      unlockedPackIds: Array.isArray(parsed.unlockedPackIds)
-        ? parsed.unlockedPackIds.filter((id): id is string => typeof id === 'string')
-        : [],
-      profileName: cleanName,
-    };
+    const raw = window.localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
   } catch {
-    return { ...DEFAULT_PROGRESS, daily: createEmptyDaily(today) };
+    return null;
   }
 }
 
-export function persistLearnerProgress(progress: LearnerProgress): void {
+function writeJson(key: string, value: unknown): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(progress));
+    window.localStorage.setItem(key, JSON.stringify(value));
   } catch {
-    // Ignore quota/private-mode storage failures cleanly.
+    // Storage is full or blocked: the session still works, it just is not kept.
   }
+}
+
+/** English progress from the older single-language version counts until the new key exists. */
+export function loadCourseProgress(courseId: CourseId): UserCourseProgress {
+  const stored =
+    readJson(courseStorageKey(courseId)) ??
+    (courseId === 'en' ? readJson(LEGACY_PROGRESS_KEY) : null);
+  return sanitizeCourseProgress(stored);
+}
+
+export function loadProfile(now: Date = new Date()): LearnerProfile {
+  return sanitizeProfile(readJson(PROFILE_STORAGE_KEY) ?? readJson(LEGACY_PROGRESS_KEY), now);
+}
+
+export function loadLearnerProgress(courseId: CourseId, now: Date = new Date()): LearnerProgress {
+  return { ...loadProfile(now), ...loadCourseProgress(courseId), courseId };
+}
+
+function splitProgress(progress: LearnerProgress): {
+  profile: LearnerProfile;
+  course: UserCourseProgress;
+} {
+  const { courseId: _courseId, xp, completedLessonIds, claimedChestUnitIds, lessonScores, savedPhrases, mistakes, ...profile } =
+    progress;
+  return {
+    profile,
+    course: { xp, completedLessonIds, claimedChestUnitIds, lessonScores, savedPhrases, mistakes },
+  };
+}
+
+export function persistLearnerProgress(progress: LearnerProgress): void {
+  const { profile, course } = splitProgress(progress);
+  writeJson(PROFILE_STORAGE_KEY, profile);
+  writeJson(courseStorageKey(progress.courseId), course);
+}
+
+/** Same person, other language: gems and streak come along, lessons and XP do not. */
+export function switchCourse(current: LearnerProgress, courseId: CourseId): LearnerProgress {
+  if (current.courseId === courseId) return current;
+  return { ...splitProgress(current).profile, ...loadCourseProgress(courseId), courseId };
+}
+
+/* ---------- Backup file ---------- */
+
+const BACKUP_APP = 'dugongin-belajar';
+
+export function buildBackup(now: Date = new Date()): string {
+  const courses: Partial<Record<CourseId, UserCourseProgress>> = {};
+  for (const { id } of COURSES) {
+    const course = loadCourseProgress(id);
+    if (course.xp > 0 || course.savedPhrases.length > 0 || course.completedLessonIds.length > 0) {
+      courses[id] = course;
+    }
+  }
+  return JSON.stringify(
+    { app: BACKUP_APP, version: 1, savedAt: now.toISOString(), profile: loadProfile(now), courses },
+    null,
+    2
+  );
+}
+
+/** Replaces what is on this device. Returns false, and changes nothing, for any other kind of file. */
+export function restoreBackup(raw: string, now: Date = new Date()): boolean {
+  let data: { app?: unknown; version?: unknown; profile?: unknown; courses?: unknown } | null;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return false;
+  }
+  if (data?.app !== BACKUP_APP || data.version !== 1 || !data.courses || typeof data.courses !== 'object') {
+    return false;
+  }
+  const courses = data.courses as Partial<Record<CourseId, unknown>>;
+  writeJson(PROFILE_STORAGE_KEY, sanitizeProfile(data.profile, now));
+  for (const { id } of COURSES) writeJson(courseStorageKey(id), sanitizeCourseProgress(courses[id]));
+  return true;
 }
 
 function ensureDaily(current: LearnerProgress, now: Date): DailyQuestState {
@@ -236,7 +346,10 @@ function ensureDaily(current: LearnerProgress, now: Date): DailyQuestState {
   return createEmptyDaily(today);
 }
 
-export function getDailyQuestDefs(daily: DailyQuestState): DailyQuestDef[] {
+export function getDailyQuestDefs(
+  daily: DailyQuestState,
+  targetXp: number = DEFAULT_DAILY_TARGET
+): DailyQuestDef[] {
   const defs: Array<{
     id: DailyQuestId;
     title: string;
@@ -247,9 +360,9 @@ export function getDailyQuestDefs(daily: DailyQuestState): DailyQuestDef[] {
   }> = [
     {
       id: 'xp-40',
-      title: 'Kumpulkan 40 XP',
-      target: 40,
-      current: Math.min(40, daily.xpEarned),
+      title: `Kumpulkan ${targetXp} XP`,
+      target: targetXp,
+      current: Math.min(targetXp, daily.xpEarned),
       rewardXp: 15,
       rewardGems: 20,
     },
@@ -411,7 +524,7 @@ export function claimDailyQuestReward(
   now: Date = new Date()
 ): LearnerProgress {
   const daily = ensureDaily(current, now);
-  const quest = getDailyQuestDefs(daily).find((q) => q.id === questId);
+  const quest = getDailyQuestDefs(daily, current.dailyTargetXp).find((q) => q.id === questId);
   if (!quest || !quest.completed || quest.claimed) return current;
 
   const monthKey = currentMonthKey(now);
@@ -484,9 +597,8 @@ export function upsertSavedPhrase(
   current: LearnerProgress,
   input: {
     text: string;
-    sourceLang: LearningAccent;
+    sourceLang: PhraseLang;
     reading?: string;
-    ipa?: string;
     context?: string;
     origin?: 'dugonginaja' | 'english-app';
     videoId?: string;
@@ -505,7 +617,6 @@ export function upsertSavedPhrase(
     text: cleanText,
     sourceLang: input.sourceLang,
     ...(input.reading ? { reading: input.reading } : {}),
-    ...(input.ipa ? { ipa: input.ipa } : {}),
     ...(input.context ? { context: input.context } : {}),
     ...(input.origin ? { origin: input.origin } : {}),
     ...(input.videoId ? { videoId: input.videoId } : {}),

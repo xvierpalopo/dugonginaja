@@ -5,9 +5,9 @@ import { LearningProvider } from '@/components/providers/LearningProvider';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Dugongin Inggris: latihan ngomong Inggris A1–A2',
+  title: 'Dugongin: latihan ngomong 16 bahasa',
   description:
-    'Latihan percakapan bahasa Inggris A1–A2 dengan ejaan gaya Indonesia, audio lambat, dan pilihan aksen Amerika atau British.',
+    'Belajar Inggris, Korea, Jepang, dan 13 bahasa lain. Dengar kalimatnya, baca ejaan gaya Indonesia, lalu tirukan.',
   manifest: '/manifest.json',
   icons: {
     icon: [
@@ -37,6 +37,8 @@ const THEME_INIT_SCRIPT = `
       : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
     document.documentElement.dataset.theme = theme;
     document.documentElement.style.colorScheme = theme;
+    var course = JSON.parse(localStorage.getItem('englishapp-prefs-v1') || '{}').courseId;
+    if (course && course !== 'en') document.documentElement.dataset.coursePending = '';
   } catch (e) {}
 })();
 `;

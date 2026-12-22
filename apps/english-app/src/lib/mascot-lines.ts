@@ -1,4 +1,5 @@
 import type { MascotExpression, MascotId } from '@dugongin/mascot';
+import type { CourseId } from './types';
 
 export type MascotLineTrigger =
   | 'tap'
@@ -11,19 +12,19 @@ export type MascotLineTrigger =
 
 export interface MascotLine {
   text: string;
-  /** Adds a DugonginAja link with this search query. */
-  karaoke?: string;
+  /** Adds a DugonginAja link, when there are songs in the language being learned. */
+  karaoke?: boolean;
 }
 
-const sing = (text: string, karaoke = 'english'): MascotLine => ({ text, karaoke });
+const sing = (text: string): MascotLine => ({ text, karaoke: true });
 const say = (...lines: string[]): MascotLine[] => lines.map((text) => ({ text }));
 
-/** One voice per character. Every reading quoted here comes from the app's own phonetic engine. */
+/** One voice per character. These lines fit every language. */
 const LINES: Record<MascotId, Record<MascotLineTrigger, MascotLine[]>> = {
   nath: {
     tap: [
       sing('Udah pemanasan? Satu lagu dulu, yuk.'),
-      ...say('Aku hafal bahasa Inggris dari reff, lho.'),
+      ...say('Aku hafal kata baru dari reff, lho.'),
       sing('Kata susah jadi gampang kalau ada nadanya.'),
       ...say('Fals nggak apa-apa. Yang penting bunyinya keluar.', 'Ikuti ketukannya: pelan, pelan, cepat.'),
     ],
@@ -40,7 +41,7 @@ const LINES: Record<MascotId, Record<MascotLineTrigger, MascotLine[]>> = {
   },
   jejes: {
     tap: say(
-      'Satu frasa, lalu istirahat. Jalan?',
+      'Satu kalimat, lalu istirahat. Jalan?',
       'Salah itu biasa. Ulang sekali.',
       'Fokus ke satu kalimat dulu.',
       'Notifikasinya nanti. Ini sebentar.',
@@ -55,18 +56,17 @@ const LINES: Record<MascotId, Record<MascotLineTrigger, MascotLine[]>> = {
   },
   vanvan: {
     tap: say(
-      'Di US, “water” dibaca “woder”. Kok bisa, ya?',
       'Santai, aku juga sering kebolak-balik.',
       'Tebak artinya dulu, baru intip.',
-      'Orang UK bilang “schedule” jadi “syejul”. Lucu.',
+      'Kata ini lucu bunyinya. Coba, deh.',
       'Eh, mau bahas satu kata bareng?'
     ),
     enter: say('Hai! Tadi aku nemu kata aneh.', 'Belajar bareng, yuk. Aku temenin.', 'Mulai dari yang bikin kamu penasaran.'),
-    quirk: say('Kacamataku burem, atau ini memang susah?', 'Kira-kira kenapa bahasa Inggris banyak huruf bisu?', '“Dance” di UK dibaca “dans”. Baru tahu aku.'),
+    quirk: say('Kacamataku burem, atau ini memang susah?', 'Kira-kira siapa yang bikin kata ini, ya?', 'Aku nyatet terus, bacanya kapan?'),
     dark: say('Mode begadang. Aku bikin teh dulu.'),
     light: say('Wah, silau! Kacamataku mana?'),
     milestone: say('Lho, kok kamu cepat banget?', 'Seru! Aku ikut seneng.', 'Oh, begitu caranya. Aku catat, ya.'),
-    landing: say('“Water” kok dibaca “woder”? Cari tahu, yuk.'),
+    landing: say('Bahasa mana dulu, ya? Aku bingung.'),
   },
   zazam: {
     tap: say(
@@ -77,7 +77,7 @@ const LINES: Record<MascotId, Record<MascotLineTrigger, MascotLine[]>> = {
       'Satu kata yang pas sudah cukup.'
     ),
     enter: say('Tarik napas. Lalu mulai.', 'Tidak usah buru-buru.', 'Ingat satu kata dari kemarin?'),
-    quirk: say('Hmm… bunyi “th” itu soal lidah, bukan suara.', 'Diam sebentar juga latihan mendengar.', 'Kata yang sulit biasanya cuma belum akrab.'),
+    quirk: say('Mulut boleh salah. Telinga pelan-pelan belajar.', 'Diam sebentar juga latihan mendengar.', 'Kata yang sulit biasanya cuma belum akrab.'),
     dark: say('Lebih tenang begini.'),
     light: say('Pagi yang jernih. Mari mulai.'),
     milestone: say('Pelan, tapi sampai.', 'Dengar bedanya sekarang?', 'Kerja yang tenang. Bagus.'),
@@ -86,7 +86,7 @@ const LINES: Record<MascotId, Record<MascotLineTrigger, MascotLine[]>> = {
   dugong: {
     tap: say(
       'Aku berenang pelan. Belajarmu juga boleh pelan.',
-      'Tadi latihan bilang “water”. Malah kebanyakan minum.',
+      'Tadi aku latihan pesan minum. Jadi haus.',
       'Geli! Oke, sekali lagi boleh.',
       'Aku nggak punya kaki, jadi nggak pernah salah langkah.',
       'Sudah makan? Aku barusan lamun sepiring.'
@@ -100,6 +100,39 @@ const LINES: Record<MascotId, Record<MascotLineTrigger, MascotLine[]>> = {
   },
 };
 
+/** A word worth saying today in each language: as written, as read, and what it means. */
+const WORDS: Record<CourseId, readonly [text: string, reading: string, meaning: string]> = {
+  en: ['Nice!', 'nais', 'bagus'],
+  ko: ['좋아요', 'joayo', 'suka'],
+  ja: ['すごい', 'sugoi', 'hebat'],
+  id: ['Mantap', 'mantep', 'bagus sekali'],
+  fr: ['Bravo', 'bravo', 'hebat'],
+  es: ['Vamos', 'bamos', 'ayo'],
+  de: ['Super', 'zuper', 'hebat'],
+  zh: ['加油', 'jyayou', 'semangat'],
+  it: ['Bravo', 'bravo', 'hebat'],
+  ar: ['يلا', 'yalla', 'ayo'],
+  ru: ['Давай', 'davai', 'ayo'],
+  th: ['ดีมาก', 'di mak', 'bagus sekali'],
+  pt: ['Vamos', 'vamus', 'ayo'],
+  nl: ['Goed zo', 'khut zo', 'bagus'],
+  vi: ['Tốt lắm', 'tot lam', 'bagus sekali'],
+  tl: ['Tara', 'tara', 'ayo'],
+};
+
+const ABOUT_WORD: Record<MascotId, (text: string, reading: string, meaning: string) => string> = {
+  nath: (text, reading) => `“${text}”, bacanya “${reading}”. Enak dinyanyiin!`,
+  jejes: (text, _reading, meaning) => `“${text}” artinya ${meaning}. Hafalkan satu itu.`,
+  vanvan: (text, reading) => `“${text}” dibaca “${reading}”, kan? Kan?`,
+  zazam: (text, reading) => `Coba pelan: “${reading}”. Itu “${text}”.`,
+  dugong: (text, _reading, meaning) => `“${text}”! Itu “${meaning}” versi sini.`,
+};
+
+/** The same character, talking about the language being learned. */
+function courseLine(id: MascotId, courseId: CourseId): MascotLine {
+  return { text: ABOUT_WORD[id](...WORDS[courseId]) };
+}
+
 /** How each character answers a tap, in rotation. */
 export const TAP_REACTIONS: Record<MascotId, readonly MascotExpression[]> = {
   nath: ['happy', 'speaking', 'encourage'],
@@ -112,9 +145,9 @@ export const TAP_REACTIONS: Record<MascotId, readonly MascotExpression[]> = {
 const cursor = new Map<string, number>();
 
 /** Next line in rotation, so nobody hears the same sentence twice in a row. */
-export function nextMascotLine(id: MascotId, trigger: MascotLineTrigger): MascotLine {
-  const pool = LINES[id][trigger];
-  const key = `${id}:${trigger}`;
+export function nextMascotLine(id: MascotId, trigger: MascotLineTrigger, courseId: CourseId): MascotLine {
+  const pool = trigger === 'tap' ? [courseLine(id, courseId), ...LINES[id].tap] : LINES[id][trigger];
+  const key = `${id}:${trigger}:${courseId}`;
   const index = cursor.get(key) ?? 0;
   cursor.set(key, index + 1);
   return pool[index % pool.length];

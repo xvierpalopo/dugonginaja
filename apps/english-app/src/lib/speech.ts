@@ -1,40 +1,41 @@
-import type { LearningAccent } from './types';
-
 export type SpeechSpeed = 0.75 | 1.0;
-export type SpeechPlaybackState = 'idle' | 'speaking';
-
-export function accentToSpeechLocale(accent: LearningAccent): string {
-  return accent === 'en-gb' ? 'en-GB' : 'en-US';
-}
 
 export function isSpeechSynthesisSupported(): boolean {
   return typeof window !== 'undefined' && 'speechSynthesis' in window;
 }
 
-export function findVoiceForLocale(locale: string): SpeechSynthesisVoice | null {
-  if (!isSpeechSynthesisSupported()) return null;
-  const voices = window.speechSynthesis.getVoices();
-  if (voices.length === 0) return null;
+/** Codes some phones still use for the same language. */
+const LANGUAGE_ALIASES: Record<string, readonly string[]> = { id: ['id', 'in'], fil: ['fil', 'tl'] };
 
+export function pickVoice<V extends { lang: string }>(voices: readonly V[], locale: string): V | null {
+  const tagOf = (voice: V) => voice.lang.toLowerCase().replace('_', '-');
   const target = locale.toLowerCase();
   const base = target.split('-')[0];
-  const exact = voices.find((v) => v.lang.toLowerCase() === target);
-  if (exact) return exact;
+  const bases = LANGUAGE_ALIASES[base] ?? [base];
   return (
-    voices.find(
-      (v) => v.lang.toLowerCase().startsWith(`${base}-`) || v.lang.toLowerCase() === base
-    ) ?? null
+    voices.find((voice) => tagOf(voice) === target) ??
+    voices.find((voice) => bases.includes(tagOf(voice).split('-')[0]) && tagOf(voice) !== 'zh-hk') ??
+    null
   );
 }
 
-export function stopEnglishSpeech(): void {
-  if (!isSpeechSynthesisSupported()) return;
-  window.speechSynthesis.cancel();
+export function findVoiceForLocale(locale: string): SpeechSynthesisVoice | null {
+  return isSpeechSynthesisSupported() ? pickVoice(window.speechSynthesis.getVoices(), locale) : null;
 }
 
-export function speakEnglishText(
+/** The device has voices, but none for this language. */
+export function isVoiceMissing(locale: string): boolean {
+  if (!isSpeechSynthesisSupported()) return true;
+  return window.speechSynthesis.getVoices().length > 0 && !findVoiceForLocale(locale);
+}
+
+export function stopSpeech(): void {
+  if (isSpeechSynthesisSupported()) window.speechSynthesis.cancel();
+}
+
+export function speakText(
   text: string,
-  accent: LearningAccent,
+  locale: string,
   rate: SpeechSpeed,
   callbacks?: {
     onStart?: () => void;
@@ -42,13 +43,9 @@ export function speakEnglishText(
     onError?: () => void;
   }
 ): boolean {
-  if (!isSpeechSynthesisSupported() || !text.trim()) {
-    return false;
-  }
+  if (!text.trim() || isVoiceMissing(locale)) return false;
 
-  const locale = accentToSpeechLocale(accent);
   window.speechSynthesis.cancel();
-
   const utterance = new SpeechSynthesisUtterance(text.trim());
   utterance.lang = locale;
   utterance.rate = rate;
@@ -99,32 +96,30 @@ export function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
   return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null;
 }
 
-export function computeWordMatchScore(target: string, spoken: string): {
-  percent: number;
-  matchedWords: string[];
-  missedWords: string[];
-} {
-  const tokenize = (s: string) =>
-    s
-      .toLowerCase()
-      .replace(/[^a-z0-9'\s]/g, ' ')
-      .split(/\s+/)
-      .filter(Boolean);
+/** Japanese, Chinese and Thai write without spaces, so they are compared per character. */
+const NO_SPACES = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
 
-  const targetWords = tokenize(target);
-  if (targetWords.length === 0) {
-    return { percent: 0, matchedWords: [], missedWords: [] };
-  }
-  const spokenSet = new Set(tokenize(spoken));
-  const matchedWords: string[] = [];
-  const missedWords: string[] = [];
-  for (const w of targetWords) {
-    if (spokenSet.has(w)) matchedWords.push(w);
-    else missedWords.push(w);
-  }
+function speechUnits(text: string, perCharacter: boolean): string[] {
+  const clean = text
+    .normalize('NFKC')
+    .toLowerCase()
+    // Arabic vowel signs are optional in writing, and speech recognition leaves them out.
+    .replace(/[\u064B-\u0652]/g, '')
+    .replace(/[^\p{L}\p{M}\p{N}'\s]/gu, ' ');
+  return perCharacter ? [...clean.replace(/\s+/g, '')] : clean.split(/\s+/).filter(Boolean);
+}
+
+export function computeWordMatchScore(
+  target: string,
+  spoken: string
+): { percent: number; missedWords: string[] } {
+  const perCharacter = NO_SPACES.test(target);
+  const wanted = speechUnits(target, perCharacter);
+  if (wanted.length === 0) return { percent: 0, missedWords: [] };
+  const heard = new Set(speechUnits(spoken, perCharacter));
+  const missed = wanted.filter((unit) => !heard.has(unit));
   return {
-    percent: Math.round((matchedWords.length / targetWords.length) * 100),
-    matchedWords,
-    missedWords,
+    percent: Math.round(((wanted.length - missed.length) / wanted.length) * 100),
+    missedWords: perCharacter ? [] : missed,
   };
 }

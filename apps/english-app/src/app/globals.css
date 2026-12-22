@@ -243,6 +243,16 @@
   h4 {
     letter-spacing: -0.025em;
     scroll-margin-top: 88px;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  /* Set before first paint when the saved language is not the one in the server HTML. */
+  html[data-course-pending] [data-course-content] {
+    visibility: hidden;
   }
 
   section,
@@ -407,6 +417,17 @@
 }
 
 /* Expanded invisible 44px touch target without bloating compact header chrome */
+.tactile-primary,
+.tactile-secondary,
+.tactile-success,
+.tactile-danger,
+.tactile-white,
+.tactile-tile,
+.tactile-tile-slot,
+.tactile-chip {
+  white-space: nowrap;
+}
+
 .hit-44 {
   position: relative;
 }

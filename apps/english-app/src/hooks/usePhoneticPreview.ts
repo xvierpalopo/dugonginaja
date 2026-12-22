@@ -113,7 +113,7 @@ export function usePhoneticPreview(
             error:
               err instanceof Error
                 ? err.message
-                : 'Gagal membuat panduan cara baca. Coba muat ulang.',
+                : 'Cara bacanya belum keluar. Coba lagi, ya.',
           });
         });
     }, debounceMs);
