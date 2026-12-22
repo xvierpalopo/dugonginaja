@@ -14,3 +14,4 @@ export {
 export { useFocusGaze, type Gaze } from './useFocusGaze';
 export { LipSync, lipTrack, type LipOptions } from './lipSync';
 export { useLipSync } from './useLipSync';
+export { DIALOGUE, sayLine, type DialogueContext } from './dialogue';

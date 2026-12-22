@@ -89,7 +89,7 @@ export const MASCOT_RIGS: Record<MascotId, MascotRigConfig> = {
   nath: {
     id: 'nath',
     displayName: 'Nath',
-    role: 'Teman latihan mendengar',
+    role: 'Hangat dan suka nyanyi',
     palette: {
       primary: '#38BDF8',
       secondary: '#1D4ED8',
@@ -104,7 +104,7 @@ export const MASCOT_RIGS: Record<MascotId, MascotRigConfig> = {
   jejes: {
     id: 'jejes',
     displayName: 'Jejes',
-    role: 'Pemandu kosakata',
+    role: 'Tegas, tapi peduli',
     palette: {
       primary: '#FB923C',
       secondary: '#C2410C',
@@ -119,7 +119,7 @@ export const MASCOT_RIGS: Record<MascotId, MascotRigConfig> = {
   vanvan: {
     id: 'vanvan',
     displayName: 'Vanvan',
-    role: 'Coach pelafalan',
+    role: 'Santai, suka bercanda',
     palette: {
       primary: '#22C5B8',
       secondary: '#0E7490',
@@ -134,7 +134,7 @@ export const MASCOT_RIGS: Record<MascotId, MascotRigConfig> = {
   zazam: {
     id: 'zazam',
     displayName: 'Zazam',
-    role: 'Penguji ritme kalimat',
+    role: 'Tenang dan teliti',
     palette: {
       primary: '#A78BFA',
       secondary: '#6D28D9',
@@ -149,7 +149,7 @@ export const MASCOT_RIGS: Record<MascotId, MascotRigConfig> = {
   dugong: {
     id: 'dugong',
     displayName: 'Dugong',
-    role: 'Tuan rumah DugonginBahasa',
+    role: 'Tuan rumah dari laut',
     palette: {
       primary: '#5B8FB9',
       secondary: '#3E6D96',

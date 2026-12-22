@@ -2,6 +2,17 @@
 
 Versi di sini adalah tahap maskot, bukan versi npm paket.
 
+## v1.7 (2026-12-22) Lengan lentur dan bank dialog
+
+Spec: `docs/MOTION_SPEC_V1_7.md`, `docs/CHARACTER_VOICE_BIBLE.md`.
+
+- Satu lengan jaket yang melengkung di siku menggantikan dua kapsul kaku.
+- Batas sudut bahu, siku, dan pergelangan. Siku santai menekuk 6° sampai 14°.
+- Pose berpikir memakai lengan kiri, jadi logo tidak tertutup.
+- `DIALOGUE` dan `sayLine`: kalimat lima tokoh untuk sembilan momen, dipakai kedua aplikasi.
+- `scripts/filmstrip.mjs`: lembar kontak semua pose dan opsi `--sheets-only`.
+- Tes lama yang disesuaikan: sudut lengan bawah dibaca dari tangan, karena layer `Forearm_*` tidak ada lagi di rig yang berjalan.
+
 ## v1.6 (2026-12-22) Mulut ekspresif dan lip-sync
 
 Spec: `docs/MOTION_SPEC_V1_6.md`.
