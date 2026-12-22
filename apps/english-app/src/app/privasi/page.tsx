@@ -19,7 +19,7 @@ export default function PrivacyPage() {
         },
         {
           title: 'Mikrofon',
-          body: <p>Mikrofon hanya menyala saat kamu mengetuk tombol bicara. Suaramu diubah jadi teks oleh layanan browsermu, misalnya Google di Chrome atau Apple di Safari. Kami tidak menerima rekamannya.</p>,
+          body: <p>Mikrofon hanya menyala saat kamu mengetuk tombol bicara. Suaramu diubah jadi teks oleh layanan browsermu, misalnya Google di Chrome atau Apple di Safari. Kami tidak menerima rekamannya. Kalau browsermu tidak bisa menilai ucapan, suaramu direkam di perangkat ini saja dan langsung hilang begitu kamu pindah soal.</p>,
         },
         {
           title: 'Suara pembaca',

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
+import { useId, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { MASCOT_RIGS } from '@dugongin/mascot';
 import { CompanionMascot } from '@/components/CompanionMascot';
 import { CourseFlag } from '@/components/CourseFlag';
@@ -11,7 +11,6 @@ import { MiniFooter } from '@/components/layout/RightRail';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { DAILY_LESSONS, todayIsoDate } from '@/lib/progress';
 import { soundEngine, type SoundLevel } from '@/lib/sound-engine';
-import { getSpeechRecognitionCtor } from '@/lib/speech';
 import { openPromise, openStreak } from '@/lib/streak-screen';
 import type { DailyLessons, LearningAccent } from '@/lib/types';
 
@@ -55,16 +54,15 @@ function Row({ title, note, inline = false, children }: { title: string; note?: 
   );
 }
 
-function Toggle({ label, on, disabled = false, onChange }: { label: string; on: boolean; disabled?: boolean; onChange: (next: boolean) => void }) {
+function Toggle({ label, on, onChange }: { label: string; on: boolean; onChange: (next: boolean) => void }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
       aria-label={label}
-      disabled={disabled}
       onClick={() => onChange(!on)}
-      className="toggle hit-44 disabled:opacity-50"
+      className="toggle hit-44"
     >
       <span />
     </button>
@@ -129,9 +127,6 @@ export function SettingsView() {
   const [pending, setPending] = useState<string | null>(null);
   const [backupNote, setBackupNote] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
-  // Known only in the browser; assumed until then, so nothing jumps.
-  const [canListen, setCanListen] = useState(true);
-  useEffect(() => setCanListen(getSpeechRecognitionCtor() !== null), []);
   const promise = progress.commitment.current;
   const promiseNote =
     promise?.status === 'active' ? `Hari ${promise.kept} dari ${promise.days}.` : promise?.status === 'won' ? 'Hadiahmu siap diambil.' : 'Belajar tiap hari, dapat hadiah.';
@@ -218,8 +213,8 @@ export function SettingsView() {
         <Row title="Latihan mendengarkan" note="Kalimat baru dibacakan otomatis." inline>
           <Toggle label="Latihan mendengarkan" on={prefs.listening} onChange={(on) => setPref('listening', on)} />
         </Row>
-        <Row title="Latihan berbicara" note={canListen ? 'Satu kalimat di akhir pelajaran, lewat mikrofon.' : 'Browser ini belum bisa mendengar ucapanmu.'} inline>
-          <Toggle label="Latihan berbicara" on={prefs.speaking && canListen} disabled={!canListen} onChange={(on) => setPref('speaking', on)} />
+        <Row title="Latihan berbicara" note="Satu kalimat di akhir pelajaran, lewat mikrofon." inline>
+          <Toggle label="Latihan berbicara" on={prefs.speaking} onChange={(on) => setPref('speaking', on)} />
         </Row>
         <Row title="Tampilkan cara baca" note="Matikan kalau mau tantangan." inline>
           <Toggle label="Tampilkan cara baca" on={prefs.showReading} onChange={(on) => setPref('showReading', on)} />

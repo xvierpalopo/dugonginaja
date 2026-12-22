@@ -7,34 +7,27 @@ import { parsePracticeLink } from '@dugongin/bridge';
 import type { MascotExpression } from '@dugongin/mascot';
 import { ExternalLink, Loader2, Trash2, X } from 'lucide-react';
 import { CompanionMascot } from '@/components/CompanionMascot';
+import { SpeakButton } from '@/components/lesson/SpeakButton';
 import { TileText } from '@/components/TileText';
 import {
   BookmarkIcon,
   CheckIcon,
   CrossIcon,
-  MicIcon,
   NoteIcon,
   ReviewIcon,
   SavedIcon,
   SpeakerIcon,
-  StopIcon,
   TurtleIcon,
 } from '@/components/icons';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { courseIdOf, getCourse, phraseLangFor, speechLocaleFor } from '@/data/courses/registry';
 import { getLessonById, getLessons, phraseForAccent, soundOf } from '@/data/curriculum';
 import { usePhoneticPreview } from '@/hooks/usePhoneticPreview';
+import { useSpeakingCheck } from '@/hooks/useSpeakingCheck';
 import { useVoiceMissing } from '@/hooks/useVoice';
 import { buildDugongKaraokeHref } from '@/lib/bridge-config';
 import { EASE_OUT, POPOVER_ENTER, POPOVER_EXIT, SUCCESS_PULSE_ANIMATE } from '@/lib/motion';
-import {
-  SLOW,
-  computeWordMatchScore,
-  getSpeechRecognitionCtor,
-  speakText,
-  stopSpeech,
-  type SpeechSpeed,
-} from '@/lib/speech';
+import { SLOW, speakText, stopSpeech, type SpeechSpeed } from '@/lib/speech';
 import type { CourseMeta, MistakeItem, PhraseLang } from '@/lib/types';
 
 const SAMPLE_PROMPTS = [
@@ -102,6 +95,7 @@ export function PracticeView() {
     savePhrase,
     deletePhrase,
     resolveMistake,
+    dismissMistake,
     logPracticeSentence,
   } = useLearning();
 
@@ -119,7 +113,6 @@ export function PracticeView() {
   const bridgeInEnglish = bridgeCourse.id === 'en';
   const phraseLang = phraseLangFor(course.id, accent);
   const voiceMissing = useVoiceMissing(speechLocaleFor(phraseLang));
-  const [sttSupported, setSttSupported] = useState(false);
   const [mascotState, setMascotState] = useState<MascotExpression>('listening');
   const [justSavedKey, setJustSavedKey] = useState<string | null>(null);
   const mascotTimerRef = useRef<number | null>(null);
@@ -146,12 +139,14 @@ export function PracticeView() {
   // Listen & Shadow inline drill state
   const [shadowOpen, setShadowOpen] = useState(false);
   const [shadowIdx, setShadowIdx] = useState(0);
-  const [isRecording, setIsRecording] = useState(false);
-  const [shadowTranscript, setShadowTranscript] = useState('');
-  const [shadowScore, setShadowScore] = useState<{ percent: number; missedWords: string[] } | null>(
-    null
-  );
-  const recognitionRef = useRef<{ stop: () => void; abort: () => void } | null>(null);
+  const { check: mic, state: micState } = useSpeakingCheck((percent) => {
+    setTransientMascot(percent >= 70 ? 'happy' : 'encourage', percent >= 70 ? 2800 : undefined);
+    logPracticeSentence();
+  });
+  // Closing the panel lets the microphone go.
+  useEffect(() => {
+    if (!shadowOpen) mic.reset();
+  }, [shadowOpen, mic]);
 
   // Collections interactive panels
   const [showSavedList, setShowSavedList] = useState(true);
@@ -162,10 +157,8 @@ export function PracticeView() {
   const [mistakeFeedback, setMistakeFeedback] = useState<Record<string, 'correct' | 'wrong'>>({});
 
   useEffect(() => {
-    setSttSupported(Boolean(getSpeechRecognitionCtor()));
     return () => {
       stopSpeech();
-      recognitionRef.current?.abort();
       if (mascotTimerRef.current !== null) window.clearTimeout(mascotTimerRef.current);
     };
   }, []);
@@ -178,9 +171,8 @@ export function PracticeView() {
   const shadowPool = useMemo(() => getLessons(course.id).flatMap((lesson) => lesson.phrases), [course.id]);
   useEffect(() => {
     setShadowIdx(0);
-    setShadowScore(null);
-    setShadowTranscript('');
-  }, [course.id]);
+    mic.reset();
+  }, [course.id, mic]);
   const currentShadow = shadowPool[shadowIdx % shadowPool.length];
   const shadowReading = phraseForAccent(currentShadow, accent).reading;
   const bridgePhonetic = usePhoneticPreview(
@@ -204,56 +196,8 @@ export function PracticeView() {
     if (!started) setMascotState('idle');
   };
 
-  const handleToggleShadowMic = () => {
-    if (isRecording) {
-      recognitionRef.current?.stop();
-      setIsRecording(false);
-      return;
-    }
-    const Ctor = getSpeechRecognitionCtor();
-    if (!Ctor || !currentShadow) return;
-
-    stopSpeech();
-    setShadowTranscript('');
-    setShadowScore(null);
-
-    const rec = new Ctor();
-    rec.lang = speechLocaleFor(phraseLang);
-    rec.interimResults = false;
-    rec.maxAlternatives = 1;
-
-    rec.onresult = (event) => {
-      const spoken = event.results?.[0]?.[0]?.transcript ?? '';
-      setShadowTranscript(spoken);
-      const score = computeWordMatchScore(currentShadow.text, spoken);
-      setShadowScore({ percent: score.percent, missedWords: score.missedWords });
-      setTransientMascot(score.percent >= 70 ? 'happy' : 'encourage', score.percent >= 70 ? 2800 : undefined);
-      logPracticeSentence();
-    };
-    rec.onerror = () => {
-      setIsRecording(false);
-      setMascotState('retry');
-    };
-    rec.onend = () => {
-      setIsRecording(false);
-    };
-
-    recognitionRef.current = rec;
-    setIsRecording(true);
-    setMascotState('listening');
-    try {
-      rec.start();
-    } catch {
-      setIsRecording(false);
-      setMascotState('idle');
-    }
-  };
-
   const handleNextShadowPhrase = () => {
-    recognitionRef.current?.abort();
-    setIsRecording(false);
-    setShadowTranscript('');
-    setShadowScore(null);
+    mic.reset();
     setShadowIdx((i) => (i + 1) % shadowPool.length);
     logPracticeSentence();
   };
@@ -478,8 +422,8 @@ export function PracticeView() {
                 character={mascotId}
                 size={128}
                 sizeLg={144}
-                state={mascotState}
-                moment={shadowScore !== null && shadowScore.percent >= 70 ? 'correct' : null}
+                state={micState.phase === 'live' ? 'listening' : mascotState}
+                moment={micState.heard !== null && micState.heard.percent >= 70 ? 'correct' : null}
                 lookX={26}
                 lookY={64}
                 voice
@@ -550,24 +494,6 @@ export function PracticeView() {
                   <TurtleIcon className="h-5 w-5" />
                   Pelan
                 </button>
-                {sttSupported ? (
-                  <button
-                    type="button"
-                    onClick={handleToggleShadowMic}
-                    className={`min-h-11 rounded-2xl px-4 text-[13px] font-bold inline-flex items-center gap-2 ${
-                      isRecording
-                        ? 'tactile-danger'
-                        : 'tactile-secondary border-[var(--accent-border)] text-[var(--accent)]'
-                    }`}
-                  >
-                    {isRecording ? (
-                      <StopIcon className="h-5 w-5" />
-                    ) : (
-                      <MicIcon className="h-5 w-5" />
-                    )}
-                    {isRecording ? 'Selesai' : 'Cek ucapanmu'}
-                  </button>
-                ) : null}
                 <button
                   type="button"
                   onClick={() =>
@@ -602,16 +528,13 @@ export function PracticeView() {
                 </p>
               ) : null}
 
-              {shadowScore ? (
-                <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] px-4 py-3 text-[13px]">
-                  <p className="font-bold text-[var(--ink)] tabular-nums">
-                    Cocok {shadowScore.percent}%
-                  </p>
-                  {shadowTranscript ? (
-                    <p className="text-[var(--ink-muted)]">Terdengar: “{shadowTranscript}”</p>
-                  ) : null}
-                </div>
-              ) : null}
+              <SpeakButton
+                check={mic}
+                state={micState}
+                text={currentShadow.text}
+                locale={speechLocaleFor(phraseLang)}
+                onExample={voiceMissing ? undefined : () => handleSpeak(currentShadow.text, phraseLang, 1.0)}
+              />
             </motion.div>
           ) : null}
         </AnimatePresence>
@@ -865,7 +788,7 @@ export function PracticeView() {
                         </span>
                         <button
                           type="button"
-                          onClick={() => resolveMistake(mistake.id)}
+                          onClick={() => dismissMistake(mistake.id)}
                           className="inline-flex min-h-11 items-center rounded-xl px-2.5 text-[12px] font-semibold text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
                         >
                           Lewati
@@ -1035,7 +958,7 @@ export function PracticeView() {
                     <a
                       href={buildDugongKaraokeHref({
                         query: item.text,
-                        sourceLang: accent,
+                        sourceLang: item.sourceLang,
                         ...(item.videoId ? { videoId: item.videoId } : {}),
                       })}
                       target="_blank"

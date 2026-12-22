@@ -23,7 +23,7 @@ export default function HelpPage() {
         },
         {
           title: 'Mikrofon tidak mendengar',
-          body: <p>Izinkan mikrofon untuk situs ini di browser. Kalau soal bicara tidak muncul sama sekali, browsermu belum mendukungnya. Chrome dan Safari bisa.</p>,
+          body: <p>Izinkan mikrofon untuk situs ini di browser. Kalau browsermu belum bisa menilai ucapan, kamu tetap bisa merekam suaramu dan membandingkannya dengan contoh. Penilaian otomatis jalan di Chrome dan Safari.</p>,
         },
         {
           title: 'Ganti ponsel',
