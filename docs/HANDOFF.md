@@ -160,6 +160,14 @@
 - Lokal: YouTube menolak video musik di `127.0.0.1`, sedangkan Spotify menolak nama `localhost`. Uji lagu di `localhost`, uji login di `127.0.0.1`.
 - Belum: pemeriksaan penutur asli untuk bacaan `ar`, `ru`, `pt`, `nl`, `vi`, dan uji di iPhone asli.
 
+## Fase 7, 22 Desember 2026
+- Tata letak english-app mengikuti ukuran Duolingo yang diukur langsung. Angka, keputusan, dan hasil uji ada di `docs/DUOLINGO_1TO1_REA_PARITY_SPEC.md`.
+- Pelajaran sekarang satu alur tanpa kartu. Urutannya di `apps/english-app/src/lib/lesson-steps.ts`, bagian layarnya di `components/lesson/`.
+- Arti per kata ada di `data/glosses.ts`. Kalimat baru tanpa arti kata akan menggagalkan `tests/courses.test.mjs`.
+- Teori unit ada di `components/UnitGuide.tsx`.
+- Maskot: kegiatan dan reaksi ketuk, `packages/mascot/docs/MOTION_SPEC_V1_5.md`.
+- Belum: uji di ponsel fisik, pemeriksaan arti kata oleh penutur asli.
+
 ## Verification Status
 - `npm run verify:all` (exit 0) mencakup keenam suite berikut:
   - `node scripts/verify-wave2.mjs`: exit 0 (`resolveEspeakVoice` aktif, `en-gb -> en-gb-x-rp` ret=0, `ipa_to_indo.onnx` `1.801.947` bytes).
