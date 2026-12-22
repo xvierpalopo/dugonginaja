@@ -110,7 +110,8 @@ export function ShopView() {
 
           <CompanionMascot
             character={mascotId}
-            size={108}
+            size={116}
+            sizeLg={132}
             state={bannerHappy ? 'happy' : 'idle'}
             greetKey="shop"
             lookX={24}

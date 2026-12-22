@@ -1,5 +1,6 @@
 'use client';
 
+import { announceNavigation } from '@/hooks/usePendingPath';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -99,6 +100,7 @@ export function LandingLanguages() {
                 type="button"
                 onClick={() => {
                   setCourseId(shown);
+                  announceNavigation('/learn');
                   router.push('/learn');
                 }}
                 className="tactile-primary min-h-12 flex-1 rounded-2xl px-4 text-[14px] font-bold"

@@ -1,5 +1,5 @@
 import { MascotLoadingScreen } from '@/components/MascotLoadingScreen';
 
-export default function PracticeLoading() {
-  return <MascotLoadingScreen label="Menyiapkan ruang latihan…" />;
+export default function Loading() {
+  return <MascotLoadingScreen shape="practice" />;
 }

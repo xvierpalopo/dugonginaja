@@ -5,9 +5,17 @@ import { LearningProvider } from '@/components/providers/LearningProvider';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Dugongin: latihan ngomong 16 bahasa',
+  title: 'DugonginBahasa: latihan ngomong 16 bahasa',
   description:
     'Belajar Inggris, Korea, Jepang, dan 13 bahasa lain. Dengar kalimatnya, baca ejaan gaya Indonesia, lalu tirukan.',
+  applicationName: 'DugonginBahasa',
+  openGraph: {
+    title: 'DugonginBahasa: latihan ngomong 16 bahasa',
+    description: 'Dengar kalimatnya, baca ejaan gaya Indonesia, lalu tirukan.',
+    siteName: 'DugonginBahasa',
+    locale: 'id_ID',
+    type: 'website',
+  },
   manifest: '/manifest.json',
   icons: {
     icon: [

@@ -95,7 +95,7 @@ export function MascotPickerModal({
                 data-mascot-slot={draft}
                 className="flex h-32 w-32 items-center justify-center"
               >
-                <Mascot character={draft} state="happy" size={128} />
+                <Mascot character={draft} state="happy" size={148} />
               </div>
               <p className="text-[16px] font-bold text-[var(--ink)]">{activeRig.displayName}</p>
               <p className="text-[13px] text-[var(--ink-muted)]">{activeRig.role}</p>
@@ -123,7 +123,7 @@ export function MascotPickerModal({
                     className="tactile-option flex min-h-20 min-w-0 flex-col items-center justify-center gap-1 rounded-2xl py-2"
                     data-state={selected ? 'selected' : 'default'}
                   >
-                    <Mascot character={id} state={selected ? 'happy' : 'idle'} size={42} />
+                    <Mascot character={id} state={selected ? 'happy' : 'idle'} size={56} />
                     <span className="text-[11px] font-bold">{rig.displayName}</span>
                   </button>
                 );

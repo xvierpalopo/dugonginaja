@@ -886,3 +886,14 @@
     transform: none !important;
   }
 }
+
+/* Loading screens wait 150 ms before they fade in, so a fast page never flashes one. Opacity only. */
+.load-in {
+  animation: load-in 240ms cubic-bezier(0.16, 1, 0.3, 1) 150ms backwards;
+}
+
+@keyframes load-in {
+  from {
+    opacity: 0;
+  }
+}

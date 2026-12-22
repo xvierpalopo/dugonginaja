@@ -1,7 +1,7 @@
 import type { ReactNode, SVGProps } from 'react';
 
 /**
- * Flat, filled icon set for Dugongin Inggris (24-unit grid, no outlines, no gradients).
+ * Flat, filled icon set for DugonginBahasa (24-unit grid, no outlines, no gradients).
  *
  * - Colour icons carry their own palette and read on both the ivory and the obsidian theme.
  * - Ink icons are duotone on `currentColor`, for buttons and chips that already have a colour.

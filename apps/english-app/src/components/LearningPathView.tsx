@@ -673,20 +673,21 @@ export function LearningPathView() {
               <div className="relative w-full max-w-[460px] px-2 pt-4 pb-2">
                 {unitIdx === 0 ? (
                   <div
-                    className={`absolute top-[132px] right-0 z-10 flex flex-col items-center transition-opacity duration-150 lg:-right-2 ${
+                    className={`absolute top-[112px] -right-3 z-10 flex flex-col items-center transition-opacity duration-150 lg:-right-10 ${
                       popover?.unitIdx === 0 ? 'pointer-events-none opacity-0' : 'opacity-100'
                     }`}
                   >
                     <CompanionMascot
                       character={mascotId}
-                      size={92}
+                      size={124}
+                      sizeLg={160}
                       state={mascotState}
                       greetKey="learn"
                       greeting={GREETINGS[mascotId][stage]}
                       lookX={20}
                       lookY={42}
                     />
-                    <span aria-hidden="true" className="h-2 w-16 rounded-full bg-[var(--surface-high)]" />
+                    <span aria-hidden="true" className="h-2 w-20 rounded-full bg-[var(--surface-high)] lg:w-24" />
                   </div>
                 ) : null}
 

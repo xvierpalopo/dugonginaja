@@ -109,7 +109,7 @@ export function SettingsView() {
 
   const handleRestore = () => {
     if (pending === null) return;
-    setBackupNote(importBackup(pending) ? 'Progresmu sudah kembali.' : 'File ini bukan cadangan Dugongin.');
+    setBackupNote(importBackup(pending) ? 'Progresmu sudah kembali.' : 'File ini bukan cadangan DugonginBahasa.');
     setPending(null);
   };
 
@@ -190,7 +190,7 @@ export function SettingsView() {
 
         <Row title="Teman belajar" note={`Sekarang ditemani ${MASCOT_RIGS[mascotId].displayName}.`}>
           <div className="flex items-center gap-3">
-            <CompanionMascot character={mascotId} size={64} />
+            <CompanionMascot character={mascotId} size={88} />
             <button
               type="button"
               onClick={() => setPickerOpen(true)}

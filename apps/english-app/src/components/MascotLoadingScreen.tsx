@@ -1,94 +1,69 @@
 'use client';
 
-import { Mascot, type MascotId } from '@dugongin/mascot';
-import { DugongLogo } from '@/components/icons';
-import { ProgressBar } from '@/components/ui/ProgressBar';
+import { Mascot } from '@dugongin/mascot';
+import { useLearning } from '@/components/providers/LearningProvider';
+import { loadingLine } from '@/lib/loading-lines';
 
-interface MascotLoadingScreenProps {
-  character?: MascotId;
-  label?: string;
-  progress?: number | null;
-  fullScreen?: boolean;
+type Shape = 'path' | 'practice' | 'lesson';
+
+const bone = 'rounded-3xl bg-[var(--surface-subtle)]';
+
+/** Rough outline of the page that is on its way, so nothing jumps when it arrives. */
+function PageOutline({ shape }: { shape: Shape }) {
+  if (shape === 'path') {
+    return (
+      <>
+        <div className={`${bone} h-28 w-full`} />
+        <div className="relative mx-auto mt-12 h-[420px] w-full max-w-[460px]">
+          {[50, 36, 28, 44].map((left, i) => (
+            <span
+              key={left}
+              className="absolute h-[70px] w-[70px] -translate-x-1/2 rounded-full bg-[var(--surface-subtle)]"
+              style={{ left: `${left}%`, top: i * 108 }}
+            />
+          ))}
+        </div>
+      </>
+    );
+  }
+  if (shape === 'practice') {
+    return (
+      <>
+        <div className="h-7 w-44 rounded-full bg-[var(--surface-subtle)]" />
+        <div className={`${bone} mt-4 h-52 w-full`} />
+        <div className={`${bone} mt-7 h-72 w-full`} />
+      </>
+    );
+  }
+  return (
+    <div className="mx-auto w-full max-w-[912px] px-4 pt-6">
+      <div className="h-3 w-full rounded-full bg-[var(--surface-subtle)]" />
+      <div className="mt-9 h-8 w-48 rounded-full bg-[var(--surface-subtle)]" />
+      <div className={`${bone} mt-5 h-[420px] w-full lg:w-[72%]`} />
+    </div>
+  );
 }
 
 /**
- * Loading state with the host mascot and the brand logo.
- * Progress bar uses GPU scaleX with ease-out transform transitions.
+ * Page loading: the dugong, one line in the language being learned, and the outline of the page behind.
+ * `.load-in` waits 150 ms, so a page that is ready sooner never flashes this screen.
  */
-export function MascotLoadingScreen({
-  character = 'dugong',
-  label = 'Sebentar, ya…',
-  progress = null,
-  fullScreen = true,
-}: MascotLoadingScreenProps) {
-  const clamped =
-    typeof progress === 'number' && Number.isFinite(progress)
-      ? Math.max(0.06, Math.min(1, progress))
-      : null;
+export function MascotLoadingScreen({ shape }: { shape: Shape }) {
+  const { course, hydrated } = useLearning();
 
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      data-testid="mascot-loading-screen"
-      className={`flex flex-col items-center justify-center gap-5 bg-[var(--bg)] px-6 text-center text-[var(--ink)] ${
-        fullScreen ? 'min-h-[70dvh] w-full' : 'min-h-[260px] w-full rounded-3xl border border-[var(--border)]'
-      }`}
-    >
-      <div className="relative flex flex-col items-center">
-        {/* Sound wave bars beside mascot */}
-        <div className="flex items-end gap-3">
-          <div aria-hidden="true" className="mb-4 flex h-8 items-end gap-1">
-            {[0.5, 0.9, 0.65].map((scale, i) => (
-              <span
-                key={`l-${i}`}
-                className="mascot-wave-bar h-6 w-1 rounded-full bg-[var(--accent)]/65"
-                style={{ animationDelay: `${i * 0.16}s`, transform: `scaleY(${scale})` }}
-              />
-            ))}
-          </div>
-
-          <div
-            data-mascot-slot={character}
-            className="flex h-28 w-28 items-center justify-center"
-          >
-            <Mascot character={character} state="speaking" size={108} />
-          </div>
-
-          <div aria-hidden="true" className="mb-4 flex h-8 items-end gap-1">
-            {[0.65, 0.9, 0.5].map((scale, i) => (
-              <span
-                key={`r-${i}`}
-                className="mascot-wave-bar h-6 w-1 rounded-full bg-[var(--accent)]/65"
-                style={{ animationDelay: `${(i + 1) * 0.16}s`, transform: `scaleY(${scale})` }}
-              />
-            ))}
-          </div>
+    <div role="status" data-testid="mascot-loading-screen" className="load-in relative min-h-[70dvh] w-full flex-1 bg-[var(--bg)] px-4 pt-5 sm:px-6 sm:pt-7 lg:px-7 lg:pt-6">
+      <div aria-hidden="true">
+        <PageOutline shape={shape} />
+      </div>
+      <div className="pointer-events-none fixed inset-0 z-10 flex flex-col items-center justify-center gap-4 px-6 text-center">
+        <div className="flex flex-col items-center gap-3 rounded-[36px] bg-[var(--bg)] px-9 py-7">
+          <Mascot character="dugong" state="speaking" size={136} sizeLg={152} quirks={false} />
+          <p className="max-w-[24ch] text-[16px] font-bold text-balance text-[var(--ink)]">
+            {loadingLine(hydrated ? course.id : null)}
+          </p>
         </div>
-
-        {/* Slim capsule floor shadow matching reference */}
-        <span
-          aria-hidden="true"
-          className="mt-1 h-2 w-24 rounded-full bg-[var(--border-strong)]"
-        />
       </div>
-
-      <div className="flex w-full max-w-[240px] flex-col items-center gap-2.5">
-        <ProgressBar
-          value={(clamped ?? 0.35) * 100}
-          max={100}
-          label={label}
-          heightClass="h-2.5"
-          indeterminate={clamped === null}
-          minVisibleRatio={0.06}
-        />
-        <p className="text-[14px] font-semibold text-[var(--ink-muted)]">{label}</p>
-      </div>
-
-      <span className="inline-flex items-center gap-1.5 text-[13px] font-bold">
-        <DugongLogo className="h-6 w-6" />
-        Dugongin
-      </span>
     </div>
   );
 }

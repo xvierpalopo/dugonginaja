@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { MASCOT_RIGS, Mascot, type MascotExpression } from '@dugongin/mascot';
+import { MASCOT_RIGS, Mascot, useFocusGaze, type MascotExpression } from '@dugongin/mascot';
 import { ArrowLeft, ArrowRight, RotateCcw, X } from 'lucide-react';
 import { CompanionMascot } from '@/components/CompanionMascot';
 import {
@@ -61,6 +61,7 @@ const PHASE_LABELS: Record<Exclude<LessonPhase, 'done'>, string> = {
 
 const CORRECT_PRAISE = ['Pas banget!', 'Mantap!', 'Benar!', 'Keren!'] as const;
 const DONE_HAPPY_SETTLE_MS = 3200;
+const DONE_STREAK_MS = 3400;
 
 function deterministicShuffle(tokens: string[], seed: string): string[] {
   const arr = [...tokens];
@@ -91,6 +92,7 @@ const MASCOT_TIPS: Record<MascotExpression, string> = {
   retry: 'Belum pas. Coba cek petunjuknya sebentar.',
   thinking: 'Tebak dulu artinya, baru pilih.',
   oops: 'Eh, kepeleset. Coba lagi, ya.',
+  streak: 'Mantap, rajinmu berlanjut!',
 };
 
 function ExitConfirmModal({
@@ -182,8 +184,10 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
   const [phase, setPhase] = useState<LessonPhase>('cards');
   const [exitOpen, setExitOpen] = useState(false);
   const [cardIndex, setCardIndex] = useState(0);
+  const coachRef = useRef<HTMLDivElement>(null);
+  const gaze = useFocusGaze(coachRef);
   const [mascotState, setMascotState] = useState<MascotExpression>('idle');
-  const [doneMascotState, setDoneMascotState] = useState<'happy' | 'idle'>('happy');
+  const [doneMascotState, setDoneMascotState] = useState<'happy' | 'streak' | 'idle'>('happy');
   const [activeSpeed, setActiveSpeed] = useState<SpeechSpeed | null>(null);
   const [sttSupported, setSttSupported] = useState(false);
 
@@ -300,10 +304,13 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
   // Settle celebration mascot calmly after ~2 happy jump cycles unless reduced motion is active.
   useEffect(() => {
     if (phase !== 'done' || !mounted || prefersReduced) return;
-    const timer = window.setTimeout(() => {
-      setDoneMascotState('idle');
-    }, DONE_HAPPY_SETTLE_MS);
-    return () => window.clearTimeout(timer);
+    // Jump for the lesson, then a fist pump for the streak, then rest.
+    const pump = window.setTimeout(() => setDoneMascotState('streak'), DONE_HAPPY_SETTLE_MS);
+    const rest = window.setTimeout(() => setDoneMascotState('idle'), DONE_HAPPY_SETTLE_MS + DONE_STREAK_MS);
+    return () => {
+      window.clearTimeout(pump);
+      window.clearTimeout(rest);
+    };
   }, [phase, mounted, prefersReduced]);
 
   const setTransientMood = useCallback(
@@ -740,7 +747,7 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
               exit={{ opacity: 0, transition: { duration: 0.16, ease: EASE_IN } }}
               className="editor-card mx-auto flex w-full max-w-xl flex-col items-center gap-6 rounded-3xl p-7 text-center sm:p-10"
             >
-              <CompanionMascot character={mascotId} size={148} state={doneMascotState} milestone />
+              <CompanionMascot character={mascotId} size={168} sizeLg={184} state={doneMascotState} milestone />
 
               <div className="space-y-2">
                 <h2 className="text-[28px] font-bold text-[var(--ink)] sm:text-[32px]">
@@ -840,24 +847,19 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
             <aside
               aria-live="polite"
               aria-label="Reaksi pendamping belajar"
-              className={`ocean-glass order-first items-center gap-3 rounded-2xl p-3.5 lg:sticky lg:flex lg:top-24 lg:order-last lg:flex-col lg:rounded-3xl lg:p-5 lg:text-center ${
+              className={`ocean-glass order-first items-center gap-3 rounded-2xl px-3.5 py-2 lg:sticky lg:flex lg:top-24 lg:order-last lg:flex-col lg:rounded-3xl lg:p-5 lg:text-center ${
                 phase === 'cards' ? 'flex' : 'hidden'
               }`}
             >
-              <div className="flex h-16 w-16 shrink-0 items-center justify-center lg:h-28 lg:w-28">
+              <div ref={coachRef} className="shrink-0">
                 <Mascot
                   character={mascotId}
                   state={mascotState}
-                  size={60}
+                  size={96}
+                  sizeLg={160}
                   quirks={false}
-                  className="lg:hidden"
-                />
-                <Mascot
-                  character={mascotId}
-                  state={mascotState}
-                  size={108}
-                  quirks={false}
-                  className="hidden lg:block"
+                  lookX={gaze?.lookX}
+                  lookY={gaze?.lookY}
                 />
               </div>
 
@@ -1030,7 +1032,9 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                       </span>
                     </div>
 
-                    <div className="space-y-3">
+                    {/* On phones the companion stands beside the question; from 1024 px it has its own column. */}
+                    <div className="flex items-start justify-between gap-1">
+                    <div className="min-w-0 flex-1 space-y-3">
                       <p className="text-[13px] font-medium text-[var(--ink-muted)]">
                         {course.meaningPrompt}
                       </p>
@@ -1052,6 +1056,16 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                           <SpeakerIcon className="h-5 w-5" />
                         </button>
                       </div>
+                    </div>
+                      <Mascot
+                        character={mascotId}
+                        state={mascotState}
+                        size={104}
+                        quirks={false}
+                        lookX={30}
+                        lookY={70}
+                        className="-mt-9 -mr-5 lg:hidden"
+                      />
                     </div>
 
                     <div className="flex flex-col gap-3">
@@ -1122,7 +1136,8 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                       </span>
                     </div>
 
-                    <div className="space-y-1.5">
+                    <div className="flex items-start justify-between gap-1">
+                    <div className="min-w-0 flex-1 space-y-1.5">
                       <p className="text-[13px] font-medium text-[var(--ink-muted)]">
                         {course.orderPrompt}
                       </p>
@@ -1130,6 +1145,16 @@ export function LessonPlayerView({ unit, lesson, nextLesson }: LessonPlayerViewP
                         “{currentOrder.prompt}”
                       </h2>
                       <p className="text-[13px] text-[var(--ink-muted)]">{currentOrder.hint}</p>
+                    </div>
+                      <Mascot
+                        character={mascotId}
+                        state={mascotState}
+                        size={104}
+                        quirks={false}
+                        lookX={30}
+                        lookY={70}
+                        className="-mt-9 -mr-5 lg:hidden"
+                      />
                     </div>
 
                     {/* Selected answer drop area */}

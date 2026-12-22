@@ -91,7 +91,8 @@ export function ProfileView() {
             <Pencil className="h-4.5 w-4.5" aria-hidden="true" />
           </button>
 
-          <CompanionMascot character={mascotId} size={168} state={avatarState} greetKey="profile" />
+          <CompanionMascot character={mascotId} size={168}
+            sizeLg={184} state={avatarState} greetKey="profile" />
         </div>
 
         <div className="flex flex-col gap-4 p-5 sm:p-6">

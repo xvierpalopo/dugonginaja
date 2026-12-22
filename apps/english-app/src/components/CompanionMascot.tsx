@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { MASCOT_RIGS, Mascot, type MascotExpression, type MascotId } from '@dugongin/mascot';
+import { MASCOT_RIGS, Mascot, useFocusGaze, type MascotExpression, type MascotId } from '@dugongin/mascot';
 import { showMascotBubble, suggestMascotBubble } from '@/components/MascotSpeechBubble';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { TAP_REACTIONS, nextMascotLine, type MascotLine } from '@/lib/mascot-lines';
@@ -15,6 +15,8 @@ const greeted = new Set<string>();
 interface CompanionMascotProps {
   character: MascotId;
   size: number;
+  /** Size from 1024 px viewport width up; default `size`. */
+  sizeLg?: number;
   /** State while nobody is interacting with the mascot. */
   state?: MascotExpression;
   /** Greets once per session for this key, with `greeting` or a line from the rotation. */
@@ -31,6 +33,7 @@ interface CompanionMascotProps {
 export function CompanionMascot({
   character,
   size,
+  sizeLg,
   state = 'idle',
   greetKey,
   greeting,
@@ -42,6 +45,7 @@ export function CompanionMascot({
   const { theme, hydrated, course } = useLearning();
   const courseId = course.id;
   const ref = useRef<HTMLButtonElement>(null);
+  const gaze = useFocusGaze(ref);
   const taps = useRef(0);
   const lastTheme = useRef<string | null>(null);
   const [reaction, setReaction] = useState<MascotExpression | null>(null);
@@ -105,9 +109,8 @@ export function CompanionMascot({
       onClick={handleTap}
       aria-label={`Sapa ${MASCOT_RIGS[character].displayName}`}
       className={`flex shrink-0 items-center justify-center rounded-3xl ${className}`}
-      style={{ width: size, height: size }}
     >
-      <Mascot character={character} state={reaction ?? state} size={size} lookX={lookX} lookY={lookY} />
+      <Mascot character={character} state={reaction ?? state} size={size} sizeLg={sizeLg} lookX={gaze?.lookX ?? lookX} lookY={gaze?.lookY ?? lookY} />
     </button>
   );
 }

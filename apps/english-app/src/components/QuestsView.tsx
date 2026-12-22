@@ -85,7 +85,8 @@ export function QuestsView() {
           </div>
           <CompanionMascot
             character={mascotId}
-            size={108}
+            size={116}
+            sizeLg={132}
             state={doneCount > 0 ? (bannerHappy ? 'happy' : 'idle') : 'encourage'}
             greetKey="quests"
             milestone={doneCount > 0 && doneCount === dailyQuests.length}

@@ -1,5 +1,7 @@
 'use client';
 
+import { MascotLoadingScreen } from '@/components/MascotLoadingScreen';
+import { usePendingPath } from '@/hooks/usePendingPath';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -54,6 +56,18 @@ function StatIcon({ icon: Icon, value, className }: { icon: typeof FlameIcon; va
     <span key={value} className={`inline-flex ${value === first.current ? '' : 'stat-pop'}`}>
       <Icon className={className} />
     </span>
+  );
+}
+
+/** Covers the old page while the next one is on its way (after 150 ms, see `.load-in`). */
+function PendingPage() {
+  const path = usePendingPath();
+  if (!path) return null;
+  const shape = path === '/learn' ? 'path' : path.startsWith('/learn/') ? 'lesson' : 'practice';
+  return (
+    <div className="absolute inset-0 z-20 flex">
+      <MascotLoadingScreen shape={shape} />
+    </div>
   );
 }
 
@@ -127,8 +141,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       <LayoutGroup id="english-app-lesson-shell">
         <div className="relative flex min-h-dvh flex-col bg-[var(--bg)] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] text-[var(--ink)]">
           <StatusNotices offsetForLesson />
-          <main className="flex w-full flex-1 flex-col pb-[calc(env(safe-area-inset-bottom,0px)+2.5rem)]">
+          <main className="flex w-full relative flex-1 flex-col pb-[calc(env(safe-area-inset-bottom,0px)+2.5rem)]">
             {children}
+            <PendingPage />
           </main>
         </div>
       </LayoutGroup>
@@ -151,7 +166,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <DugongLogo className="h-11 w-11" />
               <div className="min-w-0">
                 <span className="block truncate text-[15px] font-bold tracking-tight">
-                  Dugongin
+                  DugonginBahasa
                 </span>
                 <span className="block text-[12px] font-semibold text-[var(--accent)]">
                   {course.name}
@@ -212,7 +227,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <div className="flex min-w-0 items-center gap-2">
                 <Link
                   href="/"
-                  aria-label="Beranda Dugongin"
+                  aria-label="Beranda DugonginBahasa"
                   className="hit-44 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
                 >
                   <DugongLogo className="h-9 w-9" />
@@ -260,8 +275,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 
           <StatusNotices offsetForSidebar />
 
-          <main className="mx-auto flex w-full max-w-[740px] flex-1 flex-col px-4 pt-5 pb-[calc(env(safe-area-inset-bottom,0px)+5.5rem)] sm:px-6 sm:pt-7 lg:px-7 lg:pt-6 lg:pb-12">
+          <main className="relative mx-auto flex w-full max-w-[740px] flex-1 flex-col px-4 pt-5 pb-[calc(env(safe-area-inset-bottom,0px)+5.5rem)] sm:px-6 sm:pt-7 lg:px-7 lg:pt-6 lg:pb-12">
             {children}
+            <PendingPage />
           </main>
 
           {/* Mobile / Tablet frosted bottom tab bar (< lg) */}
@@ -441,7 +457,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       <Mascot
                         character={id}
                         state={selected && railHappy ? 'happy' : 'idle'}
-                        size={36}
+                        size={44}
                       />
                       <span className="truncate">{rig.displayName}</span>
                     </span>

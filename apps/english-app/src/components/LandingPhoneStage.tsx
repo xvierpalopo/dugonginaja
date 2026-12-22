@@ -138,7 +138,7 @@ export function LandingPhoneStage({ ctaActive }: { ctaActive: boolean }) {
     >
       <p className="sr-only">
         Contoh latihan di ponsel: menyusun kalimat, memilih arti, dan menirukan ucapan, ditemani lima
-        maskot Dugongin.
+        maskot DugonginBahasa.
       </p>
 
       <div

@@ -58,7 +58,7 @@ export function LandingView() {
           <Link href="/" className="flex min-h-11 min-w-0 items-center gap-2 text-[var(--ink)]">
             <DugongLogo className="h-10 w-10" />
             <span className="text-[15px] font-bold tracking-tight whitespace-nowrap sm:text-[18px]">
-              Dugongin
+              DugonginBahasa
             </span>
           </Link>
 
@@ -169,7 +169,7 @@ export function LandingView() {
         <div className="mx-auto flex w-full max-w-[1060px] flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-6 sm:px-6 lg:px-8">
           <span className="inline-flex items-center gap-2 text-[14px] font-bold">
             <DugongLogo className="h-8 w-8" />
-            Dugongin
+            DugonginBahasa
           </span>
           <nav aria-label="Tautan bawah" className="flex gap-1 text-[14px] font-semibold text-[var(--ink-muted)]">
             {[
