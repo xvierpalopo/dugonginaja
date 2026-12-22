@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { MASCOT_RIGS, Mascot, useLipSync, type MascotId } from '@dugongin/mascot';
+import { MASCOT_RIGS, Mascot, sayLine, useLipSync, type MascotId } from '@dugongin/mascot';
 import { usePreferences } from '@/components/providers/PreferencesProvider';
 import { LANGUAGE_BY_CODE } from '@/lib/languages';
 import { EASE_OUT } from '@/lib/motion';
@@ -12,15 +12,6 @@ const TURN_MS = 2600;
 /** Two rounds of solos, then everyone goes back to their own thing. */
 const TURNS = LINEUP.length * 2;
 const BUBBLE_MS = 2800;
-
-/** What each singer answers to a tap. The first line names the language picked for the lyrics. */
-const LINES: Record<MascotId, readonly [(language: string) => string, string, string]> = {
-  nath: [(l) => `Lagu ${l}? Aku ambil nada tinggi!`, 'Reff-nya bareng, ya.', 'Fals dikit, gas terus.'],
-  jejes: [(l) => `Lagu ${l}. Fokus ke ketukannya.`, 'Tarik napas. Mulai.', 'Satu lagu sampai habis.'],
-  dugong: [(l) => `Lagu ${l}? Aku bagian blub-nya.`, 'Geli! Nyanyi, yuk.', 'Aku tahan napas lima menit.'],
-  vanvan: [(l) => `Aku cuma hafal reff lagu ${l}.`, 'Santai, aku suara dua.', 'Mikrofonku mana, ya?'],
-  zazam: [(l) => `Dengar dulu lagu ${l}, baru ikut.`, 'Baca liriknya pelan-pelan.', 'Bait dua lebih dalam.'],
-};
 
 function Singer({
   id,
@@ -54,8 +45,8 @@ function Singer({
 
   const tap = () => {
     onTap();
-    const line = LINES[id][taps % 3];
-    const text = typeof line === 'string' ? line : line(language);
+    // An invitation in the language picked for the lyrics, then a hello.
+    const text = sayLine(id, taps % 2 === 0 ? 'karaoke_invite' : 'greeting', taps >> 1, language);
     setTaps(taps + 1);
     setSaid(text);
     lips.play(text, { delay: 160 });
