@@ -43,6 +43,13 @@
   filter: drop-shadow(0 0 0.75px rgba(203, 213, 225, 0.38));
 }
 
+/* In a dance the hands pass in front of the face, skin on skin: a thin edge keeps them apart. */
+.rig[data-arms='front'] :global([data-rig^='Hand_Mitten']) path {
+  stroke: rgba(88, 40, 16, 0.42);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+
 /* 32 px (rails, pickers): freckles would turn into noise, the silhouette carries the character. */
 .rig[data-lod='S'][data-tiny] :global([data-rig='Snout_Detail']) {
   display: none;

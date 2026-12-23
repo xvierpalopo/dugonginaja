@@ -9,20 +9,23 @@ import { type SoundEvent, soundEngine, type SoundEngine, type SoundLevel } from 
 export interface VictorySong {
   readonly title: string;
   readonly artist: string;
+  /** Language of the lyrics, for the karaoke. */
+  readonly lang: 'id' | 'vi';
   readonly videoId: string;
-  /** Where the chorus starts, in seconds. */
+  /** Where the show joins the song, in seconds: a moment before the drop. */
   readonly start: number;
-  /** Seconds from `start` to the next beat. */
+  /** Seconds from `start` to the drop. Beat 0 of the dance falls here. */
   readonly beat: number;
   readonly bpm: number;
 }
 
+/** Measured from the recordings: docs/AUDIO_SFX_SPEC.md §4. */
 export const VICTORY_SONGS: Readonly<Record<MascotId, VictorySong>> = {
-  vanvan: { title: 'Anak Kampung (Thailand Edit)', artist: 'Bulan Triana', videoId: 'putCWm1pff4', start: 16.9, beat: 0.11, bpm: DANCE_BPM.vanvan },
-  zazam: { title: 'Kasih Tau Mama', artist: 'Rombongan Bodonk Koplo', videoId: 'E7hC5hWAL90', start: 40, beat: 0.1, bpm: DANCE_BPM.zazam },
-  nath: { title: 'Konco Mesra', artist: 'Nella Kharisma', videoId: '7j3xw0ytlcY', start: 46.5, beat: 0.43, bpm: DANCE_BPM.nath },
-  jejes: { title: 'Ngga Dulu', artist: 'Akbar Chalay, Ciloqciliq & Zynakal', videoId: 'uX7sposDAzc', start: 30.9, beat: 0.06, bpm: DANCE_BPM.jejes },
-  dugong: { title: 'Genderang UI', artist: 'Universitas Indonesia', videoId: '2NvinfnNd1c', start: 3.5, beat: 0.07, bpm: DANCE_BPM.dugong },
+  vanvan: { title: 'Anak Kampung (Thailand Edit)', artist: 'Bulan Triana', lang: 'id', videoId: 'putCWm1pff4', start: 16.9, beat: 0.11, bpm: DANCE_BPM.vanvan },
+  zazam: { title: 'DJ Kasih Tau Mama', artist: 'Elart Remix', lang: 'id', videoId: '7DWGyMbNoGw', start: 41, beat: 0.35, bpm: DANCE_BPM.zazam },
+  nath: { title: 'Body Pata Pata (Thailand Edit)', artist: 'Copacabana', lang: 'id', videoId: 'k7Nns3-L-9I', start: 30.3, beat: 0.35, bpm: DANCE_BPM.nath },
+  jejes: { title: 'Ai Đưa Em Về (Cukak Remix)', artist: 'TIA & Lê Thiện Hiếu', lang: 'vi', videoId: '9s4u7Jg3WCw', start: 24.1, beat: 0.33, bpm: DANCE_BPM.jejes },
+  dugong: { title: 'Genderang UI', artist: 'Universitas Indonesia', lang: 'id', videoId: '2NvinfnNd1c', start: 3.5, beat: 0.07, bpm: DANCE_BPM.dugong },
 };
 
 export const watchUrlOf = ({ videoId, start }: VictorySong) => `https://www.youtube.com/watch?v=${videoId}&t=${Math.floor(start)}s`;
@@ -33,6 +36,9 @@ export type ShowPhase = 'intro' | 'dance' | 'outro' | 'done';
 /** YouTube has this long to start before the tune takes over. */
 export const SONG_WAIT_MS = 1200;
 const STEP_MS = 50;
+/** While the song plays its clock is read this often; a dance that is off by more than this moves over. */
+const FOLLOW_MS = 1000;
+const OFF_BEAT_MS = 45;
 /** Four bars. */
 const TUNE_BEATS = 16;
 
@@ -69,7 +75,7 @@ export interface VictoryState {
   phase: ShowPhase;
   /** `off`: music is switched off, or there is no sound at all. */
   source: 'off' | 'waiting' | 'song' | 'tune';
-  /** When a beat falls, on the clock of `performance.now()`. */
+  /** When beat 0 of the dance falls, on the clock of `performance.now()`. */
   beatAt: number | null;
   muted: boolean;
   /** Held by the learner, with our button or with the one of YouTube. */
@@ -240,7 +246,7 @@ export class VictoryMusic {
   }
 
   /** One timer per purpose; a new one replaces the old one. */
-  private after(name: 'tune' | 'dance' | 'outro' | 'fade' | 'end', ms: number, fn: () => void): void {
+  private after(name: 'tune' | 'dance' | 'outro' | 'fade' | 'end' | 'follow', ms: number, fn: () => void): void {
     clearTimeout(this.timers.get(name));
     this.timers.set(name, setTimeout(fn, ms));
   }
@@ -315,14 +321,15 @@ export class VictoryMusic {
   }
 
   /** Plays the tune again and again until the song or the end of the show takes over. */
-  private playTune(): void {
+  private playTune(again = false): void {
     const { id, source, muted, paused } = this.state;
     if (!id || paused || (source !== 'waiting' && source !== 'tune')) return;
     this.hushTune();
-    if (source === 'waiting') this.set({ source: 'tune', beatAt: this.now() });
+    // The next time round goes on with the same count.
+    if (!again) this.set({ source: 'tune', beatAt: this.now() });
     if (muted) return;
     this.stopTune = this.engine.playFanfare(id);
-    this.after('tune', (TUNE_BEATS * 60_000) / VICTORY_SONGS[id].bpm, () => this.playTune());
+    this.after('tune', (TUNE_BEATS * 60_000) / VICTORY_SONGS[id].bpm, () => this.playTune(true));
   }
 
   private load(player: SongPlayer, id: MascotId): void {
@@ -379,9 +386,9 @@ export class VictoryMusic {
     if (state !== PLAYING) return;
     if (!id) return void this.player?.pauseVideo();
 
-    const song = VICTORY_SONGS[id];
-    // Any beat will do; the song may go on from the middle.
-    const beatAt = this.now() + (song.start + song.beat - (this.player?.getCurrentTime?.() ?? song.start)) * 1000;
+    // Read from the song itself: it may go on from the middle.
+    const beatAt = this.beatOf(VICTORY_SONGS[id]) ?? this.now() + VICTORY_SONGS[id].beat * 1000;
+    this.after('follow', FOLLOW_MS, () => this.follow());
     if (source === 'song') {
       this.set({ beatAt, paused: false });
       if (paused) this.arm(this.left);
@@ -394,6 +401,20 @@ export class VictoryMusic {
     if (muted) this.player?.mute();
     this.set({ source: 'song', beatAt, paused: false, phase: phase === 'intro' ? 'intro' : 'dance' });
     this.arm(SHOW.end - SHOW.dance);
+  }
+
+  private beatOf({ start, beat }: VictorySong): number | null {
+    const at = this.player?.getCurrentTime?.();
+    return at === undefined ? null : this.now() + (start + beat - at) * 1000;
+  }
+
+  /** The player says “playing” a little before or after the sound; its clock tells which. */
+  private follow(): void {
+    const { id, source, beatAt, paused } = this.state;
+    if (!id || source !== 'song' || paused) return;
+    const next = this.beatOf(VICTORY_SONGS[id]);
+    if (next !== null && beatAt !== null && Math.abs(next - beatAt) > OFF_BEAT_MS) this.set({ beatAt: next });
+    this.after('follow', FOLLOW_MS, () => this.follow());
   }
 
   private onError(code?: number): void {

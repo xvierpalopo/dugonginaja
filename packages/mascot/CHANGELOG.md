@@ -2,6 +2,15 @@
 
 Versi di sini adalah tahap maskot, bukan versi npm paket.
 
+## v1.10 (2026-12-23) Tiga joget kemenangan baru
+
+Spec: `docs/MOTION_SPEC_V1_8.md`.
+
+- `nath`, `jejes`, dan `zazam` punya koreografi sendiri dari video masing-masing (`engine/choreography.ts`). `vanvan` dan `dugong` tidak berubah.
+- `Clip.anchored`: ketukan 0 joget jatuh di ketukan 0 lagu. `Clip.armsFront`: lengan digambar di depan muka selama joget.
+- Tempo baru: `nath` 130, `jejes` 128, `zazam` 117,45.
+- `scripts/filmstrip.mjs --sheets=dance` menampilkan seluruh putaran, delapan ketukan per baris.
+
 ## v1.9 (2026-12-22) Joget Brasil dan pose hati
 
 Spec: `docs/MOTION_SPEC_V1_9.md`.
