@@ -51,7 +51,7 @@
   5. Phase 4B-2 (`apps/english-app`) sudah selesai secara lokal; langkah berikutnya adalah verifikasi end-to-end jembatan DugonginAja <-> DugonginBahasa di perangkat asli dan konfigurasi `NEXT_PUBLIC_DUGONGINAJA_URL` saat deploy.
 
 ## XERJ Note
-- Memory writes to namespace `dugonginaja` remain blocked by XERJ disk flood-stage watermark (`~23Gi` free / `95%` used on data volume). Do not force writes to XERJ; use `docs/HANDOFF.md` as tactical memory fallback until disk space is freed.
+- Namespace proyek: `dugongin-aja` (`http://localhost:9200`), dan penulisannya jalan. Namespace lama `dugonginaja` kosong, jangan dipakai. Kalau XERJ menolak menulis karena disk penuh, catat di berkas ini saja.
 
 ## Aturan Pembaruan Kronologi AI
 - Setiap wave yang mengubah model ONNX, dataset, kamus, prompt LLM, atau metrik akurasi wajib memperbarui `docs/AI_EVOLUTION.md` bagian 1, 3, dan 4 dengan angka terverifikasi.
@@ -282,7 +282,35 @@ Engine karaoke dari `feat/karaoke-engine` sudah menjadi satu-satunya jalur di pe
 
 Tes: `tests/karaoke-engine.test.mjs` dan `tests/karaoke-stage.test.mjs`.
 
+### Lagu baru, tempo 1:1, dan dua ketukan (`938e1d5`)
+
+- Lapis lirik di `lib/server/lyrics-waterfall.ts`: LRCLIB, YouTube Music (InnerTube), subtitle dari pengunggah video, lalu NetEase, QQ Music, dan Kugou bersamaan. Setelah itu teks tanpa waktu dari deskripsi video, Genius, dan Lyrics.ovh. Subtitle otomatis YouTube paling akhir.
+- Tiap penyedia selain LRCLIB dibatasi 3 detik, seluruh pencarian 9,5 detik. `circuit-breaker.ts` melewati penyedia yang gagal tiga kali berturut-turut selama 1 menit, atau 15 menit kalau aksesnya ditolak.
+- Judul dan artis harus cocok. Nama dalam aksara lain butuh bukti kedua.
+- Durasi dianggap sama kalau selisihnya paling banyak 3 detik, atau 1,5% untuk lagu yang panjang, dan temponya 0,98 sampai 1,02. Video yang dipercepat atau diperlambat turun peringkat. Kecepatan putar kembali ke 1,0 untuk setiap lagu baru.
+- Waktu dari versi lagu yang berbeda hanya jadi tebakan awal dan tidak pernah ditampilkan sebagai “sinkron”.
+- Tap-to-Sync dua titik: ketukan pertama menggeser lirik, ketukan kedua (minimal 3 baris atau 15 detik kemudian) mengunci tempo antara 0,90 dan 1,10. Hasilnya tersimpan per lagu dan bisa direset.
+- Lencana sumber pindah ke “Sumber lagu ini” di Pengaturan Karaoke. Panggung hanya menulis pengecualian: subtitle otomatis, atau lirik tanpa waktu.
+
 Belum: Spotify Premium dan ponsel fisik belum diuji. Rilisan Korea yang sangat baru sering belum punya unggahan resmi, jadi yang terpilih unggahan lain dengan durasi sama.
+
+## Joget dan lagu kemenangan, 23 Desember 2026
+
+Dari `feat/victory-dances-v2`. Gerakan: `packages/mascot/docs/MOTION_SPEC_V1_8.md`. Cara mengukur lagu: bagian 4 di `docs/AUDIO_SFX_SPEC.md`.
+
+| Tokoh | Lagu | Tempo | Joget |
+| --- | --- | ---: | --- |
+| `zazam` | DJ Kasih Tau Mama, Elart Remix | 117,45 | Kepalan, pistol jari, “telepon aku”, kamera |
+| `nath` | Body Pata Pata (Thailand Edit), Copacabana | 130 | Langkah Brasil, tiga lambat dua cepat |
+| `jejes` | Ai Đưa Em Về (Cukak Remix), TIA & Lê Thiện Hiếu | 128 | Tutup mulut, sapu, silang, buka |
+
+- `vanvan` dan `dugong` tidak berubah.
+- Ketukan 0 joget jatuh di drop lagunya. Jam pemutar dibaca tiap detik, dan joget digeser kalau selisihnya lebih dari 45 ms (`follow` di `lib/victory-music.ts`).
+- Kalau lagu diganti, ukur ulang `start`, `beat`, dan `bpm` bersama-sama. `bpm` ada di `packages/mascot/src/tempo.ts`.
+- `SongCard` memuat video, judul, tokoh, artis, dan tombol 48 px. Videonya minimal 200×200 px (syarat YouTube) dan tidak boleh tertutup apa pun.
+- Tes koreografi ikut `npm test`. Tes kartu dan lagu tidak ikut, jalankan terpisah: `node --import ./scripts/ts-hooks.mjs --test apps/english-app/test/*.test.ts`.
+
+Belum: lagu dan joget di ponsel fisik.
 
 ## Verification Status
 - `npm run verify:all` (exit 0) mencakup keenam suite berikut:
