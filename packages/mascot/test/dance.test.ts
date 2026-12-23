@@ -12,6 +12,9 @@ const { ARM_LIMITS } = await import('../src/rig/engine/arm.ts');
 const { sampleTrack } = await import('../src/rig/engine/math.ts');
 
 const HUMANS = ['nath', 'jejes', 'vanvan', 'zazam'] as const;
+/** Who dances the Brazil dance of v1.9; the others have their own, see choreography.test.ts. */
+const BRAZIL: readonly MascotId[] = ['vanvan', 'dugong'];
+const roundOf = (id: MascotId) => clipOf(id).duration / clipOf(id).beat!;
 const FRAME = 1000 / 60;
 const clipOf = (id: MascotId) => RIG_PROFILES[id].motion!.clips['victory-dance'];
 const beatOf = (id: MascotId) => 60_000 / DANCE_BPM[id];
@@ -20,7 +23,7 @@ const beatOf = (id: MascotId) => 60_000 / DANCE_BPM[id];
 function dancer(id: MascotId) {
   const m = mount(id, { quirks: false });
   m.d.setState('victory-dance');
-  m.run(DANCE_BEATS * beatOf(id));
+  m.run(roundOf(id) * beatOf(id));
   return m;
 }
 /** Knee, away from the straight line between hip and hem, outwards = positive. Read from the drawn path. */
@@ -41,7 +44,7 @@ const hipY = (root: El) => {
 };
 
 for (const id of IDS) {
-  test(`${id}: the loop is 16 beats of the song and closes without a jump`, () => {
+  test(`${id}: the loop is whole bars of the song and closes without a jump`, () => {
     for (const state of ['victory-dance', 'victory-sway'] as const) {
       const clip = RIG_PROFILES[id].motion!.clips[state];
       assert.ok(Math.abs(clip.beat! - beatOf(id)) < 1e-9);
@@ -51,7 +54,8 @@ for (const id of IDS) {
         assert.ok(Math.abs(sampleTrack(track!, 0) - sampleTrack(track!, clip.duration)) < 1e-6, `${state} ${ch}`);
       }
     }
-    assert.equal(clipOf(id).duration, DANCE_BEATS * clipOf(id).beat!);
+    if (BRAZIL.includes(id)) assert.equal(clipOf(id).duration, DANCE_BEATS * clipOf(id).beat!);
+    else assert.ok([16, 32].includes(Math.round(roundOf(id) * 1e6) / 1e6), `${roundOf(id)} beats`);
   });
 
   test(`${id}: no heart anywhere in the dance`, () => {
@@ -60,7 +64,7 @@ for (const id of IDS) {
     assert.ok(!clipOf(id).tracks['fx.heart']);
   });
 
-  test(`${id}: one arm is up across the body, the other is out low, and they trade places on every swap`, () => {
+  if (BRAZIL.includes(id)) test(`${id}: one arm is up across the body, the other is out low, and they trade places on every swap`, () => {
     const { root, run } = dancer(id);
     const names = id === 'dugong' ? (['Flipper_L', 'Flipper_R'] as const) : (['Hand_Mitten_L', 'Hand_Mitten_R'] as const);
     const middle = (n: string) => { const b = box(root, n); return [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]; };
@@ -116,7 +120,7 @@ for (const id of IDS) {
     const pose = snapshot(root);
     const rest = snapshot(mount(id, { reduced: true }).root);
     assert.notEqual(pose, rest);
-    assert.equal(clipOf(id).staticAt, STILL_BEAT * beatOf(id));
+    if (BRAZIL.includes(id)) assert.equal(clipOf(id).staticAt, STILL_BEAT * beatOf(id));
     const { writes } = d.stats;
     run(2000);
     assert.equal(d.stats.writes, writes);
@@ -124,7 +128,7 @@ for (const id of IDS) {
 }
 
 for (const id of HUMANS) {
-  test(`${id}: both knees bend outwards on the beat, and the standing leg straightens between beats`, () => {
+  if (BRAZIL.includes(id)) test(`${id}: both knees bend outwards on the beat, and the standing leg straightens between beats`, () => {
     const { root, run } = dancer(id);
     const beat = beatOf(id);
     for (let b = 0; b < 4; b += 1) {
@@ -140,7 +144,7 @@ for (const id of HUMANS) {
     }
   });
 
-  test(`${id}: the foot under the crossing arm works, the other one stays planted`, () => {
+  if (BRAZIL.includes(id)) test(`${id}: the foot under the crossing arm works, the other one stays planted`, () => {
     const { root, run } = dancer(id);
     const beat = beatOf(id);
     const still = mount(id, { quirks: false });
@@ -165,7 +169,7 @@ for (const id of HUMANS) {
     }
   });
 
-  test(`${id}: beats 4 and 5 tap the heel out to the side, toes up, with the body leaning away`, () => {
+  if (BRAZIL.includes(id)) test(`${id}: beats 4 and 5 tap the heel out to the side, toes up, with the body leaning away`, () => {
     const { root, run } = dancer(id);
     const home = box(mount(id, { quirks: false }).root, 'Shoe_R');
     run(4.1 * beatOf(id));
@@ -178,7 +182,7 @@ for (const id of HUMANS) {
     }
   });
 
-  test(`${id}: the bounce runs along a diagonal, never straight sideways`, () => {
+  if (BRAZIL.includes(id)) test(`${id}: the bounce runs along a diagonal, never straight sideways`, () => {
     const { root, run } = dancer(id);
     const hips = () => { const [a, , c, , e] = matrix(root.rig('Pelvis')); return [a * 256 + c * 300 + e, hipY(root)]; };
     // The first crossing goes up to the left, the second up to the right.
@@ -234,9 +238,14 @@ test('five temperaments: how deep, how wide and how fast differ for everybody', 
   assert.equal(new Set(IDS.map((id) => JSON.stringify(clipOf(id).tracks['head.rot']))).size, IDS.length);
 });
 
-test('jejes keeps the smirk, tilted 14.6 degrees, through the whole dance', () => {
+test('jejes: the smirk, tilted 14.6 degrees, behind the hand; a laugh once the arms fly open', () => {
   const { root, run } = dancer('jejes');
-  run(clipOf('jejes').duration, FRAME * 2, () => assert.ok(F.isVisible(root.rig('Mouth_Smirk'))));
+  const smirk: boolean[] = [];
+  run(clipOf('jejes').duration, FRAME * 2, () => smirk.push(F.isVisible(root.rig('Mouth_Smirk'))));
+  const share = smirk.filter(Boolean).length / smirk.length;
+  assert.ok(share > 0.3 && share < 0.6, `smirk for ${share.toFixed(2)} of the dance`);
+  run(0.5 * beatOf('jejes'));
+  assert.ok(F.isVisible(root.rig('Mouth_Smirk')));
   const placed = /matrix\(([^)]+)\)/.exec(root.rig('Mouth_Smirk').children[0].getAttribute('transform') ?? root.rig('Mouth_Smirk').getAttribute('transform') ?? '')?.[1].split(' ').map(Number);
   assert.ok(placed);
   assert.ok(Math.abs((Math.atan2(placed[1], placed[0]) * 180) / Math.PI + 14.6) < 0.2);

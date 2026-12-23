@@ -4,10 +4,13 @@
  * beside the hip; they keep trading places, and the foot under the crossing arm digs its heel. Eight beats
  * hold the sides for 2, 2, 2, 1 and 1 beats, then the same eight are mirrored. Keys are written in beats, so
  * every character dances at the tempo of its own song. Arm angles count outwards, like engine/arm.ts.
+ * Vanvan and the dugong dance this one; the other three have their own in engine/choreography.ts.
  */
 import { DANCE_BPM } from '../../tempo';
 import type { MascotId } from '../../types';
-import type { Channel, Clip, EaseId, Gesture, Key, MouthShape, Track } from './types';
+import { keysToTrack, mirrored, pulse, type Arm, type BeatKey } from './beats';
+import { jejesDance, nathDance, zazamDance } from './choreography';
+import type { Clip, EaseId, Gesture, MouthShape, Track } from './types';
 
 export const DANCE_BEATS = 16;
 const HALF = DANCE_BEATS / 2;
@@ -18,44 +21,44 @@ export const PHASES = { running: [0, 4], heel: [4, 6], pump: [6, 8] } as const;
 /** Heel out, arm across: held still with reduced motion. */
 export const STILL_BEAT = 5;
 
-type Tracks = Partial<Record<Channel, Track>>;
-/** [beat, value, easing]. */
-type BeatKey = readonly [number, number, EaseId?];
-/** Shoulder, elbow and wrist, outwards. */
-type Arm = readonly [number, number, number];
-
-interface Style {
-  /** Units the hips drop on the beat (the knees bend to match), and squash-and-stretch on top of it. */
+/** What every human has: the sway while talking and the heart. */
+interface Groove {
+  /** Units the hips drop on the beat; the knees bend to match. */
   bounce: number;
-  squash: number;
-  /** How high the free foot is lifted, and how far out its heel digs. */
-  lift: number;
-  dig: number;
   /** Hip swing along the diagonal: units sideways and degrees. */
   hip: number;
   lean: number;
   /** Head tilt in degrees. */
   tilt: number;
-  /** Forearm pump between beats, in degrees. */
-  pump: number;
   /** Units added to the reach of the heart elbows, and how crooked the heart is held. */
   heart: number;
   crooked: number;
-  /** How an arm arrives: 2 snaps, 1 flows. */
-  snap: EaseId;
   mouth: MouthShape;
   smile: boolean;
 }
+/** The Brazil dance of MOTION_SPEC_V1_9, danced by vanvan. */
+interface Style extends Groove {
+  /** Squash-and-stretch on top of the bounce. */
+  squash: number;
+  /** How high the free foot is lifted, and how far out its heel digs. */
+  lift: number;
+  dig: number;
+  /** Forearm pump between beats, in degrees. */
+  pump: number;
+  /** How an arm arrives: 2 snaps, 1 flows. */
+  snap: EaseId;
+}
 
-const STYLE: Readonly<Record<Exclude<MascotId, 'dugong'>, Style>> = {
+/** Everything at full power. */
+const VANVAN: Style = { bounce: 17, squash: 0.045, lift: 23, dig: 12, hip: 8, lean: 5, tilt: 6, pump: 18, heart: 2, crooked: 0, snap: 2, mouth: 'Happy_Open', smile: true };
+const GROOVE: Readonly<Record<Exclude<MascotId, 'dugong'>, Groove>> = {
   // Koplo hips, laughing.
-  nath: { bounce: 11, squash: 0.02, lift: 17, dig: 11, hip: 11, lean: 5.4, tilt: 7, pump: 13, heart: 6, crooked: 0, snap: 1, mouth: 'Happy_Open', smile: true },
+  nath: { bounce: 11, hip: 11, lean: 5.4, tilt: 7, heart: 6, crooked: 0, mouth: 'Happy_Open', smile: true },
   // Quick, a little cheeky; her heart hangs crooked on purpose.
-  jejes: { bounce: 11.5, squash: 0.018, lift: 18, dig: 9, hip: 7, lean: 4.2, tilt: 8, pump: 14, heart: 0, crooked: 7, snap: 2, mouth: 'Smirk', smile: false },
-  // Everything at full power.
-  vanvan: { bounce: 17, squash: 0.045, lift: 23, dig: 12, hip: 8, lean: 5, tilt: 6, pump: 18, heart: 2, crooked: 0, snap: 2, mouth: 'Happy_Open', smile: true },
+  jejes: { bounce: 11.5, hip: 7, lean: 4.2, tilt: 8, heart: 0, crooked: 7, mouth: 'Smirk', smile: false },
+  vanvan: VANVAN,
   // Smooth and small, never late.
-  zazam: { bounce: 8.5, squash: 0.01, lift: 12, dig: 8, hip: 6.5, lean: 3.2, tilt: 4, pump: 9, heart: 0, crooked: 0, snap: 1, mouth: 'Encourage_Warm', smile: false },
+  zazam: { bounce: 8.5, hip: 6.5, lean: 3.2, tilt: 4, heart: 0, crooked: 0, mouth: 'Encourage_Warm', smile: false },
 };
 
 /** Fist at the chin, elbow away from the body. */
@@ -72,43 +75,6 @@ const FLUNG: Arm = [52, -10, 16];
 const HEART: Arm = [74, -146, -24];
 const SWAY_FOLD: Arm = [34, -112, -8];
 const SWAY_LOW: Arm = [26, -22, 8];
-
-const keysToTrack = (keys: readonly BeatKey[], beat: number): Track => keys.map(([b, v, e]) => [b * beat, v, e] as Key);
-
-/** Down on the beat, up between beats. */
-const pulse = (from: number, to: number, low: number, high: number, down: EaseId = 1): BeatKey[] => {
-  const keys: BeatKey[] = [];
-  for (let b = from; b < to; b += 1) keys.push([b, low, 1], [b + 0.5, high, down]);
-  return keys;
-};
-
-const PAIR: readonly (readonly [Channel, Channel, number])[] = [
-  ['armL.rot', 'armR.rot', -1],
-  ['elbowL.rot', 'elbowR.rot', -1],
-  ['wristL.rot', 'wristR.rot', -1],
-  ['shoeL.rot', 'shoeR.rot', -1],
-  ['footL.tx', 'footR.tx', -1],
-  ['footL.ty', 'footR.ty', 1],
-  ['browL.ty', 'browR.ty', 1],
-];
-const FLIP: readonly Channel[] = ['upper.tx', 'upper.rot', 'head.rot', 'head.tx', 'hairBack.rot', 'tail.rot', 'yaw'];
-
-/** The first eight beats, then the same with left and right swapped. */
-function mirrored(half: Partial<Record<Channel, readonly BeatKey[]>>, beat: number): Tracks {
-  const twin: Record<string, readonly [Channel, number]> = {};
-  for (const [l, r, sign] of PAIR) {
-    twin[l] = [r, sign];
-    twin[r] = [l, sign];
-  }
-  for (const ch of FLIP) twin[ch] = [ch, -1];
-  const out: Tracks = {};
-  for (const ch of Object.keys(half) as Channel[]) {
-    const [from, sign] = twin[ch] ?? [ch, 1];
-    const second = half[from] ?? half[ch]!;
-    out[ch] = keysToTrack([...half[ch]!, ...second.map(([b, v, e]) => [b + HALF, v * sign, e] as BeatKey), [DANCE_BEATS, half[ch]![0][1]]], beat);
-  }
-  return out;
-}
 
 /** Key poses of one arm through the eight beats. `lag` lets the forearm and the hand arrive later. */
 function armKeys(poses: readonly (readonly [number, Arm, EaseId])[], joint: 0 | 1 | 2, out: 1 | -1, lag: number): BeatKey[] {
@@ -237,13 +203,14 @@ function humanDance(s: Style, bpm: number): Clip {
         'browR.ty': pulse(0, HALF, -2.4, -4),
         'shadow.sx': pulse(0, HALF, 1.05, 0.98),
       },
-      beat
+      beat,
+      HALF
     ),
   };
 }
 
 /** Fewer and smaller moves while the mascot talks: weight from foot to foot, forearms in the groove. */
-function humanSway(s: Style, bpm: number): Clip {
+function humanSway(s: Groove, bpm: number): Clip {
   const beat = 60_000 / bpm;
   const turn = (a: number, b: number): BeatKey[] => [[0, a, 1], [1, b, 1], [2, a, 1], [3, b, 1], [4, a]];
   const side = (k: number): BeatKey[] => turn(k, -k);
@@ -318,7 +285,8 @@ function dugongDance(bpm: number): Clip {
           'shadow.opacity': pulse(0, HALF, 1, 0.82),
           lidLow: [[0, 1]],
         },
-        beat
+        beat,
+        HALF
       ),
       'armL.rot': keysToTrack(flipper(-90, -72, 40, 66, false), beat),
       'armR.rot': keysToTrack(flipper(80, 64, -38, -74, true), beat),
@@ -367,7 +335,7 @@ export function heartGesture(id: MascotId): Gesture {
       tracks: { 'armL.rot': [[0, -92, 1], [700, -86, 1], [1200, -92]], 'armR.rot': [[0, 82, 1], [700, 76, 1], [1200, 82]], 'fx.heart': size },
     };
   }
-  const s = STYLE[id];
+  const s = GROOVE[id];
   const pose = (side: 1 | -1): Arm => [HEART[0] + s.heart + side * s.crooked, HEART[1] - side * s.crooked * 0.5, HEART[2]];
   const [l, r] = [pose(1), pose(-1)];
   const hold = (v: number, by = 0): Track => [[0, v, 1], [700, v + by, 1], [960, v, 1], [1220, v + by, 1], [1390, v]];
@@ -387,8 +355,15 @@ export function heartGesture(id: MascotId): Gesture {
 
 export type DanceClips = Record<'victory-dance' | 'victory-sway', Clip>;
 
+const DANCES: Readonly<Record<MascotId, (bpm: number) => Clip>> = {
+  nath: nathDance,
+  jejes: jejesDance,
+  zazam: zazamDance,
+  vanvan: (bpm) => humanDance(VANVAN, bpm),
+  dugong: dugongDance,
+};
+
 export function danceClips(id: MascotId): DanceClips {
   const bpm = DANCE_BPM[id];
-  if (id === 'dugong') return { 'victory-dance': dugongDance(bpm), 'victory-sway': dugongSway(bpm) };
-  return { 'victory-dance': humanDance(STYLE[id], bpm), 'victory-sway': humanSway(STYLE[id], bpm) };
+  return { 'victory-dance': DANCES[id](bpm), 'victory-sway': id === 'dugong' ? dugongSway(bpm) : humanSway(GROOVE[id], bpm) };
 }

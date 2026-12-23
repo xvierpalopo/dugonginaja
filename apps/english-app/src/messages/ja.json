@@ -409,6 +409,8 @@
   "promise.prizeBadge": "+{xp} XP、フリーズ{freezes}個、バッジ",
   "promise.prizeTitle": "+{xp} XP、フリーズ{freezes}個、称号「忠実なドゥゴン」",
   "promise.kept": "{n}日達成！",
+  "song.playing": "再生中",
+  "song.victory": "勝利の曲",
   "song.youtube": "YouTubeで再生",
   "song.karaoke": "DugonginAjaでカラオケ",
   "song.replay": "ダンスをもう一度",

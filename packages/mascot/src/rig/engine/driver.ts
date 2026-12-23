@@ -114,6 +114,8 @@ const ACCENT_GAP_MS = 520;
 /** An idle mascot makes a heart by itself about this often, and the first one comes a little sooner. */
 const HEART_EVERY_MS = [17_000, 29_000] as const;
 const HEART_STALE_MS = 1000;
+/** After a dance the hands are down again before the head goes back on top. */
+const ARMS_BACK_MS = 420;
 /** Channels a heart takes over from the tap reaction. */
 const HANDS = /^(arm|elbow|wrist|fx\.)/;
 
@@ -235,6 +237,7 @@ class Driver implements RigDriver {
   private accentAt = -Infinity;
   private eyes: EyeShape | null = null;
   private popStart = -Infinity;
+  private armsFront = false;
 
   // Geometry read once from the normalized markup.
   private readonly scl: number;
@@ -380,13 +383,14 @@ class Driver implements RigDriver {
 
   alignBeat(at: number | null): void {
     this.beatAt = at;
-    const { beat } = this.clip;
+    const { beat, anchored, duration } = this.clip;
     if (this.disposed || this.reduced || at === null || !beat) return;
     const now = this.clock();
-    // Over to the nearest beat; the pose glides across instead of jumping.
-    const late = mod(at - this.stateStart, beat);
+    // Over to the nearest beat, or to the very same one; the pose glides across instead of jumping.
+    const unit = anchored ? duration : beat;
+    const late = mod(at - this.stateStart, unit);
     const from = sampleClip(this.clip, this.clipTime(now), emptyPose());
-    this.stateStart += late > beat / 2 ? late - beat : late;
+    this.stateStart += late > unit / 2 ? late - unit : late;
     const to = sampleClip(this.clip, this.clipTime(now), emptyPose());
     for (const ch of CHANNELS) if (!isFx(ch)) this.off[ch].x += from[ch] - to[ch];
   }
@@ -594,7 +598,24 @@ class Driver implements RigDriver {
 
   /** A dance starts on the beat that is under way, everything else right now. */
   private startOf(clip: Clip, now: number): number {
-    return clip.beat && this.beatAt !== null ? now - mod(now - this.beatAt, clip.beat) : now;
+    return clip.beat && this.beatAt !== null ? now - mod(now - this.beatAt, clip.anchored ? clip.duration : clip.beat) : now;
+  }
+
+  /** Puts the arms over the head or back under it. A move in the DOM, so only when it changes. */
+  private layerArms(front: boolean): void {
+    if (front === this.armsFront) return;
+    const [head, left, right] = ['Head_Group', 'Arm_L', 'Arm_R'].map((name) => this.node(name)?.el);
+    const [shade, neck] = [this.node('Arm_Shade_R')?.el, this.node('Neck')?.el];
+    if (!head?.after || !shade?.before || !neck?.before || !left || !right) return;
+    this.armsFront = front;
+    if (front) {
+      head.after(left, right);
+      this.root.setAttribute('data-arms', 'front');
+    } else {
+      this.root.removeAttribute('data-arms');
+      shade.before(left);
+      neck.before(right);
+    }
   }
 
   private speechTime(now: number): number {
@@ -616,6 +637,7 @@ class Driver implements RigDriver {
   private evaluate(now: number, dt: number, still: boolean): void {
     const clip = this.clip;
     const raw = sampleClip(clip, still ? clip.staticAt : this.clipTime(now), this.raw);
+    if (clip.armsFront || still || now - this.stateStart > ARMS_BACK_MS) this.layerArms(Boolean(clip.armsFront));
 
     if (!still && this.guard) {
       const happy = this.clips.happy;

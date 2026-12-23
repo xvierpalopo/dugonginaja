@@ -1,5 +1,7 @@
 # Motion spec v1.9: joget Brasil dan pose hati
 
+> Sejak 23 Desember 2026 joget ini dipakai `vanvan` dan `dugong`. `nath`, `jejes`, dan `zazam` punya joget sendiri di [v1.8](./MOTION_SPEC_V1_8.md). Pose hati berlaku untuk semua.
+
 Melanjutkan [v1.8](./MOTION_SPEC_V1_8.md). Isi `victory-dance` ditulis ulang; `victory-sway`, lutut, dan `beatAt` tetap. Kodenya di `src/rig/engine/dance.ts`, tesnya di `test/dance.test.ts`.
 
 ## Dari rekaman ke hitungan

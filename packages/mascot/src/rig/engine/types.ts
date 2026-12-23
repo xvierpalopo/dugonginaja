@@ -100,6 +100,10 @@ export interface Clip {
   readonly duration: number;
   /** ms per beat, for clips that follow a song. */
   readonly beat?: number;
+  /** The song decides which beat of the loop is on, not only when beats fall. */
+  readonly anchored?: boolean;
+  /** Arms are drawn over the face, for a hand on the mouth. Everywhere else the head is on top. */
+  readonly armsFront?: boolean;
   readonly tracks: Partial<Record<Channel, Track>>;
   readonly mouth: MouthShape | 'visemes';
   /** ms after entering the state before the mouth swaps (happy: crouch keeps the closed smile). */
@@ -226,6 +230,9 @@ export interface RigElement {
   setAttribute(name: string, value: string): void;
   removeAttribute(name: string): void;
   getAttribute(name: string): string | null;
+  /** Moves nodes to right after or before this one, as in the DOM (whose own node type does not fit here). */
+  after?(...nodes: any[]): void;
+  before?(...nodes: any[]): void;
 }
 export interface RigRoot extends RigElement {
   querySelector(selector: string): RigElement | null;
@@ -263,7 +270,7 @@ export interface RigDriver {
   poke(): void;
   /** 0..100 like the Rive inputs; undefined = centre. */
   setLook(x?: number, y?: number): void;
-  /** A beat of the song falls at this time (same clock as `clock`); the dance moves over to it. */
+  /** Beat 0 of the dance falls at this time (same clock as `clock`), or fell; the dance moves over to it. */
   alignBeat(at: number | null): void;
   setReduced(reduced: boolean): void;
   setVisible(visible: boolean): void;

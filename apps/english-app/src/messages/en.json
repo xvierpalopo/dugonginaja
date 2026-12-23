@@ -409,6 +409,8 @@
   "promise.prizeBadge": "+{xp} XP, {freezes} Streak Freeze and a badge",
   "promise.prizeTitle": "+{xp} XP, {freezes} Streak Freeze and the title Loyal Dugong",
   "promise.kept": "{n} days, done!",
+  "song.playing": "Now playing",
+  "song.victory": "Victory song",
   "song.youtube": "Play on YouTube",
   "song.karaoke": "Karaoke on DugonginAja",
   "song.replay": "Replay the dance",

@@ -302,13 +302,15 @@ async function poses() {
   return { id: 'poses', theme: document.documentElement.dataset.theme, cells: cols.length, problems };
 }
 
-/** The dance, half a beat per cell: one row per character, first half of the loop, then the mirrored one. */
+/** The dance, half a beat per cell, eight beats per row, the whole round of every character. */
 async function dance() {
   const problems = [];
   for (const id of q.get('ids').split(',')) {
     const norm = await load(id);
-    const { beat } = RIG_PROFILES[id].motion.clips['victory-dance'];
-    for (const [from, name] of [[0, id], [8, id + ' mirrored']]) {
+    const { beat, duration } = RIG_PROFILES[id].motion.clips['victory-dance'];
+    const beats = Math.round(duration / beat);
+    for (let from = 0; from < beats; from += 8) {
+      const name = id + ' ' + from;
       const row = document.createElement('div');
       row.className = 'row';
       row.innerHTML = '<b>' + name + '</b>';
@@ -322,7 +324,7 @@ async function dance() {
         const { svg, d } = makeRig(cell.firstChild, id, norm, 168, { schedule: false, clock: () => clock.now, quirks: false });
         steps(d, clock, 300);
         d.setState('victory-dance');
-        steps(d, clock, (16 + b) * beat);
+        steps(d, clock, (beats + b) * beat);
         checkCell(id, svg, problems, name + ' / beat ' + b);
       }
     }

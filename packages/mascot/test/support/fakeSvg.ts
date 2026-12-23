@@ -22,6 +22,18 @@ export class El {
   removeAttribute(name: string): void {
     this.attrs.delete(name);
   }
+  after(...nodes: El[]): void {
+    this.place(nodes, 1);
+  }
+  before(...nodes: El[]): void {
+    this.place(nodes, 0);
+  }
+  private place(nodes: El[], offset: 0 | 1): void {
+    const home = this.parent!;
+    for (const n of nodes) n.parent!.children.splice(n.parent!.children.indexOf(n), 1);
+    home.children.splice(home.children.indexOf(this) + offset, 0, ...nodes);
+    for (const n of nodes) n.parent = home;
+  }
   querySelector(selector: string): El | null {
     const m = /^\[data-rig="([^"]+)"\]$/.exec(selector);
     if (!m) throw new Error(`unsupported selector ${selector}`);

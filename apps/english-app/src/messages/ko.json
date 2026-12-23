@@ -409,6 +409,8 @@
   "promise.prizeBadge": "+{xp} XP, 연속 기록 보호 {freezes}개, 배지",
   "promise.prizeTitle": "+{xp} XP, 연속 기록 보호 {freezes}개, 칭호 ‘한결같은 두공’",
   "promise.kept": "{n}일 완주!",
+  "song.playing": "재생 중",
+  "song.victory": "승리의 노래",
   "song.youtube": "YouTube에서 재생",
   "song.karaoke": "DugonginAja 노래방",
   "song.replay": "춤 다시 보기",

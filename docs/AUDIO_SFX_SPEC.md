@@ -1,6 +1,6 @@
 # Bunyi, suara, dan lagu kemenangan
 
-Berlaku untuk DugonginBahasa (`apps/english-app`). Kodenya di `src/lib/sound-engine.ts`, `src/lib/victory-music.ts`, dan `src/lib/voice-clips.ts`. Tesnya di `tests/sound.test.mjs` dan `tests/audio.test.mjs`.
+Berlaku untuk DugonginBahasa (`apps/english-app`). Kodenya di `src/lib/sound-engine.ts`, `src/lib/victory-music.ts`, dan `src/lib/voice-clips.ts`. Tesnya di `tests/sound.test.mjs`, `tests/audio.test.mjs`, dan `apps/english-app/test/victory.test.ts`.
 
 ## 1. Yang diamati di Duolingo
 
@@ -51,15 +51,23 @@ Semua efek dibuat saat itu juga dengan Web Audio. Tidak ada file untuk efek, jad
 
 Dicek lewat IFrame API di `localhost` dengan `youtube-nocookie.com`. Kelimanya diputar sampai status `PLAYING`.
 
-| Tokoh | Lagu | Video | Mulai | Tempo |
-| --- | --- | --- | ---: | ---: |
-| `vanvan` | Anak Kampung (Thailand Edit), Bulan Triana, prod. 0landrys | `putCWm1pff4` | 16,9 dtk | 134,75 |
-| `zazam` | Kasih Tau Mama, Rombongan Bodonk Koplo | `E7hC5hWAL90` | 40,0 dtk | 119 |
-| `nath` | Konco Mesra, Nella Kharisma | `7j3xw0ytlcY` | 46,5 dtk | 134,75 |
-| `jejes` | Ngga Dulu, Akbar Chalay, Ciloqciliq, Zynakal | `uX7sposDAzc` | 30,9 dtk | 125 |
-| `dugong` | Genderang UI | `2NvinfnNd1c` | 3,5 dtk | 120 |
+| Tokoh | Lagu | Video | Mulai | Ketukan 0 | Tempo |
+| --- | --- | --- | ---: | ---: | ---: |
+| `vanvan` | Anak Kampung (Thailand Edit), Bulan Triana, prod. 0landrys | `putCWm1pff4` | 16,9 dtk | 17,01 dtk | 134,75 |
+| `zazam` | DJ Kasih Tau Mama, Elart Remix | `7DWGyMbNoGw` | 41,0 dtk | 41,35 dtk | 117,45 |
+| `nath` | Body Pata Pata (Thailand Edit), Copacabana | `k7Nns3-L-9I` | 30,3 dtk | 30,65 dtk | 130 |
+| `jejes` | Ai Đưa Em Về (Cukak Remix), TIA & Lê Thiện Hiếu | `9s4u7Jg3WCw` | 24,1 dtk | 24,43 dtk | 128 |
+| `dugong` | Genderang UI | `2NvinfnNd1c` | 3,5 dtk | 3,57 dtk | 120 |
 
-- Tempo dihitung dari pola hentakan selama 18 sampai 40 detik di halaman YouTube. Genderang UI dimainkan orang, jadi temponya bergeser sedikit; 120 adalah rata-ratanya.
+Kenapa mulai di situ:
+
+- `zazam`: bass kembali di 41,35 dtk setelah bagian tenang dari 23 sampai 41 dtk.
+- `nath`: bass masuk di 30,65 dtk setelah jeda empat ketukan, dan bagian itu habis di 58,3 dtk. Acaranya selesai di 58,0 dtk. Video referensinya memakai potongan lagu yang sama persis.
+- `jejes`: potongan yang dipakai di [TikTok referensinya](https://www.tiktok.com/@sam.thai13/video/7666989381869112596). Bass masuk di 31,9 dtk, tepat saat jogetnya berganti. Bagian yang paling sering diputar ulang (30 sampai 35 dtk) ikut terdengar.
+
+Mencari lagu Jejes: label suara di TikTok hanya “오리지널 사운드 - dd0ra.e”. Judulnya ketemu lewat sidik audio, lalu dipastikan dengan mencocokkan rekaman TikTok ke audio YouTube. Keduanya sama di detik 24,06 pada kecepatan 1,00. Video cadangan dengan rekaman yang sama: `wBHbQtuLlj0` (kanal Cukak).
+
+- Tempo tiga lagu baru dihitung dari pengulangan hentakan sepanjang 4 sampai 48 ketukan, ketelitiannya sekitar 0,01. Genderang UI dimainkan orang, jadi temponya bergeser sedikit; 120 adalah rata-ratanya.
 - Awal reff diambil dari lonjakan energi, dibantu waktu lirik dan grafik “paling sering diputar ulang” kalau ada.
 - “Genderang UI dengan Lirik” dari FORMAKARA (`7NQuDS4X8a4`) menolak disematkan (error 150), jadi tidak dipakai.
 
@@ -73,7 +81,9 @@ Dicek lewat IFrame API di `localhost` dengan `youtube-nocookie.com`. Kelimanya d
 | 25,5 dtk | Memudar | Joget |
 | 28 dtk | Diam | Santai |
 
-- Lagunya tampil sebagai video YouTube di layar selesai: rasio 16:9, tinggi minimal 200 px, lebar maksimal 356 px. Ini memenuhi batas 200×200 px dari YouTube.
+- Lagunya tampil di kartu “Sedang diputar”: video, judul, nama tokoh, artis, tautan karaoke, lalu tombol jeda dan bisu 48 px. Kalau yang terdengar nada cadangan, kartunya tertulis “Lagu kemenangan”.
+- Videonya 240×200 px di samping teks mulai lebar 640 px, dan 338×200 px di bawah teks pada layar 390 px. Batas YouTube 200×200 px selalu terpenuhi, dan tidak ada yang menutupi atau memotong videonya.
+- Joget dimulai dari status `PLAYING`. Setelah itu jam pemutar dibaca tiap detik, dan joget digeser kalau selisihnya lebih dari 45 ms. Nada cadangan juga mulai di ketukan 0.
 - Maskot tidak bicara sendiri di layar selesai. Kalimatnya hanya dibacakan kalau maskotnya diketuk.
 - Lagu yang baru siap belakangan tetap main penuh, jadi panjangnya 27 sampai 28 detik.
 - Pemutarnya satu untuk seluruh aplikasi, di `components/victory/SoundHost.tsx`, dan dipasang setelah sentuhan pertama. Halaman depan tidak pernah menghubungi YouTube.
