@@ -9,7 +9,7 @@ const { formatOffset } = await import(`${lib}/lyrics/lrc-parser.ts`);
 const { cleanYouTubeTitle } = await import(`${lib}/lyrics/youtube-title.ts`);
 const { practiceHrefFor } = await import(`${lib}/cross-app.ts`);
 
-const { DEFAULT_STAGE_PREFS, lyricBadge, parseStagePrefs, showReading, showSoramimi, toggleLayer } = layersLib;
+const { DEFAULT_STAGE_PREFS, lyricSourceName, lyricTimingName, parseStagePrefs, showReading, showSoramimi, stageNote, tempoText, toggleLayer } = layersLib;
 const src = (file) => readSource(`apps/dugonginaja/src/${file}`);
 
 // ── Layers and preferences ──────────────────────────────────────────────────────────────────────────
@@ -43,13 +43,36 @@ test('stage preferences: damaged or old data falls back instead of breaking the 
   assert.deepEqual(parseStagePrefs(JSON.stringify(own)), own);
 });
 
-test('badge: says where the lyrics come from and what to do with plain text', () => {
-  assert.equal(lyricBadge('lrclib', true).text, 'Lirik Sinkron');
-  assert.equal(lyricBadge('youtube-manual', true).text, 'Subtitle Resmi YouTube');
-  assert.equal(lyricBadge('youtube-asr', true).tone, 'warn');
-  for (const source of ['lrclib', 'manual', null]) {
-    assert.equal(lyricBadge(source, false).text, 'Lirik Teks — Ketuk baris untuk sinkron');
-  }
+test('stage: silent while all is well, one short note when the singer has to know something', () => {
+  for (const source of ['lrclib', 'youtube-music', 'youtube-manual', 'netease', 'qq', 'kugou', 'manual', 'demo']) assert.equal(stageNote(source, true), null, source);
+  assert.equal(stageNote('youtube-asr', true), 'Subtitle otomatis');
+  for (const source of ['lrclib', 'genius', 'youtube-description', 'manual', null]) assert.equal(stageNote(source, false), 'Lirik teks — ketuk baris untuk sinkron');
+  assert.equal(stageNote('genius', false, true), null, 'two taps later there is nothing left to do');
+
+  const stage = src('components/karaoke/KaraokeStage.tsx');
+  assert.doesNotMatch(stage, /Audio Resmi|Lirik Sinkron|lyric-source-badge/i);
+  const settings = src('components/karaoke/KaraokeSettings.tsx');
+  assert.ok(settings.indexOf('<SourceSection />') > settings.indexOf('Geser sinkronisasi') && settings.indexOf('<SourceSection />') < settings.indexOf('<VideoSourceSection />'));
+});
+
+test('stage: while taps set the timing, a word on the active line does not swallow them', () => {
+  const stage = src('components/karaoke/KaraokeStage.tsx');
+  assert.match(stage, /tapsSetTiming = tapSync \|\| \(!isSynced && tapProgress !== 'locked'\)/);
+  assert.match(stage, /onEditWord=\{tapsSetTiming \? undefined : handleEditWord\}/);
+});
+
+test('stage: only lyrics with real times say something about the speed of the video', () => {
+  assert.match(src('components/karaoke/KaraokeSettings.tsx'), /tappedTempo = trackMeta\.isSynced \? tempoText\(tempoScale\) : null/);
+  assert.match(src('components/karaoke/KaraokeStage.tsx'), /!isSynced\s*\? 'Terkunci\. Liriknya mengikuti ketukanmu\.'/);
+});
+
+test('settings: every source has a name people can read, and the timing says how far to trust it', () => {
+  for (const source of ['lrclib', 'youtube-music', 'youtube-manual', 'youtube-asr', 'youtube-description', 'netease', 'qq', 'kugou', 'genius', 'lyrics-ovh', 'manual', 'demo']) assert.ok(lyricSourceName(source).length > 3, source);
+  assert.deepEqual(
+    [lyricTimingName('qq', true, false), lyricTimingName('youtube-asr', true, false), lyricTimingName('genius', false, false), lyricTimingName('genius', false, true)],
+    ['sinkron per baris', 'bisa kurang tepat', 'belum sinkron', 'mengikuti ketukanmu']
+  );
+  assert.deepEqual([1, 1.002, 1.03, 0.955].map(tempoText), [null, null, '3% lebih cepat', '4,5% lebih lambat']);
 });
 
 test('offset text: Indonesian decimals, a real minus sign, never "−0,0"', () => {
@@ -146,7 +169,7 @@ test('stage: nothing that renders the lyrics listens to the 10x per second clock
 test('stage: one way to open a song, so every path aborts the previous one', () => {
   const hook = src('hooks/usePersistentKaraokePlayer.ts');
   const opener = hook.slice(hook.indexOf('const openSong = useCallback('), hook.indexOf('const handleSelectLrclibTrack'));
-  for (const step of ['songRequest.cancel()', 'videoRequest.cancel()', 'stopAllPlayback()', 'clearLyrics()', 'loadSync(']) {
+  for (const step of ['songRequest.cancel()', 'videoRequest.cancel()', 'stopAllPlayback()', 'clearLyrics()', 'setPlaybackRate(1)', 'loadSync(']) {
     assert.ok(opener.includes(step), step);
   }
 });

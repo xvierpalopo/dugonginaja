@@ -2,10 +2,10 @@ import type { VideoHit } from '../karaoke-video-score';
 import { readJson, type HttpClient } from './http-ipv4';
 import { TtlCache } from './ttl-cache';
 
-type Json = Record<string, unknown>;
+export type Json = Record<string, unknown>;
 
 /** Every object stored under `key`, at any depth. YouTube moves its lists around, the items stay the same. */
-function collect(node: unknown, key: string, found: Json[] = []): Json[] {
+export function collect(node: unknown, key: string, found: Json[] = []): Json[] {
   if (Array.isArray(node)) {
     for (const item of node) collect(item, key, found);
   } else if (node && typeof node === 'object') {
@@ -17,7 +17,7 @@ function collect(node: unknown, key: string, found: Json[] = []): Json[] {
   return found;
 }
 
-function textOf(node: unknown): string {
+export function textOf(node: unknown): string {
   const { simpleText, runs } = (node ?? {}) as { simpleText?: string; runs?: { text?: string }[] };
   return (simpleText ?? (Array.isArray(runs) ? runs.map((r) => r.text ?? '').join('') : '')).trim();
 }
@@ -86,7 +86,8 @@ export function parseMusicSearch(payload: unknown): VideoHit[] {
 }
 
 const WEB_CLIENT = { clientName: 'WEB', clientVersion: '2.20250101.00.00', hl: 'en', gl: 'ID' };
-const MUSIC_CLIENT = { clientName: 'WEB_REMIX', clientVersion: '1.20250101.01.00', hl: 'en', gl: 'ID' };
+export const MUSIC_CLIENT = { clientName: 'WEB_REMIX', clientVersion: '1.20250101.01.00', hl: 'en', gl: 'ID' };
+export const MUSIC_HEADERS = { Origin: 'https://music.youtube.com', Referer: 'https://music.youtube.com/' };
 /** YouTube Music's own "Songs" filter. */
 const MUSIC_SONGS_FILTER = 'EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D';
 
@@ -104,18 +105,16 @@ export async function searchWeb(query: string, http: HttpClient, timeoutMs: numb
 
 /** The label's studio uploads ("- Topic"), with artist and length as separate fields. */
 export async function searchMusic(query: string, http: HttpClient, timeoutMs: number): Promise<VideoHit[]> {
-  return parseMusicSearch(
+  const hits = parseMusicSearch(
     await readJson(
       http.postJson(
         'https://music.youtube.com/youtubei/v1/search?prettyPrint=false',
         { context: { client: MUSIC_CLIENT }, query, params: MUSIC_SONGS_FILTER },
-        {
-          timeoutMs,
-          headers: { Origin: 'https://music.youtube.com', Referer: 'https://music.youtube.com/' },
-        }
+        { timeoutMs, headers: MUSIC_HEADERS }
       )
     )
   );
+  return hits.map((hit, i) => (i === 0 ? { ...hit, isTopMusicResult: true } : hit));
 }
 
 /** Second route to the same results, for when YouTube's own search answers with an error. */

@@ -15,8 +15,11 @@ export type TranslateTargetLang = 'id' | 'en';
 export type LyricSourceId =
   | 'lrclib'
   | 'youtube-manual'
+  | 'youtube-music'
   | 'netease'
+  | 'qq'
   | 'kugou'
+  | 'genius'
   | 'youtube-description'
   | 'youtube-asr'
   | 'lyrics-ovh'
@@ -115,6 +118,8 @@ export interface LrclibTrack {
   source?: LyricSourceId;
   sourceLabel?: string;
   sourceTier?: 1 | 2 | 3 | 4 | 5;
+  /** Measured speed of the video against the studio recording; the lyrics already follow it. */
+  tempoRatio?: number;
   titleSimilarity?: number;
 }
 

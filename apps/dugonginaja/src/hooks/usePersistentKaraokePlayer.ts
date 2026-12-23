@@ -18,7 +18,7 @@ import type { LyricsResult, YoutubeCandidate } from '@/lib/karaoke-contracts';
 import { LatestRequest, songOffsetKey, type PlayerReport } from '@/lib/karaoke-sync-engine';
 import { processLyricsInBatches, type BatchCancelToken } from '@/lib/lyrics/batch-phonetics';
 import { detectSmartYouTubeId, findLyrics, type SongInfo } from '@/lib/lyrics/find-lyrics';
-import { extractYouTubeVideoId, parseLrcLyrics } from '@/lib/lyrics/lrc-parser';
+import { ROUGH_TIMING_TAG, extractYouTubeVideoId, parseLrcLyrics } from '@/lib/lyrics/lrc-parser';
 import { detectMusicPlatformUrl } from '@/lib/lyrics/music-url';
 import { DEFAULT_KARAOKE_TRACK, type DemoLrcTrack } from '@/lib/lyrics/samples';
 import { cleanYouTubeTitle } from '@/lib/lyrics/youtube-title';
@@ -78,6 +78,10 @@ interface TrackMeta {
   title: string;
   artist: string;
   isSynced: boolean;
+  /** The times were made for another cut: good enough to scroll by, not to call it in sync. */
+  isRough: boolean;
+  /** Measured speed of the video against the studio recording; the lyrics already follow it. */
+  tempoRatio: number | null;
   /** Length of the recording the lyrics were timed for, when that is worth comparing with the audio. */
   lrcDurationSec: number | null;
   source: LyricSourceId | null;
@@ -134,6 +138,8 @@ export function usePersistentKaraokePlayer({
     title: initialDemo.title,
     artist: initialDemo.artist,
     isSynced: true,
+    isRough: false,
+    tempoRatio: null,
     lrcDurationSec: initialDemo.lrcDurationSec ?? initialDemo.durationSec,
     source: 'demo',
     artworkUrl: initialDemo.artworkUrl ?? null,
@@ -502,6 +508,7 @@ export function usePersistentKaraokePlayer({
         source: LyricSourceId;
         durationSec?: number | null;
         lrcDurationSec?: number | null;
+        tempoRatio?: number | null;
         title?: string;
         artist?: string;
       }
@@ -519,6 +526,8 @@ export function usePersistentKaraokePlayer({
         title: info.title || prev.title,
         artist: info.artist || prev.artist,
         isSynced: parsed.isSynced,
+        isRough: parsed.isRough,
+        tempoRatio: info.tempoRatio ?? null,
         lrcDurationSec: info.lrcDurationSec ?? null,
         source: info.source,
       }));
@@ -535,6 +544,7 @@ export function usePersistentKaraokePlayer({
         source,
         durationSec: track.duration,
         lrcDurationSec: TIMED_ON_VIDEO.has(source) ? null : track.duration || null,
+        tempoRatio: track.tempoRatio,
         ...(keepNames ? {} : { title: track.trackName, artist: track.artistName }),
       });
     },
@@ -573,8 +583,10 @@ export function usePersistentKaraokePlayer({
         setLyricsLoading(false);
         if (tracks.length > 0) {
           setYtStatus(null);
-          // A worse answer for the new video is no reason to take timed lyrics away.
-          if (background && trackMetaRef.current.isSynced && !tracks[0].syncedLyrics) return;
+          // Words alone are no reason to take timed lyrics away. The same lyrics with times that turned out
+          // to belong to another cut are: saying "in sync" would be wrong for this video.
+          const isRough = tracks[0].plainLyrics?.startsWith(ROUGH_TIMING_TAG);
+          if (background && trackMetaRef.current.isSynced && !tracks[0].syncedLyrics && !isRough) return;
           setVersionMatches(tracks);
           showLyricsOf(tracks[0], keepNames);
         } else if (!background) {
@@ -752,6 +764,8 @@ export function usePersistentKaraokePlayer({
       setYtFallbackNotice(null);
       setYtVisible(false);
       setAutoTempoScale(false);
+      // A speed chosen for practising one song would make the next one sound wrong.
+      setPlaybackRate(1);
       clearLyrics();
       videoChoicesTask.current = null;
       updateVideoChoices({ status: 'idle', items: [] });
@@ -783,6 +797,8 @@ export function usePersistentKaraokePlayer({
         title: next.title,
         artist: next.artist,
         isSynced: true,
+        isRough: false,
+        tempoRatio: null,
         lrcDurationSec: null,
         source: null,
         artworkUrl: next.artworkUrl ?? (videoId ? coverUrl(videoId) : null),
@@ -1340,6 +1356,9 @@ export function usePersistentKaraokePlayer({
     [engine, handleSeekToTime]
   );
 
+  /** When a line starts in the music that plays, with every correction applied. For subtitle files. */
+  const lineStartSec = useCallback((index: number) => (engine.seekTargetFor(index) ?? 0) / 1000, [engine]);
+
   /** "Ulangi baris": back to the start of the line and sing it again. */
   const handleRepeatLine = useCallback(
     (index: number) => {
@@ -1462,7 +1481,7 @@ export function usePersistentKaraokePlayer({
       );
     const audioSec = syncSource === 'youtube' || syncSource === 'audio' ? durationSec : 0;
     const lyricSec = trackMeta.lrcDurationSec ?? 0;
-    const comparable = trackMeta.isSynced && audioSec > 0 && lyricSec > 0;
+    const comparable = (trackMeta.isSynced || trackMeta.isRough) && audioSec > 0 && lyricSec > 0;
     const hasDurationMismatch = comparable && Math.abs(audioSec - lyricSec) > 8;
     const recommendedScale = comparable
       ? Number(Math.max(0.55, Math.min(1.65, audioSec / lyricSec)).toFixed(3))
@@ -1472,7 +1491,15 @@ export function usePersistentKaraokePlayer({
       hasDurationMismatch,
       activeTempoScale: autoTempoScale && hasDurationMismatch ? recommendedScale : 1,
     };
-  }, [activeVideoTitle, syncSource, durationSec, trackMeta.isSynced, trackMeta.lrcDurationSec, autoTempoScale]);
+  }, [
+    activeVideoTitle,
+    syncSource,
+    durationSec,
+    trackMeta.isSynced,
+    trackMeta.isRough,
+    trackMeta.lrcDurationSec,
+    autoTempoScale,
+  ]);
   const { activeTempoScale } = adaptiveSyncInfo;
 
   // Automatically enable tempo scaling when a speed-up/slowed audio track has >8s mismatch
@@ -1499,6 +1526,7 @@ export function usePersistentKaraokePlayer({
   const { setLyrics: setSyncLyrics, loadCount } = sync;
   useEffect(() => {
     const synced = trackMeta.isSynced;
+    const isTimed = synced || trackMeta.isRough;
     const lyrics: LyricsResult | null =
       parsedLines.length === 0
         ? null
@@ -1508,12 +1536,12 @@ export function usePersistentKaraokePlayer({
             matchConfidence: synced ? 'exact' : 'plain',
             lines: parsedLines.map((line) => ({
               id: line.id,
-              startMs: synced ? line.timeSec * activeTempoScale * 1000 : null,
+              startMs: isTimed ? line.timeSec * activeTempoScale * 1000 : null,
               text: line.originalLine,
             })),
           };
     setSyncLyrics(lyrics);
-  }, [parsedLines, trackMeta.isSynced, activeTempoScale, loadCount, setSyncLyrics]);
+  }, [parsedLines, trackMeta.isSynced, trackMeta.isRough, activeTempoScale, loadCount, setSyncLyrics]);
 
   /** Lines with their reading. Until the reading is ready (or if it fails) `tokens` is empty. */
   const displayLines = useMemo<ProcessedLyricLine[]>(() => {
@@ -1571,7 +1599,11 @@ export function usePersistentKaraokePlayer({
     offsetSec,
     setOffsetSec,
     shiftOffsetSec: sync.shiftOffsetSec,
+    tempoScale: sync.tempoScale,
+    tapProgress: sync.tapProgress,
     tapLine: sync.tapLine,
+    resetSync: sync.resetSync,
+    lineStartSec,
     subscribeTime: sync.subscribeTime,
     subscribeFrame: sync.subscribeFrame,
     getTime: sync.getTime,

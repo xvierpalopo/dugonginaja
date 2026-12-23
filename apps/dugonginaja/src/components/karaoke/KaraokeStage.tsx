@@ -15,7 +15,8 @@ import { useSoramimi } from '@/hooks/useSoramimi';
 import { useStagePrefs } from '@/hooks/useStagePrefs';
 import { useTranslations } from '@/hooks/useTranslations';
 import { practiceHrefFor } from '@/lib/cross-app';
-import { clampTextScale, lyricBadge, showReading, showSoramimi, type StagePrefs } from '@/lib/karaoke-layers';
+import { clampTextScale, showReading, showSoramimi, stageNote, tempoText, type StagePrefs } from '@/lib/karaoke-layers';
+import { MIN_TAP_LINES } from '@/lib/karaoke-sync-engine';
 import { formatOffset } from '@/lib/lyrics/lrc-parser';
 import { POPOVER_ENTER, POPOVER_EXIT, VIEW_ENTER, VIEW_EXIT } from '@/lib/motion';
 import type { AlignedWord, ProcessedLyricLine } from '@/lib/types';
@@ -59,6 +60,7 @@ export function KaraokeStage({ onSpeak, onHome, onSearch, onPaste, onFindVideo, 
     setStageOverlayOpen,
     seekToLine,
     tapLine,
+    tapProgress,
     getTime,
     handleRepeatLine,
   } = player;
@@ -152,29 +154,60 @@ export function KaraokeStage({ onSpeak, onHome, onSearch, onPaste, onFindVideo, 
 
   // ── Lines ───────────────────────────────────────────────────────────────────────────────────────
   const [tapHint, setTapHint] = useState<string | null>(null);
+  /** Timed lyrics jump to the tapped line; in this mode the tap sets the timing, as it always does without times. */
+  const [tapSync, setTapSync] = useState(false);
   useEffect(() => {
     if (!tapHint) return;
-    const timer = setTimeout(() => setTapHint(null), 3500);
+    const timer = setTimeout(() => setTapHint(null), 5000);
     return () => clearTimeout(timer);
   }, [tapHint]);
+  useEffect(() => {
+    setTapSync(false);
+    setTapHint(null);
+  }, [currentTrackKey]);
+
+  const changeTapSync = useCallback(
+    (on: boolean) => {
+      setTapSync(on);
+      setTapHint(null);
+      // On a phone the sheet covers the lines that are to be tapped.
+      if (on && isPhone) setSettingsOpen(false);
+    },
+    [isPhone]
+  );
 
   const { isSynced } = trackMeta;
   const isPlayingRef = useRef(isPlaying);
   isPlayingRef.current = isPlaying;
   const handleSelectLine = useCallback(
     (index: number) => {
-      if (isSynced) {
+      if (isSynced && !tapSync) {
         seekToLine(index);
       } else if (!isPlayingRef.current && getTime() < 0.5) {
         setTapHint('Putar lagunya dulu, lalu ketuk baris yang sedang dinyanyikan.');
         return;
       } else {
-        tapLine(index);
-        setTapHint('Lirik disamakan dengan lagu dari baris ini.');
+        const fit = tapLine(index);
+        if (fit?.locked) {
+          // Against guessed times the taps say nothing about the speed of the video.
+          const tempo = tempoText(fit.tempoScale);
+          setTapHint(
+            !isSynced
+              ? 'Terkunci. Liriknya mengikuti ketukanmu.'
+              : tempo
+                ? `Terkunci. Videonya ${tempo}, liriknya ikut.`
+                : 'Terkunci. Liriknya pas sampai akhir lagu.'
+          );
+          setTapSync(false);
+        } else if (fit && fit.tempoScale !== 1) {
+          setTapHint('Baris ini pas, tapi jarak dua ketukan itu belum cocok. Ketuk satu baris lagi nanti.');
+        } else if (fit) {
+          setTapHint(`Pas dari sini. Ketuk satu baris lagi nanti, minimal ${MIN_TAP_LINES} baris setelahnya, untuk mengunci temponya.`);
+        }
       }
       resumeScroll(index);
     },
-    [getTime, isSynced, resumeScroll, seekToLine, tapLine]
+    [getTime, isSynced, resumeScroll, seekToLine, tapLine, tapSync]
   );
 
   const [editing, setEditing] = useState<{
@@ -203,13 +236,16 @@ export function KaraokeStage({ onSpeak, onHome, onSearch, onPaste, onFindVideo, 
     if (next !== textScale) updatePrefs((prev) => ({ ...prev, textScale: next }));
   };
 
+  const tapsSetTiming = tapSync || (!isSynced && tapProgress !== 'locked');
   const activeLine = activeLineIdx >= 0 ? displayLines[activeLineIdx] : undefined;
-  const badge = displayLines.length > 0 ? lyricBadge(trackMeta.source, isSynced) : null;
+  const note = displayLines.length > 0 ? stageNote(trackMeta.source, isSynced, tapProgress === 'locked') : null;
   const settingsBody = (
     <KaraokeSettings
       prefs={prefs}
       updatePrefs={updatePrefs}
       soramimi={soramimi}
+      tapSync={tapSync}
+      onTapSync={changeTapSync}
       onClose={closeSettings}
       onPaste={() => {
         setSettingsOpen(false);
@@ -298,26 +334,6 @@ export function KaraokeStage({ onSpeak, onHome, onSearch, onPaste, onFindVideo, 
           {layers.soramimi ? (
             <SoramimiControls soramimi={soramimi} />
           ) : null}
-
-          {/* Always there, so the lyrics do not jump when the source becomes known. */}
-          <p className="flex h-6 w-full items-center justify-center sm:w-auto" role="status">
-            {badge ? (
-              <span
-                data-testid="lyric-source-badge"
-                className={`inline-flex items-center gap-1.5 whitespace-nowrap text-[13px] font-semibold ${
-                  badge.tone === 'warn' ? 'text-amber-800 dark:text-amber-300' : 'text-[var(--ink-muted)]'
-                }`}
-              >
-                <span
-                  aria-hidden="true"
-                  className={`h-2 w-2 rounded-full ${
-                    badge.tone === 'good' ? 'bg-emerald-500' : badge.tone === 'warn' ? 'bg-amber-500' : 'bg-[var(--accent)]'
-                  }`}
-                />
-                {badge.text}
-              </span>
-            ) : null}
-          </p>
         </div>
       </header>
 
@@ -328,7 +344,12 @@ export function KaraokeStage({ onSpeak, onHome, onSearch, onPaste, onFindVideo, 
           onTouchEnd={() => (pinchRef.current = null)}
           className="relative flex min-h-0 min-w-0 flex-1 flex-col"
         >
-          <StageNotices tapHint={tapHint} translationFailed={showTranslation && translationStatus === 'fallback'} onFindVideo={onFindVideo} />
+          <StageNotices
+            tapHint={tapHint ?? (tapSync ? 'Ketuk baris yang sedang dinyanyikan.' : null)}
+            onStopTapping={tapSync ? () => changeTapSync(false) : undefined}
+            translationFailed={showTranslation && translationStatus === 'fallback'}
+            onFindVideo={onFindVideo}
+          />
 
           <div className="relative min-h-0 flex-1 [container-type:size]">
             <div
@@ -363,7 +384,7 @@ export function KaraokeStage({ onSpeak, onHome, onSearch, onPaste, onFindVideo, 
                         showTranslation ? translations[idx] || (translationStatus === 'loading' ? '…' : '') : undefined
                       }
                       onSelect={handleSelectLine}
-                      onEditWord={handleEditWord}
+                      onEditWord={tapsSetTiming ? undefined : handleEditWord}
                     />
                   ))}
                 </div>
@@ -387,7 +408,18 @@ export function KaraokeStage({ onSpeak, onHome, onSearch, onPaste, onFindVideo, 
               )}
             </div>
 
-            <InterludeCountdown />
+            {/* Floats, so the lyrics do not move when it comes or goes. */}
+            {note ? (
+              <p
+                role="status"
+                data-testid="stage-note"
+                className="pointer-events-none absolute top-1 left-1/2 z-10 max-w-[calc(100%-1.5rem)] -translate-x-1/2 truncate rounded-full border border-[var(--border)] bg-[var(--bg)] px-3.5 py-1.5 text-[13px] font-medium text-[var(--ink-muted)]"
+              >
+                {note}
+              </p>
+            ) : null}
+
+            <InterludeCountdown belowNote={note !== null} />
 
             {batchProgress && displayLines.length > 0 ? (
               <p
@@ -607,10 +639,12 @@ function SoramimiControls({ soramimi }: { soramimi: ReturnType<typeof useSoramim
 /** Problems and short confirmations. They float over the lyrics instead of pushing them. */
 function StageNotices({
   tapHint,
+  onStopTapping,
   translationFailed,
   onFindVideo,
 }: {
   tapHint: string | null;
+  onStopTapping?: () => void;
   translationFailed: boolean;
   onFindVideo: () => void;
 }) {
@@ -645,6 +679,11 @@ function StageNotices({
         {lyricsRetry && !ytError ? (
           <button type="button" onClick={handleRetryLyrics} className={button}>
             Coba lagi
+          </button>
+        ) : null}
+        {onStopTapping && !problem ? (
+          <button type="button" onClick={onStopTapping} className={button}>
+            Selesai
           </button>
         ) : null}
         {ytSourceFailed ? (

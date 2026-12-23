@@ -1,12 +1,27 @@
 import type { LyricLine, LyricsMatchConfidence, LyricsResult, LyricsSource, StudioTrack } from '../karaoke-contracts';
-import { parseLrcLyrics } from '../lyrics/lrc-parser';
+import type { VideoHit } from '../karaoke-video-score';
+import { ROUGH_TIMING_TAG, parseLrcLyrics } from '../lyrics/lrc-parser';
 import { hasSyncedLrcTimestamps } from '../lyrics/sanitize-title';
-import { foldText, matchSong, parseSongQuery, type SongMatch, type SongQuery } from '../lyrics/track-match';
+import {
+  containsPhrase,
+  differInScript,
+  foldText,
+  isSameLength,
+  matchSong,
+  parseSongQuery,
+  type SongMatch,
+  type SongQuery,
+} from '../lyrics/track-match';
 import { cleanAuthorName } from '../lyrics/youtube-title';
-import { ipv4Http, readJson, type HttpClient } from './http-ipv4';
+import type { CatalogueSong } from './catalogue-song';
+import { CircuitBreaker } from './circuit-breaker';
+import { fetchGeniusLyrics, searchGenius } from './genius-lyrics';
+import { HttpStatusError, ipv4Http, readJson, type HttpClient } from './http-ipv4';
 import { fetchKugouLrc, searchKugou } from './kugou-lyrics';
-import { fetchNetEaseLrc, searchNetEase, type CatalogueSong } from './netease-lyrics';
+import { fetchNetEaseLrc, searchNetEase } from './netease-lyrics';
+import { fetchQQLrc, searchQQ } from './qq-lyrics';
 import { fetchStudioTrack } from './studio-metadata';
+import { fitTiming, measureOffsetMs, stretchLrc } from './timing-fit';
 import { TtlCache } from './ttl-cache';
 import {
   extractLyricsFromDescription,
@@ -16,6 +31,8 @@ import {
   type CaptionCue,
   type YouTubePlayerPayload,
 } from './youtube-captions';
+import { fetchMusicLyrics, fetchMusicTrack, type MusicLyrics, type MusicTrack } from './youtube-music-lyrics';
+import { searchMusic } from './youtube-search';
 
 const LRCLIB_TIMEOUT_MS = 3500;
 const LRCLIB_RETRY_MS = 400;
@@ -23,10 +40,10 @@ const LRCLIB_RETRY_MS = 400;
 const PROVIDER_TIMEOUT_MS = 3000;
 const TOTAL_BUDGET_MS = 9500;
 
-/** Same recording. */
-const SAME_LENGTH_SEC = 3;
-/** Beyond this the timestamps belong to another cut: only the words are still useful. */
-const MAX_TIMING_DIFF_SEC = 20;
+/** YouTube Music answers in a fraction of this; only when it does not, the slower catalogues are asked as well. */
+const MUSIC_HEAD_START_MS = 900;
+/** Timestamps of another cut that is at most this much longer or shorter are still the best first guess. */
+const MAX_ROUGH_DIFF_SEC = 20;
 
 const LRCLIB_HEADERS = {
   'User-Agent': 'DugonginAja/1.0.0 (https://dugonginaja.vercel.app)',
@@ -49,8 +66,11 @@ export type LyricsOrigin =
   | 'youtube-manual'
   | 'youtube-asr'
   | 'youtube-description'
+  | 'youtube-music'
   | 'netease'
+  | 'qq'
   | 'kugou'
+  | 'genius'
   | 'lyrics-ovh';
 
 /** Lyrics that passed the "is this really the song" check. */
@@ -64,7 +84,7 @@ export interface LyricsHit {
   durationSec: number | null;
   /** LRC text with timestamps, or `null` when only the words are usable. */
   synced: string | null;
-  /** Timestamps of a much longer or shorter cut: only usable once an offset has been measured. */
+  /** Timestamps of a longer or shorter cut: no proof for this video until they have been measured against it. */
   otherCut?: string;
   plain: string | null;
   confidence: LyricsMatchConfidence;
@@ -72,6 +92,8 @@ export interface LyricsHit {
   diffSec: number | null;
   titleSimilarity: number;
   offsetHintMs?: number;
+  /** Measured speed of the video against the studio recording (1.04 = 4 % slower); `synced` already follows it. */
+  tempoRatio?: number;
 }
 
 export interface LyricsOutcome {
@@ -84,8 +106,13 @@ export interface LyricsOutcome {
 
 const CONFIDENCE_ORDER: LyricsMatchConfidence[] = ['exact', 'duration_matched', 'approximate', 'plain'];
 
+/** Times of a slightly different cut, good enough to scroll by until the user taps. */
+const roughTiming = (hit: LyricsHit): string | null =>
+  !hit.synced && hit.otherCut && hit.diffSec !== null && hit.diffSec <= MAX_ROUGH_DIFF_SEC ? hit.otherCut : null;
+
 const compareHits = (a: LyricsHit, b: LyricsHit): number =>
   CONFIDENCE_ORDER.indexOf(a.confidence) - CONFIDENCE_ORDER.indexOf(b.confidence) ||
+  Number(roughTiming(b) !== null) - Number(roughTiming(a) !== null) ||
   (a.diffSec ?? 99) - (b.diffSec ?? 99) ||
   b.titleSimilarity - a.titleSimilarity;
 
@@ -118,7 +145,7 @@ function rate(
   const match: SongMatch = matchSong(song, { title: entry.trackName, artist: entry.artistName });
   const diffSec =
     playedSec && entry.durationSec ? Math.round(Math.abs(entry.durationSec - playedSec) * 10) / 10 : null;
-  const sameLength = diffSec !== null && diffSec <= SAME_LENGTH_SEC;
+  const sameLength = Boolean(playedSec && entry.durationSec && isSameLength(entry.durationSec, playedSec));
 
   if (match.title < 0.85) return null;
   if (match.artist !== 'match') {
@@ -131,7 +158,7 @@ function rate(
   }
 
   const synced = hasSyncedLrcTimestamps(entry.synced) ? entry.synced : null;
-  const usable = synced && (diffSec === null || diffSec <= MAX_TIMING_DIFF_SEC) ? synced : null;
+  const usable = diffSec === null || sameLength ? synced : null;
   const plain = entry.plain || (synced && !usable ? toLines(synced, null).map((l) => l.text).join('\n') : null);
   if (!usable && !plain?.trim()) return null;
   return {
@@ -151,11 +178,29 @@ function rate(
   };
 }
 
+const describe = (origin: LyricsOrigin, entry: CatalogueSong) => ({
+  origin,
+  id: entry.id,
+  trackName: entry.title,
+  artistName: entry.artist,
+  albumName: entry.album,
+  durationSec: entry.durationSec,
+});
+
+const describeUpload = (upload: VideoHit) => ({
+  origin: 'youtube-music' as const,
+  id: upload.videoId,
+  trackName: upload.title,
+  artistName: upload.channelName.replace(/ - Topic$/, ''),
+  albumName: null,
+  durationSec: upload.durationSec || null,
+});
+
 function toLines(raw: string, durationSec: number | null): LyricLine[] {
-  const { lines, isSynced } = parseLrcLyrics(raw, durationSec);
+  const { lines, isSynced, isRough } = parseLrcLyrics(raw, durationSec);
   return lines.map((line, id) => ({
     id,
-    startMs: isSynced ? Math.round(line.timeSec * 1000) : null,
+    startMs: isSynced || isRough ? Math.round(line.timeSec * 1000) : null,
     text: line.originalLine,
     ...(isSynced && line.wordTimings
       ? {
@@ -166,43 +211,6 @@ function toLines(raw: string, durationSec: number | null): LyricLine[] {
         }
       : {}),
   }));
-}
-
-/**
- * How far the video runs from the lyrics, measured with the words YouTube heard. Every place where the
- * first words of a line were heard votes for "heard − written"; repeated choruses scatter their wrong
- * votes, the true offset collects one from nearly every line.
- */
-export function measureOffsetMs(lines: LyricLine[], cues: CaptionCue[]): number | null {
-  const heard = cues.flatMap((cue) =>
-    foldText(cue.text).split(' ').filter(Boolean).map((word) => ({ word, ms: cue.timeSec * 1000 }))
-  );
-  const votes: Array<{ line: number; delta: number }> = [];
-  for (const line of lines) {
-    const words = foldText(line.text).split(' ').filter(Boolean).slice(0, 3);
-    if (line.startMs === null || words.length < 2) continue;
-    for (let i = 0; i + words.length <= heard.length; i++) {
-      if (words.every((w, k) => heard[i + k].word === w)) {
-        votes.push({ line: line.id, delta: heard[i].ms - line.startMs });
-      }
-    }
-  }
-
-  const heardLines = new Set(votes.map((v) => v.line)).size;
-  let winner: number[] = [];
-  let support = 0;
-  for (const { delta } of votes) {
-    const near = votes.filter((v) => Math.abs(v.delta - delta) <= 700);
-    const lineCount = new Set(near.map((v) => v.line)).size;
-    if (lineCount > support) {
-      support = lineCount;
-      winner = near.map((v) => v.delta).sort((a, b) => a - b);
-    }
-  }
-  // Two half-songs with different shifts (a break in the middle of the video) have no single offset.
-  if (support < 4 || support < heardLines / 2) return null;
-  // Lyrics must wait when the video starts later, and waiting is a negative offset.
-  return -Math.round(winner[Math.floor(winner.length / 2)] / 100) * 100;
 }
 
 /** Typical distance between the same lines in two transcripts, or `null` when they share too few. */
@@ -235,11 +243,25 @@ interface LrclibRecord {
   plainLyrics?: string | null;
 }
 
+/** YouTube throttles searches long before it stops handing out pages, so the two are counted apart. */
+type Provider = 'youtube-music' | 'youtube-music-search' | 'netease' | 'qq' | 'kugou' | 'genius' | 'lyrics-ovh';
+
+/** One set per network client, so it lives as long as the server instance and tests start fresh. */
+const breakers = new WeakMap<HttpClient, CircuitBreaker>();
+function breakerFor(http: HttpClient): CircuitBreaker {
+  const breaker = breakers.get(http) ?? new CircuitBreaker();
+  breakers.set(http, breaker);
+  return breaker;
+}
+
+const sleep = (ms: number) => new Promise<null>((resolve) => setTimeout(() => resolve(null), ms));
+
 /** Runs the layers for one song and remembers whether any provider let us down. */
 class Waterfall {
   degraded = false;
   private readonly deadline: number;
   private player: Promise<YouTubePlayerPayload> | null = null;
+  private ownMusic: Promise<(MusicTrack & { lyrics: MusicLyrics | null }) | null> | null = null;
 
   constructor(
     private readonly request: LyricsRequest,
@@ -251,6 +273,25 @@ class Waterfall {
 
   private budget(maxMs: number): number {
     return Math.min(maxMs, this.deadline - Date.now());
+  }
+
+  /**
+   * `attempt` for the providers after LRCLIB: one that keeps failing is skipped for a while. Skipping it does
+   * not mark the answer as degraded, because asking again in a minute would not change anything.
+   */
+  private async ask<T>(provider: Provider, maxMs: number, call: (timeoutMs: number) => Promise<T>): Promise<T | null> {
+    const breaker = breakerFor(this.http);
+    if (breaker.isOpen(provider)) return null;
+    return this.attempt(maxMs, async (timeoutMs) => {
+      try {
+        const answer = await call(timeoutMs);
+        breaker.succeeded(provider);
+        return answer;
+      } catch (err) {
+        breaker.failed(provider, err instanceof HttpStatusError ? err.status : undefined);
+        throw err;
+      }
+    });
   }
 
   /** A provider that is down, slow or rate-limited counts as "found nothing" and is noted. */
@@ -307,13 +348,20 @@ class Waterfall {
       return this.finish(song, await this.settleTiming(catalogue));
     }
 
-    const others = this.asianCatalogues(song, played);
-    const captions = await this.captions(song, played, studio);
-    if (captions) return this.finish(song, [captions, ...catalogue]);
+    // The licensed lyrics of YouTube Music fit the video best and are there on the day of release.
+    const music = this.musicLyrics(song, played);
+    const timed = (hits: LyricsHit[] | null) => hits?.find((hit) => hit.confidence === 'exact' && !this.isInWrongWriting(hit));
+    let own = timed(await Promise.race([music, sleep(MUSIC_HEAD_START_MS)]));
+    const others = own ? null : this.asianCatalogues(song, played);
+    const captions = own ? null : await this.captions(song, played, studio);
+    own ??= timed(await music);
+    const licensed = await music;
+    if (own) return this.finish(song, [own, ...licensed.filter((hit) => hit !== own), ...catalogue]);
+    if (captions) return this.finish(song, [captions, ...[...catalogue, ...licensed].sort(compareHits)]);
 
-    const found = await this.inSungLanguage([...catalogue, ...(await others)].sort(compareHits));
+    const found = await this.inSungLanguage([...catalogue, ...licensed, ...((await others) ?? [])].sort(compareHits));
     if (found[0]) {
-      found[0] = await this.withOffsetHint(found[0]);
+      found[0] = await this.withMeasuredTiming(found[0]);
       return this.finish(song, found);
     }
 
@@ -322,11 +370,13 @@ class Waterfall {
   }
 
   private finish(song: SongQuery, hits: LyricsHit[]): LyricsOutcome {
-    return { song, best: hits[0] ?? null, others: hits.slice(1), degraded: this.degraded };
+    const best = hits[0] ?? null;
+    // With lyrics that fit, it does not matter who else was down: another try could not find better ones.
+    return { song, best, others: hits.slice(1), degraded: this.degraded && best?.confidence !== 'exact' };
   }
 
   /** Layer 1: exact lookup and three searches at once, then the best fit instead of the first answer. */
-  private async lrclib(song: SongQuery, played: number | null): Promise<LyricsHit[]> {
+  async lrclib(song: SongQuery, played: number | null): Promise<LyricsHit[]> {
     const url = (path: string, params: Record<string, string>) =>
       `https://lrclib.net/api/${path}?${new URLSearchParams(params)}`;
     const urls = new Set<string>();
@@ -406,7 +456,69 @@ class Waterfall {
     };
   }
 
-  /** Layer 2: the captions the artist uploaded with this very video, in the language of the song. */
+  /** The page of the video being played on YouTube Music, with its lyrics. */
+  private ownMusicPage(): Promise<(MusicTrack & { lyrics: MusicLyrics | null }) | null> {
+    const { videoId } = this.request;
+    if (!videoId) return Promise.resolve(null);
+    this.ownMusic ??= this.ask('youtube-music', PROVIDER_TIMEOUT_MS, (timeoutMs) => this.musicPage(videoId, timeoutMs));
+    return this.ownMusic;
+  }
+
+  private async musicPage(videoId: string, timeoutMs: number) {
+    const started = Date.now();
+    const track = await fetchMusicTrack(videoId, this.http, timeoutMs);
+    if (!track) return null;
+    const left = timeoutMs - (Date.now() - started);
+    return { ...track, lyrics: track.lyricsId ? await fetchMusicLyrics(track.lyricsId, this.http, left) : null };
+  }
+
+  /**
+   * Layer 2: the licensed lyrics of YouTube Music. Those of the video being played are timed for exactly this
+   * audio. A music video only has the words; then the label's own audio of the song is looked up as well.
+   */
+  private async musicLyrics(song: SongQuery, played: number | null): Promise<LyricsHit[]> {
+    const hits: LyricsHit[] = [];
+    const own = await this.ownMusicPage();
+    if (own?.lyrics) {
+      const match = matchSong(song, own);
+      // What is heard decides, but a video of quite another song is a mix-up and not an answer.
+      if (match.title >= 0.85 || match.artist === 'match') {
+        const { synced, plain } = own.lyrics;
+        const hit = this.hitFromVideo(song, 'youtube-music', own.durationSec ?? played, { synced: synced ?? undefined, plain }, synced ? 'exact' : 'plain');
+        if (synced) return [hit];
+        hits.push(hit);
+      }
+    }
+    if (!song.artist) return hits;
+
+    const found = await this.ask('youtube-music-search', PROVIDER_TIMEOUT_MS, async (timeoutMs) => {
+      const started = Date.now();
+      const uploads = await searchMusic(`${song.artist} ${song.looseTitle}`, this.http, timeoutMs);
+      const fitting = uploads
+        .filter((upload) => upload.videoId !== this.request.videoId)
+        .map((upload) => {
+          const entry = describeUpload(upload);
+          // "식케이" is "Sik-K" here. The first answer with the length of what is playing is trusted to know that.
+          const isAlias =
+            upload.isTopMusicResult &&
+            played !== null &&
+            isSameLength(upload.durationSec, played) &&
+            differInScript(song.artist, entry.artistName);
+          return isAlias ? { ...entry, artistName: song.artist } : entry;
+        })
+        .map((entry) => ({ entry, rated: rate(song, { ...entry, synced: '[00:00.00] -', plain: null }, played, true) }))
+        .filter(({ rated }) => rated !== null)
+        .sort((a, b) => compareHits(a.rated!, b.rated!))[0];
+      if (!fitting) return null;
+      const page = await this.musicPage(fitting.entry.id, timeoutMs - (Date.now() - started));
+      return page?.lyrics
+        ? rate(song, { ...fitting.entry, synced: page.lyrics.synced, plain: page.lyrics.plain }, played, true)
+        : null;
+    });
+    return found ? [found, ...hits] : hits;
+  }
+
+  /** Layer 3: the captions the artist uploaded with this very video, in the language of the song. */
   private async captions(song: SongQuery, played: number | null, studio: StudioTrack | null): Promise<LyricsHit | null> {
     const payload = await this.playerPayload();
     if (!payload?.tracks.some((t) => t.kind !== 'asr')) return null;
@@ -429,17 +541,17 @@ class Waterfall {
     return track ? this.hitFromVideo(song, 'youtube-manual', played, { synced: track.lrc }, 'exact') : null;
   }
 
-  /** Layer 3: NetEase and Kugou, quick with new Asian releases. Title and artist both have to fit. */
+  /** Layer 4: NetEase, QQ Music and Kugou, quick with new releases. Title and artist both have to fit. */
   private async asianCatalogues(song: SongQuery, played: number | null): Promise<LyricsHit[]> {
     const { artist, looseTitle } = song;
     if (!artist) return [];
     const load = async (
-      origin: LyricsOrigin,
+      origin: 'netease' | 'qq' | 'kugou',
       search: (timeoutMs: number) => Promise<CatalogueSong[]>,
       download: (entry: CatalogueSong, timeoutMs: number) => Promise<string | null>
     ): Promise<LyricsHit[]> => {
       const started = Date.now();
-      const songs = (await this.attempt(PROVIDER_TIMEOUT_MS, search)) ?? [];
+      const songs = (await this.ask(origin, PROVIDER_TIMEOUT_MS, search)) ?? [];
       const fitting = songs
         .map((entry) => ({
           entry,
@@ -451,7 +563,7 @@ class Waterfall {
         .slice(0, 2);
       for (const { entry } of fitting) {
         const left = PROVIDER_TIMEOUT_MS - (Date.now() - started);
-        const text = await this.attempt(left, (timeoutMs) => download(entry, timeoutMs));
+        const text = await this.ask(origin, left, (timeoutMs) => download(entry, timeoutMs));
         if (!text) continue;
         const timed = hasSyncedLrcTimestamps(text);
         const hit = rate(
@@ -464,20 +576,16 @@ class Waterfall {
       }
       return [];
     };
-    const describe = (origin: LyricsOrigin, entry: CatalogueSong) => ({
-      origin,
-      id: entry.id,
-      trackName: entry.title,
-      artistName: entry.artist,
-      albumName: entry.album,
-      durationSec: entry.durationSec,
-    });
-
     const lists = await Promise.all([
       load(
         'netease',
         (timeoutMs) => searchNetEase(`${artist} ${looseTitle}`, this.http, timeoutMs),
         (entry, timeoutMs) => fetchNetEaseLrc(entry.id, this.http, timeoutMs)
+      ),
+      load(
+        'qq',
+        (timeoutMs) => searchQQ(`${artist} ${looseTitle}`, this.http, timeoutMs),
+        (entry, timeoutMs) => fetchQQLrc(entry, this.http, timeoutMs)
       ),
       load(
         'kugou',
@@ -488,12 +596,16 @@ class Waterfall {
     return lists.flat();
   }
 
-  /** Words with their times as YouTube heard them in this video. */
+  /**
+   * What is sung in this video and when: as YouTube heard it, or, because YouTube does not hand its captions
+   * to every server, from the timed lyrics of this very upload.
+   */
   private async heardWords(): Promise<CaptionCue[]> {
     const payload = await this.playerPayload();
-    if (!payload) return [];
-    const track = await fetchCaptionTrackAsLrc(payload, 'asr', Math.max(0, this.budget(1500)), this.http);
-    return track?.cues ?? [];
+    const track = payload && (await fetchCaptionTrackAsLrc(payload, 'asr', Math.max(0, this.budget(1500)), this.http));
+    if (track) return track.cues;
+    const synced = (await this.ownMusicPage())?.lyrics?.synced;
+    return synced ? toLines(synced, null).map((line) => ({ timeSec: line.startMs! / 1000, text: line.text })) : [];
   }
 
   /** Romanised or translated lyrics of a song that is known to be, say, Japanese: worth asking the others. */
@@ -565,37 +677,64 @@ class Waterfall {
     return [best, ...hits.filter((hit) => hit !== best)];
   }
 
-  /** Lines the lyrics up with a video of another length, e.g. a music video with a long intro. */
-  private async withOffsetHint(hit: LyricsHit): Promise<LyricsHit> {
+  /** Lines the lyrics up with a video of another length (a long intro) or another speed. */
+  private async withMeasuredTiming(hit: LyricsHit): Promise<LyricsHit> {
     const timed = hit.synced ?? hit.otherCut;
     if (!timed || (hit.confidence !== 'approximate' && hit.confidence !== 'plain')) return hit;
     const heard = await this.heardWords();
-    const offsetHintMs = heard.length > 0 ? measureOffsetMs(toLines(timed, hit.durationSec), heard) : null;
-    return offsetHintMs === null ? hit : { ...hit, synced: timed, confidence: 'approximate', offsetHintMs };
+    const fit = heard.length > 0 ? fitTiming(toLines(timed, hit.durationSec), heard) : null;
+    if (!fit) return hit;
+    return {
+      ...hit,
+      synced: fit.tempoRatio === 1 ? timed : stretchLrc(timed, fit.tempoRatio),
+      confidence: 'approximate',
+      offsetHintMs: fit.offsetMs,
+      ...(fit.tempoRatio === 1 ? {} : { tempoRatio: fit.tempoRatio }),
+    };
   }
 
-  /** Layer 4: words without timestamps, for auto-scroll and tap-to-sync. */
+  /** Layer 5: words without timestamps, for auto-scroll and tap-to-sync. */
   private async plainText(song: SongQuery, played: number | null): Promise<LyricsHit | null> {
-    const fromDescription = async () => {
-      const text = extractLyricsFromDescription((await this.playerPayload())?.shortDescription);
-      return text ? this.hitFromVideo(song, 'youtube-description', played, { plain: text }, 'plain') : null;
-    };
-    const fromOvh = async () => {
-      if (!song.artist) return null;
-      const path = `${encodeURIComponent(song.artist)}/${encodeURIComponent(song.looseTitle)}`;
-      const timeoutMs = this.budget(2500);
-      if (timeoutMs < 200) return null;
-      // It hangs instead of answering "not found", so a timeout here is no sign of an outage.
-      const answer = await readJson<{ lyrics?: string }>(
-        this.http.getText(`https://api.lyrics.ovh/v1/${path}`, { timeoutMs })
-      ).catch(() => null);
-      const text = (answer?.lyrics ?? '').replace(/^Paroles de la chanson .*\n?/i, '').trim();
-      if (text.split('\n').filter((line) => line.trim()).length < 4) return null;
-      const hit = this.hitFromVideo(song, 'lyrics-ovh', null, { plain: text }, 'plain');
-      return { ...hit, id: path };
-    };
-    const [ovh, description] = await Promise.all([fromOvh(), fromDescription()]);
-    return ovh ?? description;
+    // Costs nothing: the description came along with the captions. It has to be the one of this song, though.
+    const payload = await this.playerPayload();
+    const videoTitle = foldText(payload?.title ?? '');
+    const isThisSong = song.readings.some((r) => containsPhrase(videoTitle, foldText(r.looseTitle)));
+    const described = isThisSong ? extractLyricsFromDescription(payload?.shortDescription) : null;
+    if (described) return this.hitFromVideo(song, 'youtube-description', played, { plain: described }, 'plain');
+    if (!song.artist) return null;
+    const [genius, ovh] = await Promise.all([this.genius(song), this.lyricsOvh(song)]);
+    return genius ?? ovh;
+  }
+
+  /** Being turned away here is normal and not a sign that a second try would find more. */
+  private async quietly<T>(provider: Provider, call: (timeoutMs: number) => Promise<T>): Promise<T | null> {
+    const before = this.degraded;
+    const answer = await this.ask(provider, 2500, call);
+    this.degraded = before;
+    return answer;
+  }
+
+  private genius(song: SongQuery): Promise<LyricsHit | null> {
+    return this.quietly('genius', async (timeoutMs) => {
+      const started = Date.now();
+      const songs = await searchGenius(`${song.artist} ${song.looseTitle}`, this.http, timeoutMs);
+      const entry = songs.find((s) => rate(song, { ...describe('genius', s), synced: null, plain: '-' }, null, true));
+      if (!entry) return null;
+      const plain = await fetchGeniusLyrics(entry, this.http, timeoutMs - (Date.now() - started));
+      return plain ? rate(song, { ...describe('genius', entry), synced: null, plain }, null, true) : null;
+    });
+  }
+
+  private async lyricsOvh(song: SongQuery): Promise<LyricsHit | null> {
+    const path = `${encodeURIComponent(song.artist)}/${encodeURIComponent(song.looseTitle)}`;
+    // It hangs instead of answering "not found", so a timeout here is no sign of an outage.
+    const answer = await this.quietly('lyrics-ovh', async (timeoutMs) => {
+      const { status, body } = await this.http.getText(`https://api.lyrics.ovh/v1/${path}`, { timeoutMs });
+      return status === 404 ? null : readJson<{ lyrics?: string }>(Promise.resolve({ status, body }));
+    });
+    const text = (answer?.lyrics ?? '').replace(/^Paroles de la chanson .*\n?/i, '').trim();
+    if (text.split('\n').filter((line) => line.trim()).length < 4) return null;
+    return { ...this.hitFromVideo(song, 'lyrics-ovh', null, { plain: text }, 'plain'), id: path };
   }
 
   /** Last resort: what YouTube's speech recognition heard. */
@@ -640,23 +779,45 @@ const PUBLIC_SOURCE: Record<LyricsOrigin, LyricsSource> = {
   'youtube-manual': 'youtube_cc',
   'youtube-asr': 'youtube_cc',
   'youtube-description': 'plain_fallback',
+  'youtube-music': 'youtube_music',
   netease: 'netease',
+  qq: 'qq',
   kugou: 'kugou',
+  genius: 'genius',
   'lyrics-ovh': 'plain_fallback',
 };
 
+/** Lyrics that are not proven to fit the video. Times of another cut come along, marked as such. */
+export function unsyncedTextOf(hit: LyricsHit): string | null {
+  const rough = roughTiming(hit);
+  return rough ? `${ROUGH_TIMING_TAG}\n${rough}` : hit.plain;
+}
+
 export function toLyricsResult(hit: LyricsHit): LyricsResult {
-  const lines = toLines(hit.synced ?? hit.plain ?? '', hit.durationSec);
+  const lines = toLines(hit.synced ?? unsyncedTextOf(hit) ?? '', hit.durationSec);
   return {
     source: PUBLIC_SOURCE[hit.origin],
     synced: hit.synced !== null,
     ...(hit.durationSec ? { durationSec: hit.durationSec } : {}),
     lines,
-    ...(hit.synced ? {} : { plainText: hit.plain ?? '' }),
+    ...(hit.synced ? {} : { plainText: lines.map((line) => line.text).join('\n') }),
     matchConfidence: hit.confidence,
     ...(hit.offsetHintMs !== undefined ? { offsetHintMs: hit.offsetHintMs } : {}),
+    ...(hit.tempoRatio !== undefined ? { tempoRatio: hit.tempoRatio } : {}),
     trackName: hit.trackName,
     artistName: hit.artistName,
     ...(hit.origin === 'youtube-asr' ? { autoGenerated: true } : {}),
   };
+}
+
+/** Timed lines of the studio recording, for comparing videos with it. `null` when LRCLIB has none of this length. */
+export async function fetchStudioLines(
+  song: SongQuery,
+  studioSec: number,
+  http: HttpClient,
+  timeoutMs: number
+): Promise<LyricLine[] | null> {
+  const hits = await new Waterfall({ durationSec: studioSec }, http, timeoutMs).lrclib(song, studioSec);
+  const best = hits.find((hit) => hit.confidence === 'exact' && hit.synced);
+  return best ? toLines(best.synced!, best.durationSec) : null;
 }

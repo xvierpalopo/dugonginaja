@@ -53,11 +53,19 @@ const DESC_CREDIT_LINE_RE =
 const DESC_PROMO_LINE_RE =
   /\b(?:subscribe|turn\s+on\s+notifications?|like\s+and\s+share|don'?t\s+forget\s+to\s+like|follow\s+(?:us|me|on)|stream\s+on|listen\s+on|download\s+(?:here|now|at)|all\s+rights\s+reserved|auto-generated\s+by\s+youtube|provided\s+to\s+youtube|released\s+on\s*[:\-]?\s*\d{4}|℗\s*\d{4}|©\s*\d{4}|cek\s+juga|dengarkan\s+di|unduh\s+di|jangan\s+lupa\s+subscribe|klik\s+tombol)\b/i;
 
+/** "앨범: Prankstar", "作曲：…", "Cipt. Orang", "Album - …": who made it, in the languages fans upload in. */
+const DESC_LABELLED_LINE_RE =
+  /^(?:아티스트|가수|피처링|앨범|발매(?:일)?|작사|작곡|편곡|기획|제목|곡명|歌手|作詞|作曲|編曲|アーティスト|アルバム|曲名|発売日?|レーベル|词|曲|作词|编曲|专辑|演唱|artists?|singer|song|title|album|genre|released?(?:\s+date)?|penyanyi|judul|artis|cipt(?:a(?:an)?)?|pencipta|produser|rilis|starring)\s*(?:[:：.–-]|\s{2,})/i;
+/** A line that talks about the lyrics is not one of them. */
+const DESC_UPLOAD_WORD_RE = /\b(?:lyrics?|lirik|official|audio|karaoke|romanized)\b|가사|歌詞|歌词|자막/i;
+/** This many of them are search words stuffed under the video ("kaylee lyric", "kaylee lyrics", …). */
+const MAX_UPLOAD_WORD_LINES = 3;
+
 const DESC_CHAPTER_LINE_RE = /^\d{1,2}:\d{2}(?::\d{2})?\s+\S+/;
 
 const DESC_LETTER_RE = /[\p{L}\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF\u0E00-\u0E7F]/gu;
 
-function decodeEntities(raw: string): string {
+export function decodeEntities(raw: string): string {
   return raw
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
@@ -205,7 +213,7 @@ function isDisallowedDescLine(line: string): boolean {
   if (/^(?:#[^\s#]+\s*)+$/.test(line)) return true;
   if ((line.match(/#[^\s#]+/g)?.length ?? 0) >= 2) return true;
   if (/^(?:@[\w.-]+\s*)+$/.test(line)) return true;
-  if (DESC_CREDIT_LINE_RE.test(line)) return true;
+  if (DESC_CREDIT_LINE_RE.test(line) || DESC_LABELLED_LINE_RE.test(line)) return true;
   if (DESC_PROMO_LINE_RE.test(line)) return true;
   if (DESC_CHAPTER_LINE_RE.test(line)) return true;
   if (/^[-_=*~•·|\\/]{3,}$/.test(line)) return true;
@@ -218,6 +226,9 @@ function isDisallowedDescLine(line: string): boolean {
 function scoreLyricBlock(lines: string[], hasExplicitHeader: boolean): number {
   const minLines = hasExplicitHeader ? 4 : 8;
   if (lines.length < minLines) return -1;
+
+  // "Lyricist: …", "Produser: …": credits, whatever the language.
+  if (lines.filter((l) => /^[^:：]{2,30}[:：]\s*\S/.test(l)).length > lines.length * 0.3) return -1;
 
   const distinct = new Set(lines.map((l) => l.toLowerCase()));
   if (distinct.size < Math.min(3, minLines)) return -1;
@@ -247,6 +258,8 @@ export function extractLyricsFromDescription(
   description: string | null | undefined
 ): string | null {
   if (!description || description.trim().length < 40) return null;
+  // Written by YouTube for studio audio: title, label and credits, never the words.
+  if (/^\s*provided to youtube by/i.test(description)) return null;
 
   const rawLines = description.replace(/\r\n/g, '\n').split('\n');
 
@@ -277,6 +290,11 @@ export function extractLyricsFromDescription(
     if (scoreLyricBlock(collected, true) >= 0) {
       return collected.join('\n');
     }
+  }
+
+  // Search words come in long lists of short lines, which look just like lyrics.
+  if (rawLines.filter((line) => DESC_UPLOAD_WORD_RE.test(line) && !DESC_URL_RE.test(line)).length > MAX_UPLOAD_WORD_LINES) {
+    return null;
   }
 
   // Pass 2: Find the highest-scoring contiguous non-promo block (tolerant of single blank stanza gaps)
@@ -313,7 +331,7 @@ export function extractLyricsFromDescription(
       sectionTagsSeen += 1;
       continue;
     }
-    if (isDisallowedDescLine(trimmed)) {
+    if (isDisallowedDescLine(trimmed) || DESC_UPLOAD_WORD_RE.test(trimmed)) {
       flush();
       continue;
     }

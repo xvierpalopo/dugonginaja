@@ -7,7 +7,8 @@ const BRACKET_VIDEO_TAG_RE =
 const TRAILING_FEAT_RE = /\s+(?:feat\.|ft\.|featuring\b|feat\b|ft\b)\s+.+$/i;
 const TRAILING_VIDEO_NOISE_RE =
   /\s+\b(?:official\s*(?:music\s*)?(?:video|audio|lyric\s*video|visualizer)|lyric\s*video|lyrics\s*video|color\s*coded\s*lyrics|music\s*video|m\/v|mv)\b\s*$/gi;
-const NON_LATIN_ALIAS_SEGMENT_RE = /([\p{Script=Latin}0-9'&!?.]+)\s+[\u3130-\u318F\uAC00-\uD7AF\u3040-\u30FF\u4E00-\u9FFF\u0E00-\u0E7F]+(?:\s+[\u3130-\u318F\uAC00-\uD7AF\u3040-\u30FF\u4E00-\u9FFF\u0E00-\u0E7F]+)*/gu;
+// The lookahead keeps "식케이 & 릴 모쉬핏" whole: an "&" alone is no name that the Hangul could be an alias of.
+const NON_LATIN_ALIAS_SEGMENT_RE = /((?=\S*[\p{Script=Latin}0-9])[\p{Script=Latin}0-9'&!?.]+)\s+[\u3130-\u318F\uAC00-\uD7AF\u3040-\u30FF\u4E00-\u9FFF\u0E00-\u0E7F]+(?:\s+[\u3130-\u318F\uAC00-\uD7AF\u3040-\u30FF\u4E00-\u9FFF\u0E00-\u0E7F]+)*/gu;
 const SYNC_TIMESTAMP_RE = /\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]/;
 
 /**

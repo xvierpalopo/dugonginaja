@@ -36,6 +36,20 @@ export function foldText(raw: string): string {
 }
 
 const squash = (folded: string): string => folded.replace(/ /g, '');
+
+/**
+ * Two lengths of the same recording: 3 s apart at most, or 1.5 % on songs longer than that. Beyond it the
+ * audio is another cut, or sped up or slowed down, and timestamps made for one do not fit the other.
+ */
+export const isSameLength = (aSec: number, bSec: number): boolean =>
+  Math.abs(aSec - bSec) <= Math.max(3, Math.min(aSec, bSec) * 0.015);
+
+const hasLatin = (text: string): boolean => /\p{Script=Latin}/u.test(text);
+const hasNative = (text: string): boolean => /[^\p{Script=Latin}\p{N}\p{P}\p{S}\s]/u.test(text);
+
+/** "식케이" and "Sik-K" may be the same person: comparing letters says nothing either way. */
+export const differInScript = (a: string, b: string): boolean =>
+  (hasNative(a) && !hasLatin(a) && hasLatin(b)) || (hasNative(b) && !hasLatin(b) && hasLatin(a));
 const hasNoSpaces = (text: string): boolean =>
   /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\u0e00-\u0e7f]/.test(text);
 
@@ -124,7 +138,8 @@ export function parseSongQuery(input: { title?: string; artist?: string; query?:
     else if (known && matchArtist(known, right) === 'match') readings.push(titleFirst);
     else {
       readings.push(artistFirst, titleFirst);
-      if (known) readings.push(reading(text, known));
+      // "Harugatomori - When Spring Glows": with a known artist both sides may be the title in two languages.
+      if (known) readings.push(reading(text, known), reading(left, known), reading(right, known));
     }
   } else {
     const split = extractCleanArtistAndTitle(text, rawArtist);
@@ -165,7 +180,7 @@ const splitArtists = (raw: string): string[] =>
     .filter(Boolean);
 
 /** True when any credited artist is the same on both sides, however the list is written. */
-export function matchArtist(wanted: string, credited: string): ArtistMatch {
+export function matchArtist(wanted: string, credited: string, allowTypos = true): ArtistMatch {
   const a = [foldText(wanted), ...splitArtists(wanted)].filter(Boolean);
   const b = [foldText(credited), ...splitArtists(credited)].filter(Boolean);
   if (a.length === 0 || b.length === 0) return 'unknown';
@@ -174,7 +189,7 @@ export function matchArtist(wanted: string, credited: string): ArtistMatch {
       if (squash(x) === squash(y)) return 'match';
       if (containsPhrase(x, y) || containsPhrase(y, x)) return 'match';
       const longest = Math.max(x.length, y.length);
-      if (longest >= 6 && 1 - levenshteinDistance(x, y) / longest >= 0.85) return 'match';
+      if (allowTypos && longest >= 6 && 1 - levenshteinDistance(x, y) / longest >= 0.85) return 'match';
     }
   }
   return 'mismatch';
@@ -204,6 +219,13 @@ function similarity(a: string, b: string): number {
   return Math.max(0, 1 - levenshteinDistance(x, y) / Math.max(x.length, y.length));
 }
 
+/** "告白 - kokuhaku": YouTube Music writes some titles in two languages, and either one names the song. */
+function titleVariants(rawTitle: string): string[] {
+  const parts = rawTitle.split(/\s+[-–—]\s+/).filter((part) => !VERSION_SUFFIX_RE.test(part));
+  const bilingual = parts.length > 1 && parts.some(hasNative) && parts.some((part) => !hasNative(part));
+  return bilingual ? [rawTitle, ...parts] : [rawTitle];
+}
+
 export interface SongMatch {
   /** 0..1. Other versions of the song (live, sped up, Japanese version …) are capped at 0.5. */
   title: number;
@@ -217,13 +239,16 @@ export function matchSong(
 ): SongMatch {
   const looseCandidate = looseSongTitle(candidate.title);
   const candidateTags = versionTags(candidate.title, looseCandidate);
+  const variants = titleVariants(candidate.title);
   let best: SongMatch = { title: 0, artist: 'unknown' };
   const rank = (m: SongMatch) => m.title + (m.artist === 'match' ? 1 : m.artist === 'unknown' ? 0.2 : 0);
 
   for (const r of query.readings) {
     let title = Math.max(
-      similarity(r.title, cleanSongTitle(candidate.title)),
-      similarity(r.looseTitle, looseCandidate) * 0.98
+      ...variants.flatMap((name) => [
+        similarity(r.title, cleanSongTitle(name)),
+        similarity(r.looseTitle, looseSongTitle(name)) * 0.98,
+      ])
     );
     let artist = matchArtist(r.artist, candidate.artist);
     if (artist === 'unknown' && title < 0.85) {

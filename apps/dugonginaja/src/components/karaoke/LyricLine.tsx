@@ -23,7 +23,8 @@ interface LyricLineProps {
   soramimi?: { text: string; reading: string | null };
   translation?: string;
   onSelect: (index: number) => void;
-  onEditWord: (word: AlignedWord, line: ProcessedLyricLine, el: HTMLElement) => void;
+  /** Left out while taps set the timing: a word would swallow the tap on the line that is being sung. */
+  onEditWord?: (word: AlignedWord, line: ProcessedLyricLine, el: HTMLElement) => void;
 }
 
 const DISTANCE_CLASS = ['opacity-100', 'opacity-85', 'opacity-70', 'opacity-60'] as const;

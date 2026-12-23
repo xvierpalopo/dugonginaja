@@ -1,14 +1,17 @@
 import { NextResponse } from 'next/server';
-import { resolveLyrics, type LyricsHit, type LyricsOrigin } from '@/lib/server/lyrics-waterfall';
+import { resolveLyrics, unsyncedTextOf, type LyricsHit, type LyricsOrigin } from '@/lib/server/lyrics-waterfall';
 import { cacheHeader, numberParam, textParam, videoIdParam } from '@/lib/server/request-params';
 import type { LrclibTrack } from '@/lib/types';
 
 /** How the current player UI names each source. */
 const SOURCES: Record<LyricsOrigin, { label: string; tier: 1 | 2 | 3 | 4 | 5 }> = {
   lrclib: { label: 'LRCLIB', tier: 1 },
+  'youtube-music': { label: 'YouTube Music', tier: 2 },
   'youtube-manual': { label: 'YouTube Captions', tier: 2 },
   netease: { label: 'NetEase Cloud Music', tier: 3 },
+  qq: { label: 'QQ Music', tier: 3 },
   kugou: { label: 'Kugou Music', tier: 3 },
+  genius: { label: 'Genius', tier: 4 },
   'lyrics-ovh': { label: 'Lyrics.ovh', tier: 4 },
   'youtube-description': { label: 'Deskripsi YouTube', tier: 4 },
   'youtube-asr': { label: 'YouTube Auto-Captions', tier: 5 },
@@ -34,11 +37,12 @@ const toTrack = (hit: LyricsHit, playedSec: number | undefined): LrclibTrack => 
   duration: hit.offsetHintMs !== undefined ? (playedSec ?? null) : hit.durationSec,
   instrumental: false,
   syncedLyrics: hit.synced && hit.offsetHintMs ? `[offset:${hit.offsetHintMs}]\n${hit.synced}` : hit.synced,
-  plainLyrics: hit.plain,
+  plainLyrics: unsyncedTextOf(hit),
   source: hit.origin,
   sourceLabel: SOURCES[hit.origin].label,
   sourceTier: SOURCES[hit.origin].tier,
   titleSimilarity: hit.titleSimilarity,
+  ...(hit.tempoRatio !== undefined ? { tempoRatio: hit.tempoRatio } : {}),
 });
 
 /** Track-list form of the same lookup as `/api/lyrics`, for the current player. */

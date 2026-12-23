@@ -6,6 +6,11 @@ const TIMESTAMP_RE = /\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
 const WORD_TAG_RE = /<(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?>/g;
 const OFFSET_TAG_RE = /^\[offset:\s*([+-]?\d+)\s*\]$/i;
 const META_TAG_RE = /^\[(ti|ar|al|au|by|length|re|ve):.*\]$/i;
+/**
+ * First row of timed lyrics that were made for another cut of the song. It travels with the text (history,
+ * paste box), so the times are never mistaken for ones that fit the video.
+ */
+export const ROUGH_TIMING_TAG = '[timing:rough]';
 
 
 function toSeconds(mins: string, secs: string, fracRaw = '0'): number {
@@ -53,6 +58,8 @@ function parseWordTags(
 export interface ParsedLrcResult {
   lines: ParsedLyricLine[];
   isSynced: boolean;
+  /** Not synced, but the times of the lines are a good first guess. */
+  isRough: boolean;
   estimatedDurationSec: number;
 }
 
@@ -68,6 +75,7 @@ export function parseLrcLyrics(
   const rawLines = normalized.split('\n');
 
   let lrcOffsetSec = 0;
+  let isRough = false;
   const timedRows: { timeSec: number; text: string; wordTimings?: WordTiming[] }[] = [];
 
   for (const line of rawLines) {
@@ -80,6 +88,10 @@ export function parseLrcLyrics(
       continue;
     }
     if (META_TAG_RE.test(trimmed)) {
+      continue;
+    }
+    if (trimmed === ROUGH_TIMING_TAG) {
+      isRough = true;
       continue;
     }
 
@@ -136,7 +148,8 @@ export function parseLrcLyrics(
 
     return {
       lines,
-      isSynced: true,
+      isSynced: !isRough,
+      isRough,
       estimatedDurationSec,
     };
   }
@@ -144,7 +157,7 @@ export function parseLrcLyrics(
   // Plain lyrics fallback: generate clean uniform intervals
   const plainLines = rawLines
     .map((l) => l.trim())
-    .filter((l) => l.length > 0 && !META_TAG_RE.test(l));
+    .filter((l) => l.length > 0 && !META_TAG_RE.test(l) && l !== ROUGH_TIMING_TAG);
 
   const stepSec =
     fallbackDurationSec && fallbackDurationSec > 0 && plainLines.length > 0
@@ -162,6 +175,7 @@ export function parseLrcLyrics(
   return {
     lines,
     isSynced: false,
+    isRough: false,
     estimatedDurationSec: Math.max(fallbackDurationSec ?? 0, lastTime + stepSec),
   };
 }

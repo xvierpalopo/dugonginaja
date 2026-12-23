@@ -70,17 +70,43 @@ export function parseStagePrefs(raw: string | null): StagePrefs | null {
   }
 }
 
-export interface LyricBadge {
-  text: string;
-  /** `warn`: the text itself may contain mistakes. */
-  tone: 'good' | 'plain' | 'warn';
+/**
+ * What the stage says about the lyrics: nothing while all is well. Only the two cases in which the singer
+ * has to do or know something get a short note; where the lyrics come from is in the settings.
+ */
+export function stageNote(source: LyricSourceId | null | undefined, synced: boolean, locked = false): string | null {
+  if (source === 'youtube-asr') return 'Subtitle otomatis';
+  return synced || locked ? null : 'Lirik teks — ketuk baris untuk sinkron';
 }
 
-/** One short label that says where the lyrics come from and what the user can do with them. */
-export function lyricBadge(source: LyricSourceId | null | undefined, synced: boolean): LyricBadge {
-  if (!synced) return { text: 'Lirik Teks — Ketuk baris untuk sinkron', tone: 'plain' };
-  if (source === 'youtube-manual') return { text: 'Subtitle Resmi YouTube', tone: 'good' };
-  if (source === 'youtube-asr') return { text: 'Subtitle Otomatis — bisa kurang tepat', tone: 'warn' };
-  if (source === 'manual') return { text: 'Lirik Sinkron Milikmu', tone: 'good' };
-  return { text: 'Lirik Sinkron', tone: 'good' };
+const SOURCE_NAMES: Record<LyricSourceId, string> = {
+  lrclib: 'Pustaka lirik terbuka',
+  'youtube-music': 'Lirik resmi YouTube Music',
+  'youtube-manual': 'Subtitle dari pengunggah video',
+  'youtube-asr': 'Subtitle otomatis YouTube',
+  'youtube-description': 'Deskripsi video YouTube',
+  netease: 'NetEase Cloud Music',
+  qq: 'QQ Music',
+  kugou: 'Kugou Music',
+  genius: 'Genius',
+  'lyrics-ovh': 'Lyrics.ovh',
+  manual: 'Lirik milikmu',
+  demo: 'Contoh bawaan',
+};
+
+export const lyricSourceName = (source: LyricSourceId | null | undefined): string =>
+  source ? SOURCE_NAMES[source] : 'Belum ada';
+
+/** How the lyrics are timed, for the settings. */
+export function lyricTimingName(source: LyricSourceId | null | undefined, synced: boolean, locked: boolean): string {
+  if (locked) return 'mengikuti ketukanmu';
+  if (!synced) return 'belum sinkron';
+  return source === 'youtube-asr' ? 'bisa kurang tepat' : 'sinkron per baris';
+}
+
+/** "3% lebih cepat". `null` when nobody would hear the difference. */
+export function tempoText(speed: number): string | null {
+  const percent = Math.round((speed - 1) * 1000) / 10;
+  if (Math.abs(percent) < 0.3) return null;
+  return `${Math.abs(percent).toFixed(1).replace('.0', '').replace('.', ',')}% lebih ${percent > 0 ? 'cepat' : 'lambat'}`;
 }

@@ -1,6 +1,15 @@
 import type { YoutubeCandidate, YoutubeCandidateCategory } from './karaoke-contracts';
 import { isLabelChannelName } from './lyrics/sanitize-title';
-import { containsPhrase, foldText, matchArtist, matchSong, parseSongQuery, type SongQuery } from './lyrics/track-match';
+import {
+  containsPhrase,
+  differInScript,
+  foldText,
+  isSameLength,
+  matchArtist,
+  matchSong,
+  parseSongQuery,
+  type SongQuery,
+} from './lyrics/track-match';
 
 /** One search result, as much as the source told us about it. */
 export interface VideoHit {
@@ -17,7 +26,13 @@ export interface VideoHit {
   collaborators?: string[];
   /** From YouTube Music: the label's own studio audio with the album cover as picture. */
   isStudioAudio?: boolean;
+  /** First answer of YouTube Music, which knows artists under all their names. */
+  isTopMusicResult?: boolean;
 }
+
+/** Video span ÷ lyrics span of the same sentences. Inside this range the video runs 1:1 with the studio. */
+export const TEMPO_RANGE = [0.98, 1.02] as const;
+export const isSameTempo = (ratio: number): boolean => ratio >= TEMPO_RANGE[0] && ratio <= TEMPO_RANGE[1];
 
 export interface VideoTarget {
   song: SongQuery;
@@ -116,7 +131,9 @@ function channelKind(hit: VideoHit, artists: string[], raw: string): ChannelKind
     artists.length === 0 ? mentioned(name) : artists.some((a) => matchArtist(a, name) === 'match');
 
   if (hit.isStudioAudio || /\s-\sTopic$/i.test(hit.channelName)) {
-    return artists.length === 0 || matches(ownerName(hit.channelName)) ? 'topic' : 'other';
+    // One letter off ("YoungBoy Never Brok Again") is how copies of an artist are named.
+    const owner = ownerName(hit.channelName);
+    return artists.length === 0 || artists.some((a) => matchArtist(a, owner, false) === 'match') ? 'topic' : 'other';
   }
   if (hit.artistBadge && matches(hit.channelName)) return 'artist';
   if (named(hit.channelName) || hit.collaborators?.some(named)) return 'artist';
@@ -129,12 +146,15 @@ function channelKind(hit: VideoHit, artists: string[], raw: string): ChannelKind
   return 'other';
 }
 
-/** Tiers are further apart than all bonuses together, so a bonus never lifts a video into a better tier. */
+/**
+ * Tiers are further apart than all bonuses together, so a bonus never lifts a video into a better tier. Fan
+ * uploads start far below: many are a little faster or slower than the song, to slip past Content ID.
+ */
 const TIER: Record<YoutubeCandidateCategory, number> = {
   official_audio: 1000,
   official_lyric: 750,
   official_mv: 500,
-  fallback: 250,
+  fallback: 0,
 };
 const TIER_REASON: Record<YoutubeCandidateCategory, string> = {
   official_audio: 'Audio studio resmi',
@@ -146,14 +166,15 @@ const MIN_SEC = 40;
 const MAX_SEC = 900;
 
 /**
- * Within 3 s = the studio recording. From 12 s on it is another cut, and past 15 s even official audio
- * ranks below a music video of the right length, and a music video with a long intro below everything.
+ * The studio length (± 3 s or 1.5 %) or not: studio lyrics are only in time on a video that has it. Another
+ * length costs more than one tier, past 15 s more than two.
  */
-function lengthScore(diffSec: number): number {
-  if (diffSec <= 3) return 60;
-  if (diffSec <= 12) return -5 * diffSec;
-  return diffSec <= 15 ? -300 : -600;
+function lengthScore(diffSec: number, isSame: boolean): number {
+  if (isSame) return 60;
+  return diffSec <= 15 ? -200 - 8 * diffSec : -600;
 }
+/** Measured to run at another speed: only better than nothing. */
+const WRONG_TEMPO_PENALTY = 900;
 
 const without = (folded: string, phrase: string): string =>
   phrase ? ` ${folded} `.replace(` ${phrase} `, ' ').trim() : folded;
@@ -189,8 +210,20 @@ export function scoreVideo(hit: VideoHit, target: VideoTarget, position = 0): Sc
     }
   }
 
-  const kind = channelKind(hit, artists, song.raw);
   const diff = target.durationSec && hit.durationSec ? Math.abs(hit.durationSec - target.durationSec) : null;
+  const sameLength = Boolean(target.durationSec && hit.durationSec && isSameLength(hit.durationSec, target.durationSec));
+  let kind = channelKind(hit, artists, song.raw);
+  // Korean stores say "식케이" where YouTube Music says "Sik-K". Letters cannot settle that, but YouTube Music
+  // knows both names: its first answer with the full title and the studio length is the song.
+  if (
+    kind === 'other' &&
+    hit.isTopMusicResult &&
+    titleFit === 1 &&
+    sameLength &&
+    artists.every((a) => differInScript(a, ownerName(hit.channelName)) || matchArtist(a, ownerName(hit.channelName)) === 'match')
+  ) {
+    kind = 'topic';
+  }
   const artistSeen =
     artists.length === 0 ||
     kind === 'topic' ||
@@ -198,12 +231,12 @@ export function scoreVideo(hit: VideoHit, target: VideoTarget, position = 0): Sc
     artists.some((a) => containsPhrase(`${title} ${channel}`, foldText(a)));
 
   // A romanised request ("Yoru ni Kakeru") never matches a title in kana: trust the artist's own channel
-  // plus the same length instead (stores and YouTube differ by up to 3 s).
-  const sameRecording = (kind === 'topic' || kind === 'artist') && artists.length > 0 && diff !== null && diff <= 3;
+  // plus the same length instead.
+  const sameRecording = (kind === 'topic' || kind === 'artist') && artists.length > 0 && sameLength;
   if (titleFit < 0.7 && !(sameRecording && /[^\u0000-\u024f\s]/.test(title))) {
     return result('fallback', -1000 - position, 'other_song');
   }
-  if (!artistSeen && !(titleFit === 1 && diff !== null && diff <= 3)) {
+  if (!artistSeen && !(titleFit === 1 && sameLength)) {
     return result('fallback', -1000 - position, 'other_song');
   }
 
@@ -246,16 +279,32 @@ export function scoreVideo(hit: VideoHit, target: VideoTarget, position = 0): Sc
   if (otherTake) score -= 260;
   // Somebody who asks for the karaoke or live version does not want the studio one first.
   const askedVersions = UNWANTED.filter((re) => re.test(asked));
-  if (askedVersions.length > 0 && !askedVersions.some(hasWord)) score -= TIER.official_audio;
-  if (diff !== null) score += lengthScore(diff);
+  const isAskedVersion = askedVersions.some(hasWord);
+  if (askedVersions.length > 0 && !isAskedVersion) score -= TIER.official_audio + 300;
+  // A live or karaoke version has a length of its own.
+  if (diff !== null && !isAskedVersion) score += lengthScore(diff, sameLength);
 
   let reason = TIER_REASON[category];
-  if (diff !== null && diff <= 3) reason += ', durasinya sama dengan versi studio';
-  else if (diff !== null && diff > 12) {
+  if (sameLength) reason += ', durasinya sama dengan versi studio';
+  else if (diff !== null) {
     const longer = hit.durationSec > (target.durationSec ?? 0);
     reason += `, ${Math.round(diff)} detik lebih ${longer ? 'panjang' : 'pendek'} dari versi studio`;
   }
   return result(category, score, null, reason);
+}
+
+/**
+ * Linear drift check: `ratio` is the time between the first and the last shared sentence in the video,
+ * divided by the same stretch in the studio lyrics.
+ */
+export function withTempo(video: ScoredVideo, ratio: number): ScoredVideo {
+  if (isSameTempo(ratio)) return video;
+  const percent = Math.abs(ratio - 1) * 100;
+  return {
+    ...video,
+    score: video.score - WRONG_TEMPO_PENALTY,
+    reason: `Temponya ${percent.toFixed(0)}% lebih ${ratio < 1 ? 'cepat' : 'lambat'} dari versi studio`,
+  };
 }
 
 /** Scores and sorts search results, best first. Rejected ones stay at the end, each video once. */
@@ -275,6 +324,7 @@ export function rankVideos(hits: VideoHit[], target: VideoTarget): ScoredVideo[]
             artistBadge: known.artistBadge || hit.artistBadge,
             verifiedBadge: known.verifiedBadge || hit.verifiedBadge,
             isStudioAudio: known.isStudioAudio || hit.isStudioAudio,
+            isTopMusicResult: known.isTopMusicResult || hit.isTopMusicResult,
             collaborators: known.collaborators ?? hit.collaborators,
           }
         : hit

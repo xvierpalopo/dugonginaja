@@ -1,5 +1,5 @@
 import type { StudioTrack } from '../karaoke-contracts';
-import { matchSong, type SongQuery } from '../lyrics/track-match';
+import { differInScript, matchSong, type SongQuery } from '../lyrics/track-match';
 import { readJson, type HttpClient } from './http-ipv4';
 import { TtlCache } from './ttl-cache';
 
@@ -18,6 +18,17 @@ interface ItunesSong {
 const cache = new TtlCache<StudioTrack | null>(500);
 
 /**
+ * Local releases first, then the default US store. Japanese names are only found in the store of Japan;
+ * Apple sells no songs in Korea, but its US store finds Korean artists under their Hangul names.
+ */
+function storesFor(term: string): string[] {
+  if (/[\uac00-\ud7af]/.test(term)) return ['US', 'ID'];
+  if (/[\u3040-\u30ff]/.test(term)) return ['JP', 'ID'];
+  if (/[\u3400-\u9fff]/.test(term)) return ['JP', 'TW'];
+  return ['ID', 'US'];
+}
+
+/**
  * Studio length of a song from the iTunes Search API (free, no key). Resolves to `null` when Apple does
  * not know the song or does not answer in time, and never throws.
  */
@@ -33,8 +44,7 @@ export async function fetchStudioTrack(
   if (cached !== undefined) return cached;
 
   const deadline = Date.now() + Math.min(timeoutMs, STUDIO_TIMEOUT_MS);
-  // Indonesia first (local releases), then the default US store for the rest of the world.
-  for (const country of ['ID', 'US']) {
+  for (const country of storesFor(term)) {
     const remaining = deadline - Date.now();
     if (remaining < 200) return null;
     let songs: ItunesSong[];
@@ -54,8 +64,13 @@ export async function fetchStudioTrack(
         index,
         match: matchSong(song, { title: item.trackName ?? '', artist: item.artistName ?? '' }),
       }))
-      .filter(({ item, match }) => Boolean(item.trackTimeMillis) && match.title >= 0.85 && match.artist !== 'mismatch')
-      .filter(({ match }) => match.artist === 'match' || match.title >= 0.95)
+      .filter(({ item, match, index }) => {
+        if (!item.trackTimeMillis || match.title < 0.85) return false;
+        if (match.artist === 'match') return true;
+        // Asked for "코드 쿤스트 Kaylee", Apple puts "Kaylee" by "CODE KUNST" first: it knows both names.
+        const isAlias = index === 0 && differInScript(song.artist, item.artistName ?? '');
+        return match.title >= 0.95 && (match.artist === 'unknown' || isAlias);
+      })
       .sort((a, b) => b.match.title - a.match.title || a.index - b.index)[0]?.item;
     if (!best) continue;
 

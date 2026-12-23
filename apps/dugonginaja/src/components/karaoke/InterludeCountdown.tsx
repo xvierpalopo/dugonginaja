@@ -10,9 +10,9 @@ const LONG_GAP_SEC = 6;
 const LINE_TAIL_SEC = 1.2;
 
 /** "Mulai dalam 12 detik", over the lyrics so it never pushes a line. Renders on every clock tick, hence its own component. */
-export function InterludeCountdown() {
-  const { displayLines, trackMeta, offsetSec, activeLineIdx } = useKaraokePlayer();
-  const clock = useKaraokeTime() + offsetSec;
+export function InterludeCountdown({ belowNote }: { belowNote: boolean }) {
+  const { displayLines, trackMeta, offsetSec, tempoScale, activeLineIdx } = useKaraokePlayer();
+  const clock = useKaraokeTime() * tempoScale + offsetSec;
 
   const next = displayLines[activeLineIdx + 1];
   const from = activeLineIdx >= 0 ? displayLines[activeLineIdx].timeSec + LINE_TAIL_SEC : 0;
@@ -31,7 +31,7 @@ export function InterludeCountdown() {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1, transition: POPOVER_ENTER }}
           exit={{ opacity: 0, transition: POPOVER_EXIT }}
-          className="pointer-events-none absolute top-2 left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-2.5 whitespace-nowrap rounded-full border border-[var(--border-strong)] bg-[var(--bg)] px-4 py-2 text-[13px] text-[var(--accent)] select-none"
+          className={`pointer-events-none absolute ${belowNote ? 'top-12' : 'top-2'} left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-2.5 whitespace-nowrap rounded-full border border-[var(--border-strong)] bg-[var(--bg)] px-4 py-2 text-[13px] text-[var(--accent)] select-none`}
         >
           <span className="inline-flex items-center gap-1.5" aria-hidden="true">
             {[1, 2, 3].map((dot) => (

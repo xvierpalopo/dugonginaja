@@ -19,10 +19,11 @@ export interface HttpOptions {
   headers?: Record<string, string>;
 }
 
-/** The two calls every provider needs; tests replace it with canned answers. */
+/** The calls every provider needs; tests replace it with canned answers. */
 export interface HttpClient {
   getText: (url: string, opts?: HttpOptions) => Promise<HttpResult>;
   postJson: (url: string, payload: unknown, opts?: HttpOptions) => Promise<HttpResult>;
+  postForm: (url: string, form: Record<string, string>, opts?: HttpOptions) => Promise<HttpResult>;
 }
 
 interface RequestSpec {
@@ -108,19 +109,14 @@ export async function getTextIpv4(url: string, opts?: HttpOptions): Promise<Http
   throw new Error(`ELOOP: GET ${url} redirected too many times`);
 }
 
-export async function postJsonIpv4(
-  url: string,
-  payload: unknown,
-  opts?: HttpOptions
-): Promise<HttpResult> {
+async function postIpv4(url: string, contentType: string, body: string, opts?: HttpOptions): Promise<HttpResult> {
   const timeoutMs = opts?.timeoutMs ?? 10000;
-  const body = JSON.stringify(payload);
   const res = await requestOnce(
     {
       method: 'POST',
       url,
       headers: {
-        'Content-Type': 'application/json',
+        'Content-Type': contentType,
         'Content-Length': Buffer.byteLength(body),
         'User-Agent': DEFAULT_UA,
         Accept: 'application/json',
@@ -134,11 +130,24 @@ export async function postJsonIpv4(
   return { status: res.status, body: res.body };
 }
 
-export const ipv4Http: HttpClient = { getText: getTextIpv4, postJson: postJsonIpv4 };
+export const postJsonIpv4: HttpClient['postJson'] = (url, payload, opts) =>
+  postIpv4(url, 'application/json', JSON.stringify(payload), opts);
+
+export const postFormIpv4: HttpClient['postForm'] = (url, form, opts) =>
+  postIpv4(url, 'application/x-www-form-urlencoded', new URLSearchParams(form).toString(), opts);
+
+export const ipv4Http: HttpClient = { getText: getTextIpv4, postJson: postJsonIpv4, postForm: postFormIpv4 };
+
+/** The provider answered, but with an error; `status` tells "busy" from "not for you". */
+export class HttpStatusError extends Error {
+  constructor(readonly status: number) {
+    super(`HTTP ${status}`);
+  }
+}
 
 /** Parsed JSON of a 2xx answer. Throws on any other status, on a timeout and on malformed JSON. */
 export async function readJson<T>(pending: Promise<HttpResult>): Promise<T> {
   const { status, body } = await pending;
-  if (status < 200 || status >= 300) throw new Error(`HTTP ${status}`);
+  if (status < 200 || status >= 300) throw new HttpStatusError(status);
   return JSON.parse(body) as T;
 }

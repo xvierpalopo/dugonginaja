@@ -1,7 +1,20 @@
 'use client';
 
 import { useEffect } from 'react';
-import { Check, ChevronDown, Download, FileAudio, FileText, Moon, RefreshCw, Sun, Upload, Video } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  Download,
+  FileAudio,
+  FileText,
+  Hand,
+  Moon,
+  RefreshCw,
+  RotateCcw,
+  Sun,
+  Upload,
+  Video,
+} from 'lucide-react';
 import { SORAMIMI_TARGET_CHOICES, isValidSoramimiLang } from '@dugongin/phonetic-engine/phonetics/soramimi';
 import { PLAYBACK_RATES } from '@/hooks/usePersistentKaraokePlayer';
 import type { UseSoramimiResult } from '@/hooks/useSoramimi';
@@ -13,7 +26,14 @@ import {
   type SubtitleLanguageMode,
 } from '@/lib/export/subtitles';
 import type { YoutubeCandidate, YoutubeCandidateCategory } from '@/lib/karaoke-contracts';
-import { LYRIC_TEXT_SIZES, toggleLayer, type StagePrefs } from '@/lib/karaoke-layers';
+import {
+  LYRIC_TEXT_SIZES,
+  lyricSourceName,
+  lyricTimingName,
+  tempoText,
+  toggleLayer,
+  type StagePrefs,
+} from '@/lib/karaoke-layers';
 import { TARGET_SCRIPT_CHOICES } from '@/lib/languages';
 import { formatClock, formatOffset } from '@/lib/lyrics/lrc-parser';
 import { ArtworkImage } from '../ArtworkImage';
@@ -56,12 +76,23 @@ interface KaraokeSettingsProps {
   prefs: StagePrefs;
   updatePrefs: (change: (prev: StagePrefs) => StagePrefs) => void;
   soramimi: UseSoramimiResult;
+  /** Tapping a line sets the timing instead of jumping there. Always so for lyrics without timestamps. */
+  tapSync: boolean;
+  onTapSync: (on: boolean) => void;
   onPaste: () => void;
   onClose: () => void;
 }
 
 /** Everything that is not needed while singing, in the order people look for it. */
-export function KaraokeSettings({ prefs, updatePrefs, soramimi, onPaste, onClose }: KaraokeSettingsProps) {
+export function KaraokeSettings({
+  prefs,
+  updatePrefs,
+  soramimi,
+  tapSync,
+  onTapSync,
+  onPaste,
+  onClose,
+}: KaraokeSettingsProps) {
   const app = usePreferences();
   const player = useKaraokePlayer();
   const {
@@ -69,8 +100,11 @@ export function KaraokeSettings({ prefs, updatePrefs, soramimi, onPaste, onClose
     displayLines,
     durationSec,
     offsetSec,
-    setOffsetSec,
     shiftOffsetSec,
+    tempoScale,
+    tapProgress,
+    resetSync,
+    lineStartSec,
     syncSource,
     playbackRate,
     setPlaybackRate,
@@ -80,6 +114,8 @@ export function KaraokeSettings({ prefs, updatePrefs, soramimi, onPaste, onClose
     versionMatches,
   } = player;
   const { layers } = prefs;
+  const isMoved = offsetSec !== 0 || tempoScale !== 1 || tapProgress !== 'none';
+  const tappedTempo = trackMeta.isSynced ? tempoText(tempoScale) : null;
   const viaSpotify = syncSource === 'spotify' || syncSource === 'spotify_companion';
 
   const flip = (key: keyof StagePrefs['layers']) =>
@@ -93,8 +129,8 @@ export function KaraokeSettings({ prefs, updatePrefs, soramimi, onPaste, onClose
         .replace(/^-|-$/g, '') || 'lirik';
     const content =
       format === 'lrc'
-        ? buildLrcSubtitle(displayLines, offsetSec, mode, trackMeta)
-        : buildSrtSubtitle(displayLines, offsetSec, mode, durationSec);
+        ? buildLrcSubtitle(displayLines, lineStartSec, mode, trackMeta)
+        : buildSrtSubtitle(displayLines, lineStartSec, mode, durationSec);
     triggerTextDownload(`${name}-${mode === 'bilingual' ? 'dua-baris' : 'cara-baca'}.${format}`, content);
   };
 
@@ -105,7 +141,7 @@ export function KaraokeSettings({ prefs, updatePrefs, soramimi, onPaste, onClose
         hint={
           trackMeta.isSynced
             ? 'Lirik telat? Tekan +. Lirik duluan? Tekan −.'
-            : 'Ketuk baris yang sedang dinyanyikan, lalu rapikan di sini.'
+            : 'Ketuk dua baris saat dinyanyikan, lalu rapikan di sini.'
         }
       >
         <p
@@ -114,15 +150,21 @@ export function KaraokeSettings({ prefs, updatePrefs, soramimi, onPaste, onClose
           className="text-center font-display text-2xl font-bold tabular-nums text-[var(--accent)]"
         >
           {formatOffset(offsetSec)}
+          {tappedTempo ? (
+            <span data-testid="sync-tempo-readout" className="block text-[13px] font-semibold text-[var(--ink-muted)]">
+              Videonya {tappedTempo}, liriknya ikut
+            </span>
+          ) : null}
         </p>
         <div role="group" aria-label="Geser sinkronisasi" className="grid grid-cols-5 gap-1.5">
           {OFFSET_STEPS.map((step) => (
             <button
               key={step}
               type="button"
-              disabled={step === 0 && offsetSec === 0}
-              onClick={() => (step === 0 ? setOffsetSec(0) : shiftOffsetSec(step))}
-              aria-label={step === 0 ? 'Reset geseran' : `Geser ${stepText(step)} detik`}
+              disabled={step === 0 && !isMoved}
+              onClick={() => (step === 0 ? resetSync() : shiftOffsetSec(step))}
+              data-testid={step === 0 ? 'sync-reset' : undefined}
+              aria-label={step === 0 ? 'Reset geseran dan tempo' : `Geser ${stepText(step)} detik`}
               className="flex h-13 cursor-pointer flex-col items-center justify-center rounded-2xl bg-[var(--surface-subtle)] text-sm leading-tight font-bold tabular-nums text-[var(--ink)] hover:bg-[var(--surface-high)] disabled:cursor-default disabled:opacity-45"
             >
               {step === 0 ? (
@@ -137,7 +179,15 @@ export function KaraokeSettings({ prefs, updatePrefs, soramimi, onPaste, onClose
           ))}
         </div>
         <p className="text-center text-xs text-[var(--ink-muted)]">Tersimpan otomatis untuk lagu ini.</p>
-        {adaptiveSyncInfo.hasDurationMismatch ? (
+        {trackMeta.isSynced && displayLines.length > 0 ? (
+          <ActionRow
+            icon={tapSync ? <RotateCcw size={16} /> : <Hand size={16} />}
+            label={tapSync ? 'Berhenti menyamakan' : 'Samakan dengan ketukan'}
+            onClick={() => onTapSync(!tapSync)}
+            testId="tap-sync-toggle"
+          />
+        ) : null}
+        {adaptiveSyncInfo.hasDurationMismatch && tapProgress === 'none' ? (
           <Toggle
             label="Samakan tempo dengan lagu"
             on={autoTempoScale}
@@ -147,6 +197,7 @@ export function KaraokeSettings({ prefs, updatePrefs, soramimi, onPaste, onClose
         ) : null}
       </Section>
 
+      <SourceSection />
       <VideoSourceSection />
 
       <Section
@@ -330,6 +381,47 @@ function Fold({ title, children }: { title: string; children: React.ReactNode })
       </summary>
       <div className="space-y-2 pt-1 pb-2">{children}</div>
     </details>
+  );
+}
+
+/** Where the music and the words come from. Quiet facts for the curious; the stage itself stays silent about them. */
+function SourceSection() {
+  const { syncSource, ytVideoId, videoChoices, trackMeta, displayLines, audioFileName, tapProgress } = useKaraokePlayer();
+  const video = videoChoices.items.find((item) => item.videoId === ytVideoId);
+  const audio =
+    syncSource === 'youtube' && ytVideoId
+      ? { name: video ? CATEGORY_LABEL[video.category] : 'Video YouTube', detail: video?.channelName }
+      : syncSource === 'spotify' || syncSource === 'spotify_companion'
+        ? { name: 'Spotify', detail: undefined }
+        : syncSource === 'audio'
+          ? { name: 'File dari perangkat', detail: audioFileName ?? undefined }
+          : { name: 'Tanpa musik', detail: 'lirik berjalan sendiri' };
+  const hasLyrics = displayLines.length > 0;
+  const measured = trackMeta.tempoRatio ? tempoText(1 / trackMeta.tempoRatio) : null;
+  const rows = [
+    { label: 'Audio', testId: 'source-audio', ...audio },
+    {
+      label: 'Lirik',
+      testId: 'source-lyrics',
+      name: hasLyrics ? lyricSourceName(trackMeta.source) : 'Belum ada',
+      detail: hasLyrics ? lyricTimingName(trackMeta.source, trackMeta.isSynced, tapProgress === 'locked') : undefined,
+    },
+    ...(measured ? [{ label: 'Tempo', testId: 'source-tempo', name: `Videonya ${measured}`, detail: 'liriknya sudah ikut' }] : []),
+  ];
+  return (
+    <Section title="Sumber lagu ini">
+      <dl data-testid="karaoke-sources" className="space-y-2 rounded-2xl bg-[var(--surface-subtle)] px-4 py-3 text-[13px]">
+        {rows.map(({ label, testId, name, detail }) => (
+          <div key={label} data-testid={testId} className="flex gap-3">
+            <dt className="w-12 shrink-0 text-[var(--ink-muted)]">{label}</dt>
+            <dd className="min-w-0 flex-1 text-[var(--ink)]">
+              <span className="font-semibold">{name}</span>
+              {detail ? <span className="block truncate text-[var(--ink-muted)]">{detail}</span> : null}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </Section>
   );
 }
 

@@ -28,9 +28,12 @@ function formatSrtTimestamp(totalSeconds: number): string {
   return `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')},${String(millis).padStart(3, '0')}`;
 }
 
+/** When a line starts in the music, with offset and tempo already applied. */
+export type LineStart = (index: number) => number;
+
 export function buildLrcSubtitle(
   lines: ProcessedLyricLine[],
-  offsetSec: number,
+  startOf: LineStart,
   mode: SubtitleLanguageMode,
   meta?: { title?: string; artist?: string }
 ): string {
@@ -39,9 +42,8 @@ export function buildLrcSubtitle(
   if (meta?.artist) header.push(`[ar:${meta.artist}]`);
   header.push('[by:DugonginAja]');
 
-  const rows = lines.map((line) => {
-    const adjustedTime = Math.max(0, line.timeSec - offsetSec);
-    const stamp = formatLrcTimestamp(adjustedTime);
+  const rows = lines.map((line, i) => {
+    const stamp = formatLrcTimestamp(startOf(i));
     const dugong = tokensToReadingLine(line.tokens) || line.originalLine;
     if (mode === 'bilingual') {
       return `${stamp}${line.originalLine} | ${dugong}`;
@@ -54,17 +56,17 @@ export function buildLrcSubtitle(
 
 export function buildSrtSubtitle(
   lines: ProcessedLyricLine[],
-  offsetSec: number,
+  startOf: LineStart,
   mode: SubtitleLanguageMode,
   durationSec?: number | null
 ): string {
   const blocks: string[] = [];
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    const startSec = Math.max(0, line.timeSec - offsetSec);
+    const startSec = startOf(i);
     const nextStart =
       i + 1 < lines.length
-        ? Math.max(startSec + 0.5, lines[i + 1].timeSec - offsetSec)
+        ? Math.max(startSec + 0.5, startOf(i + 1))
         : Math.max(startSec + 4.0, durationSec ?? startSec + 4.0);
     const dugong = tokensToReadingLine(line.tokens) || line.originalLine;
     const body =

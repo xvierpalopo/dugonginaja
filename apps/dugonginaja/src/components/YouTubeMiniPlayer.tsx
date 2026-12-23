@@ -120,6 +120,8 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
     /** Seek asked for before the player was ready. */
     const pendingSeekRef = useRef<number | null>(null);
     const rateRef = useRef(1);
+    /** A video starts at the speed of the app; YouTube may still remember one from an earlier video. */
+    const rateSettledRef = useRef(false);
     /** After a swap the player still reports the old video until its first state change. */
     const swapUntilRef = useRef(0);
     const mountedRef = useRef(true);
@@ -154,6 +156,10 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
       const playing = state === PLAYING || buffering;
       // YouTube continues where a signed-in viewer stopped last time, and only says so a moment after it
       // started. A song starts at the beginning, so the first seconds are watched for such a jump.
+      if (state === PLAYING && !rateSettledRef.current) {
+        rateSettledRef.current = true;
+        if (player.getPlaybackRate() !== rateRef.current) player.setPlaybackRate(rateRef.current);
+      }
       if (state === PLAYING && untouchedRef.current) {
         const now = performance.now();
         firstPlayRef.current ||= now;
@@ -246,6 +252,7 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
       const swapTo = (player: YT.Player, id: string, resume: boolean) => {
         swapUntilRef.current = performance.now() + 3000;
         untouchedRef.current = true;
+        rateSettledRef.current = false;
         firstPlayRef.current = 0;
         isPlayingRef.current = false;
         if (resume) player.loadVideoById(id, 0);
@@ -287,6 +294,7 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
           const isCurrent = (target: YT.Player) => mountedRef.current && playerRef.current === target;
 
           untouchedRef.current = pendingSeekRef.current === null;
+          rateSettledRef.current = false;
           firstPlayRef.current = 0;
           const player: YT.Player = new YTNS.Player(mountEl, {
             width: '100%',

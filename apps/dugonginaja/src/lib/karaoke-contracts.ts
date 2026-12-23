@@ -56,7 +56,10 @@ export interface LyricWord {
 
 export interface LyricLine {
   id: number;
-  /** `null` when the lyrics have no timestamps (`LyricsResult.synced === false`). */
+  /**
+   * `null` when nobody knows. With `LyricsResult.synced === false` a number comes from another cut of the
+   * song: a better first guess than the length of the text, but not proof.
+   */
   startMs: number | null;
   text: string;
   /** One entry per whitespace-separated word, only when the source has word-level timing. */
@@ -66,13 +69,16 @@ export interface LyricLine {
 export type LyricsSource =
   | 'lrclib'
   | 'youtube_cc'
+  | 'youtube_music'
   | 'netease'
+  | 'qq'
   | 'kugou'
+  | 'genius'
   | 'plain_fallback'
   | 'manual';
 
 /**
- * - `exact`: title and artist match and the timing fits this very video (≤ 3 s, or its own captions).
+ * - `exact`: title and artist match and the timing fits this very video (≤ 3 s or 1.5 %, or its own lyrics).
  * - `duration_matched`: title and duration fit, but the artist could not be confirmed.
  * - `approximate`: right song, timing may be off (other version, unknown duration, auto captions).
  * - `plain`: text only, no timestamps.
@@ -93,6 +99,8 @@ export interface LyricsResult {
    * itself, on top of the user's offset, so it may be larger than `OFFSET_LIMIT_MS`.
    */
   offsetHintMs?: number;
+  /** Measured: 1.04 = this video needs 4 % longer than the studio recording. The lines already follow it. */
+  tempoRatio?: number;
   trackName?: string;
   artistName?: string;
   /** True when the text comes from YouTube's speech recognition and may contain mistakes. */
@@ -107,7 +115,7 @@ export interface LyricsResponse {
   degraded: boolean;
 }
 
-/** `synced`: real timestamps. `proportional`: plain text spread over the song, corrected by taps. */
+/** `synced`: timestamps that fit the video. `proportional`: a first guess, corrected by taps. */
 export type SyncMode = 'synced' | 'proportional';
 
 export interface SyncState {
@@ -118,6 +126,8 @@ export interface SyncState {
   lyricMs: number;
   /** What the user set, without the measured `offsetHintMs`. */
   offsetMs: number;
+  /** Speed of the lyrics against the player: 1.03 = the video is 3 % faster than the lyrics were timed for. */
+  tempoScale: number;
   playbackRate: number;
   playing: boolean;
   buffering: boolean;
@@ -129,6 +139,10 @@ export interface SyncState {
 
 export interface SongOffsetEntry {
   offsetMs: number;
+  /** From the second tap; left out when the video runs 1:1. */
+  tempoScale?: number;
+  /** Set against guessed times: worthless once lyrics with real timestamps turn up. */
+  guessed?: true;
   /** Last time the offset was used or changed; the oldest entries are dropped first. */
   usedAt: number;
 }
@@ -136,7 +150,9 @@ export interface SongOffsetEntry {
 /** Saved offsets. Key: `yt:<videoId>` when the video is known, otherwise the track key. */
 export type SongOffsetMap = Record<string, SongOffsetEntry>;
 
-export const OFFSET_LIMIT_MS = 15_000;
+/** The first tap may have to bridge the whole intro of a music video. */
+export const OFFSET_LIMIT_MS = 120_000;
+export const TEMPO_SCALE_RANGE = [0.9, 1.1] as const;
 export const OFFSET_STEP_MS = 100;
 export const OFFSET_STEP_LARGE_MS = 500;
 export const MAX_SAVED_OFFSETS = 200;

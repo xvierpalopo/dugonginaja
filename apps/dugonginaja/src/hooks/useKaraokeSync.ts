@@ -4,6 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LyricsResult, SyncState } from '@/lib/karaoke-contracts';
 import { KaraokeSyncEngine, startFrameLoop, type PlayerReport } from '@/lib/karaoke-sync-engine';
 
+/** How far tap-to-sync has come: one tap moves the lyrics, two also settle the speed. */
+export type TapProgress = 'none' | 'moved' | 'locked';
+
 /** The seek bar and the clock text do not need 60 updates per second. */
 const UI_TICK_MS = 100;
 
@@ -17,6 +20,8 @@ export function useKaraokeSync(isPlaying: boolean) {
   const [engine] = useState(() => new KaraokeSyncEngine());
   const [activeLineIdx, setActiveLineIdx] = useState(-1);
   const [offsetSec, setOffsetState] = useState(0);
+  const [tempoScale, setTempoScale] = useState(1);
+  const [tapProgress, setTapProgress] = useState<TapProgress>('none');
   /** Bumps on every `load`, which empties the engine: whoever owns the lyrics hands them over again. */
   const [loadCount, setLoadCount] = useState(0);
 
@@ -59,22 +64,33 @@ export function useKaraokeSync(isPlaying: boolean) {
     });
   }, [isPlaying, publish]);
 
+  /** Shows what the engine has now, after anything that may have moved the lyrics. */
+  const publishSync = useCallback(
+    (progress?: TapProgress) => {
+      const { offsetMs, tempoScale: scale } = publish();
+      setOffsetState(offsetMs / 1000);
+      setTempoScale(scale);
+      if (progress) setTapProgress(progress);
+    },
+    [publish]
+  );
+
   const load = useCallback(
     (songKey: string, durationSec = 0) => {
       engine.load(songKey, durationSec * 1000);
-      setOffsetState(engine.state().offsetMs / 1000);
       setLoadCount((n) => n + 1);
-      publish();
+      publishSync('none');
     },
-    [engine, publish]
+    [engine, publishSync]
   );
 
   const setLyrics = useCallback(
     (lyrics: LyricsResult | null) => {
       engine.setLyrics(lyrics);
-      publish();
+      // A speed can only come from two taps, so a saved one means this song was locked before.
+      publishSync(engine.state().tempoScale === 1 ? 'none' : 'locked');
     },
-    [engine, publish]
+    [engine, publishSync]
   );
 
   const report = useCallback(
@@ -97,10 +113,9 @@ export function useKaraokeSync(isPlaying: boolean) {
   const setOffsetSec = useCallback(
     (seconds: number) => {
       engine.setOffset(seconds * 1000);
-      setOffsetState(engine.state().offsetMs / 1000);
-      publish();
+      publishSync();
     },
-    [engine, publish]
+    [engine, publishSync]
   );
   const shiftOffsetSec = useCallback(
     (delta: number) => setOffsetSec(engine.state().offsetMs / 1000 + delta),
@@ -109,11 +124,16 @@ export function useKaraokeSync(isPlaying: boolean) {
 
   const tapLine = useCallback(
     (index: number) => {
-      engine.tapLine(index);
-      publish();
+      const fit = engine.tapLine(index);
+      if (fit) publishSync(fit.locked ? 'locked' : 'moved');
+      return fit;
     },
-    [engine, publish]
+    [engine, publishSync]
   );
+  const resetSync = useCallback(() => {
+    engine.resetSync();
+    publishSync('none');
+  }, [engine, publishSync]);
 
   const subscribeTime = useCallback((listener: () => void) => {
     timeListeners.current.add(listener);
@@ -134,6 +154,8 @@ export function useKaraokeSync(isPlaying: boolean) {
       engine,
       activeLineIdx,
       offsetSec,
+      tempoScale,
+      tapProgress,
       loadCount,
       onFrameRef,
       load,
@@ -144,6 +166,7 @@ export function useKaraokeSync(isPlaying: boolean) {
       setOffsetSec,
       shiftOffsetSec,
       tapLine,
+      resetSync,
       subscribeTime,
       subscribeFrame,
       getTime,
@@ -152,6 +175,8 @@ export function useKaraokeSync(isPlaying: boolean) {
       engine,
       activeLineIdx,
       offsetSec,
+      tempoScale,
+      tapProgress,
       loadCount,
       load,
       setLyrics,
@@ -161,6 +186,7 @@ export function useKaraokeSync(isPlaying: boolean) {
       setOffsetSec,
       shiftOffsetSec,
       tapLine,
+      resetSync,
       subscribeTime,
       subscribeFrame,
       getTime,

@@ -132,17 +132,20 @@ export function ActionRow({
   label,
   onClick,
   disabled = false,
+  testId,
 }: {
   icon: ReactNode;
   label: string;
   onClick: () => void;
   disabled?: boolean;
+  testId?: string;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
+      data-testid={testId}
       className="flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-2xl bg-[var(--surface-subtle)] px-4 text-left text-sm font-medium text-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-45"
     >
       <span className="shrink-0 text-[var(--accent)]">{icon}</span>

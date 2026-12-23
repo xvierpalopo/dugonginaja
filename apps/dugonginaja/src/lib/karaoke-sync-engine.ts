@@ -2,25 +2,29 @@ import {
   MAX_SAVED_OFFSETS,
   OFFSET_LIMIT_MS,
   OFFSET_STEP_MS,
+  TEMPO_SCALE_RANGE,
   type LyricsResult,
+  type SongOffsetEntry,
   type SongOffsetMap,
   type SyncState,
 } from './karaoke-contracts';
 
 /*
  * Karaoke timing without React: a clock that runs at 60 fps between the player's rare position reports,
- * the active-line lookup, tap-to-sync for lyrics without timestamps, saved offsets, and a guard that keeps
- * answers for the previous song from landing on the current one. All times are milliseconds.
+ * the active-line lookup, tap-to-sync for the offset and the speed of an upload, saved offsets, and a guard
+ * that keeps answers for the previous song from landing on the current one. All times are milliseconds.
  */
 
 // ── Clock ────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Below this a report is only polling jitter. */
-const JITTER_MS = 40;
+/** How often the clock is compared with the player. One report says little: it is up to 250 ms old. */
+export const DRIFT_CHECK_MS = 1750;
+/** Below this the difference is only polling jitter. */
+export const DRIFT_LIMIT_MS = 80;
+/** A drift is worked off over this long by running a little faster or slower, so no line flickers. */
+const DRIFT_REPAIR_MS = 1000;
 /** From here on the player really is somewhere else (seek inside the iframe, ad, tab was asleep). */
 const JUMP_MS = 350;
-/** Share of a small drift that each report corrects, so the highlight never visibly jumps. */
-const DRIFT_GAIN = 0.25;
 /** The player says "playing" but its position has not moved for this long: it is buffering. */
 const STALL_MS = 1200;
 /** After a seek the player may keep reporting the old position for a moment. */
@@ -49,10 +53,15 @@ export class KaraokeClock {
   private lastMoveWallMs: number;
   /** Highest position already shown; small corrections may slow the clock but never turn it back. */
   private floorMs = 0;
+  /** Drift that is being worked off since `anchorWallMs`. */
+  private repairMs = 0;
+  /** Differences between the player and this clock since the last check. */
+  private drifts: number[] = [];
+  private checkedWallMs: number;
   private pendingSeek: { fromMs: number; untilWallMs: number } | null = null;
 
   constructor(private readonly now: () => number = () => performance.now()) {
-    this.anchorWallMs = this.lastMoveWallMs = this.now();
+    this.anchorWallMs = this.lastMoveWallMs = this.checkedWallMs = this.now();
   }
 
   get playing(): boolean {
@@ -66,13 +75,17 @@ export class KaraokeClock {
   }
 
   private predict(at: number): number {
-    const running = this.isPlaying && !this.isBuffering;
-    return this.anchorMediaMs + (running ? Math.max(0, at - this.anchorWallMs) * this.rate : 0);
+    if (!this.isPlaying || this.isBuffering) return this.anchorMediaMs;
+    const passed = Math.max(0, at - this.anchorWallMs);
+    return this.anchorMediaMs + passed * this.rate + this.repairMs * Math.min(1, passed / DRIFT_REPAIR_MS);
   }
 
-  private anchor(mediaMs: number, at: number): void {
+  private anchor(mediaMs: number, at: number, repairMs = 0): void {
     this.anchorMediaMs = Math.max(0, mediaMs);
     this.anchorWallMs = at;
+    this.repairMs = repairMs;
+    this.drifts = [];
+    this.checkedWallMs = at;
   }
 
   /** Hard move, backwards too. */
@@ -175,9 +188,17 @@ export class KaraokeClock {
     const drift = positionMs - expected;
     if (started || Math.abs(drift) >= JUMP_MS) {
       this.snapTo(positionMs, at);
-    } else if (Math.abs(drift) > JITTER_MS) {
-      this.anchor(expected + drift * DRIFT_GAIN, at);
+      return;
     }
+    // The first second after a repair still contains the old drift.
+    if (this.repairMs !== 0 && at - this.anchorWallMs < DRIFT_REPAIR_MS) return;
+    this.drifts.push(drift);
+    if (at - this.checkedWallMs < DRIFT_CHECK_MS || this.drifts.length < 2) return;
+    const typical = [...this.drifts].sort((a, b) => a - b)[this.drifts.length >> 1];
+    this.drifts = [];
+    this.checkedWallMs = at;
+    // A stop of a few hundred milliseconds that the player never reported ends up here.
+    if (Math.abs(typical) > DRIFT_LIMIT_MS) this.anchor(expected, at, typical);
   }
 }
 
@@ -210,13 +231,60 @@ export function findStableLineIndex(
   return justBefore ? previous : index;
 }
 
-// ── Lyrics without timestamps ────────────────────────────────────────────────────────────────────────
+// ── Tap-to-sync ──────────────────────────────────────────────────────────────────────────────────────
 
-/** "This line is being sung now": one tap of the user. */
+/** "This line is being sung now": one tap of the user. `atMs` is the position of the player. */
 export interface TapAnchor {
   lineIndex: number;
   atMs: number;
 }
+
+/** Two taps say something about the speed once they are this far apart, in lines or in time. */
+export const MIN_TAP_LINES = 3;
+export const MIN_TAP_GAP_MS = 15_000;
+/** Nobody taps more precisely than this: a smaller difference between two taps is the finger, not the tempo. */
+const TAP_JITTER_MS = 300;
+
+export interface TapFit {
+  /** `lyricMs = playerMs × tempoScale + shiftMs`. */
+  shiftMs: number;
+  tempoScale: number;
+  taps: TapAnchor[];
+  /** True once two taps have settled the speed as well. */
+  locked: boolean;
+}
+
+export const clampTempoScale = (scale: number): number =>
+  Number.isFinite(scale) ? Math.max(TEMPO_SCALE_RANGE[0], Math.min(TEMPO_SCALE_RANGE[1], scale)) : 1;
+
+/**
+ * Lines the lyrics up with one more tap. The first tap moves them; a second one far enough away also gives
+ * the speed, so the rest of the song stays in place on an upload that runs a little faster or slower.
+ * `starts` are the times of the lines in the lyrics.
+ */
+export function fitTaps(earlier: TapAnchor[], tap: TapAnchor, starts: ArrayLike<number>, tempoScale = 1): TapFit {
+  const taps = addTap(earlier, tap);
+  const gap = (other: TapAnchor) => Math.abs(other.atMs - tap.atMs);
+  // The farthest one: a finger that is a quarter of a second late matters less over a longer stretch.
+  const partner = taps
+    .filter((t) => t !== tap && (Math.abs(t.lineIndex - tap.lineIndex) >= MIN_TAP_LINES || gap(t) >= MIN_TAP_GAP_MS))
+    .sort((a, b) => gap(b) - gap(a))[0];
+  const here = starts[tap.lineIndex];
+  if (!partner) return { shiftMs: here - tap.atMs * tempoScale, tempoScale, taps: [tap], locked: false };
+
+  const there = starts[partner.lineIndex];
+  const sung = here - there;
+  const played = tap.atMs - partner.atMs;
+  if (Math.abs(sung - played) <= TAP_JITTER_MS) {
+    return { shiftMs: (here - tap.atMs + there - partner.atMs) / 2, tempoScale: 1, taps, locked: true };
+  }
+  const scale = clampTempoScale(sung / played);
+  // Where the limit cuts in, the line that is being sung right now is the one that has to fit. No video runs
+  // that fast or slow, so one of the taps was wrong and nothing is settled yet.
+  return { shiftMs: here - tap.atMs * scale, tempoScale: scale, taps, locked: scale === sung / played };
+}
+
+// ── Lyrics without timestamps ────────────────────────────────────────────────────────────────────────
 
 /** Where singing usually starts and ends, as long as nobody has tapped yet. */
 const INTRO_SHARE = 0.06;
@@ -271,7 +339,7 @@ export function spreadLines(texts: string[], durationMs: number, taps: TapAnchor
 
 // ── Offsets ──────────────────────────────────────────────────────────────────────────────────────────
 
-/** Within ±15 s, on the 0.1 s grid. */
+/** Within the limit, on the 0.1 s grid. */
 export function clampOffsetMs(offsetMs: number): number {
   if (!Number.isFinite(offsetMs)) return 0;
   const snapped = Math.round(offsetMs / OFFSET_STEP_MS) * OFFSET_STEP_MS;
@@ -286,7 +354,9 @@ const OFFSETS_KEY = 'dugongin-karaoke-offsets-v1';
 
 type OffsetStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
-/** Saved offset per song, the 200 most recently used ones. Works without storage (private mode, server). */
+export type SavedSync = Omit<SongOffsetEntry, 'usedAt'>;
+
+/** Saved offset and speed per song, the 200 most recently used ones. Works without storage (private mode, server). */
 export class SongOffsetStore {
   constructor(
     private readonly storage: OffsetStorage | null = browserStorage(),
@@ -307,23 +377,31 @@ export class SongOffsetStore {
     }
   }
 
-  /** Saved offset, or `null` when the user never moved this song. Reading keeps it from being dropped. */
-  get(key: string): number | null {
+  /** What the user set for this song, or `null`. Reading keeps it from being dropped. */
+  get(key: string): SavedSync | null {
     const entry = this.read()[key];
     if (!entry) return null;
-    this.set(key, entry.offsetMs);
-    return clampOffsetMs(entry.offsetMs);
+    const { usedAt: _, ...saved } = entry;
+    this.set(key, saved);
+    return { ...saved, tempoScale: clampTempoScale(saved.tempoScale ?? 1) };
   }
 
-  /** 0 means "no shift", which needs no entry. */
-  set(key: string, offsetMs: number): void {
+  /** No shift at normal speed needs no entry. */
+  set(key: string, { offsetMs, tempoScale = 1, guessed }: SavedSync): void {
     const { [key]: _old, ...others } = this.read();
-    const value = clampOffsetMs(offsetMs);
+    const isDefault = offsetMs === 0 && tempoScale === 1;
     const newest = Object.entries(others)
       .sort(([, a], [, b]) => b.usedAt - a.usedAt)
-      .slice(0, value === 0 ? MAX_SAVED_OFFSETS : MAX_SAVED_OFFSETS - 1);
+      .slice(0, isDefault ? MAX_SAVED_OFFSETS : MAX_SAVED_OFFSETS - 1);
     const next: SongOffsetMap = Object.fromEntries(newest);
-    if (value !== 0) next[key] = { offsetMs: value, usedAt: this.now() };
+    if (!isDefault) {
+      next[key] = {
+        offsetMs,
+        ...(tempoScale === 1 ? {} : { tempoScale }),
+        ...(guessed ? { guessed } : {}),
+        usedAt: this.now(),
+      };
+    }
     try {
       this.storage?.setItem(OFFSETS_KEY, JSON.stringify(next));
     } catch {
@@ -347,11 +425,17 @@ export class KaraokeSyncEngine {
   readonly clock: KaraokeClock;
   private readonly offsets: SongOffsetStore;
   private lyrics: LyricsResult | null = null;
+  /** Times of the lines before any tap: from the lyrics, or spread over the song. */
+  private base: number[] = [];
   private starts: number[] = [];
   private taps: TapAnchor[] = [];
+  /** Shift and speed the taps asked for, before any fine tuning by the user. */
+  private tapped: Pick<TapFit, 'shiftMs' | 'tempoScale'> = { shiftMs: 0, tempoScale: 1 };
   private durationMs = 0;
   private songKey = '';
+  private saved: SavedSync | null = null;
   private offsetMs = 0;
+  private tempoScale = 1;
   private lineIndex = -1;
 
   constructor(options: { now?: () => number; offsets?: SongOffsetStore } = {}) {
@@ -365,16 +449,33 @@ export class KaraokeSyncEngine {
     this.clock.reset();
     this.durationMs = durationMs;
     this.lyrics = null;
-    this.taps = [];
-    this.offsetMs = this.offsets.get(songKey) ?? 0;
+    this.saved = this.offsets.get(songKey);
+    this.restore();
     this.rebuild();
   }
 
   /** Lyrics may arrive long after playback started; the clock and the user's offset carry on. */
   setLyrics(lyrics: LyricsResult | null): void {
     this.lyrics = lyrics;
-    this.taps = [];
+    this.restore();
     this.rebuild();
+  }
+
+  /** Back to what was saved. Taps against guessed times say nothing about lyrics that have real ones. */
+  private restore(): void {
+    const usable = this.saved?.guessed && this.lyrics?.synced ? null : this.saved;
+    this.taps = [];
+    this.offsetMs = usable?.offsetMs ?? 0;
+    this.tempoScale = usable?.tempoScale ?? 1;
+  }
+
+  private save(): void {
+    this.saved = {
+      offsetMs: this.offsetMs,
+      tempoScale: this.tempoScale,
+      ...(this.lyrics && !this.lyrics.synced ? { guessed: true } : {}),
+    };
+    if (this.songKey) this.offsets.set(this.songKey, this.saved);
   }
 
   /** The user's offset plus the measured one. */
@@ -390,38 +491,68 @@ export class KaraokeSyncEngine {
 
   setOffset(offsetMs: number): void {
     this.offsetMs = clampOffsetMs(offsetMs);
-    if (this.songKey) this.offsets.set(this.songKey, this.offsetMs);
+    this.save();
   }
 
   nudgeOffset(deltaMs: number): void {
     this.setOffset(this.offsetMs + deltaMs);
   }
 
-  /** Tap-to-sync: this line is being sung right now. Only for lyrics without timestamps. */
-  tapLine(lineIndex: number): void {
-    if (!this.lyrics || this.lyrics.synced || lineIndex < 0 || lineIndex >= this.starts.length) return;
-    this.taps = addTap(this.taps, { lineIndex, atMs: Math.max(0, this.clock.position() + this.shiftMs) });
+  /** Tap-to-sync: this line is being sung right now. `null` when there is no such line. */
+  tapLine(lineIndex: number): { locked: boolean; tempoScale: number } | null {
+    if (!this.lyrics || lineIndex < 0 || lineIndex >= this.base.length) return null;
+    const tap = { lineIndex, atMs: this.clock.position() };
+    const fit = fitTaps(this.taps, tap, this.base, this.tempoScale);
+    // Guessed times bend to any two taps; real ones have to agree with them.
+    const locked = fit.locked || (!this.lyrics.synced && fit.taps.length > 1);
+    this.taps = locked ? fit.taps : [tap];
+    this.tapped = fit;
+    this.tempoScale = fit.tempoScale;
+    const offsetMs = Math.round(fit.shiftMs - (this.lyrics.offsetHintMs ?? 0));
+    this.offsetMs = Math.max(-OFFSET_LIMIT_MS, Math.min(OFFSET_LIMIT_MS, offsetMs)) || 0;
+    this.save();
     this.rebuild();
     this.lineIndex = lineIndex;
+    return { locked, tempoScale: fit.tempoScale };
+  }
+
+  /** Forgets the offset, the speed and the taps of this song. */
+  resetSync(): void {
+    this.taps = [];
+    this.offsetMs = 0;
+    this.tempoScale = 1;
+    this.save();
+    this.rebuild();
   }
 
   /** Player position at which a line starts, for "tap a line to jump there". */
   seekTargetFor(lineIndex: number): number | null {
     const start = this.starts[lineIndex];
-    return start === undefined ? null : Math.max(0, start - this.shiftMs);
+    return start === undefined ? null : Math.max(0, (start - this.shiftMs) / this.tempoScale);
   }
 
   private rebuild(): void {
     const lines = this.lyrics?.lines ?? [];
-    this.starts = this.lyrics?.synced
-      ? lines.map((line) => line.startMs ?? 0)
-      : spreadLines(lines.map((line) => line.text), this.durationMs || (this.lyrics?.durationSec ?? 0) * 1000, this.taps);
+    const texts = lines.map((line) => line.text);
+    const isTimed = this.lyrics?.synced || (lines.length > 0 && lines.every((line) => line.startMs !== null));
+    const songMs = this.durationMs || (this.lyrics?.durationSec ?? 0) * 1000;
+    this.base = isTimed ? lines.map((line) => line.startMs ?? 0) : spreadLines(texts, songMs);
+    // Spread lines are only a guess between two taps, so every tap may bend them; real times stay as they are.
+    const toLyrics = (atMs: number) => atMs * this.tapped.tempoScale + this.tapped.shiftMs;
+    this.starts =
+      isTimed || this.taps.length === 0
+        ? this.base
+        : spreadLines(
+            texts,
+            songMs > 0 ? Math.max(0, toLyrics(songMs)) : 0,
+            this.taps.map((tap) => ({ ...tap, atMs: Math.max(0, toLyrics(tap.atMs)) }))
+          );
     this.lineIndex = -1;
   }
 
   state(): SyncState {
     const mediaMs = this.clock.position();
-    const lyricMs = mediaMs + this.shiftMs;
+    const lyricMs = mediaMs * this.tempoScale + this.shiftMs;
     this.lineIndex = findStableLineIndex(this.starts, lyricMs, this.lineIndex);
     const start = this.starts[this.lineIndex];
     const end = this.starts[this.lineIndex + 1] ?? Math.max(this.durationMs, (start ?? 0) + 4000);
@@ -430,6 +561,7 @@ export class KaraokeSyncEngine {
       mediaMs,
       lyricMs,
       offsetMs: this.offsetMs,
+      tempoScale: this.tempoScale,
       playbackRate: this.clock.playbackRate,
       playing: this.clock.playing,
       buffering: this.clock.buffering,

@@ -1,13 +1,6 @@
+import { createCipheriv, createHash } from 'node:crypto';
+import { usableLyrics, type CatalogueSong } from './catalogue-song';
 import { readJson, type HttpClient } from './http-ipv4';
-
-/** A song in a lyrics catalogue, before anybody checked that it is the right one. */
-export interface CatalogueSong {
-  id: string;
-  title: string;
-  artist: string;
-  album: string | null;
-  durationSec: number | null;
-}
 
 interface NetEaseSong {
   id?: number;
@@ -19,55 +12,79 @@ interface NetEaseSong {
   album?: { name?: string };
   al?: { name?: string };
 }
+interface SearchAnswer {
+  result?: { songs?: NetEaseSong[] } | string;
+}
+interface LyricAnswer {
+  lrc?: { lyric?: string };
+  nolyric?: boolean;
+  uncollected?: boolean;
+}
 
 const NETEASE_HEADERS = {
   Referer: 'https://music.163.com/',
   Accept: 'application/json',
 };
 
-const TIME_TAG = '(?:\\[\\d{1,3}:\\d{2}(?:[.:]\\d{1,3})?\\]\\s*)*';
-const NETEASE_CREDIT_LINE_RE = new RegExp(
-  `^${TIME_TAG}(?:(?:作?词|作?曲|编曲|作詞|編曲|制作人?|監制|监制|混音|母带|录音|出品|发行|策划|统筹|和声|吉他|贝斯|鼓|弦乐|配唱|演唱|原唱|OP|SP|ISRC)[^:：\\[\\]]{0,16}` +
-    `|(?:lyrics?|composed|written|arranged|produced|mixed|mastered)(?:\\s+by)?)\\s*[:：]`,
-  'i'
-);
-/** "Instrumental, please enjoy" / "no lyrics yet". */
-const NO_LYRICS_RE = /纯音乐，请欣赏|純音樂|暂无歌词|暫無歌詞|此歌曲为没有填词的纯音乐/;
+/** The desktop app wraps its requests in this well-known envelope; it is a format, not a secret. */
+const EAPI_KEY = 'e82ckenh8dichen8';
+const EAPI_MARK = '36cd479b6b5';
 
-/**
- * Strips NetEase JSON metadata rows and leading CJK credit tags from raw LRC text.
- */
-export function cleanNetEaseLyrics(raw: string): string {
-  return raw
-    .replace(/\r\n?/g, '\n')
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line && !(line.startsWith('{') && line.endsWith('}')) && !NETEASE_CREDIT_LINE_RE.test(line))
-    .join('\n');
+/** Form field for the app's own `/eapi/` address, which answers when the public one is encrypted or closed. */
+export function eapiParams(path: string, data: object): string {
+  const text = JSON.stringify(data);
+  const digest = createHash('md5').update(`nobody${path}use${text}md5forencrypt`).digest('hex');
+  const cipher = createCipheriv('aes-128-ecb', EAPI_KEY, null);
+  const sealed = cipher.update(`${path}-${EAPI_MARK}-${text}-${EAPI_MARK}-${digest}`, 'utf8', 'hex') + cipher.final('hex');
+  return sealed.toUpperCase();
 }
 
-/** `null` when the text is only a "no lyrics" notice or too short to sing. */
-export function usableLyrics(raw: string | null | undefined): string | null {
-  if (!raw || NO_LYRICS_RE.test(raw)) return null;
-  const cleaned = cleanNetEaseLyrics(raw);
-  const sung = cleaned.split('\n').filter((line) => line.replace(/\[[^\]]*\]/g, '').trim());
-  return sung.length >= 3 ? cleaned : null;
-}
+type Ask<T> = (timeoutMs: number) => Promise<T>;
 
-export async function searchNetEase(query: string, http: HttpClient, timeoutMs: number): Promise<CatalogueSong[]> {
-  // `/api/search/get/web` now answers with an encrypted blob; these two still return plain JSON.
+const publicApi =
+  <T>(path: string, params: Record<string, string>, http: HttpClient): Ask<T> =>
+  (timeoutMs) =>
+    readJson<T>(http.getText(`https://music.163.com${path}?${new URLSearchParams(params)}`, { timeoutMs, headers: NETEASE_HEADERS }));
+
+const appApi =
+  <T>(path: string, data: object, http: HttpClient): Ask<T> =>
+  (timeoutMs) =>
+    readJson<T>(
+      http.postForm(
+        `https://interface3.music.163.com${path.replace('/api/', '/eapi/')}`,
+        { params: eapiParams(path, data) },
+        { timeoutMs, headers: NETEASE_HEADERS }
+      )
+    );
+
+/** Asks one address after the other until one gives an answer `read` can use (it throws when it cannot). */
+async function firstReadable<T, R>(asks: Array<Ask<T>>, read: (answer: T) => R, timeoutMs: number): Promise<R> {
   const deadline = Date.now() + timeoutMs;
-  const path = `?s=${encodeURIComponent(query)}&type=1&offset=0&limit=10`;
   let failure: unknown = null;
-  for (const endpoint of ['https://music.163.com/api/search/get', 'https://music.163.com/api/cloudsearch/pc']) {
+  for (const ask of asks) {
     const remaining = deadline - Date.now();
     if (remaining < 200) break;
     try {
-      const answer = await readJson<{ result?: { songs?: NetEaseSong[] } | string }>(
-        http.getText(endpoint + path, { timeoutMs: remaining, headers: NETEASE_HEADERS })
-      );
-      if (!answer.result || typeof answer.result === 'string') throw new Error('NetEase: unreadable answer');
-      return (answer.result.songs ?? []).flatMap((song) => {
+      return read(await ask(remaining));
+    } catch (err) {
+      failure = err;
+    }
+  }
+  throw failure ?? new Error('ETIMEDOUT: NetEase');
+}
+
+export async function searchNetEase(query: string, http: HttpClient, timeoutMs: number): Promise<CatalogueSong[]> {
+  const params = { s: query, type: '1', offset: '0', limit: '10' };
+  return firstReadable<SearchAnswer, CatalogueSong[]>(
+    [
+      publicApi('/api/search/get', params, http),
+      publicApi('/api/cloudsearch/pc', params, http),
+      appApi('/api/cloudsearch/pc', { ...params, total: true }, http),
+    ],
+    ({ result }) => {
+      // An encrypted answer is one long string.
+      if (!result || typeof result === 'string') throw new Error('NetEase: unreadable answer');
+      return (result.songs ?? []).flatMap((song) => {
         if (!song.id || !song.name) return [];
         const ms = song.duration ?? song.dt ?? 0;
         return [
@@ -80,19 +97,22 @@ export async function searchNetEase(query: string, http: HttpClient, timeoutMs: 
           },
         ];
       });
-    } catch (err) {
-      failure = err;
-    }
-  }
-  throw failure ?? new Error('ETIMEDOUT: NetEase search');
+    },
+    timeoutMs
+  );
 }
 
 export async function fetchNetEaseLrc(id: string, http: HttpClient, timeoutMs: number): Promise<string | null> {
-  const answer = await readJson<{ lrc?: { lyric?: string }; nolyric?: boolean; uncollected?: boolean }>(
-    http.getText(`https://music.163.com/api/song/lyric?id=${encodeURIComponent(id)}&lv=1&kv=1&tv=-1`, {
-      timeoutMs,
-      headers: NETEASE_HEADERS,
-    })
+  return firstReadable<LyricAnswer, string | null>(
+    [
+      publicApi('/api/song/lyric', { id, lv: '1', kv: '1', tv: '-1' }, http),
+      appApi('/api/song/lyric/v1', { id: Number(id), cp: false, tv: 0, lv: 0, rv: 0, kv: 0, yv: 0, ytv: 0, yrv: 0 }, http),
+    ],
+    (answer) => {
+      if (answer.nolyric || answer.uncollected) return null;
+      if (typeof answer.lrc?.lyric !== 'string') throw new Error('NetEase: unreadable answer');
+      return usableLyrics(answer.lrc.lyric);
+    },
+    timeoutMs
   );
-  return answer.nolyric || answer.uncollected ? null : usableLyrics(answer.lrc?.lyric);
 }

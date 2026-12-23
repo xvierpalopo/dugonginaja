@@ -1,6 +1,6 @@
 import { foldText } from '../lyrics/track-match';
+import { dropTitleRow, usableLyrics, type CatalogueSong } from './catalogue-song';
 import { readJson, type HttpClient } from './http-ipv4';
-import { usableLyrics, type CatalogueSong } from './netease-lyrics';
 
 interface KugouCandidate {
   id?: string;
@@ -44,15 +44,9 @@ export async function searchKugou(
   );
 }
 
-/** Kugou opens its files with a "Title - Artist" row that nobody sings. */
 export function cleanKugouLyrics(raw: string, title: string): string | null {
   const cleaned = usableLyrics(raw);
-  if (!cleaned) return null;
-  const lines = cleaned.split('\n');
-  const first = lines.findIndex((line) => /^\[\d/.test(line));
-  const words = foldText(lines[first]?.replace(/\[[^\]]*\]/g, '') ?? '');
-  if (first >= 0 && /\s-\s/.test(lines[first]) && words.includes(foldText(title))) lines.splice(first, 1);
-  return lines.join('\n');
+  return cleaned && dropTitleRow(cleaned, (words) => foldText(words).includes(foldText(title)));
 }
 
 export async function fetchKugouLrc(

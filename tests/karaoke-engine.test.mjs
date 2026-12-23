@@ -1,20 +1,28 @@
 import assert from 'node:assert/strict';
+import { createDecipheriv, createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import https from 'node:https';
 import { mock, test } from 'node:test';
 
 const lib = '../apps/dugonginaja/src/lib';
-const { cleanSongTitle, looseSongTitle, matchArtist, matchSong, parseSongQuery } = await import(`${lib}/lyrics/track-match.ts`);
-const { rankVideos, scoreVideo } = await import(`${lib}/karaoke-video-score.ts`);
+const { cleanSongTitle, isSameLength, looseSongTitle, matchArtist, matchSong, parseSongQuery } = await import(`${lib}/lyrics/track-match.ts`);
+const { isSameTempo, rankVideos, scoreVideo, withTempo } = await import(`${lib}/karaoke-video-score.ts`);
 const { getTextIpv4 } = await import(`${lib}/server/http-ipv4.ts`);
 const { TtlCache } = await import(`${lib}/server/ttl-cache.ts`);
+const { CircuitBreaker } = await import(`${lib}/server/circuit-breaker.ts`);
+const { parseMusicLyrics, parseMusicTrack } = await import(`${lib}/server/youtube-music-lyrics.ts`);
+const { fetchQQLrc, searchQQ } = await import(`${lib}/server/qq-lyrics.ts`);
+const { parseGeniusPage, searchGenius } = await import(`${lib}/server/genius-lyrics.ts`);
+const { ROUGH_TIMING_TAG, parseLrcLyrics } = await import(`${lib}/lyrics/lrc-parser.ts`);
 const { fetchStudioTrack } = await import(`${lib}/server/studio-metadata.ts`);
 const { parseMusicSearch, parseWebSearch } = await import(`${lib}/server/youtube-search.ts`);
-const { resolveYoutubeCandidates } = await import(`${lib}/server/youtube-resolver.ts`);
+const { resolveYoutubeCandidates, studioLengthFrom } = await import(`${lib}/server/youtube-resolver.ts`);
 const captions = await import(`${lib}/server/youtube-captions.ts`);
 const { cleanKugouLyrics } = await import(`${lib}/server/kugou-lyrics.ts`);
-const { cleanNetEaseLyrics, searchNetEase, usableLyrics } = await import(`${lib}/server/netease-lyrics.ts`);
-const { measureOffsetMs, resolveLyrics, toLyricsResult } = await import(`${lib}/server/lyrics-waterfall.ts`);
+const { cleanLyrics, usableLyrics } = await import(`${lib}/server/catalogue-song.ts`);
+const { eapiParams, fetchNetEaseLrc, searchNetEase } = await import(`${lib}/server/netease-lyrics.ts`);
+const { resolveLyrics, toLyricsResult } = await import(`${lib}/server/lyrics-waterfall.ts`);
+const { fitTiming, measureOffsetMs, stretchLrc } = await import(`${lib}/server/timing-fit.ts`);
 const sync = await import(`${lib}/karaoke-sync-engine.ts`);
 const { MAX_SAVED_OFFSETS } = await import(`${lib}/karaoke-contracts.ts`);
 
@@ -32,7 +40,7 @@ function fakeHttp(routes) {
     if (!route) return { status: 404, body: '{}' };
     return typeof route[1] === 'function' ? route[1](url, payload) : route[1];
   };
-  return { calls, getText: (url) => answer(url), postJson: (url, payload) => answer(url, payload) };
+  return { calls, getText: (url) => answer(url), postJson: (url, payload) => answer(url, payload), postForm: (url, form) => answer(url, form) };
 }
 
 /** LRC with one line every 5 s, starting at `firstSec`. */
@@ -197,6 +205,71 @@ test('video: another song of the same artist never gets in, a title in kana does
   assert.deepEqual([kana.rejected, kana.category], [null, 'official_audio']);
 });
 
+test('video: the studio length means ± 3 s, or 1.5 % on long songs', () => {
+  assert.deepEqual([[200, 203], [200, 203.5], [200, 197], [300, 304.5], [300, 305], [60, 63]].map(([a, b]) => isSameLength(a, b)), [true, false, true, true, false, true]);
+  const goal = target('Gajah', 'Tulus', 240);
+  const topic = video('topic000000', 'Gajah', 'Tulus - Topic', 248);
+  const lyricVideo = video('lyric000000', 'Tulus - Gajah (Official Lyric Video)', 'Tulus', 241, { artistBadge: true });
+  assert.equal(order([topic, lyricVideo], goal)[0][0], 'lyric000000', 'audio of another cut loses against the official video of the right length');
+  assert.equal(order([{ ...topic, durationSec: 243 }, lyricVideo], goal)[0][0], 'topic000000');
+});
+
+test('video: official uploads stay far ahead of fan lyric videos', () => {
+  const goal = target('Gajah', 'Tulus', 240);
+  const fan = video('fan00000000', 'Tulus - Gajah (Lirik)', 'Kanal Lirik', 240, { views: 9e8, verifiedBadge: true });
+  const official = [
+    video('topic000000', 'Gajah', 'Tulus - Topic', 240), video('audio000000', 'Tulus - Gajah (Official Audio)', 'Tulus', 241, { artistBadge: true }),
+    video('label000000', 'Tulus - Gajah (Official Lyric Video)', 'Musica Studios', 240), video('mv000000000', 'Tulus - Gajah (Official Music Video)', 'Tulus', 252, { artistBadge: true }),
+  ];
+  for (const hit of official) assert.equal(order([fan, hit], goal)[0][0], hit.videoId, hit.title);
+  const lead = scoreVideo(official[1], goal).score - scoreVideo(fan, goal).score;
+  assert.ok(lead > 800, `only ${lead} ahead`);
+});
+
+test('video: a copy with one letter changed in the name is not the artist', () => {
+  const goal = target('Exit', 'YoungBoy Never Broke Again');
+  assert.equal(scoreVideo(video('a', 'Exit', 'YoungBoy Never Brok Again - Topic', 159, { isStudioAudio: true }), goal).rejected, 'other_song');
+  assert.equal(scoreVideo(video('b', 'Exit', 'YoungBoy Never Broke Again - Topic', 174, { isStudioAudio: true }), goal).category, 'official_audio');
+  const song = parseSongQuery({ title: 'Exit', artist: 'YoungBoy Never Broke Again' });
+  const hits = [['YoungBoy Never Brok Again', 159], ['YoungBoy Never Broke Again', 174], ['YoungBoy Never Broke Again', 190], ['YoungBoy Never Broke Again', 175]]
+    .map(([name, sec], i) => video(`v${i}`, 'Exit', `${name} - Topic`, sec, { isStudioAudio: true }));
+  assert.equal(studioLengthFrom(hits, song), 174, 'the length most uploads of the real artist have');
+});
+
+test('video: an artist written in another script is found through the first answer of YouTube Music', () => {
+  const goal = target('OK OK OK (feat. ZICO)', '식케이 & 릴 모쉬핏', 178);
+  const hit = video('a', 'OK OK OK (feat. ZICO)', 'Sik-K & Lil Moshpit - Topic', 178, { isStudioAudio: true, isTopMusicResult: true });
+  assert.equal(scoreVideo(hit, goal).category, 'official_audio');
+  assert.notEqual(scoreVideo({ ...hit, durationSec: 190 }, goal).category, 'official_audio');
+  assert.notEqual(scoreVideo({ ...hit, isTopMusicResult: false }, goal).category, 'official_audio');
+  assert.notEqual(scoreVideo(hit, target('OK OK OK', 'Orang Lain', 178)).category, 'official_audio', 'same script, other name');
+});
+
+test('studio length: an artist under another name needs a second witness', async () => {
+  const song = parseSongQuery({ title: 'OK OK OK (feat. ZICO)', artist: '식케이 & 릴 모쉬핏' });
+  assert.equal(song.artist, '식케이', 'an "&" is not a name');
+  const top = video('a', 'OK OK OK (feat. ZICO)', 'Sik-K & Lil Moshpit - Topic', 178, { isStudioAudio: true, isTopMusicResult: true });
+  const fan = video('b', '식케이 (Sik-K), Lil Moshpit - OK OK OK (Feat. ZICO) 가사', '알파', 178);
+  assert.equal(studioLengthFrom([top, fan], song), 178);
+  assert.equal(studioLengthFrom([top], song), null);
+  assert.equal(studioLengthFrom([top, { ...fan, durationSec: 190 }], song), null);
+  assert.equal(studioLengthFrom([{ ...top, title: 'Lagu Lain' }, fan], song), null);
+
+  const store = (...results) => fakeHttp({ itunes: json({ results: results.map(([trackName, artistName, sec]) => ({ trackName, artistName, trackTimeMillis: sec * 1000 })) }) });
+  const kaylee = (title) => parseSongQuery({ title, artist: '코드 쿤스트' });
+  assert.equal((await fetchStudioTrack(kaylee('Kaylee'), store(['Kaylee', 'CODE KUNST & DIMO REX', 168]))).durationSec, 168);
+  assert.equal(await fetchStudioTrack(kaylee('Eyes'), store(['Lagu Lain', 'CODE KUNST', 200], ['Eyes', 'LUCY', 201])), null, 'only the first answer is an alias');
+});
+
+test('titles: a title in two languages is found by either of them', () => {
+  const fit = (title, artist, candidate) => matchSong(parseSongQuery({ title, artist }), { title: candidate, artist });
+  assert.ok(fit('kokuhaku', 'Ayumu Imazu', '告白 - kokuhaku').title >= 0.95);
+  const long = '春が灯り - When Spring Glows - Harugatomori - When Spring Glows';
+  for (const title of ['春が灯り', 'When Spring Glows', 'Harugatomori - When Spring Glows']) assert.ok(fit(title, 'Kenshi Yonezu', long).title >= 0.95, title);
+  assert.ok(fit('Hello', 'Biduan', 'Hello - Goodbye').title < 0.85, 'two halves in one script are one title');
+  assert.ok(fit('告白', 'Ayumu Imazu', '告白 - kokuhaku (Live)').title <= 0.5);
+});
+
 const webVideo = (id, title, owner, length, badge) => ({
   videoRenderer: {
     videoId: id, title: { runs: [{ text: title }] }, ownerText: { runs: [{ text: owner }] }, lengthText: { simpleText: length },
@@ -323,7 +396,7 @@ test('captions: the language of the song wins over translations; no guess when i
 
 test('NetEase and Kugou: credits, title row and "no lyrics" notices are removed', () => {
   const raw = '{"t":0,"c":[]}\n[00:00.00] 作词 : A\n[00:01.00] 作曲 : B\n[00:02.44]编曲：C\n[00:03.95]시작은 항상\n[00:07.77]엔딩은 마치\n[00:11.20]겁내지 않고';
-  assert.equal(cleanNetEaseLyrics(raw), '[00:03.95]시작은 항상\n[00:07.77]엔딩은 마치\n[00:11.20]겁내지 않고');
+  assert.equal(cleanLyrics(raw), '[00:03.95]시작은 항상\n[00:07.77]엔딩은 마치\n[00:11.20]겁내지 않고');
   assert.equal(usableLyrics('[00:00.00]纯音乐，请欣赏'), null);
   const kugou = '[ti:REBEL HEART]\n[00:00.30]REBEL HEART - IVE (아이브)\n[00:00.82]词：N\n[00:00.94]曲：E\n[00:03.81]시작은 항상\n[00:07.50]엔딩은 마치\n[00:11.34]겁내지 않고';
   assert.doesNotMatch(cleanKugouLyrics(kugou, 'REBEL HEART'), /REBEL HEART - IVE|词|曲/);
@@ -422,7 +495,7 @@ test('lyrics 2: a Chinese translation is not taken for the lyrics of a Japanese 
 test('lyrics 3: NetEase and Kugou fill in, Kugou alone when NetEase is down', async () => {
   const viaNetease = await resolveLyrics(
     { title: 'Rilis Baru', artist: 'Penyanyi', durationSec: 200 },
-    { http: fakeHttp({ ...netease([neteaseSong('Rilis Baru', 'Penyanyi', 200)], lrc()), 'kugou.com': json({ candidates: [] }) }) }
+    { http: fakeHttp({ ...netease([neteaseSong('Rilis Baru', 'Penyanyi', 200)], lrc()) }) }
   );
   assert.deepEqual([viaNetease.best.origin, viaNetease.best.confidence, viaNetease.degraded], ['netease', 'exact', false]);
 
@@ -432,7 +505,8 @@ test('lyrics 3: NetEase and Kugou fill in, Kugou alone when NetEase is down', as
     'lyrics.kugou.com/download': json({ content: Buffer.from(lrc()).toString('base64') }),
   };
   const viaKugou = await resolveLyrics({ title: 'Rilis Kedua', artist: 'Penyanyi', durationSec: 200 }, { http: fakeHttp(kugou) });
-  assert.deepEqual([viaKugou.best.origin, toLyricsResult(viaKugou.best).source, viaKugou.degraded], ['kugou', 'kugou', true]);
+  assert.deepEqual([viaKugou.best.origin, toLyricsResult(viaKugou.best).source], ['kugou', 'kugou']);
+  assert.equal(viaKugou.degraded, false, 'lyrics that fit are final, whoever else was down');
 });
 
 test('lyrics 3: lyrics of another song are never accepted, and not even downloaded', async () => {
@@ -534,6 +608,291 @@ test('http: an upstream that drips bytes or stalls is cut off at the deadline', 
   loop.mock.restore();
 });
 
+// ── YouTube Music, QQ Music, Genius, descriptions ────────────────────────────────────────────────────
+
+const LYRICS_PAGE = { browseEndpointContextSupportedConfigs: { browseEndpointContextMusicConfig: { pageType: 'MUSIC_PAGE_TYPE_TRACK_LYRICS' } } };
+const musicNext = (videoId, title, byline, length, { lyrics = true, type = 'MUSIC_VIDEO_TYPE_ATV' } = {}) => ({
+  tabs: [
+    { tabRenderer: { title: 'Up next', content: { playlistPanelVideoRenderer: {
+      videoId, title: { runs: [{ text: title }] }, longBylineText: { runs: byline.map((text) => ({ text })) }, lengthText: { runs: [{ text: length }] },
+      navigationEndpoint: { watchEndpointMusicSupportedConfigs: { watchEndpointMusicConfig: { musicVideoType: type } } },
+    } } } },
+    { tabRenderer: { title: 'Lyrics', ...(lyrics ? {} : { unselectable: true }), endpoint: { browseEndpoint: { browseId: `MPLYt_${videoId}`, ...LYRICS_PAGE } } } },
+  ],
+});
+const musicBrowse = (rows) => ({ model: { timedLyricsModel: { lyricsData: {
+  timedLyricsData: rows.map(([lyricLine, ms]) => ({ lyricLine, ...(ms === undefined ? {} : { cueRange: { startTimeMilliseconds: String(ms), endTimeMilliseconds: String(ms + 900) } }) })),
+  sourceMessage: 'Source: LyricFind',
+} } } });
+const musicRoutes = (videoId, title, artist, length, rows, over = {}) => ({
+  'music.youtube.com/youtubei/v1/next': json(musicNext(videoId, title, [artist, ' • ', 'Album', ' • ', '2026'], length, over)),
+  'music.youtube.com/youtubei/v1/browse': json(musicBrowse(rows)),
+});
+const timedRows = (firstSec = 10, stepSec = 5) => WORDS.map((text, i) => [text, (firstSec + i * stepSec) * 1000]);
+
+test('YouTube Music: song, artist, length and the page with the lyrics are read', () => {
+  const track = parseMusicTrack(musicNext('aaaaaaaaaaa', 'OK OK OK (feat. ZICO)', ['Sik-K', ' & ', 'Lil Moshpit', ' • ', 'ANTIHERO', ' • ', '2026'], '2:58'), 'aaaaaaaaaaa');
+  assert.deepEqual(track, { videoId: 'aaaaaaaaaaa', title: 'OK OK OK (feat. ZICO)', artist: 'Sik-K & Lil Moshpit', durationSec: 178, isStudioAudio: true, lyricsId: 'MPLYt_aaaaaaaaaaa' });
+  const without = parseMusicTrack(musicNext('b', 'x', ['y'], '1:00', { lyrics: false, type: 'MUSIC_VIDEO_TYPE_UGC' }), 'b');
+  assert.deepEqual([without.lyricsId, without.isStudioAudio], [null, false], 'a tab that cannot be opened has no lyrics');
+  assert.equal(parseMusicTrack(musicNext('b', 'x', ['y'], '1:00'), 'another'), null);
+  assert.equal(parseMusicTrack(null, 'b'), null);
+});
+
+test('YouTube Music: timed rows become LRC, rows without times stay words, notes and headings go', () => {
+  const timed = parseMusicLyrics(musicBrowse([['♪', 0], ['[Chorus]', 500], ...timedRows()]));
+  assert.equal(timed.synced.split('\n')[0], '[00:10.00] alfa bravo charlie');
+  assert.equal(timed.synced.split('\n').length, WORDS.length);
+  const words = parseMusicLyrics(musicBrowse(WORDS.map((text) => [text])));
+  assert.deepEqual([words.synced, words.plain], [null, WORDS.join('\n')]);
+  const website = { musicDescriptionShelfRenderer: { description: { runs: [{ text: WORDS.join('\r\n') }] } } };
+  assert.equal(parseMusicLyrics(website).plain, WORDS.join('\n'));
+  assert.deepEqual([parseMusicLyrics(null), parseMusicLyrics({}), parseMusicLyrics(musicBrowse([]))], [null, null, null]);
+});
+
+test('lyrics 2: a song of today gets the timed lyrics of the very video that plays', async () => {
+  const http = fakeHttp(musicRoutes('harirelease', 'Baru Rilis', 'Penyanyi', '3:20', timedRows()));
+  const { best, degraded } = await resolveLyrics({ title: 'Baru Rilis', artist: 'Penyanyi', durationSec: 200, videoId: 'harirelease' }, { http });
+  const result = toLyricsResult(best);
+  assert.deepEqual([result.source, result.synced, result.matchConfidence, result.lines[0].startMs, degraded], ['youtube_music', true, 'exact', 10_000, false]);
+  assert.ok(!http.calls.some((url) => /163\.com|qq\.com|kugou|genius/.test(url)), 'nobody else is bothered');
+  // The artist is written in another script, but the title and the video are the same.
+  const hangul = await resolveLyrics({ title: 'Baru Rilis', artist: '식케이', durationSec: 200, videoId: 'harirelease' }, { http: fakeHttp(musicRoutes('harirelease', 'Baru Rilis', 'Sik-K', '3:20', timedRows())) });
+  assert.equal(hangul.best.origin, 'youtube-music');
+});
+
+test('lyrics 2: lyrics of a video that plays quite another song are not used', async () => {
+  const http = fakeHttp(musicRoutes('lagulain000', 'Lagu Lain', 'Orang Lain', '3:20', timedRows()));
+  assert.equal((await resolveLyrics({ title: 'Yang Diminta', artist: 'Penyanyi', durationSec: 200, videoId: 'lagulain000' }, { http })).best, null);
+});
+
+test('lyrics 2: a music video only has the words, so the studio audio of the label is asked for the times', async () => {
+  const upload = (length) => musicSearch(['studioaudio', 'Video Klip', `Penyanyi • Album • ${length}`]);
+  const ask = (studio, played, id) => resolveLyrics({ title: 'Video Klip', artist: 'Penyanyi', durationSec: played, videoId: id }, { http: fakeHttp({
+    'youtubei/v1/search': json(upload(studio)),
+    'youtubei/v1/next': (_, { videoId }) => json(musicNext(videoId, 'Video Klip', ['Penyanyi'], videoId === id ? '3:21' : studio)),
+    'youtubei/v1/browse': (_, { browseId }) => json(musicBrowse(browseId.endsWith(id) ? WORDS.map((text) => [text]) : timedRows())),
+  }) });
+  const same = (await ask('3:20', 201, 'klipsama000')).best;
+  assert.deepEqual([same.origin, same.confidence, same.id], ['youtube-music', 'exact', 'studioaudio']);
+  const longer = (await ask('3:20', 216, 'klippanjang')).best;
+  assert.deepEqual([longer.confidence, longer.synced], ['plain', null], 'times of the studio cut are not passed off as those of the video');
+  assert.equal(toLyricsResult(longer).lines[0].startMs, 10_000, 'but they come along as a first guess');
+
+  // The same for an artist who is written in another script there, but then only with the right length.
+  const alias = async (played, artist, id) => (await resolveLyrics({ title: 'Kaylee', artist, durationSec: played, videoId: id }, { http: fakeHttp({
+    'youtubei/v1/search': json(musicSearch(['aliasstudio', 'Kaylee', 'CODE KUNST • Album • 2:48'])),
+    'youtubei/v1/next': (_, { videoId }) => json(musicNext(videoId, 'Kaylee', ['CODE KUNST'], '2:48', { lyrics: videoId === 'aliasstudio' })),
+    'youtubei/v1/browse': json(musicBrowse(timedRows())),
+  }) })).best;
+  assert.equal((await alias(169, '코드 쿤스트', 'unggahan000')).confidence, 'exact');
+  assert.equal(await alias(190, '코드 쿤스트', 'unggahan001'), null);
+  assert.equal(await alias(169, 'Orang Lain', 'unggahan002'), null);
+});
+
+const qqSong = (songmid, songname, singer, interval) => ({ songmid, songname, singer: [{ name: singer }], interval, albumname: '' });
+const qq = (list, lyric) => ({ client_search_cp: json({ code: 0, data: { song: { list } } }), fcg_query_lyric_new: json({ retcode: 0, lyric }) });
+
+test('QQ Music: search and lyrics are read, title row and credits go', async () => {
+  const raw = `[ti:アイドル]\n[offset:0]\n[00:00.00]アイドル (偶像) - YOASOBI (ヨアソビ)\n[00:00.42]词：Ayase\n[00:00.74]Don&apos;t stop\n[00:03.61]知りたい\n[00:06.18]抜けてる`;
+  const http = fakeHttp(qq([qqSong('mid1', 'アイドル (偶像)', 'YOASOBI (ヨアソビ)', 213), { songname: 'tanpa id' }], raw));
+  const songs = await searchQQ('YOASOBI アイドル', http, 1000);
+  assert.deepEqual(songs, [{ id: 'mid1', title: 'アイドル (偶像)', artist: 'YOASOBI (ヨアソビ)', album: null, durationSec: 213 }]);
+  assert.equal(await fetchQQLrc(songs[0], http, 1000), "[ti:アイドル]\n[offset:0]\n[00:00.74]Don't stop\n[00:03.61]知りたい\n[00:06.18]抜けてる");
+  assert.equal(await fetchQQLrc(songs[0], fakeHttp({ lyric_new: json({ lyric: '[00:00.00]此歌曲为没有填词的纯音乐，请您欣赏' }) }), 1000), null);
+  await assert.rejects(searchQQ('x', fakeHttp({ client_search_cp: json({ code: 500 }) }), 1000), /unreadable/);
+});
+
+test('lyrics 4: QQ Music fills in when NetEase and Kugou are down, and only for the right song', async () => {
+  const down = { 'music.163.com': timeout, 'kugou.com': timeout };
+  const right = await resolveLyrics({ title: 'Hanya di QQ', artist: 'Penyanyi', durationSec: 200 }, { http: fakeHttp({ ...down, ...qq([qqSong('m', 'Hanya di QQ', 'Penyanyi', 200)], lrc()) }) });
+  assert.deepEqual([right.best.origin, toLyricsResult(right.best).source, right.best.confidence], ['qq', 'qq', 'exact']);
+  const wrong = [qqSong('a', 'Hanya di QQ', 'Orang Lain', 200), qqSong('b', 'Judul Lain', 'Penyanyi', 200), qqSong('c', 'Hanya di QQ (Live)', 'Penyanyi', 200)];
+  const http = fakeHttp({ ...down, ...qq(wrong, lrc()) });
+  assert.equal((await resolveLyrics({ title: 'Hanya di QQ', artist: 'Penyanyi', durationSec: 201 }, { http })).best, null);
+  assert.ok(!http.calls.some((url) => url.includes('lyric_new')), 'the lyrics of another song are not even downloaded');
+});
+
+test('NetEase: when the public address is closed the one of the app is used', async () => {
+  const forms = [];
+  const http = fakeHttp({
+    'music.163.com/api/': { status: 200, body: '{"result":"35b1748964af8a7c"}' },
+    'interface3.music.163.com/eapi/cloudsearch/pc': (url, form) => { forms.push(form); return json({ result: { songs: [{ id: 7, name: 'Judul', dt: 200_400, ar: [{ name: 'Penyanyi' }], al: { name: 'Album' } }] } }); },
+    'interface3.music.163.com/eapi/song/lyric/v1': json({ lrc: { lyric: `{"t":0,"c":[{"tx":"作词: "}]}\n${lrc()}` } }),
+  });
+  assert.deepEqual(await searchNetEase('x', http, 1000), [{ id: '7', title: 'Judul', artist: 'Penyanyi', album: 'Album', durationSec: 200 }]);
+  assert.match(forms[0].params, /^[0-9A-F]+$/);
+  assert.equal(await fetchNetEaseLrc('7', http, 1000), lrc());
+  const opener = createDecipheriv('aes-128-ecb', 'e82ckenh8dichen8', null);
+  const opened = opener.update(eapiParams('/api/a', { b: 1 }), 'hex', 'utf8') + opener.final('utf8');
+  const digest = createHash('md5').update('nobody/api/ause{"b":1}md5forencrypt').digest('hex');
+  assert.equal(opened, `/api/a-36cd479b6b5-{"b":1}-36cd479b6b5-${digest}`);
+  await assert.rejects(searchNetEase('x', fakeHttp({ '163.com': timeout }), 1000), /ETIMEDOUT/);
+  assert.equal(await fetchNetEaseLrc('7', fakeHttp({ '163.com': json({ nolyric: true }) }), 1000), null);
+});
+
+test('providers: one that hangs costs its own time only, and is left alone after three failures', async () => {
+  const hangs = (_, __) => new Promise((_, reject) => setTimeout(() => reject(new Error('ETIMEDOUT: test')), 40));
+  const http = fakeHttp({ 'music.163.com': hangs, 'interface3': hangs, 'kugou.com': json({ candidates: [] }), ...qq([], '') });
+  const asked = () => http.calls.filter((url) => url.includes('163.com')).length;
+  for (const title of ['Macet Satu', 'Macet Dua', 'Macet Tiga']) await resolveLyrics({ title, artist: 'Penyanyi', durationSec: 200 }, { http });
+  const before = asked();
+  assert.ok(before >= 3);
+  const { degraded } = await resolveLyrics({ title: 'Macet Empat', artist: 'Penyanyi', durationSec: 200 }, { http });
+  assert.equal(asked(), before, 'the circuit is open');
+  assert.equal(degraded, false, 'asking again in a minute would not change anything');
+});
+
+test('circuit breaker: opens after three failures in a row or one refusal, and gives another chance later', () => {
+  let now = 0;
+  const breaker = new CircuitBreaker(() => now);
+  breaker.failed('a');
+  breaker.failed('a');
+  breaker.succeeded('a');
+  breaker.failed('a');
+  breaker.failed('a');
+  assert.equal(breaker.isOpen('a'), false, 'a success in between starts the count again');
+  breaker.failed('a', 500);
+  assert.deepEqual([breaker.isOpen('a'), breaker.isOpen('b')], [true, false]);
+  now = 61_000;
+  assert.equal(breaker.isOpen('a'), false);
+  breaker.failed('b', 403);
+  now += 10 * 60_000;
+  assert.equal(breaker.isOpen('b'), true, 'a refusal is respected for longer');
+});
+
+const geniusPage = (html) => `<html><body><div class="x"><div data-lyrics-container="true" class="Lyrics__Container">${html}</div></div><div>Embed</div></body></html>`;
+const geniusHit = (title, artist, url = 'https://genius.com/x-lyrics') => ({ result: { title, primary_artist: { name: artist }, artist_names: artist, url, instrumental: false } });
+const geniusSearch = (...hits) => json({ response: { sections: [{ type: 'song', hits }] } });
+
+test('Genius: the words of a page without contributors, headings and markup', async () => {
+  const page = geniusPage(
+    '<div data-exclude-from-selection="true"><div>42 Contributors</div><h2>Judul Lyrics</h2></div>[Verse 1: Penyanyi]<br/><a href="/1"><span>alfa <i>bravo</i></span></a><br/>delta &amp; echo<br/><br/>[식케이 "OK" 가사]<br/>golf it&#x27;s'
+  );
+  assert.equal(parseGeniusPage(page), "alfa bravo\ndelta & echo\ngolf it's");
+  assert.equal(parseGeniusPage('<html>Just a moment...</html>'), null);
+  const http = fakeHttp({ 'api/search/song': geniusSearch(geniusHit('Judul', 'Penyanyi'), geniusHit('Judul', 'Penyanyi', 'https://jahat.example/x')) });
+  assert.deepEqual((await searchGenius('x', http, 1000)).map((s) => s.id), ['https://genius.com/x-lyrics']);
+});
+
+test('lyrics 5: Genius has the words of an indie song on its first day, and never those of another one', async () => {
+  const routes = (title, ...hits) => ({ 'genius.com/api/search/song': geniusSearch(...hits), 'genius.com/': { status: 200, body: geniusPage(WORDS.join('<br/>')) } });
+  const { best } = await resolveLyrics({ title: 'Indie Hari Ini', artist: 'Band Lokal', durationSec: 200 }, { http: fakeHttp(routes('', geniusHit('Indie Hari Ini', 'Genius Romanizations'), geniusHit('Indie Hari Ini', 'Band Lokal'))) });
+  const result = toLyricsResult(best);
+  assert.deepEqual([result.source, result.synced, result.lines.length, result.lines.every((l) => l.startMs === null)], ['genius', false, WORDS.length, true]);
+  const wrong = fakeHttp(routes('', geniusHit('Indie Hari Ini', 'Genius English Translations'), geniusHit('Judul Lain', 'Band Lokal')));
+  assert.equal((await resolveLyrics({ title: 'Indie Hari Ini', artist: 'Band Lokal', durationSec: 201 }, { http: wrong })).best, null);
+  // "Are you human?" is respected: nobody asks again, and the next source answers.
+  const closed = fakeHttp({ 'genius.com': { status: 403, body: '<html>Just a moment...</html>' }, 'lyrics.ovh': json({ lyrics: WORDS.join('\n') }) });
+  for (const title of ['Tertutup Satu', 'Tertutup Dua']) assert.equal((await resolveLyrics({ title, artist: 'Band Lokal', durationSec: 200 }, { http: closed })).best.origin, 'lyrics-ovh');
+  assert.equal(closed.calls.filter((url) => url.includes('genius')).length, 1);
+});
+
+test('description: lyrics under the video are found, credits and search words are not lyrics', async () => {
+  const { extractLyricsFromDescription: extract } = captions;
+  const words = WORDS.concat(WORDS.map((w) => `${w} lagi`));
+  assert.equal(extract(`Dengarkan di sini: https://x.co/a\n\nLirik:\n[Verse 1]\n${words.join('\n')}\n\nFollow us\nhttps://x.co/b`), words.join('\n'));
+  assert.equal(extract(`Official video.\n\n${words.join('\n')}\n\n#lagu #baru`), words.join('\n'));
+  const notLyrics = [
+    '코드 쿤스트 (CODE KUNST) & 정국 - Love is Blind (Feat. Jung Kook of BTS)\n\n앨범: Prankstar\n발매일: 2026.12.03\n작사: Tone Stith\n작곡: 코드 쿤스트, Pick!\n편곡: 코드 쿤스트\n기획: 두오버엔터테인먼트\n\n이 영상으로 발생하는 모든 수익은 원저작자에게 돌아갑니다.',
+    ['code kunst', 'dpr ian', 'jungkook', 'dimo rex', 'bryan chase', 'cero ismael', 'mack keane', 'joyce wrice', 'minha kim', 'kaylee lyric', 'kaylee lyrics', 'kaylee audio', 'kaylee romanized', 'code kunst kaylee lyrics'].join('\n'),
+    'Provided to YouTube by Label\n\nJudul · Penyanyi\n\nLyricist: Satu\nComposer: Dua\nArranger: Tiga\nProducer: Empat\nMixer: Lima\nVocalist: Enam\nBassist: Tujuh\nDrummer: Delapan\nGuitarist: Sembilan',
+    `Provided to YouTube by Label\n\n${words.join('\n')}`,
+    'Penyanyi: Budi\nJudul: Rindu\nCipt. Budi\nLabel Musik: ABC Records\nArranger Musik: Doni\nSutradara: Rani\nPenata Kamera: Eko\nPenyunting Gambar: Fani\nPenata Rias: Gita',
+  ];
+  for (const text of notLyrics) assert.equal(extract(text), null, text.slice(0, 40));
+
+  const routes = (title) => ({ 'youtubei/v1/player': captionPlayer([], { title, shortDescription: `Lirik:\n${words.join('\n')}` }) });
+  const ask = (videoTitle, id) => resolveLyrics({ title: 'Dari Deskripsi', artist: 'Band Lokal', durationSec: 200, videoId: id }, { http: fakeHttp(routes(videoTitle)) });
+  const { best } = await ask('Band Lokal - Dari Deskripsi (Official Lyric Video)', 'deskripsi00');
+  assert.deepEqual([best.origin, best.synced], ['youtube-description', null]);
+  assert.equal((await ask('Band Lokal - Lagu Yang Lain', 'deskripsi01')).best, null, 'the description of another song');
+});
+
+// ── Tempo: linear drift check ────────────────────────────────────────────────────────────────────────
+
+/** Sixteen different lines, one every 10 s: long enough to read a speed from. */
+const LONG = Array.from({ length: 16 }, (_, i) => `${WORDS[i % 6].split(' ')[0]}${'abcdefghijklmnop'[i]} ${WORDS[(i + 1) % 6].split(' ')[1]} nomor${'abcdefghijklmnop'[i]}`);
+const longLines = LONG.map((text, id) => ({ id, startMs: 10_000 + id * 10_000, text }));
+const longLrc = longLines.map((l) => `${stamp(l.startMs / 1000)} ${l.text}`).join('\n');
+const heardAt = (ratio, shiftSec = 0, texts = LONG) => texts.flatMap((text, i) =>
+  text.split(' ').map((word, k) => ({ timeSec: (10 + i * 10) * ratio + shiftSec + k * 0.3 + ((i * 7) % 5) * 0.04, text: word })));
+
+test('tempo: the span of the sentences tells a video that runs 1:1 from one that does not', () => {
+  for (const ratio of [0.92, 0.97, 1, 1.05, 1.12]) {
+    const fit = fitTiming(longLines, heardAt(ratio, 6));
+    near(fit.tempoRatio, ratio, 0.004);
+    near(fit.offsetMs, -6100, 250);
+    assert.equal(isSameTempo(fit.tempoRatio), ratio === 1, `${ratio}`);
+  }
+  assert.deepEqual([0.979, 0.98, 1, 1.02, 1.021].map(isSameTempo), [false, true, true, true, false]);
+  assert.equal(fitTiming(longLines, heardAt(1.001)).tempoRatio, 1, 'a tenth of a percent is noise');
+  assert.equal(fitTiming(longLines, [{ timeSec: 3, text: 'kata yang sama sekali lain' }]), null);
+  assert.equal(fitTiming(longLines.slice(0, 4), heardAt(1.1, 0, LONG.slice(0, 4)))?.tempoRatio ?? 1, 1, 'four sentences prove no speed');
+  // Japanese has no spaces, and the captions cut the sentence wherever they like.
+  const kana = ['無敵の笑顔で荒らすメディア', '知りたいその秘密ミステリアス', '抜けてるとこさえ彼女のエリア', '完璧で嘘つきな君は', '天才的なアイドル様', '今日何食べた好きな本は'];
+  const cues = kana.flatMap((text, i) => [text.slice(0, 4), text.slice(4)].map((part, k) => ({ timeSec: (5 + i * 12) * 1.06 + k, text: part })));
+  near(fitTiming(kana.map((text, id) => ({ id, startMs: (5 + id * 12) * 1000, text })), cues).tempoRatio, 1.06, 0.004);
+});
+
+test('tempo: lyrics are stretched to a video that runs at another speed', async () => {
+  assert.equal(stretchLrc('[offset:1000]\n[00:10.00] <00:10.00>a <01:00.50>b', 1.1), '[offset:1100]\n[00:11.00] <00:11.00>a <01:06.55>b');
+  const http = fakeHttp({
+    'lrclib.net/api/search': json([record(1, { trackName: 'Diperlambat', duration: 180, syncedLyrics: longLrc })]),
+    'youtubei/v1/player': captionPlayer([track('id', 'asr')], { title: 'Diperlambat', lengthSeconds: '191' }),
+    timedtext: json({ events: heardAt(1.06).map(({ timeSec, text }) => ({ tStartMs: Math.round(timeSec * 1000), segs: [{ utf8: text }] })) }),
+  });
+  const { best } = await resolveLyrics({ title: 'Diperlambat', artist: 'Penyanyi', durationSec: 191, videoId: 'diperlambat' }, { http });
+  near(best.tempoRatio, 1.06, 0.004);
+  const { lines, tempoRatio, synced } = toLyricsResult(best);
+  assert.equal(synced, true);
+  near(lines[15].startMs - lines[0].startMs, 150_000 * 1.06, 700);
+  assert.equal(tempoRatio, best.tempoRatio);
+});
+
+test('tempo: a video at another speed drops behind one that runs 1:1', async () => {
+  const scored = scoreVideo(video('a', 'Biduan - Lagu (Official Lyric Video)', 'Biduan', 200), target('Lagu', 'Biduan', 200));
+  assert.equal(withTempo(scored, 1.015), scored);
+  assert.ok(withTempo(scored, 0.96).score < scored.score - 800);
+  assert.match(withTempo(scored, 0.96).reason, /4% lebih cepat/);
+
+  const events = (ratio) => json({ events: heardAt(ratio).map(({ timeSec, text }) => ({ tStartMs: Math.round(timeSec * 1000), segs: [{ utf8: text }] })) });
+  const http = fakeHttp({
+    'lrclib.net/api/search': json([record(1, { trackName: 'Lagu Tempo', artistName: 'Biduan', duration: 180, syncedLyrics: longLrc })]),
+    'music.youtube.com': json(musicSearch()),
+    'youtubei/v1/search': json(webSearch(
+      webVideo('cepat000000', 'Biduan - Lagu Tempo (Official Lyric Video)', 'Biduan', '3:00'), webVideo('normal00000', 'Biduan - Lagu Tempo lirik', 'Kanal Lain', '3:01'),
+    )),
+    'youtubei/v1/player': (_, { videoId }) => captionPlayer([{ ...track('id', 'asr'), baseUrl: `https://www.youtube.com/api/timedtext?v=${videoId}` }]),
+    'v=cepat000000&': events(0.95),
+    'v=normal00000&': events(1),
+    oembed: json({}),
+  });
+  const { candidates } = await resolveYoutubeCandidates({ title: 'Lagu Tempo', artist: 'Biduan', durationSec: 180 }, { http });
+  assert.deepEqual(candidates.map((c) => c.videoId), ['normal00000', 'cepat000000']);
+  assert.match(candidates[1].reason, /5% lebih cepat/);
+});
+
+test('tempo: nothing is measured when the studio audio is already in front', async () => {
+  const http = fakeHttp({ 'music.youtube.com': json(musicSearch(['studio11111', 'Lagu Studio', 'Biduan • Album • 3:20'])), 'youtubei/v1/search': json(webSearch()), oembed: json({}) });
+  await resolveYoutubeCandidates({ title: 'Lagu Studio', artist: 'Biduan', durationSec: 200 }, { http });
+  assert.ok(!http.calls.some((url) => url.includes('/player') || url.includes('lrclib')));
+});
+
+test('lyrics: times of a cut with another length are a first guess and marked as one', async () => {
+  const ask = async (duration, query) => (await resolveLyrics({ title: 'Judul', artist: 'Penyanyi', durationSec: 200, query }, { http: fakeHttp({ 'lrclib.net/api/search': json([record(1, { duration })]) }) })).best;
+  assert.equal((await ask(203, 'pas')).confidence, 'exact');
+  const rough = await ask(206, 'selisih enam');
+  assert.deepEqual([rough.confidence, rough.synced], ['plain', null]);
+  const result = toLyricsResult(rough);
+  assert.deepEqual([result.synced, result.lines[1].startMs, result.plainText], [false, 15_000, WORDS.join('\n')]);
+  assert.equal(toLyricsResult(await ask(240, 'jauh sekali')).lines[0].startMs, null, '40 s apart the times help nobody');
+
+  const parsed = parseLrcLyrics(`${ROUGH_TIMING_TAG}\n${lrc()}`);
+  assert.deepEqual([parsed.isSynced, parsed.isRough, parsed.lines[0].timeSec, parsed.lines.length], [false, true, 10, WORDS.length]);
+  assert.deepEqual([parseLrcLyrics(lrc()).isSynced, parseLrcLyrics(WORDS.join('\n')).isRough], [true, false]);
+});
+
 // ── Clock ────────────────────────────────────────────────────────────────────────────────────────────
 
 function clockAt() {
@@ -621,6 +980,49 @@ test('clock: coarse, jittery reports over three minutes: no drift, never backwar
   assert.ok(worst < 200, `off by ${worst} ms`);
 });
 
+test('clock: a stop the player never mentions is worked off without a jump', () => {
+  for (const lostMs of [150, 300]) {
+    const { time, clock } = clockAt();
+    const start = time.now;
+    let last = 0;
+    let truth = 0;
+    let steepest = 0;
+    for (let frame = 1; frame <= 60 * 12; frame++) {
+      time.now = start + (frame * 1000) / 60;
+      // Micro-buffering after four seconds: the music stands still, the state stays "playing".
+      truth = time.now - start - Math.max(0, Math.min(lostMs, time.now - start - 4000));
+      if (frame % 6 === 0) clock.report({ positionMs: truth, playing: true });
+      const shown = clock.position();
+      if (frame > 6) steepest = Math.max(steepest, shown - last);
+      assert.ok(shown >= last, `went back at frame ${frame}`);
+      last = shown;
+    }
+    near(last, truth, sync.DRIFT_LIMIT_MS);
+    assert.ok(steepest < 30, `one frame moved ${steepest} ms`);
+  }
+});
+
+test('clock: small jitter is left alone, a drift is noticed within two checks', () => {
+  const { time, clock } = clockAt();
+  clock.report({ positionMs: 0, playing: true });
+  const run = (ms, offset) => { for (let t = 0; t < ms; t += 100) { time.now += 100; clock.report({ positionMs: time.now - 1000 + offset(t), playing: true }); } };
+  run(5000, (t) => (t % 200 ? 60 : -60));
+  near(clock.position(), time.now - 1000, 1);
+  run(2 * sync.DRIFT_CHECK_MS + 1000, () => -200);
+  near(clock.position(), time.now - 1200, sync.DRIFT_LIMIT_MS);
+});
+
+test('speed: every new song starts at 1.0, a new offset or new lyrics leave it alone', () => {
+  const { engine } = engineAt();
+  engine.load('yt:a', 60_000);
+  engine.clock.setPlaybackRate(1.25);
+  engine.setLyrics(syncedLyrics());
+  engine.setOffset(300);
+  assert.equal(engine.state().playbackRate, 1.25);
+  engine.load('yt:b', 60_000);
+  assert.deepEqual([engine.state().playbackRate, engine.state().tempoScale], [1, 1]);
+});
+
 // ── Lines, taps, offsets ─────────────────────────────────────────────────────────────────────────────
 
 test('active line: binary search, also for equal times and an empty song', () => {
@@ -670,8 +1072,8 @@ test('tap-to-sync: the tapped line starts now and the rest of the song shifts al
 
 const memory = (start = {}) => ({ data: { ...start }, getItem(k) { return this.data[k] ?? null; }, setItem(k, v) { this.data[k] = v; } });
 
-test('offsets: 0.1 s steps within ±15 s', () => {
-  assert.deepEqual([149, 151, -14_990, 99_999, -99_999, Number.NaN].map(sync.clampOffsetMs), [100, 200, -15_000, 15_000, -15_000, 0]);
+test('offsets: 0.1 s steps, at most as long as the intro of a music video', () => {
+  assert.deepEqual([149, 151, -14_990, 999_999, -999_999, Number.NaN].map(sync.clampOffsetMs), [100, 200, -15_000, 120_000, -120_000, 0]);
   assert.deepEqual([sync.songOffsetKey('abc', 'sp:x'), sync.songOffsetKey('', 'sp:x')], ['yt:abc', 'sp:x']);
 });
 
@@ -679,18 +1081,24 @@ test('offsets: saved per song, the 200 most recently used survive, broken storag
   let now = 0;
   const storage = memory();
   const store = new sync.SongOffsetStore(storage, () => ++now);
-  store.set('first', 1500);
-  for (let i = 0; i < MAX_SAVED_OFFSETS - 1; i++) store.set(`song${i}`, 100);
-  assert.equal(store.get('first'), 1500, 'reading counts as using');
-  store.set('one more', -300);
+  store.set('first', { offsetMs: 1500, tempoScale: 1.03 });
+  for (let i = 0; i < MAX_SAVED_OFFSETS - 1; i++) store.set(`song${i}`, { offsetMs: 100 });
+  assert.deepEqual(store.get('first'), { offsetMs: 1500, tempoScale: 1.03 }, 'reading counts as using');
+  store.set('one more', { offsetMs: -300 });
   assert.equal(Object.keys(store.read()).length, MAX_SAVED_OFFSETS);
-  assert.deepEqual([store.get('first'), store.get('song0'), store.get('one more')], [1500, null, -300]);
+  assert.deepEqual([store.get('first')?.tempoScale, store.get('song0'), store.get('one more')?.offsetMs], [1.03, null, -300]);
+  store.set('first', { offsetMs: 0, tempoScale: 1 });
+  assert.equal(store.get('first'), null, 'nothing to remember, no entry');
+
+  // Entries from before the speed was saved, and speeds nobody could have tapped.
+  const old = new sync.SongOffsetStore(memory({ 'dugongin-karaoke-offsets-v1': '{"a":{"offsetMs":700,"usedAt":1},"b":{"offsetMs":0,"tempoScale":7,"usedAt":2}}' }));
+  assert.deepEqual([old.get('a'), old.get('b').tempoScale], [{ offsetMs: 700, tempoScale: 1 }, 1.1]);
 
   for (const broken of ['{oops', '[]', 'null', '{"a":{"offsetMs":"x"}}']) {
     assert.deepEqual(new sync.SongOffsetStore({ getItem: () => broken, setItem() {} }).read(), {});
   }
   const full = new sync.SongOffsetStore({ getItem: () => null, setItem() { throw new Error('QuotaExceededError'); } });
-  assert.doesNotThrow(() => full.set('a', 100));
+  assert.doesNotThrow(() => full.set('a', { offsetMs: 100 }));
   assert.equal(new sync.SongOffsetStore(null).get('a'), null);
 });
 
@@ -743,7 +1151,7 @@ test('engine: a measured intro longer than 15 s counts in full, with the offset 
   assert.equal(engine.seekTargetFor(0), 28_800);
 });
 
-test('engine: plain lyrics follow the taps, timed lyrics ignore them', () => {
+test('engine: plain lyrics follow the taps', () => {
   const { time, engine } = engineAt();
   engine.load('yt:plain', 100_000);
   engine.setLyrics({ source: 'plain_fallback', synced: false, matchConfidence: 'plain', lines: WORDS.map((text, id) => ({ id, startMs: null, text })) });
@@ -754,10 +1162,126 @@ test('engine: plain lyrics follow the taps, timed lyrics ignore them', () => {
   assert.deepEqual([engine.state().activeLineIndex, engine.state().lineProgress], [1, 0]);
   time.now = 99_000;
   assert.equal(engine.state().activeLineIndex, WORDS.length - 1);
+  // Between and after any number of taps every tapped line starts exactly when it was tapped.
+  engine.clock.seek(48_000);
+  engine.tapLine(4);
+  near(engine.seekTargetFor(1), 40_000);
+  near(engine.seekTargetFor(4), 48_000);
+  assert.ok(engine.seekTargetFor(5) > 48_000 && engine.seekTargetFor(5) < 100_000);
+});
 
-  engine.setLyrics(syncedLyrics());
-  engine.tapLine(2);
-  assert.equal(engine.seekTargetFor(2), 30_000);
+// ── Two-point tap-to-sync ────────────────────────────────────────────────────────────────────────────
+
+/** Lyrics with a line every 10 s, for a video that starts `introMs` later and runs `speed` times as fast. */
+function tapping(speed, introMs, storage) {
+  const { engine, time } = engineAt(storage);
+  const lines = Array.from({ length: 20 }, (_, id) => ({ id, startMs: 5000 + id * 10_000, text: `baris nomor ${id}` }));
+  engine.load('yt:tap', 220_000);
+  engine.setLyrics(syncedLyrics({ lines, matchConfidence: 'approximate' }));
+  const playerMs = (index) => lines[index].startMs / speed + introMs;
+  const tap = (index, lateMs = 0) => { engine.clock.seek(playerMs(index) + lateMs); time.now += 2000; return engine.tapLine(index); };
+  return { engine, playerMs, tap };
+}
+
+test('two taps: the first moves the lyrics, the second locks the speed to the end of the song', () => {
+  for (const [speed, intro] of [[1.05, 12_000], [0.94, 3000], [1.03, -2000]]) {
+    const { engine, playerMs, tap } = tapping(speed, intro);
+    assert.deepEqual(tap(2), { locked: false, tempoScale: 1 });
+    near(engine.seekTargetFor(2), playerMs(2), 1);
+    assert.ok(Math.abs(engine.seekTargetFor(19) - playerMs(19)) > 4000, 'one tap cannot know the speed');
+    const { locked, tempoScale } = tap(12);
+    assert.equal(locked, true);
+    near(tempoScale, speed, 0.0005);
+    for (const index of [0, 7, 19]) near(engine.seekTargetFor(index), Math.max(0, playerMs(index)), 60);
+    engine.clock.seek(playerMs(17) + 100);
+    assert.equal(engine.state().activeLineIndex, 17);
+  }
+});
+
+test('two taps: too close together the second one replaces the first', () => {
+  const starts = Array.from({ length: 20 }, (_, i) => i * 4000);
+  const first = sync.fitTaps([], { lineIndex: 4, atMs: 20_000 }, starts);
+  const close = sync.fitTaps(first.taps, { lineIndex: 6, atMs: 29_000 }, starts);
+  assert.deepEqual([close.locked, close.tempoScale, close.taps.length, close.shiftMs], [false, 1, 1, -5000]);
+  assert.equal(sync.fitTaps(first.taps, { lineIndex: 4 + sync.MIN_TAP_LINES, atMs: 32_000 }, starts).locked, true, 'three lines are enough');
+  const slow = [0, 20_000, 40_000];
+  assert.equal(sync.fitTaps([{ lineIndex: 0, atMs: 1000 }], { lineIndex: 1, atMs: 1000 + 20_000 }, slow).locked, true, 'and so are 15 seconds');
+});
+
+test('two taps: the finger is not the tempo, and the speed stays within 0.90 – 1.10', () => {
+  const starts = Array.from({ length: 20 }, (_, i) => i * 5000);
+  const late = sync.fitTaps([{ lineIndex: 2, atMs: 12_000 }], { lineIndex: 6, atMs: 32_250 }, starts);
+  assert.deepEqual([late.locked, late.tempoScale, late.shiftMs], [true, 1, -2125], 'a quarter of a second is shared between both taps');
+  const wild = sync.fitTaps([{ lineIndex: 2, atMs: 10_000 }], { lineIndex: 12, atMs: 100_000 }, starts);
+  assert.deepEqual([wild.tempoScale, wild.locked], [0.9, false], 'no video is that slow, so one tap was wrong');
+  near(100_000 * wild.tempoScale + wild.shiftMs, starts[12], 1);
+  assert.equal(sync.fitTaps([{ lineIndex: 2, atMs: 10_000 }], { lineIndex: 12, atMs: 40_000 }, starts).tempoScale, 1.1);
+  // A third tap is paired with the farthest one, so the speed only gets better.
+  const third = sync.fitTaps([{ lineIndex: 2, atMs: 10_000 }, { lineIndex: 6, atMs: 30_500 }], { lineIndex: 18, atMs: 10_000 + 80_000 / 1.04 }, starts);
+  near(third.tempoScale, 1.04, 0.0005);
+});
+
+test('two taps: after a wrong tap the next two still lock, and a guess never becomes a claim', () => {
+  const { engine, playerMs, tap } = tapping(1.04, 8000);
+  engine.clock.seek(playerMs(9));
+  assert.equal(engine.tapLine(2).locked, false);
+  assert.equal(tap(12).locked, false, 'ten lines in three lines of music');
+  near(engine.seekTargetFor(12), playerMs(12), 1);
+  const fixed = tap(18);
+  assert.equal(fixed.locked, true);
+  near(fixed.tempoScale, 1.04, 0.0005);
+});
+
+test('two taps: speed and offset survive a reload, reset forgets both', () => {
+  const storage = memory();
+  const { engine, playerMs, tap } = tapping(1.04, 8000, storage);
+  tap(1);
+  tap(14);
+  const target = engine.seekTargetFor(18);
+  near(target, playerMs(18), 60);
+  const again = tapping(1.04, 8000, storage).engine;
+  assert.deepEqual([again.state().offsetMs, again.state().tempoScale], [engine.state().offsetMs, engine.state().tempoScale]);
+  near(again.seekTargetFor(18), target, 1);
+  again.nudgeOffset(500);
+  near(again.state().tempoScale, 1.04, 0.0005);
+
+  again.resetSync();
+  assert.deepEqual([again.state().offsetMs, again.state().tempoScale, again.seekTargetFor(3)], [0, 1, 35_000]);
+  assert.deepEqual(new sync.SongOffsetStore(storage).read(), {});
+});
+
+test('two taps: what was tapped on plain text is not used for real timestamps that turn up later', () => {
+  const storage = memory();
+  const plain = { source: 'genius', synced: false, matchConfidence: 'plain', lines: LONG.map((text, id) => ({ id, startMs: null, text })) };
+  const { engine } = engineAt(storage);
+  engine.load('yt:plain', 200_000);
+  engine.setLyrics(plain);
+  engine.clock.seek(30_000);
+  engine.tapLine(1);
+  engine.clock.seek(120_000);
+  assert.equal(engine.tapLine(9).locked, true);
+  near(engine.seekTargetFor(1), 30_000, 1);
+  near(engine.seekTargetFor(9), 120_000, 1);
+  const saved = engine.state().offsetMs;
+  assert.notEqual(saved, 0);
+
+  const next = engineAt(storage).engine;
+  next.load('yt:plain', 200_000);
+  next.setLyrics(plain);
+  assert.equal(next.state().offsetMs, saved, 'the same text gets it back');
+  next.setLyrics(syncedLyrics());
+  assert.deepEqual([next.state().offsetMs, next.state().tempoScale, next.seekTargetFor(1)], [0, 1, 20_000]);
+});
+
+test('taps: lyrics with the times of another cut keep their rhythm and move as a whole', () => {
+  const { engine } = engineAt();
+  engine.load('yt:rough', 100_000);
+  engine.setLyrics(syncedLyrics({ synced: false, matchConfidence: 'plain' }));
+  assert.deepEqual([engine.state().mode, engine.seekTargetFor(2)], ['proportional', 30_000]);
+  engine.clock.seek(18_000);
+  engine.tapLine(0);
+  assert.deepEqual([0, 1, 2].map((i) => engine.seekTargetFor(i)), [18_000, 28_000, 38_000]);
+  assert.equal(engine.tapLine(99), null);
 });
 
 // ── Switching songs quickly ──────────────────────────────────────────────────────────────────────────
