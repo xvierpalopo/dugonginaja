@@ -1,6 +1,63 @@
 # DugonginAja Handoff
 
-## Repo State
+## Mulai dari sini
+
+Kondisi per 25 Desember 2026. Bagian ini yang berlaku kalau isinya berbeda dengan catatan lama di bawah.
+
+**Tujuan.** Demo langsung untuk hackathon dan portofolio, di ponsel 390×844 dan desktop. Kelancaran alur demo didahulukan di atas jumlah materi.
+
+**Status.** Tiga wave selesai di `main`: `f35afee`, `89dcc20`, dan `2917f3d`. Saat catatan ini ditulis, ketiganya belum di-push (`origin/main` masih di `0249855`), jadi situs Vercel belum punya Pelajaran dari Lagu. Cek dengan `git status -sb`.
+
+### Langkah berikutnya
+
+1. Push `main` setelah pemilik repo memintanya.
+2. Setelah Vercel selesai, buka `/lagu/ko-blueming` dan `/licenses.txt`. Lalu coba tautan bolak-balik: **Nyanyikan di DugonginAja** di akhir pelajaran, dan **Belajar** di panggung karaoke.
+3. Uji di ponsel fisik: video mulai sendiri atau butuh satu ketukan, mikrofon, dan suara rekaman. Di iPhone, periksa juga layar “Tangkap katanya”.
+4. Pasang batas biaya di akun Google pemilik `GEMINI_API_KEY`.
+5. Minta penutur asli Korea dan Jepang memeriksa 12 kalimat di `apps/english-app/src/data/song-lessons.ts`.
+6. Latih demo tiga menit dari `README.md` dengan stopwatch. Urutannya sudah lolos uji otomatis, tetapi waktunya masih perkiraan.
+
+### Menjalankan dan memeriksa
+
+| Perintah | Hasil terakhir |
+| --- | --- |
+| `npm run dev` dan `npm run dev:english` | Port 3000 dan 3001, saling terhubung |
+| `npm test` | 657 lulus, 0 gagal |
+| `npm run typecheck` | exit 0 |
+| `npm run verify:all` | exit 0 |
+| `npm run build` dan `npm run build:english` | exit 0 |
+
+Setelah `verify:all` terakhir ada perubahan kecil di hitung mundur karaoke. Semua bagiannya diulang sesudah itu, kecuali `verify-espeak-core.mjs`, yang tidak menyentuh kode tersebut.
+
+Build produksi menautkan kedua aplikasi ke alamat Vercel. Untuk demo build produksi di komputer sendiri, isi `NEXT_PUBLIC_DUGONGINAJA_URL` dan `NEXT_PUBLIC_ENGLISH_APP_URL` sebelum build. Contohnya ada di `.env.example`.
+
+### Keputusan yang sudah dibuat
+
+- Kode memakai GPL-3.0, disetujui pemilik repo pada 25 Desember 2026. Karakter, logo, dan rekaman suara tidak termasuk (`THIRD_PARTY_NOTICES.md`).
+- Sistem hati dihapus. Jawaban salah tidak menghentikan pelajaran.
+- XP hanya dari soal. Video selalu terlihat, minimal 200×200 px, dan tidak pernah mengunci kuis.
+- Lirik tidak disimpan di repo. Kalimat latihan ditulis sendiri.
+- Data belajar tetap di perangkat. Login dan sinkronisasi belum dikerjakan.
+
+### Aturan kerja
+
+- Jangan membaca, mengubah, memindahkan, atau menghapus isi `design/`, `MASKOT/`, `MAKARA/`, dan `packages/mascot/`. Cukup impor `<Mascot />`.
+- Jangan membaca atau mencetak `apps/dugonginaja/.env.local` dan `GEMINI_API_KEY`.
+- `packages/phonetic-engine` tidak boleh mengimpor React, Next.js, Framer Motion, atau modul Node. `AppShell` dan `TopBar` tidak boleh memanggil `useKaraokeTime()`.
+- Tanpa `transition-all` dan `ease-linear`. Bar progres memakai `scaleX`, dan kartu lirik tidak boleh berubah ukuran.
+- `eval_multilang_gold.json` hanya untuk evaluasi. Jangan dipakai melatih atau mengisi kamus.
+- Satu commit per wave dengan `git add <path>`. Jangan pakai `git add -A` atau `git add .`, dan jangan push tanpa diminta.
+
+### Batas yang diketahui
+
+- Penolakan 429 di `/api/translate` hanya diuji lewat `tests/rate-limit.test.mjs`, supaya kuota Gemini tidak terpakai.
+- Arti untuk lagu yang belum pernah diterjemahkan butuh beberapa detik. Dalam satu pengukuran, baris pertama muncul setelah 3,6 detik.
+- `글자` hanya dinyanyikan sekali, di detik ke-9 Blueming. Kalau terlewat saat demo, mundurkan videonya.
+- Izin suara `edge-tts` dan karakter untuk pemakaian di luar demo belum dipastikan.
+
+Rincian wave ini ada di bagian “Demo hackathon, 25 Desember 2026”. Angka model ada di `docs/AI_EVOLUTION.md` dan `docs/ML_OPTIMIZATION_V2_REPORT.md`.
+
+## Repo State (arsip, sampai 22 Desember 2026)
 - Wave 1 checkpoint commit: `b33e17e`.
 - Wave 2 checkpoint commit: `58653a1`.
 - Wave 3A checkpoint commit: `4635a4f`.
@@ -314,7 +371,7 @@ Belum: lagu dan joget di ponsel fisik.
 
 ## Demo hackathon, 25 Desember 2026
 
-Tiga wave untuk demo dan portofolio: `f35afee` (perbaikan audit), `89dcc20` (Pelajaran dari Lagu), lalu keamanan, lisensi, dan README. Urutan demo tiga menit ada di `README.md`.
+Tiga wave untuk demo dan portofolio: `f35afee` (perbaikan audit), `89dcc20` (Pelajaran dari Lagu), dan `2917f3d` (keamanan, lisensi, dan README). Urutan demo tiga menit ada di `README.md`.
 
 ### Pelajaran dari Lagu
 
@@ -339,13 +396,12 @@ Kalimat Korea dan Jepang sekarang juga direkam (`ko-kr`, `ja-jp`). Batas ukuran 
 
 `LICENSE` berisi GPL-3.0 karena eSpeak NG ikut dikirim ke browser. `scripts/copy-wasm-assets.mjs` menulis `public/licenses.txt` untuk kedua aplikasi. Daftar yang tampil di `/tentang` dan di Pengaturan DugonginAja berasal dari `OPEN_SOURCE` di `packages/bridge`.
 
-### Belum
+Yang belum selesai ada di “Langkah berikutnya” di awal berkas.
 
-- Ponsel fisik, termasuk pemutaran otomatis video di iPhone dan mikrofon.
-- Pemeriksaan kalimat dan bacaan oleh penutur asli Korea dan Jepang.
-- Izin suara `edge-tts` dan izin karakter di luar demo.
+## Verification Status (arsip Wave 4C)
 
-## Verification Status
+Ukuran model dan skor di bagian ini milik model lama. Hasil terbaru ada di “Mulai dari sini”.
+
 - `npm run verify:all` (exit 0) mencakup keenam suite berikut:
   - `node scripts/verify-wave2.mjs`: exit 0 (`resolveEspeakVoice` aktif, `en-gb -> en-gb-x-rp` ret=0, `ipa_to_indo.onnx` `1.801.947` bytes).
   - `node scripts/verify-wave3a.mjs`: exit 0.
