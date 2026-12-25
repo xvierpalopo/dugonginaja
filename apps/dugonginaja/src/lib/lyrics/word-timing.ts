@@ -40,6 +40,16 @@ export function resolveWordSpans(
   return splitSpan(words.map(wordWeight), start, Math.max(end, start + 0.3));
 }
 
+/** Pauses at least this long get a countdown. */
+const PAUSE_SEC = 3;
+
+/** The pause between a line and the next one, or null when the highlight is still busy with the line until then. */
+export function pauseAfter(line: { timeSec: number; wordTimings?: WordTiming[] }, nextLineSec: number): { fromSec: number; toSec: number } | null {
+  const timed = line.wordTimings;
+  const fromSec = timed?.length ? timed[timed.length - 1].endSec : line.timeSec + MAX_LINE_SUNG_SEC;
+  return nextLineSec - fromSec >= PAUSE_SEC ? { fromSec, toSec: nextLineSec } : null;
+}
+
 export type WordPlayState = 'past' | 'active' | 'future';
 
 export function wordPlayState(span: WordTiming, clockSec: number): WordPlayState {

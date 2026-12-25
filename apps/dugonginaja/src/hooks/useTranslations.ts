@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
+import { translateBatches } from '@/lib/translate/limits';
 import type { TranslateResponse } from '@/lib/translate/provider';
 import type { TranslateTargetLang } from '@/lib/types';
 
@@ -14,7 +15,8 @@ export interface TranslationsState {
 const NOTHING_YET: TranslationsState = { translations: [], status: 'loading', error: null };
 
 const CLIENT_CACHE_LIMIT = 500;
-const CHUNK_SIZE = 40;
+/** The meanings are worth a short wait when the server asks for one, not a long one. */
+const LONGEST_WAIT_SEC = 60;
 const clientCache = new Map<string, string>();
 
 function cacheKey(sourceLang: string, targetLang: TranslateTargetLang, text: string): string {
@@ -109,25 +111,33 @@ export function useTranslations(
       let fallbackMessage: string | null = null;
       const updated = [...out];
 
-      for (let start = 0; start < missingTexts.length; start += CHUNK_SIZE) {
+      let start = 0;
+      for (const sliceTexts of translateBatches(missingTexts)) {
         if (controller.signal.aborted || seq !== reqSeqRef.current) return;
-        const sliceTexts = missingTexts.slice(start, start + CHUNK_SIZE);
-        const sliceIdx = missingIdx.slice(start, start + CHUNK_SIZE);
-
-        try {
-          const res = await fetch('/api/translate', {
+        const from = start;
+        start += sliceTexts.length;
+        const sliceIdx = missingIdx.slice(from, start);
+        const ask = () =>
+          fetch('/api/translate', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              texts: sliceTexts,
-              sourceLang,
-              targetLang,
-            }),
+            body: JSON.stringify({ texts: sliceTexts, sourceLang, targetLang }),
             signal: controller.signal,
           });
+
+        try {
+          let res = await ask();
+          const wait = Number(res.headers.get('Retry-After'));
+          if (res.status === 429 && wait > 0 && wait <= LONGEST_WAIT_SEC) {
+            await new Promise((resolve) => setTimeout(resolve, wait * 1000));
+            if (controller.signal.aborted) return;
+            res = await ask();
+          }
           if (!res.ok) {
             hadFallback = true;
             fallbackMessage = 'Layanan arti sedang sibuk.';
+            // The other lines would meet the same answer.
+            if (res.status === 429) break;
             continue;
           }
           const data = (await res.json()) as TranslateResponse;
@@ -140,9 +150,11 @@ export function useTranslations(
               const val = typeof data.translations[j] === 'string' ? data.translations[j].trim() : '';
               if (val && !INVALID_CLIENT_TRANSLATION_RE.test(val)) {
                 updated[sliceIdx[j]] = val;
-                cacheSet(cacheKey(sourceLang, targetLang, sliceTexts[j]), val);
+                cacheSet(cacheKey(sourceLang, targetLang, missingTexts[from + j]), val);
               }
             }
+            // The first lines need their meaning first; the rest follows while the song is playing.
+            if (seq === reqSeqRef.current) setState({ translations: [...updated], status: 'loading', error: null });
           }
         } catch (err) {
           if (err instanceof Error && err.name === 'AbortError') return;

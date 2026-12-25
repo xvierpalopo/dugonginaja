@@ -474,5 +474,8 @@
   "info.about2Text": "Nath, Jejes, Vanvan, Zazam, dan Dugong punya sifat dan suara sendiri. Pilih yang cocok di <a>Pengaturan</a>.",
   "info.about3": "Saudaranya, DugonginAja",
   "info.about3Text": "DugonginAja memutar lagu dengan lirik dan cara baca. Lagu yang kamu suka jadi bahan latihan juga.",
+  "info.about4": "Kode terbuka",
+  "info.about4Text": "Cara baca dihitung di perangkatmu dengan proyek berikut. Terima kasih untuk pembuatnya.",
+  "info.licenses": "Baca semua lisensi",
   "settings.targetOne": "{minutes} mnt / {lessons} pelajaran"
 }

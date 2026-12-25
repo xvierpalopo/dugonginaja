@@ -1,60 +1,96 @@
-# DugonginAja
+# DugonginAja & DugonginBahasa
 
-DugonginAja mengubah lirik, kutipan, atau paragraf bahasa asing menjadi panduan cara baca santai dalam ejaan bahasa Indonesia alami langsung di peramban — tanpa LLM, tanpa server backend berbayar, dan tanpa kunci API.
+Dua aplikasi web untuk belajar bahasa lewat lagu. DugonginAja memutar karaoke dan menulis cara baca lirik asing dengan ejaan Indonesia, misalnya `지금 뭐 해요?` menjadi `jigeum mwo heyo`. DugonginBahasa mengambil kata dari lagu itu dan menjadikannya pelajaran lima menit.
 
-Aplikasi saudaranya, **DugonginBahasa** (`apps/english-app`), berisi latihan pendek untuk 16 bahasa. Mengetuk kata di karaoke bisa langsung membuka latihannya di sana. Isinya:
+- Karaoke: https://dugonginaja.vercel.app
+- Belajar: https://dugongin-inggris.vercel.app
 
-- Pelajaran dengar, arti, susun kata, dan bicara, dengan liga mingguan dan tiga misi harian.
-- Lima teman belajar yang bicara, bereaksi, dan joget dengan lagunya sendiri saat pelajaran selesai.
-- Target harian 1 sampai 4 pelajaran, dan komitmen streak 7, 14, 30, atau 50 hari.
-- Semua progres disimpan di perangkat, dengan cadangan yang bisa diunduh.
+## Yang bisa dicoba
 
-## Fitur Utama
+- **Belajar dari lagu.** Tiga lagu: Blueming (IU), Lemon (Kenshi Yonezu), dan Yellow (Coldplay). Kenali enam kata, dengarkan tanpa teks, tangkap katanya saat lagu diputar, lalu susun kalimat, isi rumpang, dan ucapkan.
+- **Ulangan kata.** Kata yang salah muncul lagi hari itu juga, lalu setelah 1, 3, 7, 14, dan 30 hari. Cara bacanya disembunyikan dan bisa diintip.
+- **Karaoke dengan cara baca.** Cari lagu, ikuti liriknya, ketuk kata untuk melatihnya. Ada mode plesetan yang menulis bunyi lirik dengan kata dari bahasa lain.
+- **Pelajaran harian.** Enam belas bahasa, soal dengar, arti, susun kata, dan bicara, ditemani lima karakter. Aplikasinya bisa dipakai dalam bahasa Indonesia, Inggris, Jepang, dan Korea.
 
-- **Gaya Baca Alami (`Santai` & `Rapi`):** Menghasilkan ejaan baca santai 26 huruf Latin tanpa tanda hubung, tanpa kapitalisasi suku kata, dan tanpa simbol teknis IPA, dengan penyambungan wicara kasual (`want to -> wona`, `going to -> gona`, `give me -> gimi`, liaison Prancis) di mode `Santai` serta pemisahan kata rapi di mode `Rapi`.
-- **Kamus Kustom Klik-untuk-Ubah:** Klik kata mana saja di hasil bacaan (di `Teks` maupun `Karaoke`) untuk menyesuaikan ejaannya, tersimpan otomatis di peramban (`localStorage`) dan berlaku lintas mode dengan opsi reset maupun ekspor JSON.
-- **Deteksi Otomatis & Bahasa Campuran:** Mengenali teks campuran (seperti Korea + Inggris pada lirik K-Pop, Jepang + Inggris, atau Indonesia + Prancis/Inggris) secara lokal di Web Worker tanpa membekukan UI. Kata bahasa Indonesia diteruskan apa adanya sementara kata asing langsung diterjemahkan ke cara baca Indonesia.
-- **Pelindung Nama & Merek (2-Lapis):** Menjaga nama orang, artis, tempat, merek, dan objek nyata (`Budi`, `Jakarta`, `Twice`, `Spotify`, `iPhone`, `YouTube`) tetap utuh menggunakan kamus kurasi + klasifikator NER ONNX lokal (`public/models/entity_ner.onnx`), dilengkapi tombol `Pertahankan Nama`.
-- **3 Mode Kerja & Utilitas Berbagi:**
-  - **Teks:** Editor dua panel terpadu (`Teks Asli` dan `Cara Baca`) dengan sorotan kata dua arah, audio pelafalan (`0.7x` / `1x`), salin cepat, `Buat Kartu` (ekspor PNG Story 9:16 & Square 1:1 di Canvas), dan `Layar Penuh`.
-  - **Teleprompter:** Tampilan panggung penuh dengan zona baca aktif di tengah, pengguliran halus `requestAnimationFrame`, kontrol kecepatan/ukuran huruf, jeda napas (`/` dan `//`), teks referensi asli, dan mode cermin (`scaleX(-1)`).
-  - **Karaoke:** Pencarian lirik gratis lewat proksi IPv4 `/api/lyrics/search` ke LRCLIB (dengan fallback otomatis ke `/api/lyrics/fallback` via `lyrics.ovh`), ekstraktor metadata YouTube oEmbed (`/api/youtube/meta`), indikator jeda intro/interlude (`• • •`), unduh `.SRT`/`.LRC` (Dugong atau Bilingual dengan Sync Offset), `Buat Kartu`, serta 3 sumber sinkronisasi (`Timer Mandiri`, `Audio Lokal`, dan `YouTube IFrame Mini-Player`).
-- **Riwayat & PWA Offline:** Menyimpan otomatis 8 teks/lagu terakhir (termasuk tautan YouTube & Sync Offset) lewat panel `Riwayat`, serta mendukung instalasi offline PWA (`/manifest.json`, `/sw.js`) dan header cache aset statis jangka panjang di `next.config.ts`.
+Semua progres disimpan di perangkat dan bisa diunduh sebagai cadangan. Belum ada akun atau sinkronisasi.
 
-## Arsitektur 100% Lokal
+## Demo tiga menit
 
-1. **Tahap 1 (G2P & Entity NER di Peramban):**
-   - Segmentasi otomatis per skrip (`ko` Hangul Jamo + aturan fonologi Korea, `ja` Kuromoji + kana-to-IPA, serta bahasa Latin via `@echogarden/espeak-ng-emscripten` WASM) serta deteksi entitas lokal (`public/models/entity_ner.onnx`).
-2. **Tahap 2 (Model Saraf BiGRU + 1D-CNN PyTorch -> ONNX):**
-   - `PhonologicalSequenceNet` (`ml-training/train_and_export.py`) yang dilatih pada leksikon `cmudict` + `wordfreq` memetakan jendela konteks 5 fonem berfitur artikulatori menjadi token ejaan Indonesia kasual lewat `public/models/ipa_to_indo.onnx` di `onnxruntime-web`.
+Buka DugonginBahasa di ponsel, suara menyala. Pakai jendela penyamaran supaya mulai dari nol.
 
-## Menjalankan Secara Lokal
+| Waktu | Yang dilakukan | Yang ditunjukkan |
+| --- | --- | --- |
+| 0:00 | Buka `/`, gulir ke “Belajar dari lagu”, ketuk **Blueming** | Masuk pelajaran dengan satu ketukan, tanpa daftar |
+| 0:15 | Dengarkan `글자`, baca `geulja`, ketuk **Lanjut** sekali, lalu **Lewati** | Audio, cara baca, dan contoh kalimat |
+| 0:35 | Jawab tiga soal dengar | Teksnya baru muncul setelah dijawab |
+| 1:00 | Di “Tangkap katanya”, ketuk `글자` saat terdengar di detik ke-9, lalu `마음` di detik ke-11 | Videonya terlihat penuh, dan tombol **Lanjut ke kuis** selalu aktif |
+| 1:20 | Kerjakan empat soal, salahkan satu dengan sengaja | Susun kata dan isi rumpang |
+| 1:55 | Ucapkan kalimatnya, atau pilih **Tidak bisa berbicara sekarang** | Soal yang tadi salah kembali sebelum pelajaran selesai |
+| 2:10 | Berhenti sebentar di layar selesai | XP datang dari soal, dan kata yang salah masuk ulangan |
+| 2:15 | Ketuk **Nyanyikan di DugonginAja**, lalu putar lagunya | Lagu yang sama langsung terbuka dengan lirik dan cara baca |
+| 2:40 | Nyalakan **Arti**, lalu ketuk satu kata di baris yang sedang dinyanyikan | Arti per baris dan latihan untuk kata itu |
+| 2:55 | Tunjukkan tombol **Belajar** | Jalan kembali ke pelajaran lagu ini |
+
+Sebelum tampil, buka lagunya di DugonginAja dan nyalakan **Arti** sekali, karena terjemahan pertama butuh beberapa detik. Mesin baca dan halamannya juga jadi tersimpan di perangkat. Video dan pencarian lirik tetap butuh internet.
+
+## Isi repo
+
+```
+apps/dugonginaja          Karaoke, cara baca teks, dan teleprompter (port 3000)
+apps/english-app          DugonginBahasa: pelajaran, lagu, ulangan, dan liga (port 3001)
+packages/phonetic-engine  Mesin baca, tanpa React dan tanpa Next.js
+packages/bridge           Tautan antar-aplikasi dan daftar lagu yang punya pelajaran
+packages/mascot           Karakter, gerak, dan sinkron bibir
+ml-training               Pelatihan dan evaluasi model
+scripts, tests            Aset, rekaman suara, dan pemeriksaan
+```
+
+Kedua aplikasi memakai Next.js 15, React 19, Tailwind CSS 4, dan TypeScript.
+
+## Cara baca dihitung di perangkat
+
+Teks lirik diproses di Web Worker, jadi lagu tetap berjalan mulus selama cara bacanya dibuat.
+
+1. Bahasa dikenali per kata. Nama orang dan merek dibiarkan utuh.
+2. Bahasa Inggris, Prancis, Jerman, Spanyol, dan Italia diubah menjadi bunyi oleh eSpeak NG dalam WebAssembly. Model 1D-CNN residual INT8 lalu menuliskan bunyi itu dengan ejaan Indonesia. Model ini berjalan di `mini-ort.ts`, runtime TypeScript kecil, sehingga browser tidak perlu mengunduh ONNX Runtime.
+3. Bahasa lain memakai aturan yang ditulis di repo ini. Kanji Jepang dibaca lebih dulu oleh Kuromoji.
+
+| Ukuran | Hasil |
+| --- | --- |
+| Model utama | 327.799 parameter, 354.734 byte (255,3 KB dengan Brotli) |
+| 216 kata yang tidak dipakai melatih | 205 benar (94,9%) |
+| 136 baris lirik dalam 16 bahasa | 125 benar (91,9%) |
+| Lagu 50 baris, sekitar 300 kata | Rata-rata 0,24 detik di laptop |
+
+Cara mengukurnya ada di [`docs/ML_OPTIMIZATION_V2_REPORT.md`](./docs/ML_OPTIMIZATION_V2_REPORT.md), dan perubahan modelnya dari awal ada di [`docs/AI_EVOLUTION.md`](./docs/AI_EVOLUTION.md).
+
+## Yang memakai server
+
+Route handler Next.js mencari lirik dan video, serta menerjemahkan arti lirik. `/api/translate` memakai Gemini kalau `GEMINI_API_KEY` diisi, dan layanan gratis kalau kosong. Setiap alamat IP mendapat 30 permintaan per menit dan 300 per jam, sedangkan lirik yang sudah pernah diterjemahkan tidak dihitung.
+
+Hitungan itu disimpan di memori tiap server, jadi batasnya longgar kalau Vercel menjalankan beberapa server sekaligus. Pasang juga batas biaya di akun Google pemilik kuncinya.
+
+## Menjalankan
 
 ```bash
 npm install
-npm run dev
+npm run dev           # DugonginAja, http://localhost:3000
+npm run dev:english   # DugonginBahasa, http://localhost:3001
 ```
 
-Buka `http://localhost:3000`. Untuk DugonginBahasa, jalankan `npm run dev:english` lalu buka `http://localhost:3001`. Tesnya `npm test`.
-
-Untuk build produksi lokal:
+Semua variabel di [`.env.example`](./.env.example) opsional. Salin yang diperlukan ke `.env.local` di folder aplikasinya.
 
 ```bash
 npm run typecheck
-npm run build
-npm run start
+npm test
+npm run verify:all
+npm run build && npm run build:english
 ```
 
-## Melatih Ulang Model ML (`ml-training/`)
+Untuk Vercel, buat dua proyek dari repo ini dengan Root Directory `apps/dugonginaja` dan `apps/english-app`.
 
-```bash
-python3.12 -m venv ml-training/.venv
-ml-training/.venv/bin/pip install -r ml-training/requirements.txt
-ml-training/.venv/bin/python ml-training/train_and_export.py
-```
+Rekaman suara dibuat dengan `python3 scripts/generate-tts.py`, dan hanya kalimat baru yang direkam. Model dilatih dengan `ml-training/train_v21_hybrid.py`. Pelatihannya butuh korpus dan model guru yang tidak disimpan di repo, dan daftarnya ada di awal berkas itu.
 
-## Kesiapan Deploy ke Vercel
+## Lisensi
 
-- Tidak ada `requirements.txt` di root proyek.
-- `.vercelignore` mengecualikan `ml-training/` dan lingkungan `.venv`.
-- `public/models/` dilacak di Git agar model ONNX langsung tersedia saat deploy ke Vercel.
+Kode di repo ini memakai [GPL-3.0](./LICENSE), mengikuti eSpeak NG yang ikut dikirim ke browser. Komponen lain dan hal yang tidak tercakup, termasuk karakter dan rekaman suara, ada di [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md).

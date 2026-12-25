@@ -10,7 +10,7 @@ import { detectSmartYouTubeId, fetchLyricsResilient } from '@/lib/lyrics/find-ly
 import { formatClock } from '@/lib/lyrics/lrc-parser';
 import { detectMusicPlatformUrl } from '@/lib/lyrics/music-url';
 import { DEMO_LRC_TRACKS } from '@/lib/lyrics/samples';
-import { stagePath } from '@/lib/routes';
+import { isYouTubeId, stagePath } from '@/lib/routes';
 import {
   DETAILS_SETTLE_DELAY_SEC,
   EASE_IN,
@@ -116,7 +116,13 @@ export default function KaraokeView({
 
   // Routing: Stage = `/karaoke/[videoId]`; Home = `/karaoke`; Results = `/karaoke?q=...`.
   // The URL is the source of truth, so browser Back from results lands on Home and from the stage on results.
-  const urlQuery = (searchParams.get('q') ?? '').trim();
+  // A link from DugonginBahasa that names the recording goes straight to its stage, without a search.
+  const linkedVideoId = searchParams.get('videoId');
+  const toStage = !isStage && isYouTubeId(linkedVideoId);
+  useEffect(() => {
+    if (toStage) router.replace(stagePath(linkedVideoId));
+  }, [toStage, linkedVideoId, router]);
+  const urlQuery = toStage ? '' : (searchParams.get('q') ?? '').trim();
   const viewState: 'home' | 'results' | 'stage' = isStage ? 'stage' : urlQuery ? 'results' : 'home';
   // The `q` we last wrote to the URL ourselves (lets us tell our own writes from back/forward/deep links).
   const lastWrittenQueryRef = useRef(urlQuery);
@@ -628,7 +634,8 @@ export default function KaraokeView({
                   <span className="truncate">Tempel Lirik</span>
                 </motion.button>
 
-              <label className="relative inline-flex shrink-0 items-center">
+              {/* On a phone the row has room for two labels once there is something to search for. */}
+              <label className={`relative inline-flex shrink-0 items-center ${searchQuery.trim() ? 'max-md:hidden' : ''}`}>
                 <span className="sr-only">Pilih contoh lagu demo</span>
                 <select
                   aria-label="Pilih contoh lagu demo"

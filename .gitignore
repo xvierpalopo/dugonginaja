@@ -38,6 +38,7 @@ public/dict/
 public/espeak/
 apps/*/public/ort/
 apps/*/public/dict/
+apps/*/public/licenses.txt
 apps/*/public/espeak/
 apps/english-app/public/models/
 apps/dugonginaja/public/mascot/

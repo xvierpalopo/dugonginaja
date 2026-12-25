@@ -1,4 +1,5 @@
-import { NextResponse } from 'next/server';
+import { SlidingWindowLimiter, visitorOf } from '@/lib/server/rate-limit';
+import { MAX_LINES, MAX_LINE_CHARS, MAX_TOTAL_CHARS } from '@/lib/translate/limits';
 import {
   DEFAULT_GEMINI_MODEL,
   LruCache,
@@ -11,8 +12,13 @@ import {
 } from '@/lib/translate/provider';
 import type { TranslateTargetLang } from '@/lib/types';
 
-const MAX_LINES = 80;
-const MAX_LINE_CHARS = 4000;
+/** Room for letters written as \uXXXX; anything longer is not a song. */
+const MAX_BODY_CHARS = 100_000;
+/** A song takes two or three requests. Songs that are already translated do not count. */
+const limiter = new SlidingWindowLimiter([
+  { max: 30, windowMs: 60_000 },
+  { max: 300, windowMs: 3_600_000 },
+]);
 const SERVER_CACHE_MAX_ENTRIES = 500;
 
 const serverCache = new LruCache<string>(SERVER_CACHE_MAX_ENTRIES);
@@ -36,11 +42,15 @@ function getServerTranslationService(apiKey: string, model: string) {
 }
 
 export async function POST(request: Request) {
+  const tooLong = () => Response.json({ error: 'Teksnya terlalu panjang untuk sekali kirim.' }, { status: 413 });
+  if (Number(request.headers.get('content-length')) > MAX_BODY_CHARS * 3) return tooLong();
   let body: unknown;
   try {
-    body = await request.json();
+    const raw = await request.text();
+    if (raw.length > MAX_BODY_CHARS) return tooLong();
+    body = JSON.parse(raw);
   } catch {
-    return NextResponse.json(
+    return Response.json(
       { error: 'Permintaan tidak bisa dibaca.' },
       { status: 400 }
     );
@@ -53,14 +63,14 @@ export async function POST(request: Request) {
   };
 
   if (!Array.isArray(record?.texts)) {
-    return NextResponse.json(
+    return Response.json(
       { error: 'Lirik yang dikirim kosong atau rusak.' },
       { status: 400 }
     );
   }
 
   if (record.texts.length > MAX_LINES) {
-    return NextResponse.json(
+    return Response.json(
       { error: `Maksimal ${MAX_LINES} baris per permintaan.` },
       { status: 400 }
     );
@@ -69,6 +79,7 @@ export async function POST(request: Request) {
   const texts = record.texts.map((item) =>
     typeof item === 'string' ? item.slice(0, MAX_LINE_CHARS) : ''
   );
+  if (texts.reduce((sum, text) => sum + text.length, 0) > MAX_TOTAL_CHARS) return tooLong();
   const rawTarget = typeof record.targetLang === 'string' ? record.targetLang.toLowerCase() : 'id';
   const targetLang: TranslateTargetLang = rawTarget === 'en' ? 'en' : 'id';
   const sourceLang = normalizeTranslateSourceLang(
@@ -81,7 +92,16 @@ export async function POST(request: Request) {
       provider: 'cache',
       cachedCount: texts.length,
     };
-    return NextResponse.json(empty, { status: 200 });
+    return Response.json(empty, { status: 200 });
+  }
+
+  const visitor = visitorOf(request.headers);
+  const wait = limiter.take(visitor);
+  if (wait > 0) {
+    return Response.json(
+      { error: 'Permintaan arti sedang ramai. Coba sebentar lagi.' },
+      { status: 429, headers: { 'Retry-After': String(wait) } }
+    );
   }
 
   const apiKey = (process.env.GEMINI_API_KEY ?? '').trim();
@@ -94,10 +114,12 @@ export async function POST(request: Request) {
     targetLang,
   });
 
+  if (result.provider === 'cache') limiter.refund(visitor);
+
   if (apiKey && result.error && result.error.includes(apiKey)) {
     result.error = result.error.split(apiKey).join('[REDACTED]');
   }
 
   // Always return 200 with `fallback: true` on upstream outage so UI degrades softly without console error spam
-  return NextResponse.json(result, { status: 200 });
+  return Response.json(result, { status: 200 });
 }

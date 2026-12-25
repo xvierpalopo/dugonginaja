@@ -474,5 +474,8 @@
   "info.about2Text": "Nath, Jejes, Vanvan, Zazam, Dugong은 저마다 성격과 목소리가 있어요. <a>설정</a>에서 골라 보세요.",
   "info.about3": "형제 앱 DugonginAja",
   "info.about3Text": "DugonginAja는 가사와 읽는 법을 보여 주며 노래를 틀어요. 좋아하는 노래도 연습이 돼요.",
+  "info.about4": "오픈 소스",
+  "info.about4Text": "읽는 법은 아래 프로젝트로 기기 안에서 만들어요. 만든 분들께 감사드려요.",
+  "info.licenses": "모든 라이선스 보기",
   "settings.targetOne": "{minutes}분 / {lessons}레슨"
 }

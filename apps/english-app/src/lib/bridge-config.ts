@@ -2,7 +2,7 @@ import { buildKaraokeLink, isSafeBridgeBaseUrl, type KaraokeLinkPayload } from '
 import { phraseLangFor } from '@/data/courses/registry';
 import type { CourseMeta, LearningAccent } from './types';
 
-const DEFAULT_DUGONG_ORIGIN = 'http://localhost:3000';
+const DEFAULT_DUGONG_ORIGIN = process.env.NODE_ENV === 'production' ? 'https://dugonginaja.vercel.app' : 'http://localhost:3000';
 
 export function getDugongKaraokeBaseUrl(): string {
   const configured = process.env.NEXT_PUBLIC_DUGONGINAJA_URL?.trim();

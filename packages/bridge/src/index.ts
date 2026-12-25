@@ -332,3 +332,16 @@ export function buildSongLessonLink(baseUrl: string, songId: string, origin?: Br
   if (from) params.set(BRIDGE_QUERY_PARAMS.origin, from);
   return appendQueryParams(`${baseUrl.replace(/\/+$/, '')}/lagu/${song.id}`, params);
 }
+
+/* ---------- Open source ---------- */
+
+/** What the reading of both apps is built on. They show this list; THIRD_PARTY_NOTICES.md has all of it. */
+export const OPEN_SOURCE = [
+  { name: 'eSpeak NG', license: 'GPL-3.0', url: 'https://github.com/espeak-ng/espeak-ng' },
+  { name: 'eSpeak NG WebAssembly', license: 'GPL-3.0', url: 'https://github.com/echogarden-project/espeak-ng-emscripten' },
+  { name: 'ONNX', license: 'Apache-2.0', url: 'https://github.com/onnx/onnx' },
+  { name: 'Kuromoji.js', license: 'Apache-2.0', url: 'https://github.com/sglkc/kuromoji.js' },
+] as const;
+
+/** All license texts in one file, written next to the engine files by scripts/copy-wasm-assets.mjs. */
+export const LICENSES_PATH = '/licenses.txt';

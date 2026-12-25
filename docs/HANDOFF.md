@@ -308,9 +308,42 @@ Dari `feat/victory-dances-v2`. Gerakan: `packages/mascot/docs/MOTION_SPEC_V1_8.m
 - Ketukan 0 joget jatuh di drop lagunya. Jam pemutar dibaca tiap detik, dan joget digeser kalau selisihnya lebih dari 45 ms (`follow` di `lib/victory-music.ts`).
 - Kalau lagu diganti, ukur ulang `start`, `beat`, dan `bpm` bersama-sama. `bpm` ada di `packages/mascot/src/tempo.ts`.
 - `SongCard` memuat video, judul, tokoh, artis, dan tombol 48 px. Videonya minimal 200×200 px (syarat YouTube) dan tidak boleh tertutup apa pun.
-- Tes koreografi ikut `npm test`. Tes kartu dan lagu tidak ikut, jalankan terpisah: `node --import ./scripts/ts-hooks.mjs --test apps/english-app/test/*.test.ts`.
+- Tes koreografi, kartu, dan lagu ikut `npm test`.
 
 Belum: lagu dan joget di ponsel fisik.
+
+## Demo hackathon, 25 Desember 2026
+
+Tiga wave untuk demo dan portofolio: `f35afee` (perbaikan audit), `89dcc20` (Pelajaran dari Lagu), lalu keamanan, lisensi, dan README. Urutan demo tiga menit ada di `README.md`.
+
+### Pelajaran dari Lagu
+
+- Rute: `/lagu`, `/lagu/ko-blueming`, `/lagu/ja-lemon`, `/lagu/en-yellow`, dan `/ulangan`. Daftar lagunya di `packages/bridge` (`SONG_LESSONS`), isinya di `apps/english-app/src/data/song-lessons.ts`.
+- Kalimatnya ditulis sendiri. Lirik tidak disimpan di repo; yang ada hanya detik saat tiap kata dinyanyikan (`heard`), diukur dari audio studio di `videoId` itu. Kalau videonya diganti, ukur ulang.
+- Pelajaran lagu memakai `LessonPlayer` yang sama lewat `plan`. XP-nya 5 per soal yang terjawab benar. Menonton, melewati, dan menangkap kata tidak memberi XP, dan tombol ke kuis tidak pernah dikunci. Ini syarat YouTube, jadi jangan diubah.
+- Layar selesainya tidak memutar lagu kemenangan, karena videonya tidak ditampilkan di sana.
+- Jadwal ulangan di `lib/review.ts` (`belajar-ulangan-v1`), ikut dalam cadangan.
+- Tautan karaoke yang membawa `videoId` langsung membuka panggung. Sebelumnya `videoId` diabaikan dan yang terbuka hasil pencarian.
+
+### Suara
+
+Kalimat Korea dan Jepang sekarang juga direkam (`ko-kr`, `ja-jp`). Batas ukuran rekaman naik dari 6 MB ke 8 MB, dan yang terpakai 6,62 MB.
+
+### Batas `/api/translate`
+
+- `lib/server/rate-limit.ts`: 30 permintaan per menit dan 300 per jam untuk tiap IP. Permintaan yang seluruhnya sudah ada di cache tidak dihitung.
+- `lib/translate/limits.ts`: paling banyak 40 baris dan 12.000 karakter per permintaan. Browser membagi teks dengan angka yang sama.
+- Hitungannya ada di memori tiap instance. Batas biaya harus dipasang di akun Google.
+
+### Lisensi
+
+`LICENSE` berisi GPL-3.0 karena eSpeak NG ikut dikirim ke browser. `scripts/copy-wasm-assets.mjs` menulis `public/licenses.txt` untuk kedua aplikasi. Daftar yang tampil di `/tentang` dan di Pengaturan DugonginAja berasal dari `OPEN_SOURCE` di `packages/bridge`.
+
+### Belum
+
+- Ponsel fisik, termasuk pemutaran otomatis video di iPhone dan mikrofon.
+- Pemeriksaan kalimat dan bacaan oleh penutur asli Korea dan Jepang.
+- Izin suara `edge-tts` dan izin karakter di luar demo.
 
 ## Verification Status
 - `npm run verify:all` (exit 0) mencakup keenam suite berikut:

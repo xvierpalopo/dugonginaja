@@ -105,6 +105,19 @@ console.log(
   `[copy-wasm-assets] Built ${dictCount} compact Kuromoji dict files to apps/dugonginaja/public/dict and ${espeakCount} eSpeak data files to apps/dugonginaja/public/espeak (ORT WASM retired; pure-TS mini-ort active).`
 );
 
+// Whoever gets eSpeak NG also gets its license.
+const licenses = [
+  path.join(rootDir, 'THIRD_PARTY_NOTICES.md'),
+  path.join(resolvePackageDir('@sglkc', 'kuromoji'), 'NOTICE.md'),
+  path.join(rootDir, 'LICENSE'),
+]
+  .filter((file) => fs.existsSync(file))
+  .map((file) => fs.readFileSync(file, 'utf8').trim())
+  .join(`\n\n${'='.repeat(78)}\n\n`);
+for (const dir of [appPublicDir, englishPublicDir]) {
+  if (fs.existsSync(dir)) fs.writeFileSync(path.join(dir, 'licenses.txt'), `${licenses}\n`);
+}
+
 if (fs.existsSync(englishAppDir)) {
   // Mascot artwork lives in the learning app; DugonginAja serves a copy.
   const mascotDir = path.join('mascot', 'svg');

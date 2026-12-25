@@ -3,7 +3,8 @@ import type { AlignedWord } from '@dugongin/phonetic-engine/types';
 
 /** Sister app: short language lessons with the same dugong. */
 export const LEARN_APP_URL =
-  process.env.NEXT_PUBLIC_ENGLISH_APP_URL || 'https://dugongin-inggris.vercel.app';
+  process.env.NEXT_PUBLIC_ENGLISH_APP_URL ||
+  (process.env.NODE_ENV === 'production' ? 'https://dugongin-inggris.vercel.app' : 'http://localhost:3001');
 
 /** Opens a word in the sister app, in the course of its own language. Null for a language without a course. */
 export function practiceHrefFor(

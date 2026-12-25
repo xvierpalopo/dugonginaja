@@ -168,6 +168,14 @@ test('the karaoke stage links to the lesson of the song, whichever upload is pla
   assert.match(readSource('apps/dugonginaja/src/components/karaoke/KaraokeStage.tsx'), /data-testid="song-lesson-link"/);
 });
 
+test('singing it in DugonginAja opens the stage of that recording, not a list to choose from', () => {
+  const view = readSource('apps/dugonginaja/src/components/KaraokeView.tsx');
+  assert.match(view, /const linkedVideoId = searchParams\.get\('videoId'\);/);
+  assert.match(view, /router\.replace\(stagePath\(linkedVideoId\)\)/);
+  assert.match(view, /const urlQuery = toStage \? '' :/);
+  assert.match(player, /buildDugongKaraokeHref\(\{ query: `\$\{ref\.artist\} \$\{ref\.title\}`, videoId: ref\.videoId/);
+});
+
 test('one tap from the front page to a song, and no questions in between', () => {
   assert.match(readSource('apps/english-app/src/components/LandingView.tsx'), /<SongLessonCards \/>/);
   assert.match(readSource('apps/english-app/src/components/SongLessonCards.tsx'), /href=\{`\/lagu\/\$\{song\.id\}`\}/);

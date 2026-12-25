@@ -1,5 +1,6 @@
 'use client';
 
+import { LICENSES_PATH, OPEN_SOURCE } from '@dugongin/bridge';
 import { InfoLink, InfoPage } from '@/components/InfoPage';
 import { rich } from '@/components/ui/Rich';
 import { t, type MessageKey } from '@/lib/i18n';
@@ -10,6 +11,8 @@ interface Section {
   /** Where `<a>` and `<b>` in the text lead. */
   a?: string;
   b?: string;
+  /** Ends with the projects the reading is built on. */
+  credits?: boolean;
 }
 
 const PAGES = {
@@ -20,6 +23,7 @@ const PAGES = {
       { title: 'info.about1', body: ['info.about1Text'] },
       { title: 'info.about2', body: ['info.about2Text'], a: '/settings' },
       { title: 'info.about3', body: ['info.about3Text'] },
+      { title: 'info.about4', body: ['info.about4Text'], credits: true },
     ],
   },
   guide: {
@@ -56,20 +60,45 @@ const PAGES = {
   },
 } as const satisfies Record<string, { title: MessageKey; intro: MessageKey; sections: readonly Section[] }>;
 
+function Credits() {
+  return (
+    <>
+      <ul data-testid="open-source" className="space-y-1">
+        {OPEN_SOURCE.map(({ name, license, url }) => (
+          <li key={name} className="flex flex-wrap items-baseline justify-between gap-x-4">
+            <a href={url} target="_blank" rel="noopener noreferrer" className="-mx-2 px-2 py-2.5 font-bold text-[var(--accent)] underline-offset-4 hover:underline">
+              {name}
+            </a>
+            <span className="text-[15px]">{license}</span>
+          </li>
+        ))}
+      </ul>
+      <p>
+        <a href={LICENSES_PATH} target="_blank" rel="noopener noreferrer" className="-mx-2 inline-block px-2 py-2.5 font-bold text-[var(--accent)] underline-offset-4 hover:underline">
+          {t('info.licenses')}
+        </a>
+      </p>
+    </>
+  );
+}
+
 export function InfoContent({ page }: { page: keyof typeof PAGES }) {
   const { title, intro, sections } = PAGES[page];
   return (
     <InfoPage
       title={t(title)}
       intro={t(intro)}
-      sections={sections.map(({ title: heading, body, ...links }: Section) => {
+      sections={sections.map(({ title: heading, body, credits, ...links }: Section) => {
         const link = (href?: string) => (text: string) => (href ? <InfoLink href={href}>{text}</InfoLink> : text);
         const parts = body.map((key) => rich(t(key), { a: link(links.a), b: link(links.b) }));
         return {
           title: t(heading),
           body:
             parts.length === 1 ? (
-              <p>{parts[0]}</p>
+              <>
+                <p>{parts[0]}</p>
+                {credits ? <Credits /> : null}
+              </>
             ) : (
               <ul className="list-disc space-y-1.5 pl-5">
                 {parts.map((part, i) => (

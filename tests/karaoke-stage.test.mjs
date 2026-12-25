@@ -181,6 +181,18 @@ test('stage: countdown, notes and loading share a strip of their own, nothing fl
   assert.match(stage, /scaleX\(/);
 });
 
+test('no countdown while a line is still being sung, only in a real pause', async () => {
+  const { MAX_LINE_SUNG_SEC, pauseAfter, resolveWordSpans } = await import('../apps/dugonginaja/src/lib/lyrics/word-timing.ts');
+  const line = { timeSec: 11.3 };
+  assert.equal(pauseAfter(line, 18.1), null, 'a long line is no pause');
+  const pause = pauseAfter(line, 30);
+  assert.deepEqual(pause, { fromSec: 11.3 + MAX_LINE_SUNG_SEC, toSec: 30 });
+  assert.ok(resolveWordSpans(line, ['satu', 'dua'], 30).at(-1).endSec <= pause.fromSec, 'the highlight is done by then');
+  const timed = { timeSec: 10, wordTimings: [{ startSec: 10, endSec: 11 }, { startSec: 11, endSec: 12.5 }] };
+  assert.deepEqual(pauseAfter(timed, 18), { fromSec: 12.5, toSec: 18 });
+  assert.equal(pauseAfter(timed, 14), null);
+});
+
 test('readings arrive batch by batch, so the first lines do not wait for the last one', () => {
   const batches = src('lib/lyrics/batch-phonetics.ts');
   assert.match(batches, /for \(let start = 0;[\s\S]+onLines\(\[\.\.\.output\]\);/);

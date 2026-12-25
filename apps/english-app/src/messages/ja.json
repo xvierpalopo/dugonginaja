@@ -474,5 +474,8 @@
   "info.about2Text": "Nath、Jejes、Vanvan、Zazam、Dugongにはそれぞれの性格と声があります。<a>設定</a>で選べます。",
   "info.about3": "きょうだいアプリ DugonginAja",
   "info.about3Text": "DugonginAjaは、歌詞と読み方付きで歌を再生します。好きな歌も練習になります。",
+  "info.about4": "オープンソース",
+  "info.about4Text": "読み方は、次のプロジェクトを使って端末の中で作られます。開発者のみなさんに感謝します。",
+  "info.licenses": "すべてのライセンスを読む",
   "settings.targetOne": "{minutes}分 / {lessons}レッスン"
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import { ArrowUpRight, Download, LogOut, X } from 'lucide-react';
+import { LICENSES_PATH, OPEN_SOURCE } from '@dugongin/bridge';
 import { SORAMIMI_TARGET_CHOICES, isValidSoramimiLang } from '@dugongin/phonetic-engine/phonetics/soramimi';
 import { LEARN_APP_URL } from '@/lib/cross-app';
 import { ArtworkImage } from './ArtworkImage';
@@ -153,6 +154,34 @@ export function SettingsDialog({
             <img src="/logo.jpeg" alt="" className="h-9 w-9 rounded-xl object-cover" />
             <span className="min-w-0 flex-1 text-sm font-semibold">Belajar di DugonginBahasa</span>
             <ArrowUpRight className="h-5 w-5 text-[var(--accent)]" strokeWidth={2.25} />
+          </a>
+        </Section>
+
+        <Section title="Kode terbuka">
+          <p className="text-sm text-pretty text-[var(--ink-muted)]">Cara baca dihitung di perangkatmu dengan proyek berikut.</p>
+          <ul data-testid="open-source">
+            {OPEN_SOURCE.map(({ name, license, url }) => (
+              <li key={name}>
+                <a
+                  href={url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex min-h-11 items-center justify-between gap-3 text-sm font-semibold text-[var(--ink)] underline-offset-4 hover:underline"
+                >
+                  <span className="min-w-0">{name}</span>
+                  <span className="shrink-0 text-xs font-medium text-[var(--ink-muted)]">{license}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+          <a
+            href={LICENSES_PATH}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-[var(--accent)]"
+          >
+            Baca semua lisensi
+            <ArrowUpRight className="h-4 w-4" strokeWidth={2.25} />
           </a>
         </Section>
 

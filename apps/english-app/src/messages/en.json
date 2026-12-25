@@ -474,5 +474,8 @@
   "info.about2Text": "Nath, Jejes, Vanvan, Zazam and Dugong each have a character and a voice. Pick yours in <a>Settings</a>.",
   "info.about3": "Its sibling, DugonginAja",
   "info.about3Text": "DugonginAja plays songs with lyrics and readings. The songs you like become practice too.",
+  "info.about4": "Open source",
+  "info.about4Text": "The reading is worked out on your device with these projects. Thanks to the people who make them.",
+  "info.licenses": "Read all licenses",
   "settings.targetOne": "{minutes} min / {lessons} lesson"
 }

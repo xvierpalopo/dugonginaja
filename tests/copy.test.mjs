@@ -36,6 +36,22 @@ for (const app of ['apps/dugonginaja', 'apps/english-app']) {
   });
 }
 
+test('both apps name what their reading is built on, and hand out the licenses', async () => {
+  const { LICENSES_PATH, OPEN_SOURCE } = await import('../packages/bridge/src/index.ts');
+  const notices = readSource('THIRD_PARTY_NOTICES.md');
+  assert.deepEqual(OPEN_SOURCE.filter(({ name }) => name.startsWith('eSpeak NG')).map(({ license }) => license), ['GPL-3.0', 'GPL-3.0']);
+  for (const { url, license } of OPEN_SOURCE) assert.ok(notices.includes(url) && notices.includes(license), url);
+  for (const file of ['apps/dugonginaja/src/components/SettingsDialog.tsx', 'apps/english-app/src/components/InfoContent.tsx']) {
+    assert.match(readSource(file), /OPEN_SOURCE\.map\(/, file);
+    assert.match(readSource(file), /href=\{LICENSES_PATH\}/, file);
+  }
+  assert.match(readSource('LICENSE'), /GNU GENERAL PUBLIC LICENSE\s+Version 3, 29 June 2007/);
+  for (const app of ['dugonginaja', 'english-app']) {
+    const served = readSource(`apps/${app}/public${LICENSES_PATH}`);
+    assert.ok(['END OF TERMS AND CONDITIONS', 'Nara Institute of Science', 'espeak-ng-emscripten'].every((part) => served.includes(part)), app);
+  }
+});
+
 test('English app: US and UK are only named in Pengaturan', () => {
   const hits = sourceFiles('apps/english-app/src')
     // There the word means a mark on a letter.

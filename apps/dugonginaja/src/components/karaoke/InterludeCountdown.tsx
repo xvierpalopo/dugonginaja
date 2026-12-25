@@ -1,13 +1,12 @@
 'use client';
 
 import { AnimatePresence, motion } from 'framer-motion';
+import { pauseAfter } from '@/lib/lyrics/word-timing';
 import { POPOVER_ENTER, POPOVER_EXIT } from '@/lib/motion';
 import { useKaraokePlayer, useKaraokeTime } from '../providers/KaraokePlayerProvider';
 
-/** Pauses longer than this get a countdown. */
-const LONG_GAP_SEC = 6;
-/** The line before the pause is still being sung for a moment. */
-const LINE_TAIL_SEC = 1.2;
+/** An intro shorter than this starts without a countdown. */
+const LONG_INTRO_SEC = 6;
 
 /** "Mulai dalam 12 detik", in the strip above the lyrics. Renders on every clock tick, hence its own component. */
 export function InterludeCountdown() {
@@ -15,12 +14,11 @@ export function InterludeCountdown() {
   const clock = useKaraokeTime() * tempoScale + offsetSec;
 
   const next = displayLines[activeLineIdx + 1];
-  const from = activeLineIdx >= 0 ? displayLines[activeLineIdx].timeSec + LINE_TAIL_SEC : 0;
-  const gap = next ? next.timeSec - from : 0;
-  const remaining = next ? next.timeSec - clock : 0;
-  const shown =
-    trackMeta.isSynced && gap + (activeLineIdx >= 0 ? LINE_TAIL_SEC : 0) > LONG_GAP_SEC && remaining > 0.2 && clock >= from;
-  const filled = Math.min(3, Math.floor(Math.max(0, 1 - remaining / Math.max(1, gap)) * 3) + 1);
+  const intro = next && next.timeSec > LONG_INTRO_SEC ? { fromSec: 0, toSec: next.timeSec } : null;
+  const pause = !next ? null : activeLineIdx >= 0 ? pauseAfter(displayLines[activeLineIdx], next.timeSec) : intro;
+  const remaining = pause ? pause.toSec - clock : 0;
+  const shown = trackMeta.isSynced && pause !== null && remaining > 0.2 && clock >= pause.fromSec;
+  const filled = pause ? Math.min(3, Math.floor(Math.max(0, 1 - remaining / (pause.toSec - pause.fromSec)) * 3) + 1) : 0;
 
   return (
     <AnimatePresence>
