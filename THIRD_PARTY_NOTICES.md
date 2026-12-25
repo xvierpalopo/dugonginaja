@@ -33,4 +33,4 @@ Data latihannya memakai CMUdict lewat paket `cmudict` (GPL-3.0-or-later) dan `wo
 
 - Karakter maskot, logo, dan lambang yang tampil pada gambarnya.
 - Rekaman suara di `apps/english-app/public/audio/`. Suaranya dibuat dengan `edge-tts` dan suara neural Microsoft.
-- Lagu, video, dan lirik. Video diputar dari YouTube, dan lirik diambil dari penyedianya saat lagu dibuka.
+- Lagu, video, dan lirik. Video diputar dari YouTube, dan lirik diambil dari penyedianya saat lagu dibuka. Contoh lirik di `apps/dugonginaja/src/lib/lyrics/samples.ts` dan baris uji di `ml-training/datasets/` tetap milik pemegang haknya.

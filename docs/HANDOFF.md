@@ -36,7 +36,7 @@ Build produksi menautkan kedua aplikasi ke alamat Vercel. Untuk demo build produ
 - Kode memakai GPL-3.0, disetujui pemilik repo pada 25 Desember 2026. Karakter, logo, dan rekaman suara tidak termasuk (`THIRD_PARTY_NOTICES.md`).
 - Sistem hati dihapus. Jawaban salah tidak menghentikan pelajaran.
 - XP hanya dari soal. Video selalu terlihat, minimal 200×200 px, dan tidak pernah mengunci kuis.
-- Lirik tidak disimpan di repo. Kalimat latihan ditulis sendiri.
+- Pelajaran dari Lagu tidak memuat lirik. Kalimat latihannya ditulis sendiri.
 - Data belajar tetap di perangkat. Login dan sinkronisasi belum dikerjakan.
 
 ### Aturan kerja
@@ -54,6 +54,7 @@ Build produksi menautkan kedua aplikasi ke alamat Vercel. Untuk demo build produ
 - Arti untuk lagu yang belum pernah diterjemahkan butuh beberapa detik. Dalam satu pengukuran, baris pertama muncul setelah 3,6 detik.
 - `글자` hanya dinyanyikan sekali, di detik ke-9 Blueming. Kalau terlewat saat demo, mundurkan videonya.
 - Izin suara `edge-tts` dan karakter untuk pemakaian di luar demo belum dipastikan.
+- Menu “Contoh lagu” di karaoke memakai lirik yang tersimpan di `apps/dugonginaja/src/lib/lyrics/samples.ts`, termasuk Yoru ni Kakeru. Izinnya belum ada. Pilihannya: hapus contohnya, atau ganti dengan lirik buatan sendiri.
 
 Rincian wave ini ada di bagian “Demo hackathon, 25 Desember 2026”. Angka model ada di `docs/AI_EVOLUTION.md` dan `docs/ML_OPTIMIZATION_V2_REPORT.md`.
 
@@ -376,7 +377,7 @@ Tiga wave untuk demo dan portofolio: `f35afee` (perbaikan audit), `89dcc20` (Pel
 ### Pelajaran dari Lagu
 
 - Rute: `/lagu`, `/lagu/ko-blueming`, `/lagu/ja-lemon`, `/lagu/en-yellow`, dan `/ulangan`. Daftar lagunya di `packages/bridge` (`SONG_LESSONS`), isinya di `apps/english-app/src/data/song-lessons.ts`.
-- Kalimatnya ditulis sendiri. Lirik tidak disimpan di repo; yang ada hanya detik saat tiap kata dinyanyikan (`heard`), diukur dari audio studio di `videoId` itu. Kalau videonya diganti, ukur ulang.
+- Kalimatnya ditulis sendiri. Lirik ketiga lagu tidak disimpan; yang ada hanya detik saat tiap kata dinyanyikan (`heard`), diukur dari audio studio di `videoId` itu. Kalau videonya diganti, ukur ulang.
 - Pelajaran lagu memakai `LessonPlayer` yang sama lewat `plan`. XP-nya 5 per soal yang terjawab benar. Menonton, melewati, dan menangkap kata tidak memberi XP, dan tombol ke kuis tidak pernah dikunci. Ini syarat YouTube, jadi jangan diubah.
 - Layar selesainya tidak memutar lagu kemenangan, karena videonya tidak ditampilkan di sana.
 - Jadwal ulangan di `lib/review.ts` (`belajar-ulangan-v1`), ikut dalam cadangan.
