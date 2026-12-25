@@ -12,7 +12,7 @@ import { Onboarding } from '@/components/Onboarding';
 import {
   DugongLogo,
   FlameIcon,
-  HeartIcon,
+  GemIcon,
   LearnIcon,
   LeagueIcon,
   PracticeIcon,
@@ -148,7 +148,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     );
   };
 
-  /** Language, streak, hearts: a plain row, on top of the rail and on phones. */
+  /** Language, streak, gems: a plain row, on top of the rail and on phones. */
   const stats = (
     <>
       <LanguageSwitcher />
@@ -165,11 +165,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         {formatNumber(progress.streakDays)}
         {progress.commitment.current?.status === 'won' ? <span className="absolute top-1 right-0 h-3 w-3 rounded-full border-2 border-[var(--bg)] bg-[var(--quest)]"><span className="sr-only">{t('nav.prizeReady')}</span></span> : null}
       </button>
-      <span title={t('nav.hearts')} className="stat text-[var(--heart)]">
-        <StatIcon icon={HeartIcon} value={progress.hearts} className="h-7 w-7" />
-        <span className="sr-only">{t('nav.hearts')} </span>
-        {progress.hearts}
-      </span>
+      <Link href="/shop" title={t('shop.gems', { n: formatNumber(progress.gems) })} aria-label={t('shop.gems', { n: formatNumber(progress.gems) })} className="stat min-h-11 rounded-xl px-2 text-[var(--gem)] hover:bg-[var(--surface-subtle)]">
+        <StatIcon icon={GemIcon} value={progress.gems} className="h-7 w-7" />
+        {formatNumber(progress.gems)}
+      </Link>
     </>
   );
 
@@ -233,14 +232,15 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Link
                   key={item.href}
                   href={item.href}
-                  title={t(item.label)}
-                  aria-label={t(item.label)}
                   aria-current={active ? 'page' : undefined}
-                  className={`inline-flex h-13 w-12 items-center justify-center rounded-lg border-2 sm:w-13 ${
-                    active ? 'border-[var(--accent-border)] bg-[var(--accent-tint)]' : 'border-transparent'
+                  className={`flex h-16 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl border-2 ${
+                    active
+                      ? 'border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--accent)]'
+                      : 'border-transparent text-[var(--ink-muted)]'
                   }`}
                 >
-                  <item.icon className="nav-icon h-9 w-9" />
+                  <item.icon className="nav-icon h-8 w-8 shrink-0" />
+                  <span className="max-w-full truncate text-[12px] leading-4 font-bold tracking-tight">{t(item.label)}</span>
                 </Link>
               );
             })}

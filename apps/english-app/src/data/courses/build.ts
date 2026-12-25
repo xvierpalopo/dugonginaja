@@ -103,10 +103,10 @@ export function buildCourse(courseId: CourseId, seeds: readonly UnitSeed[]): Cur
       };
     });
 
-    const meaningQuiz = [1, 0].map((pick): MeaningQuizItem => {
+    const choose = (pick: 0 | 1 | 2, near: 0 | 2, ask: MeaningQuizItem['ask'], idEnd: string): MeaningQuizItem => {
       const answer = answerOf(seed.phrases[pick], ask);
       // Wrong options come from this lesson and from later ones; two sentences may mean the same.
-      const others = [seed.phrases[2], ...Array.from({ length: lessons.length - 1 }, (_, i) => lessons[(offset + 1 + pick + i) % lessons.length].phrases[pick])]
+      const others = [seed.phrases[near], ...Array.from({ length: lessons.length - 1 }, (_, i) => lessons[(offset + 1 + pick + i) % lessons.length].phrases[pick])]
         .map((phrase) => answerOf(phrase, ask))
         .filter((option, i, all) => option !== answer && all.indexOf(option) === i);
       const options = others.slice(0, 2);
@@ -114,7 +114,7 @@ export function buildCourse(courseId: CourseId, seeds: readonly UnitSeed[]): Cur
       options.splice(correctIndex, 0, answer);
       const { tip, reading, text, meaning } = phrases[pick];
       return {
-        id: `${id}-arti-${pick + 1}`,
+        id: `${id}-${idEnd}`,
         prompt: phrases[pick].text,
         ask,
         options,
@@ -122,7 +122,10 @@ export function buildCourse(courseId: CourseId, seeds: readonly UnitSeed[]): Cur
         // Indonesian reads as it is written, so there the meaning says more.
         explanation: tip ?? (reading === text ? `“${trimPunctuation(text)}”: ${meaning}` : t('quiz.readAs', { reading: trimPunctuation(reading) })),
       };
-    });
+    };
+    const meaningQuiz = ([1, 0] as const).map((pick) => choose(pick, 2, ask, `arti-${pick + 1}`));
+    // The third sentence, which no other question is sure to ask.
+    const listenQuiz = [choose(2, 0, 'meaning', 'dengar-3')];
 
     const longest = seed.phrases.reduce((a, b) => (tokensOf(b).length > tokensOf(a).length ? b : a));
     const correctTokens = tokensOf(longest);
@@ -158,6 +161,7 @@ export function buildCourse(courseId: CourseId, seeds: readonly UnitSeed[]): Cur
       xpReward: seed.xp ?? 40,
       phrases,
       meaningQuiz,
+      listenQuiz,
       orderQuiz,
     };
   };

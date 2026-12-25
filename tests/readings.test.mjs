@@ -2,15 +2,39 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readAloud } from '../scripts/node-engine.mjs';
 import { EN_UNITS } from '../apps/english-app/src/data/courses/en.ts';
+import { KO_UNITS } from '../apps/english-app/src/data/courses/ko.ts';
 import { MORE_UNITS } from '../apps/english-app/src/data/courses/more.ts';
+import { CURATED_CATALOG } from '../apps/dugonginaja/src/lib/recommendations/catalog.ts';
 import { scoreLines } from '../ml-training/eval_16lang.mjs';
 
 test('English lesson readings match the reading engine in both accents', async () => {
-  for (const [text, reading] of EN_UNITS.flatMap((u) => u.lessons.flatMap((l) => l.phrases))) {
-    const [us, uk] = typeof reading === 'string' ? [reading, reading] : reading;
-    assert.equal(us, await readAloud(text, 'en-us'), text);
-    assert.equal(uk, await readAloud(text, 'en-gb'), text);
+  for (const { slug, phrases } of EN_UNITS.flatMap((u) => u.lessons)) {
+    for (const [text, reading] of phrases) {
+      // Long vowels are only written out where they are the subject of the lesson.
+      const [us, uk] = (typeof reading === 'string' ? [reading, reading] : reading).map((r) => (slug === 'vokal' ? r.replace(/ii/g, 'i') : r));
+      assert.equal(us, await readAloud(text, 'en-us'), text);
+      assert.equal(uk, await readAloud(text, 'en-gb'), text);
+    }
   }
+});
+
+test('the lesson about long and short vowels shows the difference', () => {
+  const lesson = EN_UNITS.flatMap((u) => u.lessons).find(({ slug }) => slug === 'vokal');
+  const read = new Map(lesson.phrases.flatMap(([text, reading]) => {
+    const words = reading.toLowerCase().replace(/\./g, '').split(' ');
+    return text.toLowerCase().replace(/\./g, '').split(' ').map((word, i) => [word, words[i]]);
+  }));
+  assert.deepEqual(['sit', 'seat', 'ship', 'cheap', 'cat', 'cup'].map((word) => read.get(word)), ['sit', 'siit', 'syip', 'ciip', 'ket', 'kap']);
+});
+
+test('Korean ㅡ is written “eu” in lessons, on the song cards and on the karaoke stage', async () => {
+  assert.equal(await readAloud('너는 나는', 'ko'), 'no neun na neun');
+  assert.equal(await readAloud('음악 를', 'ko'), 'eu mak reul');
+  const cards = CURATED_CATALOG.filter(({ lang }) => lang === 'ko').map(({ previewLine }) => previewLine).join(' ');
+  assert.match(cards, /\bneun\b/);
+  const lessons = KO_UNITS.flatMap((u) => u.lessons.flatMap((l) => l.phrases));
+  for (const [text, reading] of lessons.filter(([text]) => /는(\s|$)/.test(text))) assert.match(reading, /neun\b/, text);
+  assert.doesNotMatch([cards, ...lessons.map(([, reading]) => reading)].join(' '), /\w*nun\b/);
 });
 
 test('Mandarin words outside our own table are still read in full', async () => {

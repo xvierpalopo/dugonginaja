@@ -158,6 +158,33 @@ test('player: events of the YouTube player do not die with the first video', () 
   assert.equal(events.match(/isCurrent\(player\)/g).length, 3);
 });
 
+test('player: a YouTube song is only heard while its video can be seen, at 200 by 200 px at least', () => {
+  const player = src('components/YouTubeMiniPlayer.tsx');
+  assert.doesNotMatch(player, /-bottom-96|-right-96|w-1 h-1|left-\[-|-9999/, 'no hiding place outside the screen');
+  assert.match(player, /const shown = inUse && \(onStage \|\| wanted\);/);
+  assert.match(player, /play: \(\) => \{\s+setWanted\(true\);/, 'visible before it is told to play');
+  assert.match(player, /w-\[min\(356px,calc\(100vw-24px\)\)\]/);
+  assert.match(player, /aspect-video min-h-\[200px\]/);
+  assert.match(src('components/karaoke/KaraokeStage.tsx'), /data-testid="video-slot"\s+className=\{`mx-auto aspect-video min-h-\[200px\] w-\[min\(480px,calc\(100%-24px\)\)\]/);
+  const all = sourceFiles('apps/dugonginaja/src', /\.tsx?$/).map(readSource).join('\n');
+  assert.doesNotMatch(all, /Sembunyikan Video|Lihat Video|ytVisible/);
+});
+
+test('stage: countdown, notes and loading share a strip of their own, nothing floats over a lyric line', () => {
+  const stage = src('components/karaoke/KaraokeStage.tsx');
+  const strip = stage.slice(stage.indexOf('data-testid="stage-strip"'), stage.indexOf('data-testid="karaoke-lyric-scroller"'));
+  for (const part of ['<ReadingProgress', 'data-testid="stage-note"', '<InterludeCountdown />']) assert.ok(strip.includes(part), part);
+  assert.match(stage, /className="flex h-9 shrink-0 /, 'always the same height');
+  assert.doesNotMatch(src('components/karaoke/InterludeCountdown.tsx'), /absolute|fixed/);
+  assert.match(stage, /scaleX\(/);
+});
+
+test('readings arrive batch by batch, so the first lines do not wait for the last one', () => {
+  const batches = src('lib/lyrics/batch-phonetics.ts');
+  assert.match(batches, /for \(let start = 0;[\s\S]+onLines\(\[\.\.\.output\]\);/);
+  assert.match(src('hooks/usePersistentKaraokePlayer.ts'), /\(lines\) => setProcessed\(\{ of: parsedLines, lines \}\)/);
+});
+
 test('stage: nothing that renders the lyrics listens to the 10x per second clock', () => {
   const listeners = sourceFiles('apps/dugonginaja/src', /\.tsx$/)
     .filter((file) => /useKaraokeTime\(\)/.test(readSource(file)))

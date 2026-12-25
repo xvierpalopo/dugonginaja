@@ -4,12 +4,15 @@ import type { LessonItem, LessonPhrase, MeaningQuizItem, OrderQuizItem } from '.
 export type LessonStep = { id: string; retry?: boolean } & (
   | { kind: 'intro'; phrase: LessonPhrase }
   | { kind: 'meaning'; quiz: MeaningQuizItem; phrase: LessonPhrase | null }
+  /** The meaning of a sentence that is only heard. */
+  | { kind: 'listen'; quiz: MeaningQuizItem; phrase: LessonPhrase }
   | { kind: 'order'; quiz: OrderQuizItem }
   | { kind: 'speak'; phrase: LessonPhrase }
 );
 
-/** Listen, pick the meaning, build the sentence. Speaking is added once the device proves it can listen. */
+/** Listen, pick the meaning, also by ear alone, build the sentence. Speaking is added once the device proves it can listen. */
 export function buildSteps(lesson: LessonItem): LessonStep[] {
+  const phraseOf = (text: string) => lesson.phrases.find((phrase) => phrase.text === text);
   return [
     ...lesson.phrases.map((phrase): LessonStep => ({ id: `intro-${phrase.id}`, kind: 'intro', phrase })),
     ...lesson.meaningQuiz.map(
@@ -17,9 +20,10 @@ export function buildSteps(lesson: LessonItem): LessonStep[] {
         id: quiz.id,
         kind: 'meaning',
         quiz,
-        phrase: lesson.phrases.find((phrase) => phrase.text === quiz.prompt) ?? null,
+        phrase: phraseOf(quiz.prompt) ?? null,
       })
     ),
+    ...lesson.listenQuiz.map((quiz): LessonStep => ({ id: quiz.id, kind: 'listen', quiz, phrase: phraseOf(quiz.prompt)! })),
     ...lesson.orderQuiz.map((quiz): LessonStep => ({ id: quiz.id, kind: 'order', quiz })),
   ];
 }
@@ -28,7 +32,7 @@ export function speakStep(lesson: LessonItem): LessonStep {
   return { id: `speak-${lesson.id}`, kind: 'speak', phrase: lesson.phrases[0] };
 }
 
-export const isQuiz = (step: LessonStep): boolean => step.kind === 'meaning' || step.kind === 'order';
+export const isQuiz = (step: LessonStep): boolean => step.kind === 'meaning' || step.kind === 'listen' || step.kind === 'order';
 
 export interface LessonRun {
   /** What is still to come; the first one is on screen. Empty: the lesson is finished. */
@@ -63,11 +67,21 @@ export function skipIntros(run: LessonRun): LessonRun {
   return { ...run, queue: run.queue.filter((step) => step.kind !== 'intro') };
 }
 
-/** “Tidak bisa berbicara sekarang”: the speaking question leaves the lesson, and the bar moves on with it. */
-export function dropSpeaking(run: LessonRun): LessonRun {
-  const queue = run.queue.filter((step) => step.kind !== 'speak');
-  return queue.length === run.queue.length ? run : { ...run, queue, total: run.total - (run.queue.length - queue.length) };
+/** Questions this learner cannot answer here leave the lesson, and the bar moves on with them. */
+function drop(run: LessonRun, kind: LessonStep['kind']): LessonRun {
+  const gone = run.queue.filter((step) => step.kind === kind);
+  if (gone.length === 0) return run;
+  return {
+    ...run,
+    queue: run.queue.filter((step) => step.kind !== kind),
+    total: run.total - gone.length,
+    quizzes: run.quizzes - gone.filter((step) => isQuiz(step) && !step.retry).length,
+  };
 }
+/** “Tidak bisa berbicara sekarang”. */
+export const dropSpeaking = (run: LessonRun): LessonRun => drop(run, 'speak');
+/** No voice for this language on the device, or listening is switched off. */
+export const dropListening = (run: LessonRun): LessonRun => drop(run, 'listen');
 
 export const progressOf = (run: LessonRun): number =>
   run.total === 0 ? 0 : (run.total - run.queue.length) / run.total;

@@ -83,6 +83,7 @@ const filesToCompile = [
   'apps/dugonginaja/src/lib/lyrics/lrc-parser.ts',
   'apps/dugonginaja/src/lib/server/http-ipv4.ts',
   'apps/dugonginaja/src/lib/server/youtube-captions.ts',
+  'apps/dugonginaja/src/lib/server/catalogue-song.ts',
   'apps/dugonginaja/src/lib/server/netease-lyrics.ts',
   'apps/dugonginaja/src/lib/translate/provider.ts',
 ];
@@ -111,7 +112,7 @@ try {
     pickBestCaptionTrack,
     extractLyricsFromDescription,
   } = load('apps/dugonginaja/src/lib/server/youtube-captions.ts');
-  const { cleanNetEaseLyrics } = load('apps/dugonginaja/src/lib/server/netease-lyrics.ts');
+  const { cleanLyrics } = load('apps/dugonginaja/src/lib/server/catalogue-song.ts');
   const {
     createGoogleGtxProvider,
     createGeminiProvider,
@@ -314,7 +315,7 @@ Mastered by: Studio X
   `;
   assert.equal(extractLyricsFromDescription(descPromoOnly), null, 'Promo-only description must be rejected');
 
-  const cleanedNetEase = cleanNetEaseLyrics(
+  const cleanedNetEase = cleanLyrics(
     '{"t":0,"c":[{"tx":"作词: A"}]}\n[00:00.00] 作词 : Someone\n[00:12.34] Baris pertama\n[00:16.78] Baris kedua'
   );
   assert.doesNotMatch(cleanedNetEase, /作词|\{"t"/);

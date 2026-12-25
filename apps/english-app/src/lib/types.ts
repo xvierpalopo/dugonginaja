@@ -93,6 +93,8 @@ export interface LessonItem {
   xpReward: number;
   phrases: LessonPhrase[];
   meaningQuiz: MeaningQuizItem[];
+  /** Only heard: neither the sentence nor its reading is on screen before the answer. */
+  listenQuiz: MeaningQuizItem[];
   orderQuiz: OrderQuizItem[];
 }
 
@@ -173,7 +175,6 @@ export type DailyLessons = 1 | 2 | 3 | 4;
 
 export interface LearnerProfile {
   gems: number;
-  hearts: number;
   streakDays: number;
   streakFreezes: number;
   lastStudyDate: string | null;

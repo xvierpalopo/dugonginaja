@@ -9,7 +9,8 @@ import {
   isSoramimiNonLatin,
   isValidSoramimiLang,
 } from '@dugongin/phonetic-engine/phonetics/soramimi';
-import { useHeightVar } from '@/hooks/useHeightVar';
+import { useRectVars } from '@/hooks/useRectVars';
+import { useEngineState } from '@/hooks/useEngineState';
 import { useLyricAutoScroll } from '@/hooks/useLyricAutoScroll';
 import { useSoramimi } from '@/hooks/useSoramimi';
 import { useStagePrefs } from '@/hooks/useStagePrefs';
@@ -39,13 +40,12 @@ interface KaraokeStageProps {
   onPaste: () => void;
   /** Search again by hand for the song on stage. */
   onFindVideo: () => void;
-  pasteOpen: boolean;
 }
 
 const ICON_BUTTON =
   'inline-flex h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full px-3 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--surface-high)]';
 
-export function KaraokeStage({ onSpeak, onHome, onSearch, onPaste, onFindVideo, pasteOpen }: KaraokeStageProps) {
+export function KaraokeStage({ onSpeak, onHome, onSearch, onPaste, onFindVideo }: KaraokeStageProps) {
   const app = usePreferences();
   const player = useKaraokePlayer();
   const {
@@ -57,7 +57,6 @@ export function KaraokeStage({ onSpeak, onHome, onSearch, onPaste, onFindVideo, 
     isPlaying,
     offsetSec,
     lyricsLoading,
-    setStageOverlayOpen,
     seekToLine,
     tapLine,
     tapProgress,
@@ -75,17 +74,17 @@ export function KaraokeStage({ onSpeak, onHome, onSearch, onPaste, onFindVideo, 
   const panelRef = useRef<HTMLElement | null>(null);
   const headerRef = useRef<HTMLElement | null>(null);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
-  useHeightVar(headerRef, '--stage-head-h');
+  const videoSlotRef = useRef<HTMLDivElement | null>(null);
+  const stripRef = useRef<HTMLDivElement | null>(null);
+  const hasVideo = player.syncSource === 'youtube' && Boolean(player.ytVideoId);
+  useRectVars(videoSlotRef, '--video', [headerRef, stripRef], hasVideo);
+  // Offline and error notices start under the video and the strip, never on top of them.
+  useRectVars(stripRef, '--stage-strip', [headerRef, videoSlotRef]);
 
   const closeSettings = useCallback(() => {
     setSettingsOpen(false);
     settingsButtonRef.current?.focus({ preventScroll: true });
   }, []);
-
-  useEffect(() => {
-    setStageOverlayOpen(settingsOpen || pasteOpen);
-    return () => setStageOverlayOpen(false);
-  }, [settingsOpen, pasteOpen, setStageOverlayOpen]);
 
   // The panel beside the lyrics is not modal: tapping lines and singing go on, Escape closes it.
   useEffect(() => {
@@ -338,12 +337,41 @@ export function KaraokeStage({ onSpeak, onHome, onSearch, onPaste, onFindVideo, 
       </header>
 
       <div className="relative z-10 mx-auto flex min-h-0 w-full max-w-[1328px] flex-1">
+        {/* The video stands above the lyrics; next to them where the screen is wide, or too low for both. */}
+        <div
+          className={`flex min-h-0 min-w-0 flex-1 flex-col [@media(max-height:480px)]:flex-row ${settingsOpen ? 'xl:flex-row' : 'lg:flex-row'}`}
+        >
+        {hasVideo ? (
+          // The player itself lives in the provider and lies down exactly here.
+          <div
+            ref={videoSlotRef}
+            data-testid="video-slot"
+            className={`mx-auto aspect-video min-h-[200px] w-[min(480px,calc(100%-24px))] shrink-0 self-start rounded-2xl bg-black [@media(max-height:480px)]:mx-3 [@media(max-height:480px)]:w-[356px] ${
+              settingsOpen ? 'xl:mx-6 xl:w-[400px]' : 'lg:mx-6 lg:w-[420px] xl:w-[480px]'
+            }`}
+          />
+        ) : null}
         <div
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={() => (pinchRef.current = null)}
           className="relative flex min-h-0 min-w-0 flex-1 flex-col"
         >
+          {/* Always this high, so the lyrics never move and nothing has to lie on top of them. */}
+          <div
+            ref={stripRef}
+            data-testid="stage-strip"
+            className="flex h-9 shrink-0 items-center justify-center gap-4 px-4 text-[13px] font-medium whitespace-nowrap text-[var(--ink-muted)]"
+          >
+            {displayLines.length > 0 ? <ReadingProgress batch={batchProgress} /> : null}
+            {note && !batchProgress ? (
+              <p role="status" data-testid="stage-note" className="truncate">
+                {note}
+              </p>
+            ) : null}
+            <InterludeCountdown />
+          </div>
+          <div className="relative flex min-h-0 flex-1 flex-col">
           <StageNotices
             tapHint={tapHint ?? (tapSync ? 'Ketuk baris yang sedang dinyanyikan.' : null)}
             onStopTapping={tapSync ? () => changeTapSync(false) : undefined}
@@ -408,28 +436,6 @@ export function KaraokeStage({ onSpeak, onHome, onSearch, onPaste, onFindVideo, 
               )}
             </div>
 
-            {/* Floats, so the lyrics do not move when it comes or goes. */}
-            {note ? (
-              <p
-                role="status"
-                data-testid="stage-note"
-                className="pointer-events-none absolute top-1 left-1/2 z-10 max-w-[calc(100%-1.5rem)] -translate-x-1/2 truncate rounded-full border border-[var(--border)] bg-[var(--bg)] px-3.5 py-1.5 text-[13px] font-medium text-[var(--ink-muted)]"
-              >
-                {note}
-              </p>
-            ) : null}
-
-            <InterludeCountdown belowNote={note !== null} />
-
-            {batchProgress && displayLines.length > 0 ? (
-              <p
-                role="status"
-                className="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border border-[var(--border)] bg-[var(--bg)] px-4 py-2 text-[13px] font-medium text-[var(--ink-muted)]"
-              >
-                Menyiapkan cara baca {batchProgress.done}/{batchProgress.total}
-              </p>
-            ) : null}
-
             <AnimatePresence>
               {scrollPaused && activeLineIdx >= 0 ? (
                 <motion.div
@@ -451,6 +457,8 @@ export function KaraokeStage({ onSpeak, onHome, onSearch, onPaste, onFindVideo, 
                 </motion.div>
               ) : null}
             </AnimatePresence>
+          </div>
+
           </div>
 
           {displayLines.length > 0 ? (
@@ -481,6 +489,7 @@ export function KaraokeStage({ onSpeak, onHome, onSearch, onPaste, onFindVideo, 
               />
             </div>
           ) : null}
+        </div>
         </div>
 
         {/* From tablet width up the settings sit beside the lyrics instead of on top of them. */}
@@ -697,6 +706,34 @@ function StageNotices({
           </>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+/** How far the readings are, download included. Lives in the strip, so it costs the lyrics no room. */
+function ReadingProgress({ batch }: { batch: { done: number; total: number } | null }) {
+  const { phase, loadedBytes, totalBytes } = useEngineState();
+  const downloading = phase === 'downloading';
+  const seen = useRef({ download: false, share: 0 });
+  if (!batch) {
+    seen.current = { download: false, share: 0 };
+    return null;
+  }
+  if (downloading) seen.current.download = true;
+  const lines = batch.done / Math.max(1, batch.total);
+  const loaded = !downloading ? 1 : totalBytes > 0 ? loadedBytes / totalBytes : 0;
+  // With a download, that is the first half. The bar never moves back when another file joins in.
+  const share = Math.max(seen.current.share, seen.current.download ? (loaded + lines) / 2 : lines);
+  seen.current.share = share;
+  return (
+    <div role="status" data-testid="reading-progress" className="flex items-center gap-3">
+      <span>Menyiapkan cara baca</span>
+      <span aria-hidden="true" className="h-1.5 w-20 overflow-hidden rounded-full bg-[var(--surface-high)]">
+        <span
+          className="block h-full w-full origin-left rounded-full bg-[var(--accent)] transition-transform duration-300 ease-[cubic-bezier(0,0,0.2,1)] motion-reduce:transition-none"
+          style={{ transform: `scaleX(${Math.min(1, share).toFixed(3)})` }}
+        />
+      </span>
     </div>
   );
 }

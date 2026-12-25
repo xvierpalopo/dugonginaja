@@ -18,14 +18,12 @@ const mistake = { kind: 'meaning', lessonId: 'x', lessonTitle: 'X', prompt: 'wat
 const lesson = getLessons('en')[0];
 const view = (file) => readSource(`apps/english-app/src/components/${file}`);
 
-test('hearts come back every morning, on a reload and in an app that stayed open', () => {
-  let state = fresh();
-  for (let i = 0; i < 7; i += 1) state = p.decrementLearnerHeart(state);
-  assert.equal(state.hearts, 0);
-  assert.equal(p.sanitizeProfile(state, day(0, 23)).hearts, 0, 'not on the same day');
-  assert.equal(p.sanitizeProfile(state, day(1)).hearts, 5);
-  assert.equal(p.rollDay(state, day(0, 23)), state);
-  assert.equal(p.rollDay(state, day(1, 0)).hearts, 5);
+test('a wrong answer costs nothing: no hearts in the progress, in old backups or on any screen', () => {
+  assert.equal('hearts' in p.sanitizeProfile({ hearts: 0, gems: 30 }, day(0)), false);
+  const source = ['components/LessonPlayerView.tsx', 'components/ShopView.tsx', 'components/layout/AppShell.tsx', 'components/LandingLessonDemo.tsx', 'lib/progress.ts'].map((file) => readSource(`apps/english-app/src/${file}`)).join('\n');
+  assert.doesNotMatch(source, /heart/i);
+  const shown = JSON.parse(readSource('apps/english-app/src/messages/id.json'));
+  assert.deepEqual(Object.entries(shown).filter(([, text]) => /nyawa|\bhati(mu)?\b(?!-)/i.test(text)), []);
 });
 
 test('midnight with the app open: missions, streak and league are those of the new day', () => {

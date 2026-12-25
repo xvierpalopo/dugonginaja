@@ -9,10 +9,11 @@ import { X } from 'lucide-react';
 import { CompanionMascot } from '@/components/CompanionMascot';
 import { FlowImage, flowSrc } from '@/components/FlowImage';
 import { BoltIcon, FlameIcon, ReviewIcon, TargetIcon } from '@/components/icons';
+import { Choices } from '@/components/lesson/Choices';
+import { EarPrompt } from '@/components/lesson/EarPrompt';
 import { LessonFooter, type Verdict } from '@/components/lesson/LessonFooter';
 import { rankMessage } from '@/components/league/LeagueCard';
 import { LeagueMove, type Move } from '@/components/league/LeagueMove';
-import { HeartMeter } from '@/components/lesson/HeartMeter';
 import { PromptScene, SpokenPrompt } from '@/components/lesson/PromptBubble';
 import { SpeakButton } from '@/components/lesson/SpeakButton';
 import { WordBank } from '@/components/lesson/WordBank';
@@ -32,6 +33,7 @@ import {
   accuracyOf,
   advance,
   buildSteps,
+  dropListening,
   dropSpeaking,
   packLesson,
   progressOf,
@@ -215,7 +217,7 @@ export function LessonPlayerView({ lessonId }: { lessonId: string }) {
 
 function LessonPlayer({ lesson }: { lesson: LessonItem }) {
   const router = useRouter();
-  const { hydrated, accent, prefs, setCourseId, mascotId, progress, completeLesson, logAnswer, recordMistake, loseHeart } =
+  const { hydrated, accent, prefs, setCourseId, mascotId, progress, completeLesson, logAnswer, recordMistake } =
     useLearning();
   const course = getCourse(lesson.courseId);
   const locale = speechLocaleFor(phraseLangFor(course.id, accent));
@@ -267,6 +269,11 @@ function LessonPlayer({ lesson }: { lesson: LessonItem }) {
         : { ...prev, queue: [...prev.queue, speakStep(lesson)], total: prev.total + 1 }
     );
   }, [lesson, hydrated, resumed, speaking]);
+  // A question for the ear needs a voice, and somebody who can listen right now.
+  const byEar = listening && !voiceMissing;
+  useEffect(() => {
+    if (hydrated && resumed && !byEar) setRun(dropListening);
+  }, [hydrated, resumed, byEar]);
   useEffect(
     () => () => {
       stopSpeech();
@@ -366,14 +373,14 @@ function LessonPlayer({ lesson }: { lesson: LessonItem }) {
 
   // A new sentence reads itself aloud, once.
   useEffect(() => {
-    if (!hydrated || !resumed || voiceMissing || !listening || step?.kind !== 'intro' || shownRef.current === screen) return;
+    if (!hydrated || !resumed || !byEar || (step?.kind !== 'intro' && step?.kind !== 'listen') || shownRef.current === screen) return;
     shownRef.current = screen;
     const { text } = step.phrase;
     const timer = window.setTimeout(() => {
       if (mic.getState().phase === 'idle') speak(text, pace);
     }, 420);
     return () => window.clearTimeout(timer);
-  }, [hydrated, resumed, voiceMissing, listening, pace, step, screen, speak, mic]);
+  }, [hydrated, resumed, byEar, pace, step, screen, speak, mic]);
 
   const pool = useMemo(() => {
     if (step?.kind !== 'order') return [];
@@ -412,7 +419,7 @@ function LessonPlayer({ lesson }: { lesson: LessonItem }) {
     logAnswer(right);
     setMood(right ? (streak >= STREAK_AT ? 'streak' : 'happy') : 'retry');
     if (right || step.retry) return;
-    if (step.kind === 'meaning') {
+    if (step.kind === 'meaning' || step.kind === 'listen') {
       const { quiz } = step;
       recordMistake({
         kind: 'meaning',
@@ -436,11 +443,10 @@ function LessonPlayer({ lesson }: { lesson: LessonItem }) {
         explanation: quiz.hint,
       });
     }
-    loseHeart();
   };
 
   const check = () => {
-    if (step?.kind === 'meaning' && option !== null) judge(option === step.quiz.correctIndex);
+    if ((step?.kind === 'meaning' || step?.kind === 'listen') && option !== null) judge(option === step.quiz.correctIndex);
     if (step?.kind === 'order' && picked.length > 0) {
       const built = picked.map((i) => pool[i]).join(' ').toLowerCase();
       judge(built === step.quiz.correctTokens.join(' ').toLowerCase());
@@ -464,7 +470,7 @@ function LessonPlayer({ lesson }: { lesson: LessonItem }) {
     }
   };
 
-  /** No heart, no mistake: the speaking questions leave, the rest goes on. */
+  /** Not a mistake: the speaking questions leave, the rest goes on. */
   const cannotSpeak = () => {
     pauseSpeaking();
     setQuiet(true);
@@ -508,7 +514,7 @@ function LessonPlayer({ lesson }: { lesson: LessonItem }) {
         ? { label: t('common.next'), onClick: () => next('done') }
         : step.kind === 'speak'
           ? { label: t('common.next'), onClick: () => next('done'), disabled: micState.phase !== 'done' && !['denied', 'missing', 'failed'].includes(micState.issue ?? '') }
-          : { label: t('lesson.check'), onClick: check, disabled: step.kind === 'meaning' ? option === null : picked.length === 0, quiet: true };
+          : { label: t('lesson.check'), onClick: check, disabled: step.kind === 'order' ? picked.length === 0 : option === null, quiet: true };
 
   const { onClick: press } = primary;
   primary.onClick = () => {
@@ -529,7 +535,7 @@ function LessonPlayer({ lesson }: { lesson: LessonItem }) {
       return;
     }
     if (exitOpen || !(e.target instanceof Element) || e.target.matches('input, textarea, select')) return;
-    if (step?.kind === 'meaning' && !verdict && /^[1-4]$/.test(e.key) && Number(e.key) <= step.quiz.options.length) {
+    if ((step?.kind === 'meaning' || step?.kind === 'listen') && !verdict && /^[1-4]$/.test(e.key) && Number(e.key) <= step.quiz.options.length) {
       e.preventDefault();
       setOption(Number(e.key) - 1);
     } else if (e.key === 'Backspace' && step?.kind === 'order' && !verdict && picked.length > 0) {
@@ -573,7 +579,7 @@ function LessonPlayer({ lesson }: { lesson: LessonItem }) {
         ? t('lesson.say')
         : current.kind === 'meaning'
           ? t(current.quiz.ask === 'reading' ? 'lesson.howRead' : 'lesson.meaning')
-          : t('lesson.order');
+          : t(current.kind === 'listen' ? 'lesson.listenOnly' : 'lesson.order');
 
   /** The same microphone wherever a sentence is to be said. */
   const microphone = (phrase: LessonPhrase) => (
@@ -619,41 +625,20 @@ function LessonPlayer({ lesson }: { lesson: LessonItem }) {
       return (
         <>
           <PromptScene mascot={mascot} wide={mascotId === 'dugong'}>{spoken(phrase ?? { text: quiz.prompt }, { reading })}</PromptScene>
-          <div data-answer role="radiogroup" aria-label={titleOf(current)} className="mt-7 flex flex-col gap-2.5">
-            {quiz.options.map((text, index) => {
-              const right = index === quiz.correctIndex;
-              const state = verdict
-                ? right
-                  ? 'correct'
-                  : option === index
-                    ? 'wrong'
-                    : 'default'
-                : option === index
-                  ? 'selected'
-                  : 'default';
-              return (
-                <button
-                  key={text}
-                  type="button"
-                  role="radio"
-                  aria-checked={option === index}
-                  disabled={verdict !== null}
-                  data-state={state}
-                  data-quiz-option={index + 1}
-                  onClick={() => setOption(index)}
-                  className="tactile-option flex min-h-14 items-center gap-4 rounded-xl px-4 py-2.5 text-left text-[17px] leading-snug sm:text-[18px]"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="option-key hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg border-2 text-[15px] font-bold sm:inline-flex"
-                  >
-                    {index + 1}
-                  </span>
-                  {text}
-                </button>
-              );
-            })}
-          </div>
+          <Choices label={titleOf(current)} options={quiz.options} correctIndex={quiz.correctIndex} picked={option} verdict={verdict} onPick={setOption} />
+        </>
+      );
+    }
+
+    if (current.kind === 'listen') {
+      const { quiz, phrase } = current;
+      return (
+        <>
+          <PromptScene mascot={mascot} wide={mascotId === 'dugong'}>
+            {/* What was said is only written down once the answer is in. */}
+            {verdict ? spoken(phrase, { reading: phraseForAccent(phrase, accent).reading }) : <EarPrompt speed={speed} pace={pace} onSpeak={(rate) => speak(phrase.text, rate)} />}
+          </PromptScene>
+          <Choices label={titleOf(current)} options={quiz.options} correctIndex={quiz.correctIndex} picked={option} verdict={verdict} onPick={setOption} />
         </>
       );
     }
@@ -680,7 +665,7 @@ function LessonPlayer({ lesson }: { lesson: LessonItem }) {
 
   /** The right answer, under a wrong or skipped question. */
   const solution =
-    step?.kind === 'meaning'
+    step?.kind === 'meaning' || step?.kind === 'listen'
       ? step.quiz.options[step.quiz.correctIndex]
       : step?.kind === 'order'
         ? step.quiz.correctTokens.join(course.tokenJoiner)
@@ -708,7 +693,6 @@ function LessonPlayer({ lesson }: { lesson: LessonItem }) {
               fillClass="bg-[var(--success)]"
               minVisibleRatio={0.04}
             />
-            <HeartMeter hearts={progress.hearts} />
           </div>
         </header>
       )}

@@ -52,9 +52,6 @@
   --gem-soft: #E0F2FE;
   --gem-border: rgba(3, 105, 161, 0.26);
 
-  --heart: #BE123C;
-  --heart-soft: #FFE4E6;
-  --heart-border: rgba(190, 18, 60, 0.28);
 
   --chest-bg: #D97706;
   --chest-lip: #92400E;
@@ -169,9 +166,6 @@
   --gem-soft: #0C2538;
   --gem-border: rgba(56, 189, 248, 0.30);
 
-  --heart: #FDA4AF;
-  --heart-soft: #2B1018;
-  --heart-border: rgba(244, 63, 94, 0.32);
 
   --chest-bg: #F59E0B;
   --chest-lip: #B45309;
@@ -767,7 +761,7 @@
   transform: translateX(24px);
 }
 
-/* Streak and hearts: icon and number, no pill. */
+/* Streak and gems: icon and number, no pill. */
 .stat {
   display: inline-flex;
   align-items: center;
@@ -919,7 +913,8 @@
   }
 }
 
-.speak-btn[data-playing] svg {
+.speak-btn[data-playing] svg,
+.ear-btn[data-playing] svg {
   animation: speakPulse 620ms ease-in-out infinite;
 }
 
@@ -1059,7 +1054,8 @@
   .fade-in,
   .hint-in,
   .verdict-pop,
-  .speak-btn[data-playing] svg {
+  .speak-btn[data-playing] svg,
+  .ear-btn[data-playing] svg {
     animation: none;
   }
 
@@ -1311,25 +1307,6 @@
   }
 }
 
-@keyframes heartCrack {
-  0% {
-    transform: scale(1.25);
-  }
-  40% {
-    transform: scale(0.86) rotate(-7deg);
-  }
-  70% {
-    transform: scale(1.04) rotate(4deg);
-  }
-  100% {
-    transform: none;
-  }
-}
-
-.heart-crack {
-  animation: heartCrack 420ms cubic-bezier(0.22, 1, 0.36, 1) 1;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .confetti {
     display: none;
@@ -1341,9 +1318,6 @@
   .mic-wave i {
     animation: none;
     transform: scaleY(0.7);
-  }
-  .heart-crack {
-    animation: none;
   }
 }
 

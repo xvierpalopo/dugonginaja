@@ -43,11 +43,9 @@ const DEFAULT_NAME = 'Pembelajar';
 /** The set name can be the default one in any language of the app. */
 export const shownName = (name: string): string => (name === DEFAULT_NAME ? t('profile.defaultName') : name);
 
-export const MAX_HEARTS = 5;
 /** The shop sells up to two; rewards come on top of that. */
 export const MAX_STREAK_FREEZES = 2;
 const MOST_FREEZES = 99;
-export const HEART_REFILL_COST_GEMS = 25;
 export const STREAK_FREEZE_COST_GEMS = 50;
 export const CHEER_BADGE_COST_GEMS = 80;
 export const CHEER_BADGE_ID = 'lencana-semangat';
@@ -95,7 +93,6 @@ const LESSONS_OF_XP: Readonly<Record<number, DailyLessons>> = { 20: 1, 40: 2, 60
 
 const DEFAULT_PROFILE: LearnerProfile = {
   gems: 0,
-  hearts: MAX_HEARTS,
   streakDays: 0,
   streakFreezes: 0,
   lastStudyDate: null,
@@ -233,9 +230,6 @@ export function sanitizeCourseProgress(raw: unknown): UserCourseProgress {
   };
 }
 
-/** Hearts are full again every morning; without that they could only ever go down or be bought. */
-const isOlderDay = (date: unknown, today: string) => typeof date === 'string' && date !== '' && date < today;
-
 export function sanitizeProfile(raw: unknown, now: Date = new Date()): LearnerProfile {
   const today = todayIsoDate(now);
   const p = (raw && typeof raw === 'object' ? raw : {}) as Partial<LearnerProfile> & { dailyTargetXp?: unknown };
@@ -263,7 +257,6 @@ export function sanitizeProfile(raw: unknown, now: Date = new Date()): LearnerPr
   return {
     ...streak,
     gems: clampNonNegativeInt(p.gems, 0),
-    hearts: isOlderDay(p.daily?.date, today) ? MAX_HEARTS : clampNonNegativeInt(p.hearts, MAX_HEARTS, MAX_HEARTS),
     daily: sanitizeDaily(p.daily, today),
     monthlyBadges,
     unlockedPackIds: stringList(p.unlockedPackIds),
@@ -384,7 +377,6 @@ export function rollDay(current: LearnerProgress, now: Date = new Date()): Learn
   return {
     ...settled,
     league,
-    hearts: isOlderDay(current.daily.date, today) ? MAX_HEARTS : current.hearts,
     daily: ensureDaily(settled, now),
   };
 }
@@ -559,14 +551,6 @@ export function dismissQuizMistake(current: LearnerProgress, mistakeId: string):
   return { ...current, mistakes: current.mistakes.filter((m) => m.id !== mistakeId) };
 }
 
-export function decrementLearnerHeart(current: LearnerProgress): LearnerProgress {
-  if (current.hearts <= 0) return current;
-  return {
-    ...current,
-    hearts: Math.max(0, current.hearts - 1),
-  };
-}
-
 /** Keeps the run of right answers of today, across lessons. */
 export function recordAnswer(current: LearnerProgress, right: boolean, now: Date = new Date()): LearnerProgress {
   const daily = ensureDaily(current, now);
@@ -673,15 +657,6 @@ export function dismissCommitment(current: LearnerProgress): LearnerProgress {
   const { commitment } = current;
   if (commitment.offered && commitment.current?.status !== 'broken') return current;
   return { ...current, commitment: { ...(commitment.current?.status === 'broken' ? closePromise(commitment) : commitment), offered: true } };
-}
-
-export function buyHeartRefill(current: LearnerProgress): LearnerProgress {
-  if (current.hearts >= MAX_HEARTS || current.gems < HEART_REFILL_COST_GEMS) return current;
-  return {
-    ...current,
-    gems: current.gems - HEART_REFILL_COST_GEMS,
-    hearts: MAX_HEARTS,
-  };
 }
 
 export function buyStreakFreeze(current: LearnerProgress): LearnerProgress {

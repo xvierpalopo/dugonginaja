@@ -67,7 +67,7 @@ export function localizeMistake(mistake: MistakeItem): MistakeItem {
     const quiz = lesson.orderQuiz.find((q) => q.correctTokens.join(' ') === mistake.expectedAnswer);
     return quiz ? { ...mistake, lessonTitle, prompt: quiz.prompt, explanation: quiz.hint } : { ...mistake, lessonTitle };
   }
-  const quiz = lesson.meaningQuiz.find((q) => q.prompt === mistake.prompt);
+  const quiz = [...lesson.meaningQuiz, ...lesson.listenQuiz].find((q) => q.prompt === mistake.prompt);
   return quiz
     ? { ...mistake, lessonTitle, options: quiz.options, correctIndex: quiz.correctIndex, expectedAnswer: quiz.options[quiz.correctIndex], explanation: quiz.explanation }
     : { ...mistake, lessonTitle };

@@ -18,7 +18,7 @@ import {
   modeFromPathname,
 } from '@/lib/routes';
 import { stopSpeech } from '@/lib/speech';
-import { resetEngine, warmPipelineViaWorker } from '@/lib/phonetic-worker';
+import { resetEngine, warmPipelineViaWorker, warmWhenIdle } from '@/lib/phonetic-worker';
 import GlobalBottomPlayer from '../GlobalBottomPlayer';
 import { HistoryDrawer } from '../HistoryDrawer';
 import { useDocument } from '../providers/DocumentProvider';
@@ -106,7 +106,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     stopSpeech();
   }, [pathname]);
 
-  // Warm the phonetic pipeline once the user is on a working page (not Welcome / auth).
+  // The front page is where a first visit starts, so the first song finds the reading ready.
+  useEffect(() => (isAuth ? undefined : warmWhenIdle(ACTIVE_TARGET_PROFILE)), [isAuth]);
+
+  // On a working page there is no waiting for a quiet moment, and the language is known.
   const inWorkArea = !isWelcome && !isAuth;
   useEffect(() => {
     if (!inWorkArea) return;
@@ -166,7 +169,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {showTopBar ? <TopBar onFollowCurrentlyPlaying={handleFollowCurrentlyPlaying} /> : null}
 
         {/* Offline notice + phonetic-engine download progress / recoverable error. Fixed, never grows the page. */}
-        <StatusNotices engineEnabled={inWorkArea} />
+        <StatusNotices engineEnabled={inWorkArea} onStage={isStage} />
 
         <div className="relative flex flex-1 flex-col">
           {children}

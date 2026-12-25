@@ -24,7 +24,9 @@ export async function processLyricsInBatches(
   protectEntities = true,
   readingStyle: ReadingStyle = 'santai',
   convertEnglishInMixed = true,
-  targetScript: TargetScript = 'id'
+  targetScript: TargetScript = 'id',
+  /** Everything that is ready so far, after each batch. */
+  onLines: (lines: ProcessedLyricLine[]) => void = () => {}
 ): Promise<ProcessedLyricLine[]> {
   const total = lines.length;
   const output: ProcessedLyricLine[] = [];
@@ -90,6 +92,7 @@ export async function processLyricsInBatches(
       });
     }
 
+    onLines([...output]);
     onProgress(Math.min(start + slice.length, total), total);
 
     // Yield to browser paint loop between batches

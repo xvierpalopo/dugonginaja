@@ -37,7 +37,8 @@ function OfflineNotice() {
   );
 }
 
-function EngineNotice() {
+/** `quiet`: the page shows the progress itself, only problems are news. */
+function EngineNotice({ quiet }: { quiet: boolean }) {
   const engine = useEngineState();
   const showInitializing = useAfterDelay(engine.phase === 'initializing', INIT_NOTICE_DELAY_MS);
   // Sizes of parallel downloads become known one by one; never let the bar move backwards.
@@ -63,6 +64,8 @@ function EngineNotice() {
       </div>
     );
   }
+
+  if (quiet) return null;
 
   if (engine.phase === 'downloading') {
     const known = engine.totalBytes > 0;
@@ -136,14 +139,15 @@ function EngineNotice() {
 
 /**
  * Floating status stack under the top bar: offline notice and phonetic-engine progress / recoverable error.
- * Fixed (not in flow) because the Karaoke stage is exactly one viewport tall and must not grow.
+ * Fixed (not in flow) because the Karaoke stage is exactly one viewport tall and must not grow. On the stage it
+ * starts at the strip above the lyrics, clear of the video.
  */
-export function StatusNotices({ engineEnabled }: { engineEnabled: boolean }) {
+export function StatusNotices({ engineEnabled, onStage }: { engineEnabled: boolean; onStage: boolean }) {
   const online = useOnlineStatus();
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-[var(--stage-head-h,calc(env(safe-area-inset-top,0px)+4.75rem))] z-[60] flex flex-col items-center gap-2 px-3">
+    <div className="pointer-events-none fixed inset-x-0 top-[var(--stage-strip-y,calc(env(safe-area-inset-top,0px)+4.75rem))] z-[60] flex flex-col items-center gap-2 px-3">
       {online ? null : <OfflineNotice />}
-      {engineEnabled ? <EngineNotice /> : null}
+      {engineEnabled ? <EngineNotice quiet={onStage} /> : null}
     </div>
   );
 }

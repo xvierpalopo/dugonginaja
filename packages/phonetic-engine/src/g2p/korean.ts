@@ -385,7 +385,8 @@ const EASY_MEDIAL_MAP: Record<string, string> = {
   'ㅝ': 'wo',
   'ㅟ': 'wi',
   'ㅠ': 'yu',
-  'ㅡ': 'u',
+  // Spelled as in the lessons, so 는 is “neun” everywhere and never looks like 눈, “nun”.
+  'ㅡ': 'eu',
   'ㅣ': 'i',
 };
 
@@ -441,7 +442,7 @@ function mapEasyInitial(ini: string, prevFin: string): string {
 
 /**
  * Converts a Korean Hangul word directly into singable YouTube/Jaeguchi "Easy Lyrics" style
- * Indonesian reading: ZERO `eo`/`eu`/`c`/`kk`/`tt`/`pp`, natural batchim liaison, and
+ * Indonesian reading: no `eo`/`c`/`kk`/`tt`/`pp`, `eu` only for ㅡ, natural batchim liaison, and
  * syllable-spaced output in Santai mode.
  */
 export function koreanWordToEasyLyrics(

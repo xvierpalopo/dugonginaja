@@ -51,8 +51,8 @@ test('progress from the English-only version moves to English and the old copy s
   store.set(p.LEGACY_PROGRESS_KEY, old);
   const english = p.loadLearnerProgress('en');
   assert.deepEqual(
-    [english.xp, english.gems, english.hearts, english.profileName, english.savedPhrases.length],
-    [120, 75, 4, 'Sari', 1]
+    [english.xp, english.gems, 'hearts' in english, english.profileName, english.savedPhrases.length],
+    [120, 75, false, 'Sari', 1]
   );
   assert.equal(p.loadLearnerProgress('ja').xp, 0);
   p.persistLearnerProgress(english);
@@ -75,7 +75,7 @@ test('broken storage falls back to a fresh start', () => {
   store.set(p.PROFILE_STORAGE_KEY, '{oops');
   store.set(p.courseStorageKey('en'), '[]');
   const state = p.loadLearnerProgress('en');
-  assert.deepEqual([state.xp, state.hearts, state.dailyLessons], [0, 5, 2]);
+  assert.deepEqual([state.xp, 'hearts' in state, state.dailyLessons], [0, false, 2]);
 });
 
 test('the daily target drives the first mission: 1, 2, 3 or 4 lessons', () => {

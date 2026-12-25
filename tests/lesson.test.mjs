@@ -4,20 +4,41 @@ import { readSource, sourceFiles, visibleStrings } from './helpers.mjs';
 import { COURSES } from '../apps/english-app/src/data/courses/registry.ts';
 import { getLessons } from '../apps/english-app/src/data/curriculum.ts';
 import {
-  accuracyOf, advance, buildSteps, isQuiz, progressOf, skipIntros, speakStep, startRun,
+  accuracyOf, advance, buildSteps, dropListening, isQuiz, progressOf, skipIntros, speakStep, startRun,
 } from '../apps/english-app/src/lib/lesson-steps.ts';
 
 const lesson = getLessons('en')[0];
-const RANK = { intro: 0, meaning: 1, order: 2, speak: 3 };
+const RANK = { intro: 0, meaning: 1, listen: 2, order: 3, speak: 4 };
 
-test('every lesson runs in one line: listen, pick the meaning, build the sentence, speak', () => {
+test('every lesson runs in one line: listen, pick the meaning, by ear alone, build the sentence, speak', () => {
   for (const { id } of COURSES) {
     for (const item of getLessons(id)) {
       const ranks = [...buildSteps(item), speakStep(item)].map((step) => RANK[step.kind]);
       assert.deepEqual(ranks, [...ranks].sort((a, b) => a - b), item.id);
-      assert.equal(new Set(ranks).size, 4, `${item.id} misses a kind`);
+      assert.equal(new Set(ranks).size, 5, `${item.id} misses a kind`);
     }
   }
+});
+
+test('every sentence of every lesson is asked at least once', () => {
+  for (const { id } of COURSES) {
+    for (const item of getLessons(id)) {
+      const asked = new Set([...item.meaningQuiz, ...item.listenQuiz].map((quiz) => quiz.prompt));
+      assert.deepEqual(item.phrases.filter((phrase) => !asked.has(phrase.text)).map((phrase) => phrase.id), []);
+    }
+  }
+});
+
+test('the question for the ear shows no text before the answer, and leaves without costing anything where no voice can be had', () => {
+  const player = readSource('apps/english-app/src/components/LessonPlayerView.tsx');
+  assert.match(player, /\{verdict \? spoken\(phrase, [^\n]+ : <EarPrompt /);
+  const ear = readSource('apps/english-app/src/components/lesson/EarPrompt.tsx');
+  assert.doesNotMatch(ear, /phrase|reading|text\}/);
+  const run = startRun(buildSteps(lesson));
+  const without = dropListening(run);
+  assert.deepEqual([run.total - without.total, run.quizzes - without.quizzes], [1, 1]);
+  assert.ok(!without.queue.some((step) => step.kind === 'listen'));
+  assert.equal(accuracyOf(without.queue.reduce((r) => advance(r, 'done'), without)), 100);
 });
 
 test('a perfect run ends at 100% and the bar never moves back', () => {

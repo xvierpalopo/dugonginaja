@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
-import { BoltIcon, CheckIcon, HeartIcon, MicIcon, SpeakerIcon } from '@/components/icons';
+import { BoltIcon, CheckIcon, MicIcon, SpeakerIcon } from '@/components/icons';
 import { EASE_OUT } from '@/lib/motion';
 import { readingIn } from '@/lib/reading-script';
 import { t, tr, type MessageKey, uiLocale } from '@/lib/i18n';
@@ -194,9 +194,6 @@ export function LandingLessonDemo({ demo }: { demo: DemoState }) {
             />
           ) : null}
         </div>
-        <span className="inline-flex items-center gap-0.5 text-[12px] font-bold text-[var(--heart)] tabular-nums">
-          <HeartIcon className="h-4 w-4" />5
-        </span>
       </div>
 
       <motion.div

@@ -32,7 +32,7 @@ export function normalize(text, lang) {
   const letters = text.toLowerCase().normalize('NFC').replace(/[^\p{L}\s]/gu, '').replace(/\s+/g, ' ').trim();
   if (LATIN.has(lang)) return letters;
   const joined = letters.replace(/\s/g, '');
-  // Karaoke writes the Korean vowel ㅡ as “u” by design, the lessons as “eu”. Both count.
+  // The Korean vowel ㅡ is written “eu” now, and was “u” in the karaoke before. Both count, so old scores compare.
   return (lang === 'ko' ? joined.replace(/eu/g, 'u') : joined).replace(/(.)\1+/gu, '$1');
 }
 

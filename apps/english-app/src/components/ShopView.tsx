@@ -9,7 +9,6 @@ import {
   CheerIcon,
   FreezeIcon,
   GemIcon,
-  HeartIcon,
 } from '@/components/icons';
 import { FlowImage } from '@/components/FlowImage';
 import { useLearning } from '@/components/providers/LearningProvider';
@@ -19,8 +18,6 @@ import { karaokeHrefFor } from '@/lib/bridge-config';
 import {
   CHEER_BADGE_COST_GEMS,
   CHEER_BADGE_ID,
-  HEART_REFILL_COST_GEMS,
-  MAX_HEARTS,
   MAX_STREAK_FREEZES,
   STREAK_FREEZE_COST_GEMS,
 } from '@/lib/progress';
@@ -33,7 +30,6 @@ export function ShopView() {
     course,
     mascotId,
     progress,
-    purchaseHeartRefill,
     purchaseStreakFreeze,
     purchaseCheerBadge,
   } = useLearning();
@@ -63,7 +59,6 @@ export function ShopView() {
   };
 
   const karaokeHref = karaokeHrefFor(course, accent);
-  const heartsFull = progress.hearts >= MAX_HEARTS;
   const freezeFull = progress.streakFreezes >= MAX_STREAK_FREEZES;
   const running = progress.commitment.current;
   const promise = running?.status === 'broken' ? null : running;
@@ -137,49 +132,6 @@ export function ShopView() {
           {notice}
         </div>
       ) : null}
-
-      {/* Hearts section */}
-      <section className="space-y-3" aria-labelledby="shop-hearts-heading">
-        <h2 id="shop-hearts-heading" className="text-[19px] font-bold text-[var(--ink)]">
-          {t('shop.hearts')}
-        </h2>
-
-        <div className="editor-card flex flex-col gap-4 rounded-3xl p-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-4">
-            <HeartIcon className="h-14 w-14" />
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-[16px] font-bold text-[var(--ink)]">{t('shop.refill')}</p>
-                <span className="rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--ink-muted)] tabular-nums">
-                  {progress.hearts} / {MAX_HEARTS}
-                </span>
-              </div>
-              <p className="max-w-[44ch] text-[13px] leading-relaxed text-[var(--ink-muted)]">
-                {t('shop.refillNote')}
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            disabled={heartsFull || progress.gems < HEART_REFILL_COST_GEMS}
-            onClick={() => {
-              purchaseHeartRefill();
-              showNotice(t('shop.refilled'));
-            }}
-            className="tactile-primary inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-2xl px-4 text-[13px] font-bold"
-          >
-            {heartsFull ? (
-              t('shop.full')
-            ) : (
-              <>
-                <GemIcon className="h-6 w-6 rounded-full bg-white p-[3px]" />
-                {HEART_REFILL_COST_GEMS}
-              </>
-            )}
-          </button>
-        </div>
-      </section>
 
       {/* Power-Ups section */}
       <section className="space-y-3" aria-labelledby="shop-powerups-heading">

@@ -128,6 +128,23 @@ const GAP = 7;
 const SIDES: readonly Side[] = ['top', 'right', 'left', 'bottom'];
 /** Keep the current side unless another one is clearly better, so scrolling never flickers. */
 const SIDE_HYSTERESIS = 3000;
+/** Widest first; a narrow bubble often fits where a wide one would cover something. */
+const WIDTHS = [236, 196, 156, 128] as const;
+/** Something to press is never covered while there is any other place. */
+const CONTROL_WEIGHT = 60;
+const CONTROLS = 'main a, main button, main input';
+
+interface Spot {
+  side: Side;
+  x: number;
+  y: number;
+  tail: number;
+  maxWidth: number;
+  cost: number;
+  /** Covers something to press after all, in square px. */
+  onControls: number;
+}
+type Measure = (maxWidth: number) => { w: number; h: number };
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(Math.max(lo, hi), v));
 const overlap = (a: Box, b: Box) =>
@@ -139,10 +156,11 @@ const boxOf = (el: Element): Box => {
 };
 
 /**
- * Picks the side that covers the least of `[data-bubble-avoid="<weight>"]` content, clamps the
- * bubble 8 px inside the viewport and returns where the tail has to sit to still hit the speaker.
+ * Tries every side in every width, slid along the mascot, and takes the place that covers the least: controls
+ * count most, then `[data-bubble-avoid="<weight>"]` content. Stays 8 px inside the viewport and returns where
+ * the tail has to sit to still hit the speaker.
  */
-function place(anchor: HTMLElement, w: number, h: number, previous?: Side) {
+function place(anchor: HTMLElement, measure: Measure, previous?: Side): Spot {
   const whole = boxOf(anchor);
   // The figure fills only the middle of its square, so the bubble moves in to meet it.
   const a = { x: whole.x + whole.w * 0.2, y: whole.y + whole.h * 0.07, w: whole.w * 0.6, h: whole.h * 0.9 };
@@ -154,29 +172,31 @@ function place(anchor: HTMLElement, w: number, h: number, previous?: Side) {
     box: boxOf(el),
     weight: Number(el.dataset.bubbleAvoid) || 1,
   }));
+  const controls = [...document.querySelectorAll(CONTROLS)].filter((el) => !anchor.contains(el)).map(boxOf).filter((c) => c.w > 0 && c.y < vh && c.y + c.h > 0);
 
-  const options = SIDES.map((side, order) => {
-    const raw =
-      side === 'top'
-        ? { x: cx - w / 2, y: a.y - h - GAP }
-        : side === 'bottom'
-          ? { x: cx - w / 2, y: a.y + a.h + GAP }
-          : side === 'left'
-            ? { x: a.x - w - GAP, y: headY - h / 2 }
-            : { x: a.x + a.w + GAP, y: headY - h / 2 };
-    const box = { x: clamp(raw.x, EDGE, vw - w - EDGE), y: clamp(raw.y, EDGE, vh - h - EDGE), w, h };
-    let cost = order * 400 + overlap(box, a) * 12;
-    for (const item of avoid) cost += overlap(box, item.box) * item.weight;
-    const tail =
-      side === 'top' || side === 'bottom'
-        ? clamp(cx - box.x, 22, w - 22)
-        : clamp(headY - box.y, 20, h - 20);
-    return { side, x: Math.round(box.x), y: Math.round(box.y), tail, cost };
+  const spots: Spot[] = [];
+  SIDES.forEach((side, order) => {
+    const across = side === 'top' || side === 'bottom';
+    WIDTHS.forEach((maxWidth, narrow) => {
+      const { w, h } = measure(maxWidth);
+      const slides = across ? [cx - w / 2, cx - w + 30, cx - 30] : [headY - h / 2, headY - h + 24, headY - 24];
+      slides.forEach((at, slid) => {
+        const raw = across ? { x: at, y: side === 'top' ? a.y - h - GAP : a.y + a.h + GAP } : { x: side === 'left' ? a.x - w - GAP : a.x + a.w + GAP, y: at };
+        const box = { x: clamp(raw.x, EDGE, vw - w - EDGE), y: clamp(raw.y, EDGE, vh - h - EDGE), w, h };
+        const onControls = controls.reduce((sum, c) => sum + overlap(box, c), 0);
+        let cost = order * 400 + narrow * 500 + (slid > 0 ? 200 : 0) + overlap(box, a) * 12 + onControls * CONTROL_WEIGHT;
+        for (const item of avoid) cost += overlap(box, item.box) * item.weight;
+        const tail = across ? clamp(cx - box.x, 22, w - 22) : clamp(headY - box.y, 20, h - 20);
+        spots.push({ side, x: Math.round(box.x), y: Math.round(box.y), tail, maxWidth, cost, onControls });
+      });
+    });
   });
 
-  const best = options.reduce((m, o) => (o.cost < m.cost ? o : m));
-  const kept = options.find((o) => o.side === previous);
-  return kept && kept.cost <= best.cost + SIDE_HYSTERESIS ? kept : best;
+  const cheapest = (all: Spot[]) => all.reduce((m, o) => (o.cost < m.cost ? o : m));
+  const best = cheapest(spots);
+  if (!previous) return best;
+  const kept = cheapest(spots.filter((o) => o.side === previous));
+  return kept.cost <= best.cost + SIDE_HYSTERESIS ? kept : best;
 }
 
 const TAIL: Record<Side, { className: string; axis: 'left' | 'top' }> = {
@@ -192,9 +212,11 @@ function BubbleCard({ bubble }: { bubble: Bubble }) {
   const { accent, course } = useLearning();
   const karaokeHref = karaokeHrefFor(course, accent);
   const cardRef = useRef<HTMLDivElement>(null);
-  const [spot, setSpot] = useState<ReturnType<typeof place> | null>(null);
+  const [spot, setSpot] = useState<Spot | null>(null);
+  const sizes = useRef(new Map<number, { w: number; h: number }>());
   const [held, setHeld] = useState(false);
-  const { anchor, character, line } = bubble;
+  const { anchor, character, line, announce } = bubble;
+  const sideRef = useRef<Side | undefined>(undefined);
 
   const update = useCallback(() => {
     const card = cardRef.current;
@@ -203,8 +225,27 @@ function BubbleCard({ bubble }: { bubble: Bubble }) {
       hideMascotBubble();
       return;
     }
-    setSpot((prev) => place(anchor, card.offsetWidth, card.offsetHeight, prev?.side));
-  }, [anchor]);
+    const measure: Measure = (maxWidth) => {
+      let size = sizes.current.get(maxWidth);
+      if (!size) {
+        const { style } = card;
+        const before = style.maxWidth;
+        style.maxWidth = `${maxWidth}px`;
+        size = { w: card.offsetWidth, h: card.offsetHeight };
+        style.maxWidth = before;
+        sizes.current.set(maxWidth, size);
+      }
+      return size;
+    };
+    const next = place(anchor, measure, sideRef.current);
+    // Nobody asked for this remark: no room for it means no remark.
+    if (!announce && next.onControls > 0) {
+      hideMascotBubble();
+      return;
+    }
+    sideRef.current = next.side;
+    setSpot(next);
+  }, [anchor, announce]);
 
   useLayoutEffect(update, [update]);
 
@@ -266,8 +307,8 @@ function BubbleCard({ bubble }: { bubble: Bubble }) {
           transition: { type: 'spring', stiffness: 520, damping: 26, mass: 0.7, opacity: { duration: 0.12 } },
         }}
         exit={{ opacity: 0, scale: 0.94, transition: { duration: 0.13, ease: EASE_IN } }}
-        className="pointer-events-auto relative w-max max-w-[min(236px,calc(100vw-16px))] rounded-2xl border-2 border-[var(--bubble-border)] bg-[var(--surface-elevated)] py-2.5 pr-9 pl-3.5 text-left text-[var(--ink)] shadow-[0_4px_0_var(--bubble-border)]"
-        style={{ transformOrigin: origin }}
+        className="pointer-events-auto relative w-max rounded-2xl border-2 border-[var(--bubble-border)] bg-[var(--surface-elevated)] py-2.5 pr-9 pl-3.5 text-left text-[var(--ink)] shadow-[0_4px_0_var(--bubble-border)]"
+        style={{ transformOrigin: origin, maxWidth: spot?.maxWidth ?? WIDTHS[0] }}
       >
         <span
           aria-hidden="true"

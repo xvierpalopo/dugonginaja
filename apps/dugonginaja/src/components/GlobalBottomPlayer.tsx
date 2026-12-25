@@ -6,8 +6,6 @@ import {
   ChevronDown,
   ChevronUp,
   Disc3,
-  Eye,
-  EyeOff,
   Heart,
   Maximize2,
   Minimize2,
@@ -180,10 +178,6 @@ export default function GlobalBottomPlayer({
   const isFavorited = player.isCurrentFavorited;
   const onToggleFavorite = player.handleToggleFavorite;
   const sourceBadge = player.dockSourceBadge;
-  const hasYouTubeAudio = player.syncSource === 'youtube' && Boolean(player.ytVideoId);
-  const ytVisible = player.ytVisible;
-  const { setYtVisible } = player;
-  const onToggleYtVisible = () => setYtVisible((v) => !v);
   const isLight = theme === 'light';
   const [heartPulseNonce, setHeartPulseNonce] = useState(0);
   // Collapsed = compact pill. Pure presentation: audio / YouTube live in MediaHost and are never touched.
@@ -254,15 +248,11 @@ export default function GlobalBottomPlayer({
       {isStage ? (
         <div className="flex h-14 items-center justify-between gap-1 px-3 md:hidden">
           <DockButton
-            onClick={hasYouTubeAudio ? onToggleYtVisible : handleHeartClick}
-            label={hasYouTubeAudio ? (ytVisible ? 'Sembunyikan Video' : 'Lihat Video') : isFavorited ? 'Hapus dari favorit' : 'Simpan ke favorit'}
-            pressed={hasYouTubeAudio ? ytVisible : isFavorited}
+            onClick={handleHeartClick}
+            label={isFavorited ? 'Hapus dari favorit' : 'Simpan ke favorit'}
+            pressed={isFavorited}
           >
-            {hasYouTubeAudio ? (
-              ytVisible ? <Eye size={20} /> : <EyeOff size={20} />
-            ) : (
-              <Heart size={20} className={isFavorited ? 'fill-current text-[#EF4444]' : ''} />
-            )}
+            <Heart size={20} className={isFavorited ? 'fill-current text-[#EF4444]' : ''} />
           </DockButton>
           <div className="flex items-center gap-1">
             <DockButton onClick={onPrevTrack} disabled={!canPrev} label="Lagu sebelumnya">
@@ -488,7 +478,7 @@ export default function GlobalBottomPlayer({
           <SeekBar durationSec={durationSec} disabled={seekDisabled} onSeek={onSeek} isLight={isLight} />
         </div>
 
-        {/* Right: Source Badge + Volume + Conditional Lihat Video + Buka/Tutup Panggung */}
+        {/* Right: Source Badge + Volume + Buka/Tutup Panggung */}
         <div className="flex min-w-0 items-center justify-end gap-2 overflow-hidden">
           {!isStage ? (
             <span
@@ -535,32 +525,6 @@ export default function GlobalBottomPlayer({
               className="hidden w-16 xl:block"
             />
           </div>
-
-          {isStage && hasYouTubeAudio && onToggleYtVisible ? (
-            <motion.button
-              type="button"
-              onClick={onToggleYtVisible}
-              whileTap={{ scale: PRESS_SCALE }}
-              aria-label={ytVisible ? 'Sembunyikan Video' : 'Lihat Video'}
-              title={ytVisible ? 'Sembunyikan Video' : 'Lihat Video'}
-              className={`ocean-pill-btn inline-flex h-11 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap border px-3 text-sm font-semibold transition-colors ${
-                ytVisible
-                  ? 'border-[#0E6370]/45 bg-[#0E6370]/15 text-[#0E6370] dark:border-[#38BDF8]/45 dark:bg-[#38BDF8]/18 dark:text-[#38BDF8]'
-                  : 'border-[var(--border)] bg-[var(--surface-low)] text-[var(--ink-muted)] hover:text-[var(--ink)]'
-              }`}
-            >
-              <BlurSwapIcon iconKey={ytVisible ? 'd-vid-on' : 'd-vid-off'}>
-                {ytVisible ? (
-                  <Eye size={14} strokeWidth={1.85} />
-                ) : (
-                  <EyeOff size={14} strokeWidth={1.85} />
-                )}
-              </BlurSwapIcon>
-              <span className="hidden xl:inline">
-                {ytVisible ? 'Sembunyikan' : 'Lihat Video'}
-              </span>
-            </motion.button>
-          ) : null}
 
           <motion.button
             type="button"

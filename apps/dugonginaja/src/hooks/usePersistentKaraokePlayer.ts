@@ -128,7 +128,6 @@ export function usePersistentKaraokePlayer({
 }: UsePersistentKaraokePlayerOptions) {
   const initialDemo = DEFAULT_KARAOKE_TRACK;
 
-  const [stageOverlayOpen, setStageOverlayOpen] = useState(false);
 
   // ── What is on stage ──────────────────────────────────────────────────────────────────────────────
   const [rawLyricsText, setRawLyricsText] = useState<string>(initialDemo.lrc);
@@ -228,7 +227,6 @@ export function usePersistentKaraokePlayer({
     ytVideoIdRef.current = id;
     setYtVideoIdState(id);
   }, []);
-  const [ytVisible, setYtVisible] = useState(false);
   const [ytError, setYtError] = useState<string | null>(null);
   const [ytStatus, setYtStatus] = useState<string | null>(null);
   const [ytSourceFailed, setYtSourceFailed] = useState(false);
@@ -350,12 +348,12 @@ export function usePersistentKaraokePlayer({
       protectEntities,
       readingStyle,
       convertEnglishInMixed,
-      targetScript
+      targetScript,
+      // Shown as they come in: the first lines are sung long before the last one is ready.
+      (lines) => setProcessed({ of: parsedLines, lines })
     )
-      .then((lines) => {
-        if (cancelToken.cancelled) return;
-        setProcessed({ of: parsedLines, lines });
-        setBatchProgress(null);
+      .then(() => {
+        if (!cancelToken.cancelled) setBatchProgress(null);
       })
       .catch(() => {
         if (!cancelToken.cancelled) {
@@ -762,7 +760,6 @@ export function usePersistentKaraokePlayer({
       setYtError(null);
       setYtSourceFailed(false);
       setYtFallbackNotice(null);
-      setYtVisible(false);
       setAutoTempoScale(false);
       // A speed chosen for practising one song would make the next one sound wrong.
       setPlaybackRate(1);
@@ -1581,8 +1578,6 @@ export function usePersistentKaraokePlayer({
     !(syncSource === 'timer' && durationSec <= 0);
 
   return {
-    stageOverlayOpen,
-    setStageOverlayOpen,
     rawLyricsText,
     trackMeta,
     currentTrackKey,
@@ -1623,8 +1618,6 @@ export function usePersistentKaraokePlayer({
     handleMediaDuration,
     ytPlayerRef,
     ytVideoId,
-    ytVisible,
-    setYtVisible,
     ytError,
     setYtError,
     ytSourceFailed,

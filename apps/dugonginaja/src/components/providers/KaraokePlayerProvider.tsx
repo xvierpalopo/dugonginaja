@@ -59,7 +59,6 @@ type MediaHostProps = Pick<
   | 'ytVideoId'
   | 'volume'
   | 'muted'
-  | 'setYtVisible'
   | 'setYtError'
   | 'reportAudio'
   | 'reportYouTube'
@@ -67,7 +66,7 @@ type MediaHostProps = Pick<
   | 'handleYtPlayingChange'
   | 'handleMediaDuration'
   | 'handleYtPlayerError'
-> & { title: string; pipVisible: boolean };
+> & { title: string; onStage: boolean; ytInUse: boolean; onOpenStage: () => void };
 
 /** Persistent <audio> + YouTube iframe host. Memoized so other changes do not re-render it. */
 const MediaHost = memo(function MediaHost({
@@ -78,8 +77,9 @@ const MediaHost = memo(function MediaHost({
   title,
   volume,
   muted,
-  pipVisible,
-  setYtVisible,
+  onStage,
+  ytInUse,
+  onOpenStage,
   setYtError,
   reportAudio,
   reportYouTube,
@@ -88,7 +88,6 @@ const MediaHost = memo(function MediaHost({
   handleMediaDuration,
   handleYtPlayerError,
 }: MediaHostProps) {
-  const handleToggleVisible = useCallback(() => setYtVisible((v) => !v), [setYtVisible]);
   const handleAudio = useCallback(
     (e: SyntheticEvent<HTMLAudioElement>) => {
       const el = e.currentTarget;
@@ -123,15 +122,16 @@ const MediaHost = memo(function MediaHost({
         />
       ) : null}
 
-      {/* Persistent YouTube Audio/Video Iframe Host */}
+      {/* One YouTube player for the whole app: on the stage, or as a card over the other pages. */}
       <YouTubeMiniPlayer
         ref={ytPlayerRef}
         videoId={ytVideoId}
         title={title}
         volume={volume}
         muted={muted}
-        visible={pipVisible}
-        onToggleVisible={handleToggleVisible}
+        place={onStage ? 'stage' : 'card'}
+        inUse={ytInUse}
+        onOpenStage={onOpenStage}
         onReport={reportYouTube}
         onPlayingChange={handleYtPlayingChange}
         onDurationChange={handleMediaDuration}
@@ -212,7 +212,7 @@ export function KaraokePlayerProvider({ children }: { children: ReactNode }) {
     demoOnStage: routeSegment === DEFAULT_KARAOKE_TRACK.youtubeVideoId,
   });
 
-  const { ytVideoId, setYtVisible, handleLoadYouTube } = player;
+  const { ytVideoId, handleLoadYouTube } = player;
 
   // Latest values for effects that must not re-run when they change.
   const latestRef = useRef({ pathname, ytVideoId, handleLoadYouTube });
@@ -221,10 +221,7 @@ export function KaraokePlayerProvider({ children }: { children: ReactNode }) {
   const openStage = useCallback(() => {
     router.push(stagePath(latestRef.current.ytVideoId));
   }, [router]);
-  const closeStage = useCallback(() => {
-    setYtVisible(false);
-    router.push('/karaoke');
-  }, [router, setYtVisible]);
+  const closeStage = useCallback(() => router.push('/karaoke'), [router]);
 
   // Answer player stage requests with a real navigation (replace when already on a stage URL).
   useEffect(() => {
@@ -273,11 +270,6 @@ export function KaraokePlayerProvider({ children }: { children: ReactNode }) {
     }
   }, [routeSegment, ytVideoId, router]);
 
-  // The floating YouTube PiP only exists on the stage; hide it whenever the stage is left.
-  useEffect(() => {
-    if (!isStage) setYtVisible(false);
-  }, [isStage, setYtVisible]);
-
   // Constant key set => constant dependency count; identity only changes when a field changes.
   const apiFields: KaraokePlayerContextValue = {
     ...player,
@@ -290,13 +282,6 @@ export function KaraokePlayerProvider({ children }: { children: ReactNode }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const api = useMemo(() => apiFields, Object.values(apiFields));
 
-  const pipVisible =
-    isStage &&
-    player.syncSource === 'youtube' &&
-    Boolean(player.ytVideoId) &&
-    player.ytVisible &&
-    !player.stageOverlayOpen;
-
   return (
     <KaraokePlayerContext.Provider value={api}>
       {children}
@@ -308,8 +293,9 @@ export function KaraokePlayerProvider({ children }: { children: ReactNode }) {
         title={player.trackMeta.title}
         volume={player.volume}
         muted={player.muted}
-        pipVisible={pipVisible}
-        setYtVisible={player.setYtVisible}
+        onStage={isStage}
+        ytInUse={player.syncSource === 'youtube' && Boolean(player.ytVideoId)}
+        onOpenStage={openStage}
         setYtError={player.setYtError}
         reportAudio={player.reportAudio}
         reportYouTube={player.reportYouTube}

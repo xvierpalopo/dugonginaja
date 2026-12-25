@@ -253,7 +253,7 @@ test('the backup file carries preferences, target and promise; an old file keeps
 
 test('every option reaches the lesson, and a refused microphone never traps anybody', () => {
   const lesson = readSource('apps/english-app/src/components/LessonPlayerView.tsx');
-  for (const rule of [/!resumed \|\| !speaking/, /!listening \|\| step/, /showReading && reading/, /showMeaning \? current/, /slowVoice \? SLOW : 1/, /\['denied', 'missing', 'failed'\]/]) assert.match(lesson, rule);
+  for (const rule of [/!resumed \|\| !speaking/, /const byEar = listening && !voiceMissing;[\s\S]+!byEar \|\| \(step/, /showReading && reading/, /showMeaning \? current/, /slowVoice \? SLOW : 1/, /\['denied', 'missing', 'failed'\]/]) assert.match(lesson, rule);
   const settings = readSource('apps/english-app/src/components/SettingsView.tsx');
   assert.match(settings, /<Group title=\{t\('settings\.study'\)\}>\s+<Row title=\{t\('ui\.title'\)\}[\s\S]{0,160}<Row title=\{t\('settings\.course'\)\}/);
   assert.match(settings, /course\.id === 'en' \? \(\s+<Row title=\{t\('settings\.accent'\)\}/);

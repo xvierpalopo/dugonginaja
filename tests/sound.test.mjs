@@ -443,5 +443,4 @@ test('finish screen: narrow column, bubble that hugs its text without a close bu
   const lesson = readSource('apps/english-app/src/components/LessonPlayerView.tsx');
   assert.match(lesson, /data-testid="lesson-done" className="flex w-full max-w-\[460px\] [^"]*lg:flex-row/);
   assert.match(lesson, /name="piala"/);
-  assert.match(readSource('apps/english-app/src/components/lesson/HeartMeter.tsx'), /name="hati"[\s\S]*name="hati-patah"/);
 });

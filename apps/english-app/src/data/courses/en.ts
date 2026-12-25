@@ -1,6 +1,9 @@
 import type { UnitSeed } from './build';
 
-/** Readings are output of our own reading engine, American first; tests/readings.test.mjs checks them. */
+/**
+ * Readings are output of our own reading engine, American first; tests/readings.test.mjs checks them. Only the
+ * lesson about long and short vowels writes the long one twice: “sit” and “siit” would otherwise look the same.
+ */
 export const EN_UNITS: readonly UnitSeed[] = [
   {
     id: 'en-baca',
@@ -15,8 +18,8 @@ export const EN_UNITS: readonly UnitSeed[] = [
         summary: 'Beda “ship” dan “sheep”.',
         xp: 40,
         phrases: [
-          ['This ship is cheap.', 'Dis syip iz cip.', 'Kapal ini murah.', '“Ship” pendek, “cheap” panjang dengan bibir ditarik ke samping.'],
-          ['Sit in this seat.', 'Sit in dis sit.', 'Duduk di kursi ini.', '“Sit” dan “seat” hanya beda panjang vokalnya.'],
+          ['This ship is cheap.', 'Dis syip iz ciip.', 'Kapal ini murah.', '“Ship” pendek, “cheap” panjang dengan bibir ditarik ke samping.'],
+          ['Sit in this seat.', 'Sit in dis siit.', 'Duduk di kursi ini.', '“Sit” dan “seat” hanya beda panjang vokalnya.'],
           ['The cat has a cup.', 'De ket hez e kap.', 'Kucing itu punya cangkir.', 'Untuk “cat”, mulut terbuka lebih lebar daripada “cup”.'],
         ],
       },

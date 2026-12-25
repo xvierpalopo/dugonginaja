@@ -25,14 +25,12 @@ import {
   applyLessonCompletion,
   buildBackup,
   buyCheerBadge,
-  buyHeartRefill,
   buyStreakFreeze,
   claimCommitment,
   claimDailyQuestReward,
   claimUnitChestReward,
   courseStorageKey,
   currentMonthKey,
-  decrementLearnerHeart,
   dismissCommitment,
   dismissQuizMistake,
   getDailyQuestDefs,
@@ -103,12 +101,10 @@ interface LearningContextValue {
   recordMistake: (input: Omit<MistakeItem, 'id' | 'createdAt'>) => void;
   resolveMistake: (mistakeId: string) => void;
   dismissMistake: (mistakeId: string) => void;
-  loseHeart: () => void;
   logPracticeSentence: () => void;
   claimChest: (unitId: string) => void;
   /** False when there was nothing to take, for example right after midnight. */
   claimQuest: (questId: DailyQuestId) => boolean;
-  purchaseHeartRefill: () => void;
   purchaseStreakFreeze: () => void;
   purchaseCheerBadge: () => void;
   updateProfileName: (name: string) => void;
@@ -211,7 +207,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     []
   );
 
-  // A new day while the app is open: missions, hearts, streak and league, as after a reload.
+  // A new day while the app is open: missions, streak and league, as after a reload.
   useEffect(() => {
     if (!hydrated) return;
     const roll = () => {
@@ -333,10 +329,6 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     [mutateProgress]
   );
 
-  const loseHeart = useCallback(() => {
-    mutateProgress((prev) => decrementLearnerHeart(prev));
-  }, [mutateProgress]);
-
   const logPracticeSentence = useCallback(() => {
     mutateProgress((prev) => incrementPracticeSentence(prev));
   }, [mutateProgress]);
@@ -357,10 +349,6 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     },
     [mutateProgress, progress]
   );
-
-  const purchaseHeartRefill = useCallback(() => {
-    mutateProgress((prev) => buyHeartRefill(prev));
-  }, [mutateProgress]);
 
   const purchaseStreakFreeze = useCallback(() => {
     mutateProgress((prev) => buyStreakFreeze(prev));
@@ -432,11 +420,9 @@ export function LearningProvider({ children }: { children: ReactNode }) {
       recordMistake,
       resolveMistake,
       dismissMistake,
-      loseHeart,
       logPracticeSentence,
       claimChest,
       claimQuest,
-      purchaseHeartRefill,
       purchaseStreakFreeze,
       purchaseCheerBadge,
       updateProfileName,
@@ -472,11 +458,9 @@ export function LearningProvider({ children }: { children: ReactNode }) {
       recordMistake,
       resolveMistake,
       dismissMistake,
-      loseHeart,
       logPracticeSentence,
       claimChest,
       claimQuest,
-      purchaseHeartRefill,
       purchaseStreakFreeze,
       purchaseCheerBadge,
       updateProfileName,

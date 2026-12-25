@@ -8,9 +8,8 @@ import {
   useRef,
   useState,
 } from 'react';
-import { EyeOff } from 'lucide-react';
+import { X } from 'lucide-react';
 import type { PlayerReport } from '@/lib/karaoke-sync-engine';
-import { EASE_OUT } from '@/lib/motion';
 
 export interface YouTubePlayerHandle {
   play: () => void;
@@ -29,8 +28,12 @@ interface YouTubeMiniPlayerProps {
   title?: string;
   volume: number;
   muted: boolean;
-  visible: boolean;
-  onToggleVisible: () => void;
+  /** Where the video is. `stage`: in the box the stage keeps free for it. `card`: over the other pages. */
+  place: 'stage' | 'card';
+  /** The song on screen comes from YouTube at all. */
+  inUse: boolean;
+  /** Back to the lyrics, from the card. */
+  onOpenStage: () => void;
   /** Position, speed and buffering, on every poll and every state change. */
   onReport: (report: PlayerReport) => void;
   onPlayingChange: (playing: boolean) => void;
@@ -94,8 +97,9 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
       title,
       volume,
       muted,
-      visible,
-      onToggleVisible,
+      place,
+      inUse,
+      onOpenStage,
       onReport,
       onPlayingChange,
       onDurationChange,
@@ -113,6 +117,8 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
     const resumeOnSwapRef = useRef(false);
     const [ready, setReady] = useState(false);
     const [attempt, setAttempt] = useState(0);
+    /** Asked to play and not paused since. YouTube may only be heard while its video can be seen. */
+    const [wanted, setWanted] = useState(false);
     /** Player methods exist only after `onReady`; calling them earlier throws. */
     const readyRef = useRef(false);
     const latestVideoIdRef = useRef(videoId);
@@ -191,6 +197,7 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
         };
         return {
           play: () => {
+            setWanted(true);
             playRequestedRef.current = true;
             pendingPlayRef.current = !readyRef.current;
             // No player at all: YouTube could not be loaded before, so this press tries again.
@@ -198,6 +205,7 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
             whenReady((player) => player.playVideo());
           },
           pause: () => {
+            setWanted(false);
             playRequestedRef.current = false;
             pendingPlayRef.current = false;
             whenReady((player) => player.pauseVideo());
@@ -331,7 +339,9 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
               onStateChange: (ev) => {
                 if (!isCurrent(player)) return;
                 swapUntilRef.current = 0;
-                const { PAUSED, ENDED } = YTNS.PlayerState;
+                const { PLAYING, PAUSED, ENDED } = YTNS.PlayerState;
+                if (ev.data === PLAYING) setWanted(true);
+                if (ev.data === ENDED) setWanted(false);
                 if (ev.data === PAUSED || ev.data === ENDED) playRequestedRef.current = false;
                 reportPlayer(player, ev.data);
                 const dur = player.getDuration();
@@ -408,47 +418,54 @@ const YouTubeMiniPlayer = forwardRef<YouTubePlayerHandle, YouTubeMiniPlayerProps
 
     if (!videoId) return null;
 
-    // Off-screen sink by default keeps audio playing without floating over the UI; PiP shows bottom-right only on explicit toggle
+    const onStage = place === 'stage';
+    const shown = inUse && (onStage || wanted);
+    const close = () => {
+      setWanted(false);
+      playRequestedRef.current = false;
+      if (readyRef.current) playerRef.current?.pauseVideo();
+    };
+
+    // One element for both places: an iframe that moves in the page starts over. YouTube asks for at least
+    // 200 by 200 px in plain sight, so nothing lies over the video and no song plays without it.
     return (
       <div
-        data-testid="youtube-mini-player"
-        aria-hidden={!visible}
-        style={
-          visible
-            ? {
-                transitionTimingFunction: `cubic-bezier(${EASE_OUT.join(',')})`,
-                transitionDuration: '200ms',
-              }
-            : undefined
-        }
-        className={
-          visible
-            ? 'fixed right-3 bottom-[calc(var(--dock-h,76px)+4.75rem)] z-[43] aspect-video w-52 max-w-[calc(100vw-24px)] overflow-hidden rounded-2xl border border-white/10 bg-black opacity-100 shadow-2xl scale-100 transition-[opacity,transform] sm:w-64 md:right-6 motion-reduce:transition-none'
-            : 'fixed -bottom-96 -right-96 w-1 h-1 opacity-0 pointer-events-none overflow-hidden'
-        }
+        data-testid="youtube-player"
+        data-place={place}
+        data-shown={shown ? '' : undefined}
+        inert={!shown}
+        className={`fixed z-[41] flex flex-col overflow-hidden rounded-2xl bg-black transition-opacity duration-200 ease-[cubic-bezier(0,0,0.2,1)] motion-reduce:transition-none ${
+          shown ? 'opacity-100' : 'pointer-events-none opacity-0'
+        } ${
+          onStage
+            ? 'top-[var(--video-y,0px)] left-[var(--video-x,0px)] h-[var(--video-h,200px)] w-[var(--video-w,356px)]'
+            : 'right-3 bottom-[calc(var(--dock-h,76px)+4.75rem+env(safe-area-inset-bottom,0px))] w-[min(356px,calc(100vw-24px))] border border-[var(--border-strong)] shadow-2xl md:right-6 md:bottom-[calc(var(--dock-h,76px)+1rem)]'
+        }`}
       >
-        {visible ? (
-          <div className="pointer-events-auto absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-2 bg-gradient-to-b from-black/80 via-black/45 to-transparent p-1 pl-3">
-            <span className="text-xs font-semibold truncate min-w-0 flex-1 text-white drop-shadow">
-              {title || 'Video Musik'}
-              {ready ? '' : ' (memuat)'}
-            </span>
+        {onStage ? null : (
+          <div className="flex h-11 shrink-0 items-center bg-[var(--bg)] text-[var(--ink)]">
             <button
               type="button"
-              onClick={onToggleVisible}
-              title="Sembunyikan Video"
-              aria-label="Sembunyikan Video"
-              className="shrink-0 inline-flex h-11 items-center gap-1.5 rounded-full bg-black/60 px-3 text-xs font-semibold text-white/90 hover:bg-black/75 hover:text-white focus:outline-none cursor-pointer"
+              onClick={onOpenStage}
+              className="h-11 min-w-0 flex-1 cursor-pointer truncate pl-3.5 text-left text-[13px] font-semibold"
             >
-              <EyeOff size={14} strokeWidth={1.75} />
-              <span>Tutup</span>
+              {title || 'Buka lirik'}
+            </button>
+            <button
+              type="button"
+              onClick={close}
+              aria-label="Tutup video dan jeda lagu"
+              className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center text-[var(--ink-muted)] hover:text-[var(--ink)]"
+            >
+              <X size={18} strokeWidth={2.25} />
             </button>
           </div>
-        ) : null}
-
+        )}
         <div
           ref={containerRef}
-          className="relative w-full h-full bg-black [&>iframe]:w-full [&>iframe]:h-full [&>iframe]:block"
+          className={`relative w-full bg-black [&>iframe]:block [&>iframe]:h-full [&>iframe]:w-full ${
+            onStage ? 'min-h-0 flex-1' : 'aspect-video min-h-[200px]'
+          }`}
         />
       </div>
     );

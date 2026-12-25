@@ -9,8 +9,8 @@ const LONG_GAP_SEC = 6;
 /** The line before the pause is still being sung for a moment. */
 const LINE_TAIL_SEC = 1.2;
 
-/** "Mulai dalam 12 detik", over the lyrics so it never pushes a line. Renders on every clock tick, hence its own component. */
-export function InterludeCountdown({ belowNote }: { belowNote: boolean }) {
+/** "Mulai dalam 12 detik", in the strip above the lyrics. Renders on every clock tick, hence its own component. */
+export function InterludeCountdown() {
   const { displayLines, trackMeta, offsetSec, tempoScale, activeLineIdx } = useKaraokePlayer();
   const clock = useKaraokeTime() * tempoScale + offsetSec;
 
@@ -31,7 +31,7 @@ export function InterludeCountdown({ belowNote }: { belowNote: boolean }) {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1, transition: POPOVER_ENTER }}
           exit={{ opacity: 0, transition: POPOVER_EXIT }}
-          className={`pointer-events-none absolute ${belowNote ? 'top-12' : 'top-2'} left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-2.5 whitespace-nowrap rounded-full border border-[var(--border-strong)] bg-[var(--bg)] px-4 py-2 text-[13px] text-[var(--accent)] select-none`}
+          className="inline-flex items-center gap-2.5 text-[var(--accent)] select-none"
         >
           <span className="inline-flex items-center gap-1.5" aria-hidden="true">
             {[1, 2, 3].map((dot) => (

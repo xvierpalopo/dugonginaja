@@ -1348,7 +1348,6 @@ export default function KaraokeView({
             onSearch={() => setViewState(ytResults.length > 0 ? 'results' : 'home')}
             onPaste={() => setPasteOpen(true)}
             onFindVideo={handleManualSourceSearch}
-            pasteOpen={pasteOpen}
           />
         )}
       </AnimatePresence>

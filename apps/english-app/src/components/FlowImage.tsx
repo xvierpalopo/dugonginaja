@@ -4,8 +4,6 @@ const RATIO = {
   petir: 111 / 160,
   target: 154 / 160,
   api: 124 / 160,
-  hati: 181 / 160,
-  'hati-patah': 184 / 160,
   piala: 155 / 160,
   liga: 256 / 288,
   peti: 266 / 224,

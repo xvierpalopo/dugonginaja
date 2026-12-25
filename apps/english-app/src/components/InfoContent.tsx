@@ -30,7 +30,7 @@ const PAGES = {
       { title: 'info.guide2', body: ['info.guide2a', 'info.guide2b', 'info.guide2c', 'info.guide2d'] },
       { title: 'info.guide3', body: ['info.guide3Text'], a: '/quests', b: '/leaderboard' },
       { title: 'info.guide4', body: ['info.guide4Text'] },
-      { title: 'info.guide5', body: ['info.guide5Text'], a: '/shop' },
+      { title: 'info.guide5', body: ['info.guide5Text'], a: '/practice' },
     ],
   },
   privacy: {

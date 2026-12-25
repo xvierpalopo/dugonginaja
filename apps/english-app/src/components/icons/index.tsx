@@ -153,15 +153,6 @@ export const BoltIcon = icon(
   </>
 );
 
-export const HeartIcon = icon(
-  'Heart',
-  <>
-    <path fill="#F43F5E" d="M12 21.3c-.4 0-.8-.1-1.1-.4C6 17 2 13.3 2 8.9c0-3.2 2.5-5.6 5.5-5.6 1.8 0 3.4.9 4.5 2.2 1.1-1.3 2.7-2.2 4.5-2.2 3 0 5.5 2.4 5.5 5.6 0 4.4-4 8.1-8.9 12-.3.3-.7.4-1.1.4Z" />
-    <path fill="#C81E45" d="M20.7 5.2c.8 1 1.3 2.3 1.3 3.7 0 4.4-4 8.1-8.9 12a1.7 1.7 0 0 1-2.2 0l-1.6-1.3c6.5-1.6 11.2-6.9 11.4-14.4Z" />
-    <ellipse cx="7" cy="7.7" rx="2.3" ry="1.5" transform="rotate(-38 7 7.7)" fill="#FFB3C1" />
-  </>
-);
-
 export const GemIcon = icon(
   'Gem',
   <>

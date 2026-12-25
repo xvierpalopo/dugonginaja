@@ -40,6 +40,33 @@ export function warmPipelineViaWorker(
   return warmPipelineViaWorkerBase(lang, onStatus, profile);
 }
 
+/** A line of every script the everyday path reads, so its word lists are loaded too. */
+const FIRST_LINE = 'Hold my hand 사랑해';
+let warmed = false;
+
+/**
+ * Gets the reading ready before anybody asks for it, once the page has nothing better to do. The Japanese
+ * dictionary stays out: it is 7 MB and only comes with a Japanese song. Returns a way to call it off.
+ */
+export function warmWhenIdle(profile?: TargetReaderEngineProfile): () => void {
+  const saving = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
+  if (warmed || saving) return () => {};
+  const start = () => {
+    warmed = true;
+    warmPipelineViaWorker('auto', () => {}, profile)
+      .then(() => runPhoneticPipelineViaWorker(FIRST_LINE, 'auto', { targetScript: 'id' }))
+      .catch(() => {
+        warmed = false;
+      });
+  };
+  if (typeof requestIdleCallback === 'function') {
+    const id = requestIdleCallback(start, { timeout: 4000 });
+    return () => cancelIdleCallback(id);
+  }
+  const id = setTimeout(start, 1500);
+  return () => clearTimeout(id);
+}
+
 export function runPhoneticPipelineViaWorker(
   text: string,
   lang: SourceLanguageSelection,
