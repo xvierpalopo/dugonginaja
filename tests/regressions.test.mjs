@@ -87,9 +87,9 @@ test('a double tap never answers for the next button, and Back does not reopen a
   const source = view('LessonPlayerView.tsx');
   assert.match(source, /performance\.now\(\) - changedAt\.current >= \(done \? DONE_GUARD_MS : TAP_GUARD_MS\)\) press\(\)/);
   assert.match(source, /prev\.includes\(index\) \? prev : \[\.\.\.prev, index\]/);
-  assert.match(source, /router\.replace\('\/learn'\)/);
+  assert.match(source, /const next = plan\?\.kind === 'review' \? home : '\/learn';[\s\S]{0,200}router\.replace\(next\)/);
   assert.doesNotMatch(source, /router\.push/);
-  assert.match(source, /href="\/learn"\s+replace/);
+  assert.match(source, /href=\{home\}\s+replace/);
 });
 
 test('two tabs: what one saves, the other one loads, and neither changes the language of the other', () => {

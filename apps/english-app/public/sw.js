@@ -7,12 +7,12 @@
  *  - SHELL_CACHE: app routes, Next.js static chunks, and small static assets.
  */
 const ASSET_CACHE = 'englishapp-assets-v1';
-const SHELL_CACHE = 'englishapp-shell-v6';
+const SHELL_CACHE = 'englishapp-shell-v7';
 /** Recorded voices, one by one as they are played. Filled by src/lib/voice-clips.ts, only kept alive here. */
 const AUDIO_CACHE = 'englishapp-audio-v1';
 const OUR_CACHES = [ASSET_CACHE, SHELL_CACHE, AUDIO_CACHE];
 
-const APP_ROUTES = ['/', '/learn', '/practice', '/quests', '/shop', '/profile', '/settings', '/leaderboard', '/tentang', '/panduan', '/privasi', '/bantuan'];
+const APP_ROUTES = ['/', '/learn', '/lagu', '/lagu/ko-blueming', '/lagu/ja-lemon', '/lagu/en-yellow', '/ulangan', '/practice', '/quests', '/shop', '/profile', '/settings', '/leaderboard', '/tentang', '/panduan', '/privasi', '/bantuan'];
 const OFFLINE_URL = '/offline.html';
 
 const SHELL_PRECACHE = [

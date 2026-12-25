@@ -9,13 +9,16 @@ import { X } from 'lucide-react';
 import { CompanionMascot } from '@/components/CompanionMascot';
 import { FlowImage, flowSrc } from '@/components/FlowImage';
 import { BoltIcon, FlameIcon, ReviewIcon, TargetIcon } from '@/components/icons';
+import { CatchWords } from '@/components/lesson/CatchWords';
 import { Choices } from '@/components/lesson/Choices';
 import { EarPrompt } from '@/components/lesson/EarPrompt';
+import { GapPrompt } from '@/components/lesson/GapPrompt';
 import { LessonFooter, type Verdict } from '@/components/lesson/LessonFooter';
 import { rankMessage } from '@/components/league/LeagueCard';
 import { LeagueMove, type Move } from '@/components/league/LeagueMove';
 import { PromptScene, SpokenPrompt } from '@/components/lesson/PromptBubble';
 import { SpeakButton } from '@/components/lesson/SpeakButton';
+import { SongWordBubble, SongWordExample } from '@/components/lesson/SongWordIntro';
 import { WordBank } from '@/components/lesson/WordBank';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { SongCard } from '@/components/victory/SongCard';
@@ -23,6 +26,7 @@ import { VictoryStage } from '@/components/victory/VictoryStage';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { courseName, getCourse, isCourseOpen, phraseLangFor, speechLocaleFor } from '@/data/courses/registry';
 import { getLessonById, phraseForAccent, soundOf, wordsOf } from '@/data/curriculum';
+import type { SongLesson } from '@/data/song-lessons';
 import { announceNavigation } from '@/hooks/usePendingPath';
 import { useNow } from '@/hooks/useNow';
 import { usePromiseClaim } from '@/hooks/usePromiseClaim';
@@ -43,6 +47,7 @@ import {
   unpackLesson,
   type LessonStep,
 } from '@/lib/lesson-steps';
+import { buildDugongKaraokeHref } from '@/lib/bridge-config';
 import { pauseSpeaking, useCannotSpeak } from '@/lib/cannot-speak';
 import { celebrationStore } from '@/lib/celebration';
 import { t, tr, uiLocale } from '@/lib/i18n';
@@ -62,6 +67,8 @@ const STREAK_AT = 3;
 /** A second tap this soon was meant for the button that just changed, not for the new one. */
 const TAP_GUARD_MS = 380;
 const DONE_GUARD_MS = 900;
+/** What one solved question is worth in a song or a review, where nothing else is paid for. */
+const QUESTION_XP = 5;
 const ZONE_ORDER = { demotion: 0, safe: 1, promotion: 2 } as const;
 
 function deterministicShuffle(tokens: string[], seed: string): string[] {
@@ -86,10 +93,12 @@ function deterministicShuffle(tokens: string[], seed: string): string[] {
 
 function ExitConfirmModal({
   open,
+  home,
   onCancel,
   onLeave,
 }: {
   open: boolean;
+  home: string;
   onCancel: () => void;
   onLeave: () => void;
 }) {
@@ -139,7 +148,7 @@ function ExitConfirmModal({
                 {t('lesson.stay')}
               </button>
               <Link
-                href="/learn"
+                href={home}
                 replace
                 onClick={onLeave}
                 className="tactile-danger inline-flex min-h-12 w-full items-center justify-center rounded-2xl text-[14px] font-bold tracking-[0.03em] uppercase"
@@ -154,8 +163,39 @@ function ExitConfirmModal({
   );
 }
 
+/** The six words of the song, with the ones that come back later marked, and the way to sing them. */
+function SongWordsDone({ song, missed }: { song: SongLesson; missed: ReadonlySet<string> }) {
+  const { ref, courseId, words } = song;
+  return (
+    <section aria-label={t('songs.learned')} data-testid="song-words-done" className="w-full">
+      <ul className="flex flex-wrap justify-center gap-2">
+        {words.map(({ id, word }) => (
+          <li
+            key={id}
+            data-missed={missed.has(id) ? '' : undefined}
+            className={`inline-flex min-h-9 items-center gap-1.5 rounded-xl border-2 px-3 text-[15px] ${missed.has(id) ? 'border-[var(--streak-border)] text-[var(--streak)]' : 'border-[var(--line)] text-[var(--ink)]'}`}
+          >
+            {missed.has(id) ? <ReviewIcon className="h-4.5 w-4.5" /> : null}
+            <span lang={courseId} className="font-bold">{word.text}</span>
+            <span className="text-[var(--ink-muted)]">{word.meaning}</span>
+          </li>
+        ))}
+      </ul>
+      {missed.size > 0 ? <p className="mt-2 text-[14px] text-[var(--ink-muted)]">{t('songs.queued', { n: missed.size })}</p> : null}
+      <a
+        href={buildDugongKaraokeHref({ query: `${ref.artist} ${ref.title}`, videoId: ref.videoId, sourceLang: ref.sourceLang })}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="tactile-secondary mt-3 inline-flex min-h-12 items-center justify-center rounded-2xl px-5 text-[15px] font-bold text-[var(--accent)]!"
+      >
+        {t('songs.sing')}
+      </a>
+    </section>
+  );
+}
+
 /** Lesson finished: the companion dances, and what was earned stands right under it. */
-function LessonDone({ gain, accuracy, streak, move }: { gain: LessonGain | null; accuracy: number; streak: number; move: Move | null }) {
+function LessonDone({ gain, accuracy, streak, move, withSong, song, missed }: { gain: LessonGain | null; accuracy: number; streak: number; move: Move | null; /** The song of the mascot, with its video. A lesson from a song had its music already. */ withSong: boolean; song?: SongLesson; missed: ReadonlySet<string> }) {
   const { mascotId, progress } = useLearning();
   const now = useNow();
   const promise = progress.commitment.current;
@@ -191,7 +231,8 @@ function LessonDone({ gain, accuracy, streak, move }: { gain: LessonGain | null;
           </div>
         ))}
       </dl>
-      <SongCard character={mascotId} />
+      {song ? <SongWordsDone song={song} missed={missed} /> : null}
+      {withSong ? <SongCard character={mascotId} /> : null}
       {extras.length > 0 ? (
         <p data-testid="xp-extras" className="text-[14px] leading-tight text-[var(--ink-muted)] tabular-nums">
           {t('lesson.bonus', { list: extras.map(([key, xp]) => t(key, { xp: xp ?? 0 })).join(', ') })}
@@ -215,15 +256,23 @@ export function LessonPlayerView({ lessonId }: { lessonId: string }) {
   return hydrated && !open ? null : <LessonPlayer lesson={lesson} />;
 }
 
-function LessonPlayer({ lesson }: { lesson: LessonItem }) {
+/** Screens of its own instead of the ones a lesson of the path is built from. */
+export type LessonPlan = { steps: readonly LessonStep[] } & ({ kind: 'song'; song: SongLesson } | { kind: 'review' });
+
+export function LessonPlayer({ lesson, plan }: { lesson: LessonItem; plan?: LessonPlan }) {
   const router = useRouter();
-  const { hydrated, accent, prefs, setCourseId, mascotId, progress, completeLesson, logAnswer, recordMistake } =
+  const { hydrated, accent, prefs, setCourseId, mascotId, progress, completeLesson, logAnswer, logWord, recordMistake } =
     useLearning();
+  const steps = plan?.steps ?? buildSteps(lesson);
+  const home = plan?.kind === 'review' ? '/practice' : plan ? '/lagu' : '/learn';
   const course = getCourse(lesson.courseId);
   const locale = speechLocaleFor(phraseLangFor(course.id, accent));
   const voiceMissing = useVoiceMissing(locale);
 
-  const [run, setRun] = useState(() => startRun(buildSteps(lesson)));
+  const [run, setRun] = useState(() => startRun([...steps]));
+  /** Words of the song that went wrong the first time. */
+  const [missed, setMissed] = useState<ReadonlySet<string>>(new Set());
+  const [peeked, setPeeked] = useState(false);
   /** Counts screens, so a question that comes back is a new screen. */
   const [screen, setScreen] = useState(0);
   const [exitOpen, setExitOpen] = useState(false);
@@ -259,7 +308,7 @@ function LessonPlayer({ lesson }: { lesson: LessonItem }) {
   const paused = useCannotSpeak();
   /** Said so in this lesson, which then stays without the microphone even when the pause is over. */
   const [quiet, setQuiet] = useState(false);
-  const speaking = prefs.speaking && !paused && !quiet;
+  const speaking = prefs.speaking && !paused && !quiet && plan?.kind !== 'review';
   const pace: SpeechSpeed = prefs.slowVoice ? SLOW : 1;
   useEffect(() => {
     if (!hydrated || !resumed || !speaking) return;
@@ -286,7 +335,7 @@ function LessonPlayer({ lesson }: { lesson: LessonItem }) {
   useEffect(() => {
     if (!hydrated || resumed) return;
     try {
-      const saved = unpackLesson(window.sessionStorage.getItem(LESSON_STORAGE_KEY), lesson);
+      const saved = unpackLesson(window.sessionStorage.getItem(LESSON_STORAGE_KEY), lesson, plan?.steps);
       if (saved) {
         setRun(speaking ? saved.run : { ...saved.run, queue: saved.run.queue.filter((s) => s.kind !== 'speak') });
         setInARow(saved.inARow);
@@ -296,6 +345,8 @@ function LessonPlayer({ lesson }: { lesson: LessonItem }) {
       // Blocked storage: the lesson starts from the top.
     }
     setResumed(true);
+    // The plan belongs to the lesson.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, resumed, lesson, speaking]);
   const forgetRun = () => {
     try {
@@ -316,7 +367,9 @@ function LessonPlayer({ lesson }: { lesson: LessonItem }) {
 
   // The song is cued while the learner is still answering.
   useEffect(() => {
-    if (hydrated) victoryMusic.prepare(mascotId);
+    if (hydrated && !plan) victoryMusic.prepare(mascotId);
+    // The plan belongs to the lesson.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, mascotId]);
   // So are the pictures of the finish screen: the connection may be gone by then.
   const shield = LEAGUES[progress.league.tier].id;
@@ -332,8 +385,11 @@ function LessonPlayer({ lesson }: { lesson: LessonItem }) {
   useEffect(() => {
     if (!done || savedRef.current || progress.courseId !== lesson.courseId) return;
     savedRef.current = true;
+    const xpReward = plan ? run.solved * QUESTION_XP : lesson.xpReward;
+    // Watching and skipping is no study: a song pays for its questions, and for nothing else.
+    if (xpReward === 0) return;
     const now = new Date();
-    const gain = gainFor(progress, lesson.id, lesson.xpReward, accuracy, bestRow, now);
+    const gain = gainFor(progress, lesson.id, xpReward, accuracy, bestRow, now);
     const before = settleLeague(progress.league, now);
     const from = placeOf(before, now);
     const to = placeOf({ ...before, xp: before.xp + gain.total }, now);
@@ -347,8 +403,8 @@ function LessonPlayer({ lesson }: { lesson: LessonItem }) {
         zoneUp: from ? ZONE_ORDER[to.zone] > ZONE_ORDER[from.zone] : to.zone === 'promotion',
       },
     });
-    completeLesson(lesson.id, lesson.xpReward, accuracy, bestRow);
-  }, [done, accuracy, bestRow, completeLesson, progress, lesson]);
+    completeLesson(lesson.id, xpReward, accuracy, bestRow);
+  }, [done, accuracy, bestRow, completeLesson, progress, lesson, plan, run.solved]);
 
   const speak = useCallback(
     (text: string, rate: SpeechSpeed) => {
@@ -373,9 +429,9 @@ function LessonPlayer({ lesson }: { lesson: LessonItem }) {
 
   // A new sentence reads itself aloud, once.
   useEffect(() => {
-    if (!hydrated || !resumed || !byEar || (step?.kind !== 'intro' && step?.kind !== 'listen') || shownRef.current === screen) return;
+    if (!hydrated || !resumed || !byEar || (step?.kind !== 'intro' && step?.kind !== 'listen' && step?.kind !== 'word') || shownRef.current === screen) return;
     shownRef.current = screen;
-    const { text } = step.phrase;
+    const { text } = step.kind === 'word' ? step.word.word : step.phrase;
     const timer = window.setTimeout(() => {
       if (mic.getState().phase === 'idle') speak(text, pace);
     }, 420);
@@ -395,12 +451,13 @@ function LessonPlayer({ lesson }: { lesson: LessonItem }) {
   const next = (result: 'done' | 'wrong' | 'skipped') => {
     stopSpeech();
     // Still inside the tap, which is what lets the song play.
-    if (advance(run, result).queue.length === 0) victoryMusic.play(mascotId);
+    if (advance(run, result).queue.length === 0) victoryMusic.play(mascotId, 'finish', !plan);
     mic.reset();
     changedAt.current = performance.now();
     setRun((prev) => advance(prev, result));
     setScreen((n) => n + 1);
     setVerdict(null);
+    setPeeked(false);
     setSkipped(false);
     setOption(null);
     setPicked([]);
@@ -418,6 +475,12 @@ function LessonPlayer({ lesson }: { lesson: LessonItem }) {
     setBestRow((best) => Math.max(best, streak));
     logAnswer(right);
     setMood(right ? (streak >= STREAK_AT ? 'streak' : 'happy') : 'retry');
+    if (step.wordId && !step.retry) {
+      // A word that went wrong comes back on another day; a review that went right moves it further away.
+      if (!right || plan?.kind === 'review') logWord(step.wordId, right);
+      if (!right) setMissed((prev) => new Set(prev).add(step.wordId!));
+      return;
+    }
     if (right || step.retry) return;
     if (step.kind === 'meaning' || step.kind === 'listen') {
       const { quiz } = step;
@@ -446,7 +509,7 @@ function LessonPlayer({ lesson }: { lesson: LessonItem }) {
   };
 
   const check = () => {
-    if ((step?.kind === 'meaning' || step?.kind === 'listen') && option !== null) judge(option === step.quiz.correctIndex);
+    if ((step?.kind === 'meaning' || step?.kind === 'listen' || step?.kind === 'gap') && option !== null) judge(option === step.quiz.correctIndex);
     if (step?.kind === 'order' && picked.length > 0) {
       const built = picked.map((i) => pool[i]).join(' ').toLowerCase();
       judge(built === step.quiz.correctTokens.join(' ').toLowerCase());
@@ -456,7 +519,7 @@ function LessonPlayer({ lesson }: { lesson: LessonItem }) {
   const skip = () => {
     if (!step || verdict) return;
     changedAt.current = performance.now();
-    if (step.kind === 'intro') {
+    if (step.kind === 'intro' || step.kind === 'word') {
       stopSpeech();
       setRun(skipIntros);
       setScreen((n) => n + 1);
@@ -481,15 +544,14 @@ function LessonPlayer({ lesson }: { lesson: LessonItem }) {
 
   const restart = () => {
     victoryMusic.stop();
-    victoryMusic.prepare(mascotId);
+    if (!plan) victoryMusic.prepare(mascotId);
     savedRef.current = false;
     shownRef.current = -1;
     setInARow(0);
     setBestRow(0);
     setReward(null);
-    setRun({
-      ...startRun([...buildSteps(lesson), ...(speaking ? [speakStep(lesson)] : [])]),
-    });
+    setMissed(new Set());
+    setRun(startRun([...steps, ...(speaking ? [speakStep(lesson)] : [])]));
     setScreen((n) => n + 1);
   };
 
@@ -498,9 +560,10 @@ function LessonPlayer({ lesson }: { lesson: LessonItem }) {
         label: t('common.next'),
         onClick: () => {
           const leave = () => {
-            announceNavigation('/learn');
+            const next = plan?.kind === 'review' ? home : '/learn';
+            announceNavigation(next);
             // Not on top of the lesson: Back would open it again from the start.
-            router.replace('/learn');
+            router.replace(next);
           };
           if (claimPromise(leave)) return;
           leave();
@@ -510,7 +573,9 @@ function LessonPlayer({ lesson }: { lesson: LessonItem }) {
       }
     : verdict
       ? { label: t('common.next'), onClick: () => next(verdict === 'correct' ? 'done' : skipped ? 'skipped' : 'wrong') }
-      : step.kind === 'intro'
+      : step.kind === 'catch'
+        ? { label: t('songs.toQuiz'), onClick: () => next('done') }
+      : step.kind === 'intro' || step.kind === 'word'
         ? { label: t('common.next'), onClick: () => next('done') }
         : step.kind === 'speak'
           ? { label: t('common.next'), onClick: () => next('done'), disabled: micState.phase !== 'done' && !['denied', 'missing', 'failed'].includes(micState.issue ?? '') }
@@ -535,7 +600,7 @@ function LessonPlayer({ lesson }: { lesson: LessonItem }) {
       return;
     }
     if (exitOpen || !(e.target instanceof Element) || e.target.matches('input, textarea, select')) return;
-    if ((step?.kind === 'meaning' || step?.kind === 'listen') && !verdict && /^[1-4]$/.test(e.key) && Number(e.key) <= step.quiz.options.length) {
+    if ((step?.kind === 'meaning' || step?.kind === 'listen' || step?.kind === 'gap') && !verdict && /^[1-4]$/.test(e.key) && Number(e.key) <= step.quiz.options.length) {
       e.preventDefault();
       setOption(Number(e.key) - 1);
     } else if (e.key === 'Backspace' && step?.kind === 'order' && !verdict && picked.length > 0) {
@@ -573,7 +638,15 @@ function LessonPlayer({ lesson }: { lesson: LessonItem }) {
   );
 
   const titleOf = (current: LessonStep) =>
-    current.kind === 'intro'
+    current.kind === 'word'
+      ? t('songs.wordTitle')
+      : current.kind === 'catch'
+      ? t('songs.catchTitle')
+      : current.kind === 'gap'
+      ? t('songs.gap')
+      : current.kind === 'meaning' && current.hideReading
+      ? t('songs.byEar')
+      : current.kind === 'intro'
       ? t(speaking ? (listening ? 'lesson.listenRepeat' : 'lesson.readRepeat') : listening ? 'lesson.justListen' : 'lesson.justRead')
       : current.kind === 'speak'
         ? t('lesson.say')
@@ -597,7 +670,49 @@ function LessonPlayer({ lesson }: { lesson: LessonItem }) {
     </div>
   );
 
+  /** In a review the reading is a hint, not a given. */
+  const peek = peeked || verdict ? null : (
+    <button type="button" data-testid="peek-reading" data-sound="none" onClick={() => setPeeked(true)} className="mx-auto mt-4 block min-h-11 rounded-xl px-4 text-[15px] font-bold text-[var(--ink-muted)] underline-offset-4 hover:text-[var(--ink)] hover:underline">
+      {t('review.peek')}
+    </button>
+  );
+
   const renderStep = (current: LessonStep) => {
+    if (current.kind === 'word') {
+      const { word, sentence } = current.word;
+      const read = (phrase: LessonPhrase) => (showReading && phraseForAccent(phrase, accent).reading !== phrase.text ? phraseForAccent(phrase, accent).reading : '');
+      return (
+        <>
+          <PromptScene mascot={mascot} wide={mascotId === 'dugong'}>
+            <SongWordBubble word={current.word} reading={read(word)} course={course} speed={speed} pace={pace} canSpeak={canSpeak} onSpeak={(rate) => speak(word.text, rate)} />
+          </PromptScene>
+          <SongWordExample word={current.word} reading={read(sentence)} course={course} canSpeak={canSpeak} onSpeak={() => speak(sentence.text, pace)} />
+        </>
+      );
+    }
+
+    if (current.kind === 'catch') {
+      return (
+        <>
+          <p className="-mt-2 mb-4 text-[16px] leading-snug text-[var(--ink-muted)] sm:-mt-3">{t('songs.catchNote')}</p>
+          <CatchWords song={current.ref} words={current.words} course={course} readings={current.words.map(({ word }) => (showReading && word.reading !== word.text ? phraseForAccent(word, accent).reading : ''))} />
+        </>
+      );
+    }
+
+    if (current.kind === 'gap') {
+      const { quiz } = current;
+      return (
+        <>
+          <PromptScene mascot={mascot} wide={mascotId === 'dugong'}>
+            <GapPrompt quiz={quiz} course={course} picked={option} verdict={verdict} />
+          </PromptScene>
+          <Choices label={titleOf(current)} options={quiz.options} readings={(current.hideReading && !peeked && !verdict) || !showReading ? undefined : quiz.readings} correctIndex={quiz.correctIndex} picked={option} verdict={verdict} onPick={setOption} lang={course.id} dir={course.dir} />
+          {current.hideReading ? peek : null}
+        </>
+      );
+    }
+
     if (current.kind === 'intro') {
       const { reading } = phraseForAccent(current.phrase, accent);
       return (
@@ -621,11 +736,13 @@ function LessonPlayer({ lesson }: { lesson: LessonItem }) {
     if (current.kind === 'meaning') {
       const { quiz, phrase } = current;
       // Not where the reading is what is asked for.
-      const reading = phrase && quiz.ask === 'meaning' ? phraseForAccent(phrase, accent).reading : undefined;
+      const hidden = current.hideReading && !peeked && !verdict;
+      const reading = phrase && !hidden && quiz.ask === 'meaning' ? phraseForAccent(phrase, accent).reading : undefined;
       return (
         <>
           <PromptScene mascot={mascot} wide={mascotId === 'dugong'}>{spoken(phrase ?? { text: quiz.prompt }, { reading })}</PromptScene>
           <Choices label={titleOf(current)} options={quiz.options} correctIndex={quiz.correctIndex} picked={option} verdict={verdict} onPick={setOption} />
+          {current.hideReading ? peek : null}
         </>
       );
     }
@@ -669,8 +786,10 @@ function LessonPlayer({ lesson }: { lesson: LessonItem }) {
       ? step.quiz.options[step.quiz.correctIndex]
       : step?.kind === 'order'
         ? step.quiz.correctTokens.join(course.tokenJoiner)
-        : null;
-  const answerInCourse = step?.kind === 'order';
+        : step?.kind === 'gap'
+          ? step.quiz.answer
+          : null;
+  const answerInCourse = step?.kind === 'order' || step?.kind === 'gap';
 
   return (
     <div className="flex h-dvh flex-col">
@@ -700,7 +819,7 @@ function LessonPlayer({ lesson }: { lesson: LessonItem }) {
       <div className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain" data-testid="lesson-canvas">
         <div className={`mx-auto flex min-h-full w-full justify-center px-4 sm:items-center ${done ? 'max-w-[912px] items-center py-4' : 'max-w-[632px] items-start py-6 sm:py-8'}`}>
           {done ? (
-            <LessonDone gain={reward?.gain ?? null} accuracy={accuracy} streak={progress.streakDays} move={reward?.move ?? null} />
+            <LessonDone gain={reward?.gain ?? null} accuracy={accuracy} streak={progress.streakDays} move={reward?.move ?? null} withSong={!plan} song={plan?.kind === 'song' ? plan.song : undefined} missed={missed} />
           ) : (
             <AnimatePresence mode="popLayout" initial={false}>
               <motion.section
@@ -747,7 +866,8 @@ function LessonPlayer({ lesson }: { lesson: LessonItem }) {
           ) : null
         }
         left={
-          <button
+          // Nothing to skip under the song: the way on is the button itself.
+          step?.kind === 'catch' ? null : <button
             type="button"
             data-testid="lesson-skip"
             data-sound={done ? undefined : 'skip'}
@@ -760,7 +880,7 @@ function LessonPlayer({ lesson }: { lesson: LessonItem }) {
         primary={primary}
       />
 
-      <ExitConfirmModal open={exitOpen} onCancel={() => setExitOpen(false)} onLeave={forgetRun} />
+      <ExitConfirmModal open={exitOpen} home={home} onCancel={() => setExitOpen(false)} onLeave={forgetRun} />
     </div>
   );
 }

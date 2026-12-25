@@ -7,6 +7,7 @@ import { ExternalLink } from 'lucide-react';
 import { LandingLanguages } from '@/components/LandingLanguages';
 import { UiLocaleSwitcher } from '@/components/UiLocaleSwitcher';
 import { LandingPhoneStage } from '@/components/LandingPhoneStage';
+import { SongLessonCards } from '@/components/SongLessonCards';
 import {
   DugongLogo,
   HeadphonesIcon,
@@ -112,12 +113,20 @@ export function LandingView() {
                 {t('landing.start')}
               </Link>
               <Link
-                href="/practice"
+                href="/lagu"
                 className="tactile-secondary inline-flex min-h-14 w-full items-center justify-center rounded-2xl px-6 text-[15px] font-bold tracking-[0.02em] text-[var(--accent)] uppercase"
               >
-                {t('landing.try')}
+                {t('songs.title')}
               </Link>
             </div>
+          </motion.div>
+        </section>
+
+        <section aria-labelledby="landing-songs" className="border-t border-[var(--border)]">
+          <motion.div {...reveal()} className="mx-auto w-full max-w-[1060px] px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
+            <h2 id="landing-songs" className="text-[26px] leading-tight font-bold tracking-tight sm:text-[32px]">{t('songs.title')}</h2>
+            <p className="mt-2 mb-7 text-[16px] text-[var(--ink-muted)]">{t('songs.note')}</p>
+            <SongLessonCards />
           </motion.div>
         </section>
 

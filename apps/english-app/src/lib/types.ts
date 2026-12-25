@@ -81,6 +81,20 @@ export interface OrderQuizItem {
   hint: string;
 }
 
+/** One word is missing from a sentence. */
+export interface GapQuizItem {
+  id: string;
+  /** What the whole sentence means. */
+  prompt: string;
+  before: string;
+  after: string;
+  options: string[];
+  /** How the options are read, in the same order. */
+  readings: string[];
+  correctIndex: number;
+  answer: string;
+}
+
 export interface LessonItem {
   id: string;
   courseId: CourseId;

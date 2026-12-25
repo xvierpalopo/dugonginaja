@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Records the English lessons and the mascots' lines as small MP3 files.
+"""Records the English, Korean and Japanese lessons, the songs and the mascots' lines as small MP3 files.
 
     python3 -m venv /tmp/tts && /tmp/tts/bin/pip install edge-tts
     /tmp/tts/bin/python scripts/generate-tts.py            # makes what is missing, removes what is no longer used
@@ -25,7 +25,7 @@ MANIFEST = OUT / 'manifest.json'
 RECIPE = 'v1'
 LOUDNESS = -16.0
 PEAK_DB = -1.5
-BUDGET_BYTES = 6 * 1024 * 1024
+BUDGET_BYTES = 8 * 1024 * 1024
 MIN_BYTES, MIN_SECONDS = 1024, 0.25
 # “A” and “it” are over in a blink; some players drop a file that short.
 PAD_TO = 0.34
@@ -114,7 +114,7 @@ def manifest_of(lines: list[dict]) -> dict:
         if line['dir'] == 'mascot':
             out['mascot'].setdefault(line['slot'], {})[line['key']] = hash_of(line)
         else:
-            out[line['dir']].setdefault(line['key'], [None, None])[line['slot']] = hash_of(line)
+            out.setdefault(line['dir'], {}).setdefault(line['key'], [None, None])[line['slot']] = hash_of(line)
     return out
 
 

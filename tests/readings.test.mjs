@@ -4,6 +4,7 @@ import { readAloud } from '../scripts/node-engine.mjs';
 import { EN_UNITS } from '../apps/english-app/src/data/courses/en.ts';
 import { KO_UNITS } from '../apps/english-app/src/data/courses/ko.ts';
 import { MORE_UNITS } from '../apps/english-app/src/data/courses/more.ts';
+import { SONG_WORDS } from '../apps/english-app/src/data/song-lessons.ts';
 import { CURATED_CATALOG } from '../apps/dugonginaja/src/lib/recommendations/catalog.ts';
 import { scoreLines } from '../ml-training/eval_16lang.mjs';
 
@@ -35,6 +36,21 @@ test('Korean ㅡ is written “eu” in lessons, on the song cards and on the ka
   const lessons = KO_UNITS.flatMap((u) => u.lessons.flatMap((l) => l.phrases));
   for (const [text, reading] of lessons.filter(([text]) => /는(\s|$)/.test(text))) assert.match(reading, /neun\b/, text);
   assert.doesNotMatch([cards, ...lessons.map(([, reading]) => reading)].join(' '), /\w*nun\b/);
+});
+
+test('words and sentences of the song lessons are read like the karaoke', async () => {
+  const bare = (text) => text.toLowerCase().replace(/[^\p{L}]/gu, '');
+  for (const { word, reading, sentence: [text, sound] } of SONG_WORDS['ko-blueming']) {
+    assert.equal(bare(reading), bare(await readAloud(word, 'ko')), word);
+    assert.equal(bare(sound), bare(await readAloud(text.replace(/[[\]]/g, ''), 'ko')), text);
+  }
+  for (const { word, reading, sentence } of SONG_WORDS['en-yellow']) {
+    for (const [own, sound] of [[word, reading], [sentence[0].replace(/[[\]]/g, ''), sentence[1]]]) {
+      const [us, uk] = typeof sound === 'string' ? [sound, sound] : sound;
+      assert.equal(bare(us), bare(await readAloud(own, 'en-us')), own);
+      assert.equal(bare(uk), bare(await readAloud(own, 'en-gb')), own);
+    }
+  }
 });
 
 test('Mandarin words outside our own table are still read in full', async () => {

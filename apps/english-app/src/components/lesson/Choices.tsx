@@ -6,6 +6,7 @@ import type { Verdict } from '@/components/lesson/LessonFooter';
 export function Choices({
   label,
   options,
+  readings,
   correctIndex,
   picked,
   verdict,
@@ -15,6 +16,8 @@ export function Choices({
 }: {
   label: string;
   options: readonly string[];
+  /** How each answer is read, where the answers are words to be learned. */
+  readings?: readonly string[];
   correctIndex: number;
   picked: number | null;
   verdict: Verdict;
@@ -49,6 +52,7 @@ export function Choices({
             {index + 1}
           </span>
           {text}
+          {readings?.[index] && readings[index] !== text ? <span dir="ltr" className="text-[15px] font-medium text-[var(--reading)]">{readings[index]}</span> : null}
         </button>
       ))}
     </div>

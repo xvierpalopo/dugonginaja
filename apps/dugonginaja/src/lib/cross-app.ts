@@ -1,4 +1,4 @@
-import { buildPracticeLink, normalizeBridgeSourceLang } from '@dugongin/bridge';
+import { buildPracticeLink, buildSongLessonLink, normalizeBridgeSourceLang, songLessonFor } from '@dugongin/bridge';
 import type { AlignedWord } from '@dugongin/phonetic-engine/types';
 
 /** Sister app: short language lessons with the same dugong. */
@@ -20,4 +20,10 @@ export function practiceHrefFor(
     context: song.context,
     videoId: song.videoId ?? undefined,
   });
+}
+
+/** The lesson for the song on stage, in the sister app. Null for a song without one. */
+export function songLessonHrefFor(song: { videoId?: string | null; title?: string; artist?: string }): string | null {
+  const lesson = songLessonFor(song);
+  return lesson ? buildSongLessonLink(LEARN_APP_URL, lesson.id, 'dugonginaja') : null;
 }

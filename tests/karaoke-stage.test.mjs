@@ -147,6 +147,8 @@ test('titles: the film a song comes from is not its title', () => {
   assert.deepEqual(read('春が灯り - When Spring Glows', 'Kenshi Yonezu - Topic'), ['春が灯り', 'Kenshi Yonezu']);
   assert.deepEqual(read('Tulus - Gajah', 'Tulus'), ['Gajah', 'Tulus']);
   assert.equal(read('Letters From Home', 'Penyanyi - Topic')[0], 'Letters From Home');
+  assert.deepEqual(read('Blueming (Blueming)', 'IU - Topic'), ['Blueming', 'IU'], 'the same title twice');
+  assert.equal(cleanYouTubeTitle('Blueming (Blueming)', 'IU - Topic').title, 'Blueming');
 });
 
 // ── Things that broke before ────────────────────────────────────────────────────────────────────────

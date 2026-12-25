@@ -394,7 +394,7 @@ test('mute, replay and leaving', async () => {
 test('the song starts inside the tap, not in an effect or a timer', () => {
   const lesson = readSource('apps/english-app/src/components/LessonPlayerView.tsx');
   const next = lesson.slice(lesson.indexOf('const next ='), lesson.indexOf('const judge ='));
-  assert.match(next, /victoryMusic\.play\(mascotId\)/);
+  assert.match(next, /victoryMusic\.play\(mascotId, 'finish', !plan\)/);
   assert.doesNotMatch(next, /await|setTimeout|useEffect/);
 });
 

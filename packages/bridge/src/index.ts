@@ -292,3 +292,43 @@ export function parseKaraokeLink(
     ...(startSec !== undefined ? { startSec } : {}),
   };
 }
+
+/* ---------- Lessons from a song ---------- */
+
+/** A song that DugonginBahasa has a lesson for. Both apps read this list. */
+export interface SongLessonRef {
+  /** Part of the address, so it never changes. */
+  id: string;
+  sourceLang: Exclude<BridgeSourceLang, 'en-gb'>;
+  title: string;
+  artist: string;
+  /** Studio audio from the label; the times of the words were taken from this recording. */
+  videoId: string;
+}
+
+export const SONG_LESSONS: readonly SongLessonRef[] = [
+  { id: 'ko-blueming', sourceLang: 'ko', title: 'Blueming', artist: 'IU', videoId: 'I0_ZXHzKysc' },
+  { id: 'ja-lemon', sourceLang: 'ja', title: 'Lemon', artist: 'Kenshi Yonezu', videoId: '3NNhrqHZqlI' },
+  { id: 'en-yellow', sourceLang: 'en-us', title: 'Yellow', artist: 'Coldplay', videoId: '9qnqYL0eNNI' },
+];
+
+const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** The lesson for what is being played: the same recording, or another upload of the same song. */
+export function songLessonFor(song: { videoId?: string | null; title?: string; artist?: string }): SongLessonRef | null {
+  return (
+    SONG_LESSONS.find(({ videoId }) => videoId === song.videoId) ??
+    SONG_LESSONS.find(({ title, artist }) => sameText(title, song.title ?? '') && sameText(artist, song.artist ?? '')) ??
+    null
+  );
+}
+
+/** Deep link from DugonginAja to the lesson of a song. */
+export function buildSongLessonLink(baseUrl: string, songId: string, origin?: BridgeOriginApp): string {
+  const song = SONG_LESSONS.find(({ id }) => id === songId);
+  if (!song) throw new Error(`No lesson for the song "${songId}".`);
+  const params = new URLSearchParams();
+  const from = normalizeBridgeOrigin(origin);
+  if (from) params.set(BRIDGE_QUERY_PARAMS.origin, from);
+  return appendQueryParams(`${baseUrl.replace(/\/+$/, '')}/lagu/${song.id}`, params);
+}

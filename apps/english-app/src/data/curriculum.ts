@@ -7,6 +7,7 @@ import { JA_UNITS } from './courses/ja';
 import { KO_UNITS } from './courses/ko';
 import { MORE_UNITS } from './courses/more';
 import { COURSES } from './courses/registry';
+import { songSoundOf } from './song-lessons';
 
 export const SEEDS: Readonly<Record<CourseId, readonly UnitSeed[]>> = { ...MORE_UNITS, en: EN_UNITS, ko: KO_UNITS, ja: JA_UNITS, id: ID_UNITS };
 
@@ -26,6 +27,8 @@ function courseOf(courseId: CourseId) {
 export const getUnits = (courseId: CourseId): CurriculumUnit[] => courseOf(courseId).units;
 export const getLessons = (courseId: CourseId): LessonItem[] => courseOf(courseId).lessons;
 export const countLessons = (courseId: CourseId): number => SEEDS[courseId].reduce((sum, unit) => sum + unit.lessons.length, 0);
+/** Finished lessons of the path; lessons from songs do not count towards it. */
+export const countDone = (courseId: CourseId, doneIds: readonly string[]): number => getLessons(courseId).filter(({ id }) => doneIds.includes(id)).length;
 export const getAllLessons = (): LessonItem[] => COURSES.flatMap(({ id }) => getLessons(id));
 
 export function getLessonById(lessonId: string): {
@@ -98,6 +101,6 @@ export function wordsOf(phrase: Pick<LessonPhrase, 'text' | 'words'>): string[] 
 
 /** How a lesson sentence sounds, for the mascot's mouth. */
 export function soundOf(courseId: CourseId, text: string): { reading?: string; words?: string[] } {
-  const phrase = getLessons(courseId).flatMap((lesson) => lesson.phrases).find((p) => p.text === text);
+  const phrase = getLessons(courseId).flatMap((lesson) => lesson.phrases).find((p) => p.text === text) ?? songSoundOf(courseId, text);
   return phrase ? { reading: phrase.sound, words: wordsOf(phrase) } : {};
 }

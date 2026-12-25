@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type TouchEvent } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowLeft, Languages, LocateFixed, RefreshCw, Repeat, Search, SlidersHorizontal, Volume2, X } from 'lucide-react';
+import { ArrowLeft, GraduationCap, Languages, LocateFixed, RefreshCw, Repeat, Search, SlidersHorizontal, Volume2, X } from 'lucide-react';
 import {
   SORAMIMI_TARGET_CHOICES,
   getSoramimiTargetOption,
@@ -15,7 +15,7 @@ import { useLyricAutoScroll } from '@/hooks/useLyricAutoScroll';
 import { useSoramimi } from '@/hooks/useSoramimi';
 import { useStagePrefs } from '@/hooks/useStagePrefs';
 import { useTranslations } from '@/hooks/useTranslations';
-import { practiceHrefFor } from '@/lib/cross-app';
+import { practiceHrefFor, songLessonHrefFor } from '@/lib/cross-app';
 import { clampTextScale, showReading, showSoramimi, stageNote, tempoText, type StagePrefs } from '@/lib/karaoke-layers';
 import { MIN_TAP_LINES } from '@/lib/karaoke-sync-engine';
 import { formatOffset } from '@/lib/lyrics/lrc-parser';
@@ -176,6 +176,7 @@ export function KaraokeStage({ onSpeak, onHome, onSearch, onPaste, onFindVideo }
   );
 
   const { isSynced } = trackMeta;
+  const lessonHref = songLessonHrefFor({ videoId: player.ytVideoId, title: trackMeta.title, artist: trackMeta.artist });
   const isPlayingRef = useRef(isPlaying);
   isPlayingRef.current = isPlaying;
   const handleSelectLine = useCallback(
@@ -465,11 +466,11 @@ export function KaraokeStage({ onSpeak, onHome, onSearch, onPaste, onFindVideo }
             <div
               role="group"
               aria-label="Aksi baris"
-              className="mx-auto grid w-full max-w-md shrink-0 grid-cols-3 gap-2 px-3 pt-1 pb-2 [@media(max-height:480px)]:hidden"
+              className={`mx-auto grid w-full shrink-0 gap-2 px-3 pt-1 pb-2 [@media(max-height:480px)]:hidden ${lessonHref ? 'max-w-lg grid-cols-4' : 'max-w-md grid-cols-3'}`}
             >
               <LineAction
                 icon={<Repeat size={16} strokeWidth={2} />}
-                label="Ulangi baris"
+                label={lessonHref ? 'Ulangi' : 'Ulangi baris'}
                 disabled={!activeLine || player.syncSource === 'spotify_companion'}
                 onClick={() => handleRepeatLine(activeLineIdx)}
                 testId="repeat-line"
@@ -487,6 +488,18 @@ export function KaraokeStage({ onSpeak, onHome, onSearch, onPaste, onFindVideo }
                 onClick={app.toggleShowTranslation}
                 testId="toggle-meaning"
               />
+              {lessonHref ? (
+                <a
+                  href={lessonHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="song-lesson-link"
+                  className="ocean-active-pill inline-flex h-11 items-center justify-center gap-1.5 rounded-full px-2 text-[13px] font-bold whitespace-nowrap"
+                >
+                  <GraduationCap size={16} strokeWidth={2} />
+                  Belajar
+                </a>
+              ) : null}
             </div>
           ) : null}
         </div>

@@ -168,15 +168,15 @@ export class VictoryMusic {
 
   /**
    * Starts the show. Has to run inside the tap itself: Safari only lets a song play from there,
-   * so nothing here may wait.
+   * so nothing here may wait. `withSong: false` leaves YouTube out, for a finish screen without its video.
    */
-  play(id: MascotId, chime: SoundEvent = 'finish'): void {
+  play(id: MascotId, chime: SoundEvent = 'finish', withSong = true): void {
     this.clear();
     this.wanted = id;
     this.engine.play(chime);
     const musical = this.enabled && this.level !== 'off';
     const { player } = this;
-    const song = musical && player && !this.refused.has(id) && this.online();
+    const song = withSong && musical && player && !this.refused.has(id) && this.online();
     this.set({ id, run: this.state.run + 1, phase: 'intro', source: musical ? 'waiting' : 'off', beatAt: this.now() + SHOW.dance, muted: false, paused: false });
     if (song) {
       if (this.cued !== id) this.load(player, id);
@@ -192,7 +192,7 @@ export class VictoryMusic {
       // The opening chime first, then the tune.
       this.after('tune', SHOW.dance, () => this.playTune());
     }
-    if (musical && !player) this.engine.whenUnlocked(() => this.cue());
+    if (withSong && musical && !player) this.engine.whenUnlocked(() => this.cue());
     this.after('dance', SHOW.dance, () => this.set({ phase: 'dance' }));
     this.arm(SHOW.end);
   }
@@ -437,6 +437,7 @@ interface YouTubeApi {
       width: string;
       height: string;
       host: string;
+      videoId?: string;
       playerVars: Record<string, string | number>;
       events: { onReady: () => void; onStateChange: (e: { data: number }) => void; onError: (e: { data: number }) => void };
     }
@@ -473,7 +474,8 @@ function loadApi(): Promise<YouTubeApi> {
   return api;
 }
 
-const makeYouTubePlayer: MakePlayer = async (host, events) => {
+/** `song`: a player for one video of its own, with the full controls; otherwise the one of the finish screen. */
+export const makeYouTubePlayer = async (host: HTMLElement, events: PlayerEvents, song?: { title: string; videoId: string }): Promise<SongPlayer> => {
   const yt = await loadApi();
   const slot = document.createElement('div');
   host.replaceChildren(slot);
@@ -481,10 +483,11 @@ const makeYouTubePlayer: MakePlayer = async (host, events) => {
     width: '100%',
     height: '100%',
     host: PLAYER_ORIGIN,
-    playerVars: { playsinline: 1, controls: 1, fs: 0, rel: 0, origin: window.location.origin },
+    ...(song ? { videoId: song.videoId } : {}),
+    playerVars: { playsinline: 1, controls: 1, rel: 0, origin: window.location.origin, ...(song ? {} : { fs: 0 }) },
     events: {
       onReady: () => {
-        player.getIframe().title = 'Video lagu kemenangan';
+        player.getIframe().title = song?.title ?? 'Video lagu kemenangan';
         events.onReady();
       },
       onStateChange: ({ data }) => events.onState(data),

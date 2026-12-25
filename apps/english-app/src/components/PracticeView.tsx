@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import { parsePracticeLink } from '@dugongin/bridge';
@@ -24,15 +25,17 @@ import { useLearning } from '@/components/providers/LearningProvider';
 import { courseIdOf, courseName, getCourse, phraseLangFor, speechLocaleFor } from '@/data/courses/registry';
 import { SAMPLE_PROMPTS } from '@/data/sample-prompts';
 import { getLessonById, getLessons, localizeMistake, phraseForAccent, soundOf, wordsOf } from '@/data/curriculum';
+import { courseOfWord, songsFor } from '@/data/song-lessons';
 import { usePhoneticPreview } from '@/hooks/usePhoneticPreview';
 import { useSpeakingCheck } from '@/hooks/useSpeakingCheck';
 import { useVoiceMissing } from '@/hooks/useVoice';
 import { buildDugongKaraokeHref } from '@/lib/bridge-config';
+import { dueCards, nextDue } from '@/lib/review';
 import { readingIn } from '@/lib/reading-script';
 import { EASE_OUT, POPOVER_ENTER, POPOVER_EXIT, SUCCESS_PULSE_ANIMATE } from '@/lib/motion';
 import { SLOW, speakText, stopSpeech, type SpeechSpeed } from '@/lib/speech';
 import type { CourseMeta, MistakeItem, PhraseLang } from '@/lib/types';
-import { t, uiLocale } from '@/lib/i18n';
+import { intlLocale, t, uiLocale } from '@/lib/i18n';
 
 
 /** Rebuild a sentence that went wrong, from the same tiles as in the lesson. */
@@ -79,6 +82,35 @@ function OrderReview({
         ))}
       </div>
     </div>
+  );
+}
+
+/** Words from songs, on the day they are due. */
+function WordReview() {
+  const { course, reviewDeck } = useLearning();
+  const deck = reviewDeck.filter(({ wordId }) => courseOfWord(wordId) === course.id);
+  const due = dueCards(deck).length;
+  const next = nextDue(deck);
+  const [song] = songsFor(course.id);
+  const note = due > 0
+    ? t('review.due', { n: due })
+    : next
+      ? t('review.later', { date: new Intl.DateTimeFormat(intlLocale(), { day: 'numeric', month: 'long' }).format(new Date(`${next}T00:00:00`)) })
+      : t('review.empty');
+  return (
+    <section aria-labelledby="word-review-heading" data-testid="word-review" data-due={due} className="flex flex-wrap items-center gap-4 rounded-3xl border-2 border-[var(--line)] p-5">
+      <ReviewIcon className="h-12 w-12 shrink-0" />
+      <div className="min-w-0 flex-1 basis-40">
+        <h2 id="word-review-heading" className="text-[18px] leading-snug font-bold text-[var(--ink)]">{t('review.title')}</h2>
+        <p className="mt-0.5 text-[15px] leading-snug text-[var(--ink-muted)]">{note}</p>
+      </div>
+      <Link
+        href={due > 0 ? '/ulangan' : `/lagu/${song.id}`}
+        className={`${due > 0 ? 'tactile-primary' : 'tactile-secondary'} inline-flex min-h-12 items-center justify-center rounded-2xl px-5 text-[15px] font-bold`}
+      >
+        {t(due > 0 ? 'review.start' : 'songs.title')}
+      </Link>
+    </section>
   );
 }
 
@@ -725,6 +757,8 @@ export function PracticeView() {
       </section>
 
       ) : null}
+
+      {songsFor(course.id).length > 0 ? <WordReview /> : null}
 
       {/* Section 3: saved sentences and mistakes to review */}
       <section className="space-y-4" aria-labelledby="collections-heading">

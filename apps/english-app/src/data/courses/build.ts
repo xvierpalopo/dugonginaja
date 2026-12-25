@@ -74,6 +74,48 @@ function hash(value: string): number {
 
 const readingOf = ([, reading]: PhraseSeed, uk = false): string => (typeof reading === 'string' ? reading : reading[uk ? 1 : 0]);
 
+/** A sentence in the language of the app. */
+export function phraseOf(courseId: CourseId, id: string, phrase: PhraseSeed): LessonPhrase {
+  const say = (reading: string) => readingIn(uiLocale(), courseId, reading);
+  const [text, , meaning, tip, extras] = phrase;
+  const [us, uk] = [readingOf(phrase), readingOf(phrase, true)];
+  return {
+    id,
+    text: text.replaceAll('|', ''),
+    ...(text.includes('|') ? { words: text.split('|') } : {}),
+    reading: say(us),
+    ...(uk !== us ? { readingUk: say(uk) } : {}),
+    sound: us,
+    meaning: tr(meaning),
+    ...(tip ? { tip: tr(tip) } : {}),
+    ...(extras?.tipUk ? { tipUk: tr(extras.tipUk) } : {}),
+    ...(extras?.reply ? { exampleReply: extras.reply } : {}),
+    ...(extras?.casual ? { casual: extras.casual } : {}),
+  };
+}
+
+/** The sentence in tiles, with one word too many taken from the sentences around it. */
+export function orderItem(id: string, phrase: PhraseSeed, around: readonly PhraseSeed[], say: (reading: string) => string): OrderQuizItem {
+  const correctTokens = tokensOf(phrase);
+  const known = new Set(correctTokens.map((token) => token.toLowerCase()));
+  const readings: Record<string, string> = {};
+  for (const other of around) {
+    const words = say(readingOf(other)).split(/\s+/).map(trimPunctuation);
+    const tokens = tokensOf(other);
+    if (words.length === tokens.length) tokens.forEach((token, i) => (readings[token] = words[i]));
+  }
+  const distractor = around.flatMap(tokensOf).find((token) => !known.has(token.toLowerCase()));
+  const needsReading = /[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u.test(phrase[0]);
+  return {
+    id,
+    prompt: tr(phrase[2]),
+    correctTokens,
+    ...(distractor ? { distractorTokens: [distractor] } : {}),
+    ...(needsReading ? { tokenReadings: readings } : {}),
+    hint: t('quiz.startWith', { word: correctTokens[0] }),
+  };
+}
+
 /** Turns the compact lesson lists into full lessons with quizzes, in the language of the app, the same way on every load. */
 export function buildCourse(courseId: CourseId, seeds: readonly UnitSeed[]): CurriculumUnit[] {
   const lessons = seeds.flatMap((unit) => unit.lessons);
@@ -85,23 +127,7 @@ export function buildCourse(courseId: CourseId, seeds: readonly UnitSeed[]): Cur
     const offset = lessons.indexOf(seed);
     const ask = seed.ask ?? 'meaning';
 
-    const phrases = seed.phrases.map((phrase, i): LessonPhrase => {
-      const [text, , meaning, tip, extras] = phrase;
-      const [us, uk] = [readingOf(phrase), readingOf(phrase, true)];
-      return {
-        id: `${id}-${i + 1}`,
-        text: text.replaceAll('|', ''),
-        ...(text.includes('|') ? { words: text.split('|') } : {}),
-        reading: say(us),
-        ...(uk !== us ? { readingUk: say(uk) } : {}),
-        sound: us,
-        meaning: tr(meaning),
-        ...(tip ? { tip: tr(tip) } : {}),
-        ...(extras?.tipUk ? { tipUk: tr(extras.tipUk) } : {}),
-        ...(extras?.reply ? { exampleReply: extras.reply } : {}),
-        ...(extras?.casual ? { casual: extras.casual } : {}),
-      };
-    });
+    const phrases = seed.phrases.map((phrase, i) => phraseOf(courseId, `${id}-${i + 1}`, phrase));
 
     const choose = (pick: 0 | 1 | 2, near: 0 | 2, ask: MeaningQuizItem['ask'], idEnd: string): MeaningQuizItem => {
       const answer = answerOf(seed.phrases[pick], ask);
@@ -128,26 +154,7 @@ export function buildCourse(courseId: CourseId, seeds: readonly UnitSeed[]): Cur
     const listenQuiz = [choose(2, 0, 'meaning', 'dengar-3')];
 
     const longest = seed.phrases.reduce((a, b) => (tokensOf(b).length > tokensOf(a).length ? b : a));
-    const correctTokens = tokensOf(longest);
-    const known = new Set(correctTokens.map((token) => token.toLowerCase()));
-    const readings: Record<string, string> = {};
-    for (const phrase of seed.phrases) {
-      const words = say(readingOf(phrase)).split(/\s+/).map(trimPunctuation);
-      const tokens = tokensOf(phrase);
-      if (words.length === tokens.length) tokens.forEach((token, i) => (readings[token] = words[i]));
-    }
-    const distractor = seed.phrases.flatMap(tokensOf).find((token) => !known.has(token.toLowerCase()));
-    const needsReading = /[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u.test(longest[0]);
-    const orderQuiz: OrderQuizItem[] = [
-      {
-        id: `${id}-susun`,
-        prompt: tr(longest[2]),
-        correctTokens,
-        ...(distractor ? { distractorTokens: [distractor] } : {}),
-        ...(needsReading ? { tokenReadings: readings } : {}),
-        hint: t('quiz.startWith', { word: correctTokens[0] }),
-      },
-    ];
+    const orderQuiz = [orderItem(`${id}-susun`, longest, seed.phrases, say)];
 
     return {
       id,

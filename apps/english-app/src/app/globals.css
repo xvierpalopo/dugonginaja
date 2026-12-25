@@ -913,6 +913,29 @@
   }
 }
 
+@keyframes catchHit {
+  40% {
+    transform: scale(1.06);
+  }
+}
+
+@keyframes catchMiss {
+  25% {
+    transform: translateX(-4px);
+  }
+  75% {
+    transform: translateX(4px);
+  }
+}
+
+.catch-word[data-answered='hit'] {
+  animation: catchHit 260ms cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+.catch-word[data-answered='miss'] {
+  animation: catchMiss 220ms cubic-bezier(0.4, 0, 0.2, 1) 1;
+}
+
 .speak-btn[data-playing] svg,
 .ear-btn[data-playing] svg {
   animation: speakPulse 620ms ease-in-out infinite;
@@ -1054,6 +1077,7 @@
   .fade-in,
   .hint-in,
   .verdict-pop,
+  .catch-word[data-answered],
   .speak-btn[data-playing] svg,
   .ear-btn[data-playing] svg {
     animation: none;

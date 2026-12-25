@@ -5,13 +5,14 @@ import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import { MASCOT_IDS, type MascotExpression, type MascotId } from '@dugongin/mascot';
 import { ArrowDown, ArrowUp } from 'lucide-react';
-import { CheckIcon, ChestIcon, GuideIcon, LockIcon, PlayIcon } from '@/components/icons';
+import { CheckIcon, ChestIcon, GuideIcon, LockIcon, NoteIcon, PlayIcon } from '@/components/icons';
 import { CompanionMascot } from '@/components/CompanionMascot';
 import { hideMascotBubble } from '@/components/MascotSpeechBubble';
 import { UnitGuide } from '@/components/UnitGuide';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { COURSES, courseName } from '@/data/courses/registry';
 import { currentLesson, getLessons, getUnits, isLessonOpen } from '@/data/curriculum';
+import { songsFor } from '@/data/song-lessons';
 import { GREETINGS } from '@/lib/mascot-lines';
 import { POPOVER_ENTER, POPOVER_EXIT } from '@/lib/motion';
 import { soundEngine } from '@/lib/sound-engine';
@@ -181,6 +182,7 @@ export function LearningPathView() {
     currentNode.current?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' });
   };
 
+  const [song] = songsFor(course.id);
   const banner = units[visibleUnit] ?? units[0];
   const bannerStyle = unitStyleOf(visibleUnit);
 
@@ -221,6 +223,23 @@ export function LearningPathView() {
           </button>
         </div>
       </div>
+
+      {song ? (
+        // On wide screens the rail has this offer.
+        <Link
+          href={`/lagu/${song.id}`}
+          data-testid="path-song"
+          data-bubble-avoid="8"
+          className="tactile-secondary mt-4 flex min-h-14 items-center gap-3 rounded-2xl px-4 py-2 text-left lg:hidden"
+        >
+          <NoteIcon className="h-8 w-8 shrink-0" />
+          <span className="min-w-0 flex-1 leading-tight">
+            <span className="block text-[16px] font-bold">{t('songs.title')}</span>
+            <span className="block truncate text-[14px] font-medium text-[var(--ink-muted)]">{song.title}, {song.artist}</span>
+          </span>
+          <PlayIcon className="h-6 w-6 shrink-0 text-[var(--accent)]" />
+        </Link>
+      ) : null}
 
       <div className="flex flex-col">
         {units.map((unit, unitIdx) => {

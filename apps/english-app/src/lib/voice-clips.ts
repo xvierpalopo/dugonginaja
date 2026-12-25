@@ -3,7 +3,8 @@ import { CHARACTER_VOICES } from './character-voice';
 import { soundEngine } from './sound-engine';
 
 /**
- * Recorded voices: English in both accents and the mascots' Indonesian lines, made by scripts/generate-tts.py.
+ * Recorded voices: English in both accents, Korean and Japanese sentences, and the mascots' Indonesian lines,
+ * made by scripts/generate-tts.py.
  * A file is fetched the first time it is played and kept in Cache Storage. Whatever has no recording is read
  * by the browser instead (see speech.ts).
  */
@@ -18,6 +19,8 @@ export interface AudioManifest {
   /** Sentences as they are written, single words in lower case. */
   'en-us': AccentClips;
   'en-gb': AccentClips;
+  'ko-kr': AccentClips;
+  'ja-jp': AccentClips;
   mascot: Readonly<Partial<Record<MascotId, Readonly<Record<string, string>>>>>;
 }
 
@@ -34,7 +37,7 @@ export function clipUrl(manifest: AudioManifest, character: MascotId, text: stri
     const hash = own(manifest.mascot[character], text.trim());
     return hash ? `/audio/mascot/${character}-${hash}.mp3` : null;
   }
-  if (lang !== 'en-us' && lang !== 'en-gb') return null;
+  if (lang !== 'en-us' && lang !== 'en-gb' && lang !== 'ko-kr' && lang !== 'ja-jp') return null;
   const pair = own(manifest[lang], clipKey(text));
   return pair ? `/audio/${lang}/${pair[CHARACTER_VOICES[character].gender === 'female' ? 0 : 1]}.mp3` : null;
 }
@@ -43,7 +46,7 @@ function own<T>(table: Readonly<Record<string, T>> | undefined, key: string): T 
 }
 
 /** Could there be a recording for this language at all? */
-export const hasClips = (locale: string): boolean => /^(en-us|en-gb|id-id)$/i.test(locale);
+export const hasClips = (locale: string): boolean => /^(en-us|en-gb|ko-kr|ja-jp|id-id)$/i.test(locale);
 
 export interface ClipCalls {
   /** `ms`: how long it will take at this speed. */

@@ -9,6 +9,7 @@ import { MASCOT_IDS, MASCOT_RIGS } from '../packages/mascot/src/types.ts';
 import { textsOf } from '../apps/english-app/src/data/courses/build.ts';
 import { SEEDS, getLessons, wordsOf } from '../apps/english-app/src/data/curriculum.ts';
 import { GLOSSES, bareWord } from '../apps/english-app/src/data/glosses.ts';
+import { songTexts } from '../apps/english-app/src/data/song-lessons.ts';
 import { PARTNERS } from '../apps/english-app/src/lib/league.ts';
 import { LINES } from '../apps/english-app/src/lib/loading-lines.ts';
 import { ownLines, wordTexts } from '../apps/english-app/src/lib/mascot-lines.ts';
@@ -18,7 +19,7 @@ export function contentTexts(locale) {
   const courses = Object.keys(SEEDS).filter((id) => id !== locale);
   return [
     ...new Set([
-      ...courses.flatMap((id) => textsOf(SEEDS[id])),
+      ...courses.flatMap((id) => [...textsOf(SEEDS[id]), ...songTexts(id)]),
       ...getLessons('id').flatMap((lesson) => lesson.phrases.flatMap((phrase) => wordsOf(phrase).map(bareWord))),
       ...courses.flatMap((id) => {
         const used = new Set(getLessons(id).flatMap((lesson) => lesson.phrases.flatMap((phrase) => wordsOf(phrase).map(bareWord))));

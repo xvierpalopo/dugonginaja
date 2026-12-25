@@ -35,6 +35,7 @@ import {
   dismissQuizMistake,
   getDailyQuestDefs,
   incrementPracticeSentence,
+  loadDeck,
   loadLearnerProgress,
   loadPrefs,
   markLeagueSeen,
@@ -45,6 +46,7 @@ import {
   resolveQuizMistake,
   restoreBackup,
   rollDay,
+  saveDeck,
   savePrefs,
   setLearnerProfileName,
   startCommitment,
@@ -53,6 +55,7 @@ import {
 } from '@/lib/progress';
 import type { CommitmentDays, CommitmentMode } from '@/lib/commitment';
 import { DEFAULT_PREFS, type LearnerPreferences } from '@/lib/prefs';
+import { REVIEW_STORAGE_KEY, missWord, passWord, type ReviewDeck } from '@/lib/review';
 import type {
   CourseId,
   CourseMeta,
@@ -102,6 +105,9 @@ interface LearningContextValue {
   resolveMistake: (mistakeId: string) => void;
   dismissMistake: (mistakeId: string) => void;
   logPracticeSentence: () => void;
+  /** Words from songs that come back on their day. */
+  reviewDeck: ReviewDeck;
+  logWord: (wordId: string, right: boolean) => void;
   claimChest: (unitId: string) => void;
   /** False when there was nothing to take, for example right after midnight. */
   claimQuest: (questId: DailyQuestId) => boolean;
@@ -132,6 +138,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
   const { accent, mascotId } = prefs;
   const [theme, setTheme] = useState<ThemeMode>('light');
   const [progress, setProgress] = useState<LearnerProgress>(DEFAULT_PROGRESS);
+  const [reviewDeck, setReviewDeck] = useState<ReviewDeck>([]);
 
   // Hydrate persisted preferences, theme, and learning progress after mount to avoid hydration mismatch.
   useEffect(() => {
@@ -140,6 +147,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     const show = () => {
       setPrefs(stored);
       setProgress(loadLearnerProgress(stored.courseId));
+      setReviewDeck(loadDeck());
       setHydrated(true);
     };
     if (stored.uiLocale === uiLocale()) return show();
@@ -230,6 +238,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
       if (key === null || key === PROFILE_STORAGE_KEY || key === courseStorageKey(courseId)) {
         setProgress((prev) => loadLearnerProgress(prev.courseId));
       }
+      if (key === null || key === REVIEW_STORAGE_KEY) setReviewDeck(loadDeck());
       if (key === null || key === PREFS_STORAGE_KEY) {
         // Each tab keeps its own language, so two tabs do not pull each other back and forth.
         setPrefs((prev) => {
@@ -333,6 +342,14 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     mutateProgress((prev) => incrementPracticeSentence(prev));
   }, [mutateProgress]);
 
+  const logWord = useCallback((wordId: string, right: boolean) => {
+    setReviewDeck((prev) => {
+      const next = (right ? passWord : missWord)(prev, wordId);
+      if (next !== prev) saveDeck(next);
+      return next;
+    });
+  }, []);
+
   const claimChest = useCallback(
     (unitId: string) => {
       mutateProgress((prev) => claimUnitChestReward(prev, unitId));
@@ -383,6 +400,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     void showIn(stored.uiLocale);
     setPrefs(stored);
     setProgress(loadLearnerProgress(stored.courseId));
+    setReviewDeck(loadDeck());
     return true;
   }, []);
 
@@ -421,6 +439,8 @@ export function LearningProvider({ children }: { children: ReactNode }) {
       resolveMistake,
       dismissMistake,
       logPracticeSentence,
+      reviewDeck,
+      logWord,
       claimChest,
       claimQuest,
       purchaseStreakFreeze,
@@ -459,6 +479,8 @@ export function LearningProvider({ children }: { children: ReactNode }) {
       resolveMistake,
       dismissMistake,
       logPracticeSentence,
+      reviewDeck,
+      logWord,
       claimChest,
       claimQuest,
       purchaseStreakFreeze,

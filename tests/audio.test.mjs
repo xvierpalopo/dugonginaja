@@ -7,7 +7,9 @@ import { promisify } from 'node:util';
 import { DIALOGUE } from '../packages/mascot/src/dialogue.ts';
 import { LipSync } from '../packages/mascot/src/lipSync.ts';
 import { MASCOT_IDS } from '../packages/mascot/src/types.ts';
+import { SONG_LESSONS } from '../packages/bridge/src/index.ts';
 import { getLessons, wordsOf } from '../apps/english-app/src/data/curriculum.ts';
+import { getSongLesson } from '../apps/english-app/src/data/song-lessons.ts';
 import { MASCOT_INTRO, inviteLine, ownLines } from '../apps/english-app/src/lib/mascot-lines.ts';
 import { AUDIO_CACHE, SLOW_PLAYBACK, clipKey, clipUrl, hasClips } from '../apps/english-app/src/lib/voice-clips.ts';
 import { ROOT, readSource } from './helpers.mjs';
@@ -18,15 +20,15 @@ const files = fs.readdirSync(path.join(PUBLIC, 'audio'), { recursive: true }).fi
 
 test('the recordings are small, named by their content, and exactly the ones in the list', () => {
   const listed = [
-    ...['en-us', 'en-gb'].flatMap((dir) => Object.values(manifest[dir]).flat().map((hash) => `${dir}/${hash}.mp3`)),
+    ...['en-us', 'en-gb', 'ko-kr', 'ja-jp'].flatMap((dir) => Object.values(manifest[dir]).flat().map((hash) => `${dir}/${hash}.mp3`)),
     ...Object.entries(manifest.mascot).flatMap(([id, lines]) => Object.values(lines).map((hash) => `mascot/${id}-${hash}.mp3`)),
   ];
   assert.deepEqual([...new Set(listed)].sort(), [...files].sort());
-  for (const file of files) assert.match(file, /^(en-us\/|en-gb\/|mascot\/(nath|jejes|vanvan|zazam|dugong)-)[0-9a-f]{12}\.mp3$/);
+  for (const file of files) assert.match(file, /^(en-us\/|en-gb\/|ko-kr\/|ja-jp\/|mascot\/(nath|jejes|vanvan|zazam|dugong)-)[0-9a-f]{12}\.mp3$/);
   const sizes = files.map((file) => fs.statSync(path.join(PUBLIC, 'audio', file)).size);
   assert.ok(Math.min(...sizes) > 1024, 'no empty file');
   const total = sizes.reduce((a, b) => a + b, 0) + fs.statSync(path.join(PUBLIC, 'audio/manifest.json')).size;
-  assert.ok(total <= 6 * 1024 * 1024, `${(total / 1024 / 1024).toFixed(2)} MB`);
+  assert.ok(total <= 8 * 1024 * 1024, `${(total / 1024 / 1024).toFixed(2)} MB`);
 });
 
 test('every file is MPEG audio: 24 kHz, mono, 32 kbit/s, longer than a quarter of a second', () => {
@@ -76,6 +78,16 @@ test('every English sentence and word is recorded in both accents, for female an
   assert.notEqual(clipUrl(manifest, 'nath', 'today', 'en-US'), clipUrl(manifest, 'nath', 'today', 'en-GB'));
 });
 
+test('every Korean and Japanese sentence, and every word and sentence of the songs, is recorded', () => {
+  const songs = SONG_LESSONS.map(({ id }) => getSongLesson(id));
+  for (const [course, locales] of [['ko', ['ko-KR']], ['ja', ['ja-JP']], ['en', ['en-US', 'en-GB']]]) {
+    const lessons = course === 'en' ? [] : getLessons(course).flatMap((lesson) => lesson.phrases.flatMap((phrase) => [phrase.text, phrase.exampleReply].filter(Boolean)));
+    const sung = songs.filter((song) => song.courseId === course).flatMap((song) => song.words.flatMap(({ word, sentence }) => [word.text, sentence.text]));
+    assert.equal(sung.length, 12, course);
+    for (const text of [...lessons, ...sung]) for (const locale of locales) for (const id of ['nath', 'vanvan']) assert.ok(clipUrl(manifest, id, text, locale), `${locale}: ${text}`);
+  }
+});
+
 test('every Indonesian line of every character is recorded in its own voice', () => {
   for (const id of MASCOT_IDS) {
     const lines = Object.entries(DIALOGUE[id]).flatMap(([context, all]) => all.map((line, i) => (line.includes('{bahasa}') ? inviteLine(id, context, i, 'en') : line)));
@@ -90,9 +102,9 @@ test('every Indonesian line of every character is recorded in its own voice', ()
 
 test('anything else goes to the voices of the device', () => {
   assert.equal(clipUrl(manifest, 'nath', 'A sentence nobody recorded.', 'en-US'), null);
-  assert.equal(clipUrl(manifest, 'nath', '안녕하세요', 'ko-KR'), null);
+  assert.equal(clipUrl(manifest, 'nath', '아무도 녹음하지 않은 문장', 'ko-KR'), null);
   assert.equal(clipUrl(manifest, 'nath', 'constructor', 'en-US'), null);
-  assert.deepEqual(['en-US', 'en-GB', 'id-ID', 'ko-KR', 'fr-FR'].map(hasClips), [true, true, true, false, false]);
+  assert.deepEqual(['en-US', 'en-GB', 'id-ID', 'ko-KR', 'fr-FR'].map(hasClips), [true, true, true, true, false]);
   assert.equal(clipKey('“Today?”'), 'today');
   assert.equal(clipKey('I’ll  go.'), "I'll go.");
 });
@@ -167,7 +179,7 @@ test('playing: no recording means the device reads it, and a blocked start stays
   for (const [options, text, locale, spoken] of [
     [{}, 'A sentence nobody recorded.', 'en-US', 1],
     [{ recorded: false }, 'I miss you so much.', 'en-US', 1],
-    [{}, '안녕하세요', 'ko-KR', 1],
+    [{}, '아무도 녹음하지 않은 문장', 'ko-KR', 1],
     [{ blocked: true }, 'I miss you so much.', 'en-US', 0],
     [{ deviceVoice: false }, 'A sentence nobody recorded.', 'en-US', 0],
   ]) {

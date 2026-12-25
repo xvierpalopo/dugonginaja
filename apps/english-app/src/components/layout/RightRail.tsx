@@ -7,28 +7,34 @@ import { FlowImage } from '@/components/FlowImage';
 import { LeagueCard } from '@/components/league/LeagueCard';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { QuestList } from '@/components/quests/QuestList';
+import { songsFor } from '@/data/song-lessons';
 import { dugonginAjaHomeUrl, karaokeHrefFor } from '@/lib/bridge-config';
 import { t } from '@/lib/i18n';
 
-/** One offer in colour: songs in this language, or speaking practice where there are none yet. */
+/** One offer in colour: the song lesson of this language, else its karaoke, else speaking practice. */
 export function HighlightCard({ className = '' }: { className?: string }) {
   const { course, accent } = useLearning();
   const songs = karaokeHrefFor(course, accent);
+  const [song] = songsFor(course.id);
   const button = 'highlight-cta mt-4 flex h-12 items-center justify-center rounded-2xl text-[15px] font-bold tracking-[0.05em] uppercase';
   return (
     <section aria-labelledby="rail-highlight" data-testid="rail-highlight" className={`highlight-card shrink-0 overflow-hidden rounded-2xl p-4.5 ${className}`}>
       <div className="flex min-h-[104px] items-start justify-between gap-1">
         <div className="min-w-0">
           <h2 id="rail-highlight" className="text-[19px] leading-tight font-bold">
-            {t(songs ? 'rail.songTitle' : 'rail.voiceTitle')}
+            {t(song ? 'songs.title' : songs ? 'rail.songTitle' : 'rail.voiceTitle')}
           </h2>
           <p className="mt-2 text-[16px] leading-snug text-white/85">
-            {t(songs ? 'rail.songText' : 'rail.voiceText', { language: courseName(course.id) })}
+            {song ? `${song.title}, ${song.artist}` : t(songs ? 'rail.songText' : 'rail.voiceText', { language: courseName(course.id) })}
           </p>
         </div>
         <FlowImage name="dugong-karaoke" height={124} className="highlight-dugong -mt-1.5 -mr-1.5 -mb-3" />
       </div>
-      {songs ? (
+      {song ? (
+        <Link href={`/lagu/${song.id}`} data-testid="rail-song" className={button}>
+          {t('path.start')}
+        </Link>
+      ) : songs ? (
         <a href={songs} target="_blank" rel="noopener noreferrer" className={button}>
           {t('rail.sing')}
         </a>

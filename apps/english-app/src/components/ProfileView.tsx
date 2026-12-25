@@ -20,7 +20,7 @@ import {
   SettingsIcon,
 } from '@/components/icons';
 import { useLearning } from '@/components/providers/LearningProvider';
-import { countLessons } from '@/data/curriculum';
+import { countDone, countLessons } from '@/data/curriculum';
 import { CHEER_BADGE_ID, shownName } from '@/lib/progress';
 import { formatNumber, t, tr } from '@/lib/i18n';
 
@@ -195,7 +195,7 @@ export function ProfileView() {
             <BookIcon className="h-11 w-11" />
             <div>
               <p className="text-[20px] font-bold text-[var(--ink)] tabular-nums">
-                {progress.completedLessonIds.length} / {countLessons(course.id)}
+                {countDone(course.id, progress.completedLessonIds)} / {countLessons(course.id)}
               </p>
               <p className="text-[12px] font-medium text-[var(--ink-muted)]">{t('profile.lessonsDone')}</p>
             </div>

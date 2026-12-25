@@ -61,7 +61,7 @@ function StatIcon({ icon: Icon, value, className }: { icon: typeof FlameIcon; va
 function PendingPage() {
   const path = usePendingPath();
   if (!path) return null;
-  const shape = path === '/learn' ? 'path' : path.startsWith('/learn/') ? 'lesson' : 'practice';
+  const shape = path === '/learn' ? 'path' : /^\/(learn|lagu)\/|^\/ulangan$/.test(path) ? 'lesson' : 'practice';
   return (
     <div className="absolute inset-0 z-20 flex">
       <MascotLoadingScreen shape={shape} />
@@ -72,7 +72,7 @@ function PendingPage() {
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const isLandingRoute = pathname === '/';
-  const isLessonRoute = pathname.startsWith('/learn/');
+  const isLessonRoute = /^\/(learn|lagu)\/|^\/ulangan$/.test(pathname);
   const { course, progress, prefs, hydrated } = useLearning();
   const locale = uiLocale();
 
@@ -110,8 +110,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     );
   }
 
-  // A word sent over from DugonginAja opens right away; the questions come with the next page.
-  if (hydrated && !prefs.onboarded && !(pathname === '/practice' && window.location.search)) return <Onboarding />;
+  // A song, or a word sent over from DugonginAja, opens right away; the questions come with the next page.
+  if (hydrated && !prefs.onboarded && !pathname.startsWith('/lagu') && !(pathname === '/practice' && window.location.search)) return <Onboarding />;
 
   if (isLessonRoute) {
     return (
@@ -240,7 +240,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   }`}
                 >
                   <item.icon className="nav-icon h-8 w-8 shrink-0" />
-                  <span className="max-w-full truncate text-[12px] leading-4 font-bold tracking-tight">{t(item.label)}</span>
+                  <span className="max-w-full truncate text-[12px] leading-4 font-bold tracking-tight [&:lang(ja)]:text-[10px] [&:lang(ja)]:tracking-tighter">{t(item.label)}</span>
                 </Link>
               );
             })}

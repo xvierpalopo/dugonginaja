@@ -16,6 +16,7 @@ import {
 import { emptyLeague, lessonGain, sanitizeLeague, settleLeague, type LeagueState, type LessonGain } from './league';
 import { t } from './i18n';
 import { sanitizePrefs, type LearnerPreferences } from './prefs';
+import { REVIEW_STORAGE_KEY, sanitizeDeck, type ReviewDeck } from './review';
 import type {
   CourseId,
   ChestTier,
@@ -34,6 +35,8 @@ import type {
 /** Before the app taught more than English, everything lived here. Read once, never deleted. */
 export const LEGACY_PROGRESS_KEY = 'englishapp-progress-v1';
 export const PROFILE_STORAGE_KEY = 'belajar-profil-v1';
+/** A word review counts as study, but it is no lesson that could be finished. */
+export const REVIEW_LESSON_ID = 'ulangan';
 export const courseStorageKey = (courseId: CourseId) => `belajar-kursus-${courseId}-v1`;
 export const PREFS_STORAGE_KEY = 'englishapp-prefs-v1';
 export const THEME_STORAGE_KEY = 'englishapp-theme';
@@ -288,6 +291,8 @@ function writeJson(key: string, value: unknown): void {
 /** Progress without any preferences comes from the first version: that learner is not new either. */
 export const loadPrefs = (): LearnerPreferences =>
   sanitizePrefs(readJson(PREFS_STORAGE_KEY) ?? (readJson(PROFILE_STORAGE_KEY) || readJson(LEGACY_PROGRESS_KEY) ? {} : null));
+export const loadDeck = (): ReviewDeck => sanitizeDeck(readJson(REVIEW_STORAGE_KEY));
+export const saveDeck = (deck: ReviewDeck): void => writeJson(REVIEW_STORAGE_KEY, deck);
 export const savePrefs = (prefs: LearnerPreferences): void => writeJson(PREFS_STORAGE_KEY, prefs);
 
 /** English progress from the older single-language version counts until the new key exists. */
@@ -343,7 +348,7 @@ export function buildBackup(now: Date = new Date()): string {
     }
   }
   return JSON.stringify(
-    { app: BACKUP_APP, version: 1, savedAt: now.toISOString(), profile: loadProfile(now), courses, prefs: loadPrefs() },
+    { app: BACKUP_APP, version: 1, savedAt: now.toISOString(), profile: loadProfile(now), courses, prefs: loadPrefs(), review: loadDeck() },
     null,
     2
   );
@@ -351,7 +356,7 @@ export function buildBackup(now: Date = new Date()): string {
 
 /** Replaces what is on this device. Returns false, and changes nothing, for any other kind of file. */
 export function restoreBackup(raw: string, now: Date = new Date()): boolean {
-  let data: { app?: unknown; version?: unknown; profile?: unknown; courses?: unknown; prefs?: unknown } | null;
+  let data: { app?: unknown; version?: unknown; profile?: unknown; courses?: unknown; prefs?: unknown; review?: unknown } | null;
   try {
     data = JSON.parse(raw);
   } catch {
@@ -363,6 +368,7 @@ export function restoreBackup(raw: string, now: Date = new Date()): boolean {
   const courses = data.courses as Partial<Record<CourseId, unknown>>;
   writeJson(PROFILE_STORAGE_KEY, sanitizeProfile(data.profile, now));
   for (const { id } of COURSES) writeJson(courseStorageKey(id), sanitizeCourseProgress(courses[id]));
+  saveDeck(sanitizeDeck(data.review));
   // Older files have no preferences; the ones on this device stay.
   if (data.prefs) savePrefs(sanitizePrefs(data.prefs));
   return true;
@@ -471,7 +477,8 @@ export function applyLessonCompletion(
   const alreadyCompleted = current.completedLessonIds.includes(lessonId);
   const prevBest = current.lessonScores[lessonId] ?? 0;
   const gainedXp = gainFor(current, lessonId, xpReward, scorePercent, bestRow, now).total;
-  const gainedGems = alreadyCompleted ? 5 : 20;
+  const review = lessonId === REVIEW_LESSON_ID;
+  const gainedGems = alreadyCompleted || review ? 5 : 20;
 
   let nextStreak = current.streakDays;
   if (!current.lastStudyDate) {
@@ -491,13 +498,10 @@ export function applyLessonCompletion(
     lastStudyDate: today,
     dayMarks: markDay(current.dayMarks, today, 'done'),
     commitment: keepPromise(current.commitment, today),
-    completedLessonIds: alreadyCompleted
+    completedLessonIds: alreadyCompleted || review
       ? current.completedLessonIds
       : [...current.completedLessonIds, lessonId],
-    lessonScores: {
-      ...current.lessonScores,
-      [lessonId]: Math.max(prevBest, Math.round(scorePercent)),
-    },
+    lessonScores: review ? current.lessonScores : { ...current.lessonScores, [lessonId]: Math.max(prevBest, Math.round(scorePercent)) },
     daily: {
       ...daily,
       xpEarned: daily.xpEarned + gainedXp,

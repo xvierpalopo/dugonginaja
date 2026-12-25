@@ -22,6 +22,9 @@ const FEAT_RE = /\s*[\(\[]?\b(feat\.?|ft\.?|featuring)\b[^\)\]]*[\)\]]?/gi;
 const SOUNDTRACK_RE =
   /\s*[-–—]?\s*[([]\s*(?:(?:music|theme|song)\s+)?from\s+(?:the\b|["'“‘「『])[^)\]]*[)\]]|\s+[-–—]\s+from\s+["“].*$/gi;
 
+/** Labels fill in the English title even where it is the same: “Blueming (Blueming)”. */
+const DOUBLED_RE = /^(.+?)\s*[([]\s*\1\s*[)\]]\s*$/i;
+
 export function cleanAuthorName(rawAuthor: string): string {
   return rawAuthor
     .replace(/\s*-\s*Topic$/i, '')
@@ -35,9 +38,10 @@ export function cleanAuthorName(rawAuthor: string): string {
 }
 
 export function cleanYouTubeTitle(
-  rawTitle: string,
+  givenTitle: string,
   rawAuthor = ''
 ): CleanedYouTubeMeta {
+  const rawTitle = givenTitle.trim().replace(DOUBLED_RE, '$1');
   const cleanedAuthor = cleanAuthorName(rawAuthor);
 
   // Label uploads carry the bare title, sometimes in two languages ("春が灯り - When Spring Glows").

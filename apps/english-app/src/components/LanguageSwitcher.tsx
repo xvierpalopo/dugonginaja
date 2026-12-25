@@ -7,7 +7,7 @@ import { ChevronDown, X } from 'lucide-react';
 import { CourseFlag } from '@/components/CourseFlag';
 import { useLearning } from '@/components/providers/LearningProvider';
 import { COURSES, courseName, coursesFor } from '@/data/courses/registry';
-import { countLessons } from '@/data/curriculum';
+import { countDone, countLessons } from '@/data/curriculum';
 import { useOverlay } from '@/hooks/useOverlay';
 import { POPOVER_ENTER, POPOVER_EXIT } from '@/lib/motion';
 import { loadCourseProgress } from '@/lib/progress';
@@ -27,7 +27,7 @@ export function CourseOptions({ value, onPick }: { value: CourseId; onPick: (id:
       Object.fromEntries(
         COURSES.map(({ id }) => [
           id,
-          (id === progress.courseId ? progress : loadCourseProgress(id)).completedLessonIds.length,
+          countDone(id, (id === progress.courseId ? progress : loadCourseProgress(id)).completedLessonIds),
         ])
       ) as Record<CourseId, number>,
     [progress]
